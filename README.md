@@ -51,7 +51,9 @@ Sem preencher o `config.js`, a página abre em **modo demonstração** (salva s�
 
    Se um dia o Supabase pausar mesmo assim, entre no painel e clique em **Restore project**. Os dados não se perdem. Faça isso em até 90 dias: depois disso o Supabase só libera o backup para baixar.
 
-Quer usar um domínio próprio (ex.: `planejamento.2ldigitalhub.com.br`)? Em **Settings > Pages > Custom domain** coloque o endereço e crie um registro **CNAME** no seu provedor de domínio apontando para `seu-usuario.github.io`.
+**Endereço atual: https://core.2ldigitalhub.com** (arquivo `CNAME` na raiz; registro CNAME `core` → `adm2ldigitalhub.github.io` no Cloudflare, com proxy desligado, a nuvem cinza). O endereço antigo do github.io redireciona sozinho.
+
+Quer usar outro domínio próprio? Em **Settings > Pages > Custom domain** coloque o endereço e crie um registro **CNAME** no seu provedor de domínio apontando para `seu-usuario.github.io`.
 
 ## 3. Primeiro acesso
 
