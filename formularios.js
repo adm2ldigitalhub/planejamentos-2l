@@ -1,7 +1,7 @@
 /* =================== FORMULÁRIOS: respostas recebidas e links ===================
    Tudo que clientes e colaboradores respondem chega aqui. Respostas de link pessoal já entram
    na ficha; as do link geral chegam sem vínculo e você liga ao cliente ou colaborador certo. */
-const FR={lista:null,links:null,filtro:"novas"};
+const FR={lista:null,links:null,filtro:"novas",voltar:"clients"};
 const urlForm=t=>location.origin+location.pathname+"#cadastro="+t;
 const nomeResposta=r=>{const d=r.dados||{};return d["nome da loja"]||d["nome completo"]||d["nome fantasia"]||d["razão social"]||"(sem nome)"};
 const novas=()=>(FR.lista||[]).filter(r=>!r.visto_em).length;
@@ -18,7 +18,9 @@ async function atualizarAvisos(){
 }
 setInterval(()=>{if(S.loaded&&S.admin&&!document.hidden)atualizarAvisos()},120000);
 
-async function renderFormularios(){
+// de onde veio (Clientes ou Contratos): o botão de voltar e a aba acesa seguem a origem
+async function renderFormularios(origem){
+  if(origem)FR.voltar=origem;
   flushTimers();S.view="forms";renderTop();$("#layer").innerHTML="";
   const m=$("#main");
   if(!FR.lista){m.innerHTML=`<div class="loading">Carregando…</div>`;await atualizarAvisos()}
@@ -36,8 +38,8 @@ async function renderFormularios(){
     ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn primary small" data-cp="${esc(urlForm(g.token))}">Copiar</button></div>`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
   const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
   m.innerHTML=`
-    <button class="back" id="back">‹ Clientes</button>
-    <div class="listhead"><div class="grow"><h1>Respostas recebidas</h1>
+    <button class="back" id="back">‹ ${FR.voltar==="contratos"?"Contratos":"Clientes"}</button>
+    <div class="listhead"><div class="grow"><h1>Formulários e respostas</h1>
       <p class="sub">${counts.novas?`${counts.novas} nova${counts.novas>1?"s":""}`:"Nenhuma nova"}${counts.soltas?` · ${counts.soltas} sem vínculo`:""}</p></div></div>
     <div class="grid2" style="margin-bottom:20px">${linkBox("cliente","Link geral de cliente")}${linkBox("colaborador","Link geral de colaborador")}</div>
     ${all.length?`<div class="tools"><div class="seg">${seg}</div></div>`:""}
@@ -46,7 +48,7 @@ async function renderFormularios(){
       :list.map(r=>`<button class="row" data-id="${r.id}"><div><div class="name">${esc(nomeResposta(r))}</div>
         <div class="pkg">${r.tipo==="colaborador"?"Colaborador":"Cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${ligado(r)?"ligado a "+esc(ref(r)):"sem vínculo"}</div></div>
         <div class="rowr">${!r.visto_em?`<span class="pill sent">Nova</span>`:ligado(r)?`<span class="pill">Vista</span>`:`<span class="pill prog">Ligar</span>`}</div></button>`).join("")}</div>`;
-  $("#back").onclick=renderClients;
+  $("#back").onclick=()=>FR.voltar==="contratos"?renderContratos():renderClients();
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{FR.filtro=b.dataset.f;renderFormularios()});
   m.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast("Link copiado.")));
   m.querySelectorAll("[data-novo]").forEach(b=>b.onclick=async()=>{try{const f=await store.createLink({tipo:b.dataset.novo,geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),f];renderFormularios()}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}});

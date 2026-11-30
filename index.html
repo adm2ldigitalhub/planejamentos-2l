@@ -202,6 +202,7 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .pill.onboarding{border-color:var(--accent);color:var(--accent)}
 .pill.ativo{background:var(--surface2);color:var(--text)}
 .pill.pausado,.pill.encerrado{border-style:dashed}
+.pill.semct{border-color:#e5a13a;color:#e5a13a}
 .rowr{display:flex;gap:10px;align-items:center}
 .rowr .val{font-size:13px;font-weight:600;white-space:nowrap}
 /* seções travadas: aparecem como leitura até clicar em Editar */
@@ -557,7 +558,7 @@ function renderTop(){
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"?"team":"clients";   // "forms" (respostas) fica em Clientes
+  const aba=plan?"plan":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();
 }
@@ -969,11 +970,15 @@ const formURL=t=>location.origin+location.pathname+"#cadastro="+t;
 function renderClients(){
   flushTimers();S.view="clients";S.fichaId=null;renderTop();$("#layer").innerHTML="";
   const all=[...S.clients].sort((a,b)=>(a.name||"").localeCompare(b.name||"","pt-BR"));
-  const counts={live:0,all:all.length,onboarding:0,ativo:0,pausado:0,encerrado:0};
-  all.forEach(c=>{counts[stOf(c)]++;if(live(c))counts.live++});
+  // "Contrato pendente": cliente que não está inativo e não tem contrato de cliente concluído (assinado) no sistema
+  const ctOk=S.admin&&typeof CT!=="undefined"&&!!CT.docs;
+  const pend=c=>ctOk&&stOf(c)!=="encerrado"&&!contratoAssinado(c.id);
+  const counts={live:0,all:all.length,onboarding:0,ativo:0,pausado:0,encerrado:0,semct:0};
+  all.forEach(c=>{counts[stOf(c)]++;if(live(c))counts.live++;if(pend(c))counts.semct++});
   const q=norm(S.cq);
-  const list=all.filter(c=>(S.cfilter==="all"||(S.cfilter==="live"?live(c):stOf(c)===S.cfilter))&&(!q||norm(c.name).includes(q)||norm(S.priv[c.id]?.["razão social"]).includes(q)));
-  const seg=[["live","Ativos e em iniciação"],["onboarding","Em iniciação"],["pausado","Em pausa"],["encerrado","Inativos"],["all","Todos"]]
+  if(S.cfilter==="semct"&&!ctOk)S.cfilter="live";
+  const list=all.filter(c=>(S.cfilter==="all"||(S.cfilter==="semct"?pend(c):S.cfilter==="live"?live(c):stOf(c)===S.cfilter))&&(!q||norm(c.name).includes(q)||norm(S.priv[c.id]?.["razão social"]).includes(q)));
+  const seg=[["live","Ativos e em iniciação"],["onboarding","Em iniciação"],["pausado","Em pausa"],["encerrado","Inativos"],["all","Todos"],...(ctOk?[["semct","Contrato pendente"]]:[])]
     .map(([k,t])=>`<button data-f="${k}" aria-pressed="${S.cfilter===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const m=$("#main");
   m.innerHTML=`
@@ -989,10 +994,12 @@ function renderClients(){
       :!list.length?`<div class="empty">Nenhum cliente nesse filtro.</div>`
       :list.map(c=>{const st=stOf(c);
         return `<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.name)}</div><div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div></div>
-          <div class="rowr"><span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
+          <div class="rowr">${pend(c)?`<span class="pill semct" title="Nenhum contrato assinado no sistema. Gere ou anexe o PDF na ficha.">Contrato pendente</span>`:""}<span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
-  const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios();
+  const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios("clients");
+  // contratos ainda não carregados: busca uma vez e redesenha com o aviso de contrato pendente
+  if(S.admin&&typeof CT!=="undefined"&&!CT.docs&&!S.ctLoading){S.ctLoading=true;carregarDocs().then(()=>{if(S.view==="clients")renderClients()}).catch(e=>console.error(e)).finally(()=>{S.ctLoading=false})}
   const qi=$("#cq");if(qi)qi.oninput=e=>{S.cq=e.target.value;const pos=e.target.selectionStart;renderClients();const n=$("#cq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{S.cfilter=b.dataset.f;renderClients()});
   m.querySelectorAll(".row").forEach(b=>b.onclick=()=>openFicha(b.dataset.id));
@@ -1071,8 +1078,8 @@ function renderFicha(){
     </section>
 
     <section class="sec">
-      <div class="sechead"><h2>Contratos</h2><span class="lock">Só administrador</span>
-        <div class="right"><button class="btn primary small" id="genContract">Gerar contrato</button></div></div>
+      <div class="sechead"><h2>Contratos</h2><span id="ctStatusCli"></span>
+        <div class="right"><label class="btn ghost small" style="cursor:pointer">Anexar contrato assinado (PDF)<input type="file" accept=".pdf,application/pdf" id="anexoCli" hidden></label><button class="btn primary small" id="genContract">Gerar contrato</button></div></div>
       <details><summary class="hint" style="cursor:pointer">Conferir os dados que vão para o contrato <button class="btn ghost small" id="copyAll" style="margin-left:8px">Copiar tudo</button></summary><div id="d4" style="margin-top:10px">${d4HTML(c,p)}</div></details>
       <div id="docsCli"></div>
     </section>`:""}

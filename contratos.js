@@ -194,7 +194,8 @@ async function renderContratos(){
     ${DOCS.demo?`<div class="banner">Modo demonstração: os contratos ficam só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Contratos</h1>
       <p class="sub">${counts.andamento} em andamento${parados?` · ${parados} parado${parados>1?"s":""} há 5 dias ou mais`:""}</p></div>
-      <button class="btn ghost" id="ctModelos">Modelos</button><button class="btn primary" id="ctNovo">Novo documento</button></div>
+      <button class="btn ghost" id="ctModelos">Modelos</button><button class="btn ghost" id="ctNovo">Novo documento</button>
+      <button class="btn primary" id="ctForm">Enviar formulário${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button></div>
     ${all.length?`<div class="tools"><input class="search" id="ctq" type="search" placeholder="Buscar por nome" value="${esc(CT.q)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
       !all.length?`<div class="empty"><strong>Nenhum documento ainda</strong>${CT.modelos.length?"Clique em Novo documento.":"Comece em <b>Modelos</b>: suba os arquivos .docx dos contratos uma vez só."}</div>`
@@ -204,6 +205,7 @@ async function renderContratos(){
           <div class="rowr">${pillDoc(d)}</div></button>`).join("")
     }</div>`;
   $("#ctNovo").onclick=()=>novoDocModal();
+  $("#ctForm").onclick=()=>renderFormularios("contratos");
   $("#ctModelos").onclick=modelosModal;
   const qi=$("#ctq");if(qi)qi.oninput=e=>{CT.q=e.target.value;const pos=e.target.selectionStart;renderContratos();const n=$("#ctq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.filtro=b.dataset.f;renderContratos()});
@@ -391,6 +393,9 @@ function docModal(d){
 }
 
 /* ---------- na ficha do cliente ---------- */
+// cliente com contrato assinado = tem contrato de cliente concluído (gerado e assinado aqui, ou PDF anexado)
+function contratoAssinado(cid){return (CT.docs||[]).some(d=>d.client_id===cid&&d.tipo==="cliente"&&d.status==="concluido")}
+
 async function fichaContratos(c){
   const box=$("#docsCli");if(!box)return;
   if(!CT.docs){box.innerHTML=`<p class="hint">Carregando contratos…</p>`;try{await carregarDocs()}catch(e){box.innerHTML=`<p class="hint">Não foi possível carregar os contratos.</p>`;return}}
@@ -400,4 +405,22 @@ async function fichaContratos(c){
     :`<p class="hint" style="margin-top:12px">Nenhum contrato gerado ainda para este cliente.</p>`;
   $("#docsCli").querySelectorAll("[data-doc]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(d=>d.id===b.dataset.doc)));
   const g=$("#genContract");if(g)g.onclick=async()=>{if(!CT.modelos)await carregarDocs();novoDocModal({tipo:"cliente",client_id:c.id,campos:camposDoCliente(c)})};
+  const st=$("#ctStatusCli");if(st)st.innerHTML=contratoAssinado(c.id)?`<span class="pill ativo">Contrato assinado</span>`:`<span class="pill semct">Contrato pendente</span>`;
+  // contrato assinado fora do sistema (D4Sign, papel): sobe o PDF e o cliente passa a contar como assinado
+  const ax=$("#anexoCli");if(ax)ax.onchange=async e=>{
+    const file=e.target.files[0];e.target.value="";if(!file)return;
+    const p=S.priv[c.id]||{};
+    const data=prompt("Data em que o contrato foi assinado (DD/MM/AAAA):",p["data da assinatura"]?brDate(p["data da assinatura"]):"");if(data===null)return;
+    const iso=/^\d{2}\/\d{2}\/\d{4}$/.test(data.trim())?data.trim().split("/").reverse().join("-"):"";
+    try{
+      let x=await DOCS.salvar({tipo:"cliente",client_id:c.id,colaborador_id:null,parte:p["razão social"]||c.name,status:"concluido",arquivos:[],historico:[],
+        campos:{"razão social":p["razão social"]||c.name,"CNPJ contratante":p["CNPJ contratante"]||"","data da assinatura":iso,anexado:"1"}});
+      const nome=`Contrato de cliente - ${c.name} - assinado.pdf`,path=await DOCS.subir(x.id,nome,file);
+      x.arquivos=[{etapa:"concluido",nome,path,em:new Date().toISOString()}];historicoAdd(x,"concluido","Contrato assinado anexado");
+      try{await arquivarNoDrive(x,x.arquivos[0],file)}catch(err){console.warn("Drive do adm:",err)}
+      x=await DOCS.salvar(x);CT.docs=[x,...CT.docs];
+      if(iso&&!p["data da assinatura"])savePriv(c.id,"data da assinatura",iso);
+      toast("Contrato anexado. O cliente não aparece mais como pendente.");fichaContratos(c);
+    }catch(err){console.error(err);toast("Não foi possível anexar: "+(err.message||err),8000)}
+  };
 }
