@@ -102,7 +102,7 @@ function linkColabHTML(c){
   const f=(FR.links||[]).filter(x=>x.colaborador_id===c.id).pop();
   if(f&&!f.submitted_at)return`<p class="hint" style="margin:-4px 0 10px">Aguardando ${esc(c.nome.split(" ")[0])} responder. O link funciona uma vez só.</p>
     <div class="linkbox"><input class="in" readonly value="${esc(urlForm(f.token))}"><button class="btn primary small" id="cfCopy">Copiar link</button></div>`;
-  return`${f?`<p class="hint" style="margin:-4px 0 10px">Respondeu em ${new Date(f.submitted_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}. Os dados já estão no cadastro acima.</p>`:`<p class="hint" style="margin:-4px 0 10px">Mande o link para a pessoa preencher CPF, CNPJ, endereço, nascimento, contato de emergência e Pix. As respostas entram direto aqui.</p>`}
+  return`${f?`<p class="hint" style="margin:-4px 0 10px">Respondeu em ${new Date(f.submitted_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}. Os dados já estão no cadastro acima.</p>`:`<p class="hint" style="margin:-4px 0 10px">Mande o link para a pessoa preencher CPF, CNPJ, endereço, contato de emergência e Pix. As respostas entram direto aqui.</p>`}
     <button class="btn ${f?"ghost":"primary"} small" id="cfNovo">${f?"Gerar link novo":"Gerar link do formulário"}</button>`;
 }
 async function bindLinkColab(c){
