@@ -222,3 +222,21 @@ insert into storage.buckets (id, name, public) values ('contratos','contratos', 
 drop policy if exists "contratos admin" on storage.objects;
 create policy "contratos admin" on storage.objects for all to authenticated
   using (bucket_id = 'contratos' and has_perm('contratos')) with check (bucket_id = 'contratos' and has_perm('contratos'));
+
+-- ===== COLABORADORES (aba Equipe; dados pessoais, só para quem tem "contratos") =====
+create table if not exists colaboradores (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  cargo text not null default '',
+  setor text not null default '',
+  admissao date,
+  tipo_contrato text not null default 'PJ',
+  status text not null default 'ativo',
+  dados jsonb not null default '{}',   -- CPF, CNPJ, razão social, endereço, telefone, nascimento, emergência, valor mensal...
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+alter table colaboradores enable row level security;
+drop policy if exists "admin" on colaboradores;
+create policy "admin" on colaboradores for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
+alter table documentos add column if not exists colaborador_id uuid references colaboradores(id) on delete set null;

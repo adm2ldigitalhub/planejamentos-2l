@@ -78,6 +78,10 @@ const DOCS=(()=>{
       async subir(docId,nome,blob){const path=`docs/${docId}/${Date.now()}-${nome.replace(/[^\w.\-]+/g,"_")}`;
         ok(await B().upload(path,blob,{contentType:blob.type||"application/octet-stream"}));return path},
       async link(path,nome){return ok(await B().createSignedUrl(path,300,{download:nome||true})).signedUrl},
+      async colabs(){return ok(await sb.from("colaboradores").select("*").order("nome"))},
+      async salvarColab(c){const{id,...row}=c;row.atualizado_em=new Date().toISOString();
+        return ok(await(id?sb.from("colaboradores").update(row).eq("id",id):sb.from("colaboradores").insert(row)).select().single())},
+      async excluirColab(id){ok(await sb.from("colaboradores").delete().eq("id",id))},
       async pdf(nome,base64){const{data,error}=await sb.functions.invoke("esteira-drive",{body:{acao:"pdf",nome,base64}});
         if(error){let m=error.message||"";try{const j=await error.context.json();m=j.error||j.erro||m}catch(_){}throw new Error(m)}
         if(data?.error)throw new Error(data.error);return data.base64}
@@ -99,6 +103,9 @@ const DOCS=(()=>{
     async excluir(d){const x=db();x.d=x.d.filter(o=>o.id!==d.id);put(x)},
     async subir(docId,nome,blob){const path=`docs/${docId}/${Date.now()}-${nome}`;await keep(path,blob);return path},
     async link(path){const b=await get(path);return b?URL.createObjectURL(b):""},
+    async colabs(){return(db().c||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"))},
+    async salvarColab(c){const x=db();x.c=x.c||[];c={...c,atualizado_em:new Date().toISOString()};if(!c.id){c.id=rid("p");x.c.push(c)}else x.c=x.c.map(o=>o.id===c.id?c:o);put(x);return c},
+    async excluirColab(id){const x=db();x.c=(x.c||[]).filter(o=>o.id!==id);put(x)},
     async pdf(){throw new Error("O PDF precisa do Supabase e do script do Google (não funciona no modo demonstração).")}
   };
 })();
@@ -150,8 +157,8 @@ function mensagemDoc(d){
 }
 
 /* ---------- estado e utilidades ---------- */
-const CT={docs:null,modelos:null,filtro:"andamento",q:""};
-async function carregarDocs(){[CT.docs,CT.modelos]=await Promise.all([DOCS.lista(),DOCS.modelos()]);return CT.docs}
+const CT={docs:null,modelos:null,colabs:null,filtro:"andamento",q:"",efiltro:"ativo",eq:"",colabId:null};
+async function carregarDocs(){[CT.docs,CT.modelos,CT.colabs]=await Promise.all([DOCS.lista(),DOCS.modelos(),DOCS.colabs()]);return CT.docs}
 const modeloAtual=tipo=>(CT.modelos||[]).find(m=>m.tipo===tipo);
 const diasDesde=iso=>Math.floor((Date.now()-new Date(iso))/864e5);
 const quando=iso=>{const n=diasDesde(iso);return n<=0?"hoje":n===1?"ontem":`há ${n} dias`};
@@ -191,7 +198,7 @@ async function renderContratos(){
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.filtro=b.dataset.f;renderContratos()});
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(d=>d.id===b.dataset.id)));
 }
-const voltarDeDoc=()=>{if(S.view==="ficha"&&S.fichaId)renderFicha();else renderContratos()};
+const voltarDeDoc=()=>{if(S.view==="ficha"&&S.fichaId)renderFicha();else if(S.view==="colab"&&CT.colabId)renderColab();else if(S.view==="equipe")renderEquipe();else renderContratos()};
 
 /* ---------- modelos ---------- */
 function modelosModal(){
@@ -240,7 +247,8 @@ function campoHTML([k,label,o],v){
   return`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}${req}</span><input class="in" data-c="${esc(k)}" type="${o.date?"date":"text"}" ${o.mask?`data-mask="${o.mask}" inputmode="numeric"`:o.money?'inputmode="decimal"':""} value="${esc(v)}"></label>`;
 }
 function novoDocModal(pre={},doc=null){
-  let tipo=doc?.tipo||pre.tipo||"cliente",campos={...(doc?.campos||pre.campos||{})},clientId=doc?.client_id||pre.client_id||null;
+  let tipo=doc?.tipo||pre.tipo||"cliente",campos={...(doc?.campos||pre.campos||{})},clientId=doc?.client_id||pre.client_id||null,colabId=doc?.colaborador_id||pre.colaborador_id||null;
+  const deColab=t=>["prestador","encerramento","comodato"].includes(t);
   const w=modal(`<h2>${doc?"Editar dados e gerar de novo":"Novo documento"}</h2><div id="ndBody"></div>
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ndCancel">Cancelar</button><button class="btn primary" id="ndGo">Gerar documento</button></div>`);
   $(".sheet",w).style.maxWidth="760px";
@@ -253,15 +261,18 @@ function novoDocModal(pre={},doc=null){
       ${!m?`<div class="banner">Ainda não tem modelo para este documento. Suba o .docx em <b>Contratos &gt; Modelos</b>.</div>`:""}
       ${!doc&&(tipo==="cliente"||tipo==="rescisao")?`<label class="field"><span>Cliente</span><select class="in" id="ndCli"><option value="">Escolher…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${c.id===clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
         <p class="hint">Os dados vêm da ficha do cliente. Se faltar algo, complete aqui ou na ficha.</p></label>`:""}
-      ${!doc&&tipo==="encerramento"&&prestadores.length?`<label class="field"><span>Puxar dados de um contrato de colaborador</span><select class="in" id="ndPrest"><option value="">Escolher…</option>${prestadores.map(d=>`<option value="${d.id}">${esc(d.parte)}</option>`).join("")}</select></label>`:""}
+      ${!doc&&deColab(tipo)&&(CT.colabs||[]).length?`<label class="field"><span>Colaborador</span><select class="in" id="ndColab"><option value="">Escolher…</option>${CT.colabs.map(c=>`<option value="${c.id}" ${c.id===colabId?"selected":""}>${esc(c.nome)}</option>`).join("")}</select>
+        <p class="hint">Os dados vêm do cadastro em Equipe. Se faltar algo, complete aqui ou no cadastro.</p></label>`:""}
+      ${!doc&&tipo==="encerramento"&&!colabId&&prestadores.length?`<label class="field"><span>Ou puxar dados de um contrato de colaborador</span><select class="in" id="ndPrest"><option value="">Escolher…</option>${prestadores.map(d=>`<option value="${d.id}">${esc(d.parte)}</option>`).join("")}</select></label>`:""}
       <div class="grid2">${t.campos.map(c=>campoHTML(c,campos[c[0]])).join("")}</div>
       ${tipo==="cliente"?`<p class="hint">Planos Media e Master: a quantidade de vídeos já sai com "(somente edição)". Mantenha a taxa em 750,00 mesmo quando for dispensada; a dispensa vai na condição.</p>`:""}
     </div>`;
-    const ti=$("#ndTipo",w);if(ti)ti.onchange=()=>{ler();tipo=ti.value;pinta()};
+    const ti=$("#ndTipo",w);if(ti)ti.onchange=()=>{ler();tipo=ti.value;const c=(CT.colabs||[]).find(x=>x.id===colabId);if(c&&deColab(tipo))campos={...camposDoColab(c,tipo),...Object.fromEntries(Object.entries(campos).filter(([,v])=>v))};pinta()};
     const ci=$("#ndCli",w);if(ci)ci.onchange=()=>{clientId=ci.value||null;const c=S.clients.find(x=>x.id===clientId);
       if(c){const v=camposDoCliente(c);if(tipo==="rescisao"){for(const k of["razão social","CNPJ contratante","nome do representante legal","CPF do representante legal"])campos[k]=v[k];
         const orig=(CT.docs||[]).find(d=>d.client_id===c.id&&d.tipo==="cliente"&&d.status!=="cancelado");if(orig)campos["data de celebração do contrato original"]=orig.campos["data da assinatura"]||""}
         else campos={...campos,...v}}pinta()};
+    const co=$("#ndColab",w);if(co)co.onchange=()=>{colabId=co.value||null;const c=(CT.colabs||[]).find(x=>x.id===colabId);if(c)campos={...campos,...camposDoColab(c,tipo)};pinta()};
     const pr=$("#ndPrest",w);if(pr)pr.onchange=()=>{const d=prestadores.find(x=>x.id===pr.value);if(d){campos["nome do prestador"]=d.campos["nome ou razão social do prestador"];campos["CNPJ do prestador"]=d.campos["CNPJ do prestador"];campos["data de celebração do contrato original"]=d.campos["data da assinatura"]}pinta()};
     w.querySelectorAll("input[data-mask]").forEach(el=>el.addEventListener("input",()=>{const v=mask(el.dataset.mask,el.value);if(v!==el.value)el.value=v}));
     w.querySelectorAll("input[inputmode=decimal]").forEach(el=>el.addEventListener("blur",()=>{if(el.value.trim())el.value=money(el.value)}));
@@ -279,7 +290,7 @@ function novoDocModal(pre={},doc=null){
     const b=$("#ndGo",w);b.disabled=true;b.textContent="Gerando…";
     try{
       const parte=campos["razão social"]||campos["nome ou razão social do prestador"]||campos["nome do prestador"]||campos["nome do colaborador"]||"";
-      let d=doc?{...doc,campos,parte,modelo_id:m.id}:{tipo,client_id:clientId,parte,campos,modelo_id:m.id,status:"gerado",arquivos:[],historico:[]};
+      let d=doc?{...doc,campos,parte,modelo_id:m.id}:{tipo,client_id:deColab(tipo)?null:clientId,colaborador_id:deColab(tipo)?colabId:null,parte,campos,modelo_id:m.id,status:"gerado",arquivos:[],historico:[]};
       if(!d.id)d=await DOCS.salvar(d);
       const blob=await montarDocx(m,tipo,campos),nome=nomeArquivo(d,"docx");
       const path=await DOCS.subir(d.id,nome,blob);
@@ -329,6 +340,7 @@ function docModal(d){
       ${d.status==="gerado"?`<button class="btn danger small" id="dDel">Excluir</button>`:d.status!=="cancelado"&&d.status!=="concluido"?`<button class="btn danger small" id="dCan">Cancelar documento</button>`:""}
       ${["gerado","enviado"].includes(d.status)?`<button class="btn ghost small" id="dEdit">Editar dados</button>`:""}
       ${d.client_id&&S.view!=="ficha"?`<button class="btn ghost small" id="dFicha">Abrir ficha do cliente</button>`:""}
+      ${d.colaborador_id&&S.view!=="colab"?`<button class="btn ghost small" id="dColab">Abrir cadastro do colaborador</button>`:""}
       <span class="spacer"></span><button class="btn primary" id="dOk">Fechar</button></div>`);
   const fechar=()=>{w.remove();voltarDeDoc()};
   const salvar=async(msg)=>{try{const n=await DOCS.salvar(d);Object.assign(d,n);CT.docs=[d,...CT.docs.filter(x=>x.id!==d.id)];if(msg)toast(msg)}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000);throw e}};
@@ -355,6 +367,7 @@ function docModal(d){
     catch(err){console.error(err);toast("Não foi possível subir o PDF: "+(err.message||err),8000)}});
   $("#dEdit",w)&&($("#dEdit",w).onclick=()=>{w.remove();novoDocModal({},d)});
   $("#dFicha",w)&&($("#dFicha",w).onclick=()=>{w.remove();openFicha(d.client_id)});
+  $("#dColab",w)&&($("#dColab",w).onclick=()=>{w.remove();abrirColab(d.colaborador_id)});
   $("#dCan",w)&&($("#dCan",w).onclick=async()=>{if(!confirm("Cancelar este documento? Ele fica guardado como cancelado."))return;historicoAdd(d,"cancelado");await salvar("Documento cancelado.");w.remove();docModal(d)});
   $("#dDel",w)&&($("#dDel",w).onclick=async()=>{if(!confirm("Excluir este documento e o arquivo gerado? Não dá para desfazer."))return;
     try{await DOCS.excluir(d);CT.docs=CT.docs.filter(x=>x.id!==d.id);w.remove();toast("Documento excluído.");voltarDeDoc()}catch(e){toast("Não foi possível excluir.")}});
