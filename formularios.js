@@ -2,7 +2,7 @@
    Tudo que clientes e colaboradores respondem chega aqui. Respostas de link pessoal já entram
    na ficha; as do link geral chegam sem vínculo e você liga ao cliente ou colaborador certo. */
 const FR={lista:null,links:null,filtro:"novas",voltar:"clients"};
-const urlForm=t=>location.origin+location.pathname+"#cadastro="+t;
+const urlForm=t=>formURL(t);   // mesmo formato do link da ficha (integracao/#token)
 const nomeResposta=r=>{const d=r.dados||{};return d["nome da loja"]||d["nome completo"]||d["nome fantasia"]||d["razão social"]||"(sem nome)"};
 const novas=()=>(FR.lista||[]).filter(r=>!r.visto_em).length;
 

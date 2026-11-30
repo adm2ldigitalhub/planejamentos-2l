@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Planejamentos · 2L Digital Hub</title>
+<meta name="description" content="Sistema interno da 2L Digital Hub: planejamentos, clientes, contratos e equipe.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="2L Digital Hub">
+<meta property="og:title" content="2L Core · 2L Digital Hub">
+<meta property="og:description" content="Sistema interno da 2L Digital Hub: planejamentos, clientes, contratos e equipe.">
+<meta property="og:image" content="https://adm2ldigitalhub.github.io/planejamentos-2l/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗓️</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -991,7 +1001,8 @@ function savePriv(cid,k,v){
   });
 }
 const saveClientSoon=c=>saveSoon("client:"+c.id,()=>store.saveClient({...c}));
-const formURL=t=>location.origin+location.pathname+"#cadastro="+t;
+// link que vai para o cliente: passa pela página integracao/, que mostra a prévia bonita no WhatsApp e abre o formulário
+const formURL=t=>location.origin+location.pathname.replace(/[^/]*$/,"")+"integracao/#"+t;
 
 function renderClients(){
   flushTimers();S.view="clients";S.fichaId=null;renderTop();$("#layer").innerHTML="";
