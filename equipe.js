@@ -1,7 +1,8 @@
 /* =================== EQUIPE (colaboradores) ===================
    Cadastro da equipe com os contratos de cada pessoa. Dados pessoais: só quem tem "Valores e contratos".
    Usa o motor de documentos de contratos.js. */
-const CARGOS=["SOCIAL MEDIA","GESTOR DE TRÁFEGO","DESIGNER GRÁFICO","EDITOR DE VÍDEO","FILMMAKER","DIRETOR"];
+const CARGOS=["SOCIAL MEDIA","COORDENADORA CRIATIVA","DESIGNER JÚNIOR","DESIGNER PLENO","DESIGNER SÊNIOR","EDITOR DE VÍDEO JÚNIOR","EDITOR DE VÍDEO PLENO","EDITOR DE VÍDEO SÊNIOR",
+  "GESTOR DE TRÁFEGO JÚNIOR","GESTOR DE TRÁFEGO PLENO","COORDENADOR DE TRÁFEGO PAGO","DIRETOR DE TRÁFEGO PAGO","FILMMAKER PLENO","COORDENADOR AUDIOVISUAL","DIRETOR DE OPERAÇÕES"];
 const TIPOS_CONTRATO=["PJ","Estágio","CLT","Freelancer"];
 const COL_ST={ativo:"Ativo",desligado:"Desligado"};
 // campos guardados em "dados"
@@ -17,7 +18,7 @@ const COL_CAMPOS=[
   ["emergencia","Contato de emergência",{wide:1}],
   ["pix","Chave Pix",{}],
   ["valor","Valor mensal (R$)",{money:1}]];
-const funcaoDoCargo=c=>{c=norm(c);return/social/.test(c)?"SOCIAL MEDIA":/trafego/.test(c)?"GESTOR DE TRÁFEGO":/film/.test(c)?"FILMMAKER":/design|editor|edic/.test(c)?"EDITOR/DESIGNER":""};
+const funcaoDoCargo=c=>{c=norm(c);return/social/.test(c)?"SOCIAL MEDIA":/trafego/.test(c)?"GESTOR DE TRÁFEGO":/film|audiovisual/.test(c)?"FILMMAKER":/design|editor|edic/.test(c)?"EDITOR/DESIGNER":""};
 const hojeISO=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 function camposDoColab(c,tipo){
   const d=c.dados||{},nome=d.razao||c.nome;
@@ -32,7 +33,7 @@ const docsDoColab=id=>(CT.docs||[]).filter(d=>d.colaborador_id===id);
 function contratoDoColab(c){
   const ds=docsDoColab(c.id).filter(d=>d.tipo==="prestador"&&d.status!=="cancelado");
   if(ds.length)return ds.some(d=>d.status==="concluido")?"contrato assinado":"contrato "+DOC_ST[ds[0].status].toLowerCase();
-  return c.dados?.contrato_fora?"contrato fora do sistema (anexar)":"sem contrato";
+  return c.dados?.contrato_fora?"contrato assinado fora do sistema (anexar o PDF)":"⚠ contrato pendente";
 }
 
 async function renderEquipe(){
@@ -48,7 +49,7 @@ async function renderEquipe(){
   m.innerHTML=`
     ${DOCS.demo?`<div class="banner">Modo demonstração: a equipe fica só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
-      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${semContrato?` · ${semContrato} sem contrato no sistema`:""}</p></div>
+      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
       <button class="btn primary" id="eqNovo">Novo colaborador</button></div>
     ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome ou cargo" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum colaborador cadastrado</strong>Clique em Novo colaborador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`

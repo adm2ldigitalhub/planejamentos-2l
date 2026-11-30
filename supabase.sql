@@ -283,7 +283,7 @@ begin
   -- link geral: no máximo 30 respostas por hora (evita abuso)
   if f.geral and (select count(*) from form_respostas where token = t and criado_em > now() - interval '1 hour') >= 30 then return false; end if;
   ks := case when f.tipo = 'colaborador' then array['nome completo','CPF','data de nascimento','telefone','e-mail','endereço','cidade','estado','CEP',
-              'CNPJ','razão social','contato de emergência','chave pix']
+              'CNPJ','razão social','contato de emergência','parentesco de emergência','telefone de emergência','chave pix']
          else array['nome da loja','razão social','CNPJ contratante','nome fantasia','endereço','cidade','estado','CEP',
               'nome do representante legal','CPF do representante legal','e-mail do representante','data de nascimento',
               'nome do financeiro','contato do financeiro'] end;
@@ -297,7 +297,7 @@ begin
     d := jsonb_strip_nulls(jsonb_build_object(
       'cpf', clean->>'CPF', 'nascimento', clean->>'data de nascimento', 'telefone', clean->>'telefone', 'email', clean->>'e-mail',
       'endereco', nullif(concat_ws(', ', nullif(clean->>'endereço',''), nullif(concat_ws('/', nullif(clean->>'cidade',''), nullif(clean->>'estado','')),''), 'CEP ' || nullif(clean->>'CEP','')),''),
-      'cnpj', nullif(clean->>'CNPJ',''), 'razao', nullif(clean->>'razão social',''), 'emergencia', clean->>'contato de emergência', 'pix', nullif(clean->>'chave pix','')));
+      'cnpj', nullif(clean->>'CNPJ',''), 'razao', nullif(clean->>'razão social',''), 'emergencia', nullif(concat_ws(' ', nullif(clean->>'contato de emergência',''), '(' || nullif(clean->>'parentesco de emergência','') || ')', nullif(clean->>'telefone de emergência','')),''), 'pix', nullif(clean->>'chave pix','')));
     update colaboradores set dados = dados || d, atualizado_em = now() where id = f.colaborador_id;
   end if;
   if not f.geral then update client_forms set submitted_at = now() where token = t; end if;

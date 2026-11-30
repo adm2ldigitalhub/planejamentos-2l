@@ -887,12 +887,16 @@ const F_COLAB=[
   ["endereço","Endereço (rua, número e bairro)",{req:1,wide:1}],
   ["cidade","Cidade",{req:1}],
   ["estado","Estado (UF)",{req:1,mask:"uf"}],
-  ["CEP","CEP",{req:1,mask:"cep"}],
-  ["contato de emergência","Contato de emergência (nome e telefone)",{req:1,wide:1}]];
+  ["CEP","CEP",{req:1,mask:"cep"}]];
+// contato de emergência: fica só no cadastro interno (não vai para o contrato)
+const F_COLAB_EMERG=[
+  ["contato de emergência","Nome da pessoa",{req:1,wide:1}],
+  ["parentesco de emergência","Parentesco (mãe, pai, cônjuge…)",{req:1}],
+  ["telefone de emergência","Telefone/WhatsApp dessa pessoa",{req:1,mask:"phone",type:"tel"}]];
 const F_COLAB_PJ=[
   ["CNPJ","CNPJ (MEI ou empresa)",{mask:"cnpj"}],
   ["razão social","Razão social (só se a empresa não estiver no seu nome)",{wide:1}],
-  ["chave pix","Chave Pix para pagamento",{wide:1}]];
+  ["chave pix","Chave Pix para pagamento",{req:1,wide:1}]];
 
 const digits=s=>String(s||"").replace(/\D/g,"");
 function mask(kind,v){
@@ -1187,7 +1191,7 @@ async function renderPublicForm(token){
   const colab=info.tipo==="colaborador";
   // o formulário vai em etapas: cada etapa confere os próprios campos antes de seguir
   const ETAPAS=colab?[
-      {nome:"Dados pessoais",secs:[["Dados pessoais",F_COLAB]]},
+      {nome:"Dados pessoais",secs:[["Dados pessoais",F_COLAB],["Contato de emergência",F_COLAB_EMERG]]},
       {nome:"Empresa e pagamento",secs:[["Empresa e pagamento",F_COLAB_PJ]]}]
     :[{nome:"Dados da empresa",secs:[...(info.geral?[["Sua loja",F_LOJA]]:[]),["Dados da empresa",F_EMPRESA]]},
       {nome:"Representante e financeiro",secs:[["Representante legal",F_REPR],["Responsável financeiro",F_FIN]]}];
