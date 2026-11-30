@@ -219,6 +219,7 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .pill.ativo{background:var(--surface2);color:var(--text)}
 .pill.pausado,.pill.encerrado{border-style:dashed}
 .pill.semct{border-color:#e5a13a;color:#e5a13a}
+.pill.parc{border-style:dashed;color:var(--muted)}
 .rowr{display:flex;gap:10px;align-items:center}
 .rowr .val{font-size:13px;font-weight:600;white-space:nowrap}
 /* seções travadas: aparecem como leitura até clicar em Editar */
@@ -1009,9 +1010,11 @@ function renderClients(){
   const all=[...S.clients].sort((a,b)=>(a.name||"").localeCompare(b.name||"","pt-BR"));
   // "Contrato pendente": cliente que não está inativo e não tem contrato de cliente concluído (assinado) no sistema
   const ctOk=S.admin&&typeof CT!=="undefined"&&!!CT.docs;
-  const pend=c=>ctOk&&stOf(c)!=="encerrado"&&!contratoAssinado(c.id);
-  const counts={live:0,all:all.length,onboarding:0,ativo:0,pausado:0,encerrado:0,semct:0};
-  all.forEach(c=>{counts[stOf(c)]++;if(live(c))counts.live++;if(pend(c))counts.semct++});
+  // parceiro = cliente atendido sem cobrança: não entra como pendente de contrato e aparece separado na contagem
+  const pend=c=>ctOk&&!c.parceiro&&stOf(c)!=="encerrado"&&!contratoAssinado(c.id);
+  const counts={live:0,all:all.length,onboarding:0,ativo:0,pausado:0,encerrado:0,semct:0,parc:0};
+  all.forEach(c=>{counts[stOf(c)]++;if(live(c))counts.live++;if(pend(c))counts.semct++;if(c.parceiro&&live(c))counts.parc++});
+  const pagantes=all.filter(c=>live(c)&&!c.parceiro).length;
   const q=norm(S.cq);
   if(S.cfilter==="semct"&&!ctOk)S.cfilter="live";
   const list=all.filter(c=>(S.cfilter==="all"||(S.cfilter==="semct"?pend(c):S.cfilter==="live"?live(c):stOf(c)===S.cfilter))&&(!q||norm(c.name).includes(q)||norm(S.priv[c.id]?.["razão social"]).includes(q)));
@@ -1022,7 +1025,7 @@ function renderClients(){
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     ${S.adminErr?`<div class="banner">Para liberar os dados de contrato, rode de novo o <b>supabase.sql</b> no Supabase (SQL Editor &gt; New query &gt; Run).</div>`:""}
     <div class="listhead"><div class="grow"><h1>Clientes</h1>
-      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}</p></div>
+      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${counts.parc?` · ${pagantes} ${pagantes===1?"pagante":"pagantes"} e ${counts.parc} ${counts.parc===1?"parceiro":"parceiros"}`:""}</p></div>
       ${S.admin?`<button class="btn ghost" id="frBtn">Respostas recebidas${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button>`:""}
       <button class="btn primary" id="newClient">Novo cliente</button></div>
     ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}"><div class="seg">${seg}</div></div>`:""}
@@ -1031,7 +1034,7 @@ function renderClients(){
       :!list.length?`<div class="empty">Nenhum cliente nesse filtro.</div>`
       :list.map(c=>{const st=stOf(c);
         return `<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.name)}</div><div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div></div>
-          <div class="rowr">${pend(c)?`<span class="pill semct" title="Nenhum contrato assinado no sistema. Gere ou anexe o PDF na ficha.">Contrato pendente</span>`:""}<span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
+          <div class="rowr">${pend(c)?`<span class="pill semct" title="Nenhum contrato assinado no sistema. Gere ou anexe o PDF na ficha.">Contrato pendente</span>`:""}${c.parceiro?`<span class="pill parc" title="Atendido sem cobrança">Parceiro</span>`:""}<span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
   const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios("clients");
@@ -1073,6 +1076,7 @@ function renderFicha(){
         <label class="field"><span>Artes por mês</span><input class="in" id="kArt" type="number" min="0" value="${+c.arts||0}"></label>
         <label class="toggle"><span>Tráfego pago</span><input type="checkbox" id="kTraf" ${c.traffic?"checked":""}></label>
         <label class="toggle"><span>Social media</span><input type="checkbox" id="kSoc" ${c.social?"checked":""}></label>
+        <label class="toggle"><span>Cliente parceiro (sem cobrança)</span><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}></label>
         <label class="field"><span>Início do contrato</span><input class="in" id="kStart" type="date" value="${esc(c.start_date||"")}"></label>
         ${gEnabled()?`<label class="field"><span>Outros nomes na agenda (opcional)</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
         <label class="field wide"><span>Observações do pacote</span><textarea class="in" id="kNotes" rows="2" placeholder="Ex.: artes só de datas comemorativas, vídeos só edição…">${esc(c.pkg_notes||"")}</textarea></label>
@@ -1141,6 +1145,7 @@ function bindFicha(c){
   $("#kVid").onchange=$("#kArt").onchange=()=>renderFicha();
   $("#kTraf").onchange=chg(()=>{c.traffic=$("#kTraf").checked},true);
   $("#kSoc").onchange=chg(()=>{c.social=$("#kSoc").checked},true);
+  $("#kParc").onchange=chg(()=>{c.parceiro=$("#kParc").checked},true);
   $("#kStart").onchange=chg(()=>{c.start_date=$("#kStart").value||null},true);
   const kc=$("#kCal");if(kc)kc.oninput=()=>{c.calendar_name=kc.value.trim();saveClientSoon(c)};
   $("#kNotes").oninput=e=>{c.pkg_notes=e.target.value;saveClientSoon(c)};

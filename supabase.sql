@@ -17,6 +17,7 @@ alter table clients add column if not exists status text default 'ativo';  -- on
 alter table clients add column if not exists due_day int;                  -- dia do vencimento (10, 20, 30…)
 alter table clients add column if not exists start_date date;
 alter table clients add column if not exists pkg_notes text default '';
+alter table clients add column if not exists parceiro boolean not null default false;  -- cliente parceiro: atendido sem cobrança
 
 -- regra: nome do cliente sempre em caixa alta (acentos também)
 create or replace function nome_maiusculo(t text) returns text language sql immutable as $$
