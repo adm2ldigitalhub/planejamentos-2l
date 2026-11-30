@@ -28,20 +28,26 @@ async function script(body: Record<string, unknown>, jwt: string) {
 
 // só quem tem a permissão "esteira" no 2L Core (Ajustes > Acessos) usa esta função
 const jwtDe = (req: Request) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-async function podeUsar(req: Request) {
+async function permsDe(req: Request): Promise<string[]> {
   const sb = admin();
   const { data } = await sb.auth.getUser(jwtDe(req));
   const email = (data?.user?.email || "").toLowerCase();
-  if (!email) return false;
+  if (!email) return [];
   const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
-  return !!t?.perms?.includes("esteira");
+  return t?.perms || [];
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (!(await podeUsar(req))) return json({ erro: "Seu login não tem acesso à esteira." }, 403);
+  const perms = await permsDe(req);
   try {
     const b = await req.json();
+    // contrato .docx -> PDF (aba Contratos do 2L Core)
+    if (b.acao === "pdf") {
+      if (!perms.includes("contratos")) return json({ erro: "Seu login não tem acesso a contratos." }, 403);
+      return json(await script({ acao: "pdf", nome: String(b.nome || "contrato.docx"), base64: b.base64 }, jwtDe(req)));
+    }
+    if (!perms.includes("esteira")) return json({ erro: "Seu login não tem acesso à esteira." }, 403);
     if (b.acao === "pasta") {
       // caminho relativo à pasta do cliente, ex.: "06.CARROS/2026/11.NOVEMBRO/CARROS/VOLKSWAGEN SAVEIRO 2023"
       if (!b.base) throw new Error("Loja sem pasta base no Drive.");

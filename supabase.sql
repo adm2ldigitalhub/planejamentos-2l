@@ -185,3 +185,40 @@ drop policy if exists "equipe apaga artes" on storage.objects;
 create policy "equipe le artes"    on storage.objects for select to authenticated using (bucket_id = 'artes');
 create policy "equipe envia artes" on storage.objects for insert to authenticated with check (bucket_id = 'artes');
 create policy "equipe apaga artes" on storage.objects for delete to authenticated using (bucket_id = 'artes');
+
+-- ===== CONTRATOS (gerados pelo Core, assinados pelo gov.br) =====
+-- doc_modelos: cada .docx enviado em Contratos > Modelos (versões ficam guardadas)
+-- documentos: cada contrato/termo gerado, com a situação e os PDFs assinados
+create table if not exists doc_modelos (
+  id uuid primary key default gen_random_uuid(),
+  tipo text not null,
+  nome text not null default '',
+  path text not null,
+  tokens text[] not null default '{}',
+  criado_em timestamptz not null default now(),
+  criado_por text default ''
+);
+create table if not exists documentos (
+  id uuid primary key default gen_random_uuid(),
+  tipo text not null,
+  client_id uuid references clients(id) on delete set null,
+  parte text not null default '',
+  campos jsonb not null default '{}',
+  modelo_id uuid references doc_modelos(id) on delete set null,
+  status text not null default 'gerado',
+  arquivos jsonb not null default '[]',
+  historico jsonb not null default '[]',
+  obs text not null default '',
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+alter table doc_modelos enable row level security;
+alter table documentos enable row level security;
+drop policy if exists "admin" on doc_modelos;
+drop policy if exists "admin" on documentos;
+create policy "admin" on doc_modelos for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
+create policy "admin" on documentos  for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
+insert into storage.buckets (id, name, public) values ('contratos','contratos', false) on conflict (id) do nothing;
+drop policy if exists "contratos admin" on storage.objects;
+create policy "contratos admin" on storage.objects for all to authenticated
+  using (bucket_id = 'contratos' and has_perm('contratos')) with check (bucket_id = 'contratos' and has_perm('contratos'));

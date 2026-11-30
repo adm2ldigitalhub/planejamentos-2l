@@ -1,0 +1,373 @@
+/* =================== CONTRATOS ===================
+   Gera contratos e termos a partir dos modelos .docx (mesmos campos ${"..."} do D4Sign),
+   guarda cada documento e acompanha a assinatura pelo gov.br (assinador.iti.br).
+   Só quem tem o acesso "Valores e contratos" usa. Os arquivos ficam no bucket privado "contratos". */
+
+const PLANOS_DOC=["PLANO PRESENÇA","PLANO META","PLANO PERFORMANCE","PLANO CRESCIMENTO","PLANO START","PLANO MEDIA","PLANO MASTER"];
+const SERVICOS_DOC=["PRODUÇÃO DE CONTEÚDO","SOCIAL MEDIA","TRÁFEGO PAGO","PRODUÇÃO DE CONTEÚDO & SOCIAL MEDIA","PRODUÇÃO DE CONTEÚDO & TRÁFEGO PAGO","SOCIAL MEDIA & TRÁFEGO PAGO","PRODUÇÃO DE CONTEÚDO & SOCIAL MEDIA & TRÁFEGO PAGO"];
+const FUNCOES_DOC=["SOCIAL MEDIA","GESTOR DE TRÁFEGO","EDITOR/DESIGNER","FILMMAKER"];
+
+// tipos de documento: campos com o MESMO nome usado no modelo (${"nome do campo"})
+const DOC_TIPOS={
+  cliente:{nome:"Contrato de cliente",parte:"cliente",campos:[
+    ["razão social","Razão social",{req:1,wide:1}],
+    ["CNPJ contratante","CNPJ",{req:1,mask:"cnpj"}],
+    ["nome fantasia","Nome fantasia",{vazio:"não possui"}],
+    ["endereço completo contratante","Endereço completo",{req:1,wide:1}],
+    ["nome do representante legal","Representante legal",{req:1,wide:1}],
+    ["CPF do representante legal","CPF do representante",{req:1,mask:"cpf"}],
+    ["nome do plano","Plano",{req:1,list:PLANOS_DOC}],
+    ["serviços inclusos","Serviços inclusos",{req:1,list:SERVICOS_DOC,wide:1}],
+    ["quantidade de vídeos","Vídeos por mês",{req:1}],
+    ["quantidade de artes","Artes por mês",{req:1}],
+    ["valor mensal do plano","Valor mensal (R$)",{req:1,money:1}],
+    ["dia de vencimento","Dia de vencimento",{req:1,list:[5,10,15,20,25,30]}],
+    ["forma de pagamento","Forma de pagamento",{req:1,list:D4.pagamento,wide:1}],
+    ["valor da taxa de implementação","Taxa de implementação (R$)",{req:1,money:1}],
+    ["condição da taxa de implementação","Condição da taxa",{req:1,list:D4.condicao,wide:1}],
+    ["prazo de fidelidade","Prazo de fidelidade",{req:1,list:D4.fidelidade}],
+    ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
+  prestador:{nome:"Contrato de colaborador",parte:"colaborador",campos:[
+    ["nome ou razão social do prestador","Nome ou razão social (MEI: nome da pessoa)",{req:1,wide:1}],
+    ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
+    ["nome do responsável","Nome do responsável (MEI: repita o nome)",{req:1,wide:1}],
+    ["CPF do responsável","CPF do responsável",{req:1,mask:"cpf"}],
+    ["endereço do prestador","Endereço completo",{req:1,wide:1}],
+    ["função","Função",{req:1,list:FUNCOES_DOC}],
+    ["valor mensal do prestador","Valor mensal (R$)",{req:1,money:1}],
+    ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
+  encerramento:{nome:"Termo de encerramento de colaborador",parte:"colaborador",campos:[
+    ["nome do prestador","Nome do prestador",{req:1,wide:1}],
+    ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
+    ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
+    ["data efetiva do encerramento","Data do encerramento",{req:1,date:1}]]},
+  rescisao:{nome:"Termo de rescisão de cliente",parte:"cliente",campos:[
+    ["razão social","Razão social",{req:1,wide:1}],
+    ["CNPJ contratante","CNPJ",{req:1,mask:"cnpj"}],
+    ["nome do representante legal","Representante legal",{req:1,wide:1}],
+    ["CPF do representante legal","CPF do representante",{req:1,mask:"cpf"}],
+    ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
+    ["data efetiva da rescisão","Data da rescisão",{req:1,date:1}],
+    ["cláusula de confidencialidade","Cláusula de confidencialidade do contrato original",{req:1,list:["11ª","10ª"]}],
+    ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
+  comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",semTestemunha:true,campos:[
+    ["nome do colaborador","Nome do colaborador",{req:1,wide:1}],
+    ["CPF do colaborador","CPF",{req:1,mask:"cpf"}],
+    ["endereço do colaborador","Endereço completo",{req:1,wide:1}],
+    ...[1,2,3,4,5,6].flatMap(n=>[[`equipamento ${n}`,`Equipamento ${n}`,{}],[`modelo ou série ${n}`,`Modelo ou nº de série ${n}`,{}],[`valor ${n}`,`Valor de mercado ${n} (R$)`,{money:1}]]),
+    ["data da assinatura","Data da assinatura",{req:1,date:1}]]}
+};
+const DOC_ST={gerado:"Gerado",enviado:"Enviado para assinar",parte:"Assinado pela outra parte",l2:"Assinado pela 2L",concluido:"Concluído",cancelado:"Cancelado"};
+const DOC_ORDEM=["gerado","enviado","parte","l2","concluido"];
+const ASSINADOR="https://assinador.iti.br",VALIDADOR="https://validar.iti.gov.br";
+
+/* ---------- dados (Supabase; no modo demonstração fica no navegador) ---------- */
+const DOCS=(()=>{
+  if(!store.demo){
+    const sb=store.sb,ok=({data,error})=>{if(error)throw error;return data},B=()=>sb.storage.from("contratos");
+    return{
+      async modelos(){return ok(await sb.from("doc_modelos").select("*").order("criado_em",{ascending:false}))},
+      async addModelo(tipo,file,tokens){const path=`modelos/${tipo}/${Date.now()}.docx`;
+        ok(await B().upload(path,file,{contentType:file.type||"application/octet-stream"}));
+        return ok(await sb.from("doc_modelos").insert({tipo,nome:file.name,path,tokens}).select().single())},
+      async baixar(path){return ok(await B().download(path))},
+      async lista(){return ok(await sb.from("documentos").select("*").order("atualizado_em",{ascending:false}))},
+      async salvar(d){const{id,...row}=d;row.atualizado_em=new Date().toISOString();
+        return ok(await(id?sb.from("documentos").update(row).eq("id",id):sb.from("documentos").insert(row)).select().single())},
+      async excluir(d){const paths=(d.arquivos||[]).map(a=>a.path);if(paths.length)ok(await B().remove(paths));ok(await sb.from("documentos").delete().eq("id",d.id))},
+      async subir(docId,nome,blob){const path=`docs/${docId}/${Date.now()}-${nome.replace(/[^\w.\-]+/g,"_")}`;
+        ok(await B().upload(path,blob,{contentType:blob.type||"application/octet-stream"}));return path},
+      async link(path,nome){return ok(await B().createSignedUrl(path,300,{download:nome||true})).signedUrl},
+      async pdf(nome,base64){const{data,error}=await sb.functions.invoke("esteira-drive",{body:{acao:"pdf",nome,base64}});
+        if(error){let m=error.message||"";try{const j=await error.context.json();m=j.error||j.erro||m}catch(_){}throw new Error(m)}
+        if(data?.error)throw new Error(data.error);return data.base64}
+    };
+  }
+  // modo demonstração: tudo no navegador (para testar sem Supabase)
+  const K="contratos-demo",files={};
+  const db=()=>{try{return JSON.parse(localStorage.getItem(K))||{m:[],d:[]}}catch(e){return{m:[],d:[]}}};
+  const put=x=>localStorage.setItem(K,JSON.stringify(x));
+  const keep=async(path,blob)=>{files[path]=blob;try{localStorage.setItem("cf:"+path,await blobToDataURL(blob))}catch(e){}};
+  const get=async path=>files[path]||(localStorage.getItem("cf:"+path)?await(await fetch(localStorage.getItem("cf:"+path))).blob():null);
+  return{
+    demo:true,
+    async modelos(){return db().m.slice().reverse()},
+    async addModelo(tipo,file,tokens){const x=db(),m={id:rid("m"),tipo,nome:file.name,path:`modelos/${tipo}/${Date.now()}.docx`,tokens,criado_em:new Date().toISOString()};await keep(m.path,file);x.m.push(m);put(x);return m},
+    async baixar(path){return get(path)},
+    async lista(){return db().d.slice().sort((a,b)=>b.atualizado_em.localeCompare(a.atualizado_em))},
+    async salvar(d){const x=db();d={...d,atualizado_em:new Date().toISOString()};if(!d.id){d.id=rid("d");d.criado_em=d.atualizado_em;x.d.push(d)}else x.d=x.d.map(o=>o.id===d.id?d:o);put(x);return d},
+    async excluir(d){const x=db();x.d=x.d.filter(o=>o.id!==d.id);put(x)},
+    async subir(docId,nome,blob){const path=`docs/${docId}/${Date.now()}-${nome}`;await keep(path,blob);return path},
+    async link(path){const b=await get(path);return b?URL.createObjectURL(b):""},
+    async pdf(){throw new Error("O PDF precisa do Supabase e do script do Google (não funciona no modo demonstração).")}
+  };
+})();
+const blobToB64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)});
+const b64ToBlob=(b64,type)=>{const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type})};
+
+/* ---------- modelo .docx: campos ${"..."} ---------- */
+const Q=`(?:&quot;|"|“|”)`;
+const TOKEN_RE=new RegExp(`\\$\\{${Q}([^&"“”}]+?)${Q}(\\s*:\\s*${Q}assinatura${Q})?\\}`,"g");
+const XML_PARTES=/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
+const xmlEsc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+async function lerModelo(file){
+  const zip=await JSZip.loadAsync(file),tokens=new Set();let quebrados=0;
+  for(const f of zip.file(XML_PARTES)){
+    const x=await f.async("string");let n=0;
+    for(const m of x.matchAll(TOKEN_RE)){n++;if(!m[2])tokens.add(m[1].trim())}
+    const texto=x.replace(/<[^>]+>/g,"");quebrados+=Math.max(0,(texto.match(/\$\{/g)||[]).length-n);
+  }
+  return{tokens:[...tokens],quebrados};
+}
+// valor do campo do jeito que vai escrito no documento
+function textoCampo(o,v){
+  v=String(v??"").trim();
+  if(!v)return o.vazio||"";
+  if(o.date)return/^\d{4}-\d{2}-\d{2}$/.test(v)?brDate(v):v;
+  if(o.money)return"R$ "+money(v);   // o modelo não tem "R$" antes do campo
+  return v;
+}
+async function montarDocx(modelo,tipo,campos){
+  const zip=await JSZip.loadAsync(await DOCS.baixar(modelo.path));
+  const spec=Object.fromEntries(DOC_TIPOS[tipo].campos.map(([k,,o])=>[k,o]));
+  for(const f of zip.file(XML_PARTES)){
+    const x=await f.async("string");
+    zip.file(f.name,x.replace(TOKEN_RE,(m,k,assin)=>assin?"":xmlEsc(textoCampo(spec[k.trim()]||{},campos[k.trim()]))));
+  }
+  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+}
+const nomeArquivo=(d,ext)=>`${DOC_TIPOS[d.tipo].nome} - ${d.parte}`.replace(/[\\/:*?"<>|]+/g," ").trim()+"."+ext;
+
+/* ---------- mensagens prontas do WhatsApp ---------- */
+function mensagemDoc(d){
+  const passo=`1. Acesse ${ASSINADOR} e entre com sua conta gov.br (precisa ser nível prata ou ouro).
+2. Envie o arquivo que mandamos aqui.
+3. Posicione a assinatura na linha acima do seu nome.
+4. Baixe o arquivo assinado e nos envie por aqui.`;
+  if(d.tipo==="encerramento")return`Olá! Segue o termo de encerramento do nosso contrato para assinatura pelo gov.br:\n\n${passo}\n\nFoi um prazer ter você no time. Muito obrigado por tudo e sucesso! 💙`;
+  if(d.tipo==="prestador"||d.tipo==="comodato")return`Olá! Segue o seu ${d.tipo==="comodato"?"termo de comodato dos equipamentos":"contrato com a 2L Digital Hub"} para assinatura pelo gov.br:\n\n${passo}\n\nQualquer dúvida, é só chamar!`;
+  return`Olá! Segue o ${d.tipo==="rescisao"?"termo de rescisão":"contrato da 2L Digital Hub"} para assinatura. A assinatura é feita pelo gov.br, de graça e sem precisar tirar foto de documento:\n\n${passo}\n\nQualquer dúvida, estamos à disposição!`;
+}
+
+/* ---------- estado e utilidades ---------- */
+const CT={docs:null,modelos:null,filtro:"andamento",q:""};
+async function carregarDocs(){[CT.docs,CT.modelos]=await Promise.all([DOCS.lista(),DOCS.modelos()]);return CT.docs}
+const modeloAtual=tipo=>(CT.modelos||[]).find(m=>m.tipo===tipo);
+const diasDesde=iso=>Math.floor((Date.now()-new Date(iso))/864e5);
+const quando=iso=>{const n=diasDesde(iso);return n<=0?"hoje":n===1?"ontem":`há ${n} dias`};
+const parado=d=>!["concluido","cancelado"].includes(d.status)&&diasDesde(d.atualizado_em)>=5;
+function pillDoc(d){const cls=d.status==="concluido"?"sent":d.status==="cancelado"?"encerrado":d.status==="gerado"?"":"prog";return`<span class="pill ${cls}">${DOC_ST[d.status]||d.status}</span>`}
+function historicoAdd(d,status,txt){d.historico=[...(d.historico||[]),{status,em:new Date().toISOString(),txt:txt||DOC_ST[status]}];d.status=status}
+
+/* ---------- aba Contratos ---------- */
+async function renderContratos(){
+  flushTimers();S.view="contratos";S.fichaId=null;renderTop();$("#layer").innerHTML="";
+  const m=$("#main");
+  if(!CT.docs){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await carregarDocs()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar os contratos</strong>${esc(e.message||"")}</div>`;return}}
+  if(S.view!=="contratos")return;
+  const all=CT.docs,q=norm(CT.q);
+  const grupo=d=>d.status==="concluido"?"concluidos":d.status==="cancelado"?"cancelados":"andamento";
+  const counts={andamento:0,concluidos:0,cancelados:0,todos:all.length};all.forEach(d=>counts[grupo(d)]++);
+  const list=all.filter(d=>(CT.filtro==="todos"||grupo(d)===CT.filtro)&&(!q||norm(d.parte).includes(q)||norm(DOC_TIPOS[d.tipo]?.nome).includes(q)));
+  const seg=[["andamento","Em andamento"],["concluidos","Concluídos"],["cancelados","Cancelados"],["todos","Todos"]]
+    .map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
+  const parados=all.filter(parado).length;
+  m.innerHTML=`
+    ${DOCS.demo?`<div class="banner">Modo demonstração: os contratos ficam só neste navegador.</div>`:""}
+    <div class="listhead"><div class="grow"><h1>Contratos</h1>
+      <p class="sub">${counts.andamento} em andamento${parados?` · ${parados} parado${parados>1?"s":""} há 5 dias ou mais`:""}</p></div>
+      <button class="btn ghost" id="ctModelos">Modelos</button><button class="btn primary" id="ctNovo">Novo documento</button></div>
+    ${all.length?`<div class="tools"><input class="search" id="ctq" type="search" placeholder="Buscar por nome" value="${esc(CT.q)}"><div class="seg">${seg}</div></div>`:""}
+    <div class="clients">${
+      !all.length?`<div class="empty"><strong>Nenhum documento ainda</strong>${CT.modelos.length?"Clique em Novo documento.":"Comece em <b>Modelos</b>: suba os arquivos .docx dos contratos uma vez só."}</div>`
+      :!list.length?`<div class="empty">Nenhum documento nesse filtro.</div>`
+      :list.map(d=>`<button class="row" data-id="${d.id}"><div><div class="name">${esc(d.parte||"(sem nome)")}</div>
+          <div class="pkg">${esc(DOC_TIPOS[d.tipo]?.nome||d.tipo)} · atualizado ${quando(d.atualizado_em)}${parado(d)?" · ⚠ parado":""}</div></div>
+          <div class="rowr">${pillDoc(d)}</div></button>`).join("")
+    }</div>`;
+  $("#ctNovo").onclick=()=>novoDocModal();
+  $("#ctModelos").onclick=modelosModal;
+  const qi=$("#ctq");if(qi)qi.oninput=e=>{CT.q=e.target.value;const pos=e.target.selectionStart;renderContratos();const n=$("#ctq");n.focus();n.setSelectionRange(pos,pos)};
+  m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.filtro=b.dataset.f;renderContratos()});
+  m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(d=>d.id===b.dataset.id)));
+}
+const voltarDeDoc=()=>{if(S.view==="ficha"&&S.fichaId)renderFicha();else renderContratos()};
+
+/* ---------- modelos ---------- */
+function modelosModal(){
+  const linha=([tipo,t])=>{const m=modeloAtual(tipo),esperados=t.campos.map(c=>c[0]);
+    const faltam=m?esperados.filter(k=>!m.tokens.includes(k)&&t.campos.find(c=>c[0]===k)[2].req):[];
+    const sobram=m?m.tokens.filter(k=>!esperados.includes(k)):[];
+    return`<div class="sec" style="padding:14px;margin:0 0 10px">
+      <div class="sechead" style="margin-bottom:6px"><strong>${t.nome}</strong><span class="spacer" style="flex:1"></span>
+        <label class="btn ${m?"ghost":"primary"} small" style="cursor:pointer">${m?"Trocar modelo":"Subir modelo"}<input type="file" accept=".docx" data-up="${tipo}" hidden></label></div>
+      <p class="hint">${m?`Em uso: <b>${esc(m.nome)}</b>, enviado em ${new Date(m.criado_em).toLocaleDateString("pt-BR")} · ${m.tokens.length} campos`:"Nenhum modelo ainda."}</p>
+      ${faltam.length?`<p class="hint" style="color:var(--danger,#c33)">O modelo não usa: ${faltam.map(esc).join(", ")}</p>`:""}
+      ${sobram.length?`<p class="hint" style="color:var(--danger,#c33)">Campos no modelo que o sistema não conhece (vão sair em branco): ${sobram.map(esc).join(", ")}</p>`:""}
+      <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Campos que este modelo pode usar</summary>
+        <p class="hint" style="margin-top:6px;line-height:1.7">${esperados.map(k=>`<code>\${"${esc(k)}"}</code>`).join(" ")}</p></details>
+    </div>`};
+  const w=modal(`<h2>Modelos dos documentos</h2>
+    <p class="hint" style="margin:-8px 0 14px">Suba o .docx com os campos no formato <code>\${"nome do campo"}</code>, o mesmo do D4Sign. Para mudar o texto do contrato, edite o Word e suba de novo: os documentos antigos continuam com a versão em que foram gerados. As linhas de assinatura (<code>\${"Contratante":"assinatura"}</code>) ficam em branco para a assinatura do gov.br.</p>
+    ${Object.entries(DOC_TIPOS).map(linha).join("")}
+    <div class="foot"><span class="spacer"></span><button class="btn primary" id="mdOk">Fechar</button></div>`);
+  $("#mdOk",w).onclick=()=>w.remove();
+  w.querySelectorAll("[data-up]").forEach(inp=>inp.onchange=async()=>{
+    const file=inp.files[0];if(!file)return;const tipo=inp.dataset.up;
+    try{
+      const{tokens,quebrados}=await lerModelo(file);
+      if(!tokens.length){toast("Não achei nenhum campo ${\"...\"} nesse arquivo.",6000);return}
+      if(quebrados&&!confirm(`${quebrados} campo(s) parecem quebrados no Word (formatação no meio do nome) e vão sair errados. Redigite esses campos de uma vez só no Word. Subir mesmo assim?`))return;
+      const m=await DOCS.addModelo(tipo,file,tokens);CT.modelos=[m,...(CT.modelos||[])];
+      toast("Modelo salvo.");w.remove();modelosModal();
+    }catch(e){console.error(e);toast("Não foi possível ler o modelo: "+(e.message||e),7000)}
+  });
+}
+
+/* ---------- novo documento / editar dados ---------- */
+function camposDoCliente(c){
+  const p=S.priv[c.id]||{},out={};
+  for(const{k,v}of d4Fields(c,p))out[k]=v;
+  out["valor mensal do plano"]=p["valor mensal do plano"]?money(p["valor mensal do plano"]):"";
+  out["valor da taxa de implementação"]=money(pv(p,"valor da taxa de implementação"));
+  out["data da assinatura"]=p["data da assinatura"]||"";
+  return out;
+}
+function campoHTML([k,label,o],v){
+  v=v??"";
+  const req=o.req?` <b class="req">*</b>`:"";
+  if(o.list)return`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}${req}</span><select class="in" data-c="${esc(k)}">${optsHTML(o.list,v)}</select></label>`;
+  return`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}${req}</span><input class="in" data-c="${esc(k)}" type="${o.date?"date":"text"}" ${o.mask?`data-mask="${o.mask}" inputmode="numeric"`:o.money?'inputmode="decimal"':""} value="${esc(v)}"></label>`;
+}
+function novoDocModal(pre={},doc=null){
+  let tipo=doc?.tipo||pre.tipo||"cliente",campos={...(doc?.campos||pre.campos||{})},clientId=doc?.client_id||pre.client_id||null;
+  const w=modal(`<h2>${doc?"Editar dados e gerar de novo":"Novo documento"}</h2><div id="ndBody"></div>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ndCancel">Cancelar</button><button class="btn primary" id="ndGo">Gerar documento</button></div>`);
+  $(".sheet",w).style.maxWidth="760px";
+  const ler=()=>w.querySelectorAll("[data-c]").forEach(el=>{campos[el.dataset.c]=el.value.trim()});
+  const pinta=()=>{
+    const t=DOC_TIPOS[tipo],m=modeloAtual(tipo);
+    const prestadores=(CT.docs||[]).filter(d=>d.tipo==="prestador"&&d.status!=="cancelado");
+    $("#ndBody",w).innerHTML=`<div class="form">
+      ${doc?"":`<label class="field"><span>Documento</span><select class="in" id="ndTipo">${Object.entries(DOC_TIPOS).map(([k,x])=>`<option value="${k}" ${k===tipo?"selected":""}>${x.nome}</option>`).join("")}</select></label>`}
+      ${!m?`<div class="banner">Ainda não tem modelo para este documento. Suba o .docx em <b>Contratos &gt; Modelos</b>.</div>`:""}
+      ${!doc&&(tipo==="cliente"||tipo==="rescisao")?`<label class="field"><span>Cliente</span><select class="in" id="ndCli"><option value="">Escolher…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${c.id===clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+        <p class="hint">Os dados vêm da ficha do cliente. Se faltar algo, complete aqui ou na ficha.</p></label>`:""}
+      ${!doc&&tipo==="encerramento"&&prestadores.length?`<label class="field"><span>Puxar dados de um contrato de colaborador</span><select class="in" id="ndPrest"><option value="">Escolher…</option>${prestadores.map(d=>`<option value="${d.id}">${esc(d.parte)}</option>`).join("")}</select></label>`:""}
+      <div class="grid2">${t.campos.map(c=>campoHTML(c,campos[c[0]])).join("")}</div>
+      ${tipo==="cliente"?`<p class="hint">Planos Media e Master: a quantidade de vídeos já sai com "(somente edição)". Mantenha a taxa em 750,00 mesmo quando for dispensada; a dispensa vai na condição.</p>`:""}
+    </div>`;
+    const ti=$("#ndTipo",w);if(ti)ti.onchange=()=>{ler();tipo=ti.value;pinta()};
+    const ci=$("#ndCli",w);if(ci)ci.onchange=()=>{clientId=ci.value||null;const c=S.clients.find(x=>x.id===clientId);
+      if(c){const v=camposDoCliente(c);if(tipo==="rescisao"){for(const k of["razão social","CNPJ contratante","nome do representante legal","CPF do representante legal"])campos[k]=v[k];
+        const orig=(CT.docs||[]).find(d=>d.client_id===c.id&&d.tipo==="cliente"&&d.status!=="cancelado");if(orig)campos["data de celebração do contrato original"]=orig.campos["data da assinatura"]||""}
+        else campos={...campos,...v}}pinta()};
+    const pr=$("#ndPrest",w);if(pr)pr.onchange=()=>{const d=prestadores.find(x=>x.id===pr.value);if(d){campos["nome do prestador"]=d.campos["nome ou razão social do prestador"];campos["CNPJ do prestador"]=d.campos["CNPJ do prestador"];campos["data de celebração do contrato original"]=d.campos["data da assinatura"]}pinta()};
+    w.querySelectorAll("input[data-mask]").forEach(el=>el.addEventListener("input",()=>{const v=mask(el.dataset.mask,el.value);if(v!==el.value)el.value=v}));
+    w.querySelectorAll("input[inputmode=decimal]").forEach(el=>el.addEventListener("blur",()=>{if(el.value.trim())el.value=money(el.value)}));
+  };
+  pinta();
+  $("#ndCancel",w).onclick=()=>w.remove();
+  $("#ndGo",w).onclick=async()=>{
+    ler();const t=DOC_TIPOS[tipo],m=modeloAtual(tipo);
+    if(!m){toast("Suba o modelo deste documento em Contratos > Modelos.",5000);return}
+    if((tipo==="cliente"||tipo==="rescisao")&&!doc&&!clientId){toast("Escolha o cliente.");return}
+    const falta=t.campos.filter(([k,,o])=>o.req&&!campos[k]).map(c=>c[1]);
+    if(falta.length){toast("Falta preencher: "+falta.join(", "),7000);return}
+    const ruim=t.campos.filter(([k,,o])=>campos[k]&&((o.mask==="cpf"&&!cpfOk(campos[k]))||(o.mask==="cnpj"&&!cnpjOk(campos[k])))).map(c=>c[1]);
+    if(ruim.length&&!confirm(`Confira: ${ruim.join(", ")} parece inválido. Gerar mesmo assim?`))return;
+    const b=$("#ndGo",w);b.disabled=true;b.textContent="Gerando…";
+    try{
+      const parte=campos["razão social"]||campos["nome ou razão social do prestador"]||campos["nome do prestador"]||campos["nome do colaborador"]||"";
+      let d=doc?{...doc,campos,parte,modelo_id:m.id}:{tipo,client_id:clientId,parte,campos,modelo_id:m.id,status:"gerado",arquivos:[],historico:[]};
+      if(!d.id)d=await DOCS.salvar(d);
+      const blob=await montarDocx(m,tipo,campos),nome=nomeArquivo(d,"docx");
+      const path=await DOCS.subir(d.id,nome,blob);
+      d.arquivos=[...(d.arquivos||[]),{etapa:"gerado",nome,path,em:new Date().toISOString()}];
+      historicoAdd(d,"gerado",doc?"Dados editados e documento gerado de novo":"Documento gerado");
+      d=await DOCS.salvar(d);
+      CT.docs=[d,...(CT.docs||[]).filter(x=>x.id!==d.id)];
+      baixarBlob(blob,nome);
+      w.remove();toast("Documento gerado. O arquivo foi baixado.");docModal(d);
+    }catch(e){console.error(e);toast("Não foi possível gerar: "+(e.message||e),8000);b.disabled=false;b.textContent="Gerar documento"}
+  };
+}
+function baixarBlob(blob,nome){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+/* ---------- documento: etapas, arquivos e assinatura ---------- */
+function docModal(d){
+  if(!d)return;
+  const t=DOC_TIPOS[d.tipo]||{nome:d.tipo,parte:"outra parte",campos:[]};
+  const quem=t.parte==="cliente"?"pelo cliente":"pelo colaborador";
+  const etapas=[["gerado","Documento gerado"],["enviado","Enviado para assinar"],["parte",`Assinado ${quem}`],["l2","Assinado pela 2L"],["concluido",t.semTestemunha?"Concluído":"Assinado pela testemunha (concluído)"]];
+  const idx=DOC_ORDEM.indexOf(d.status);
+  const dataDe=k=>{const h=[...(d.historico||[])].reverse().find(x=>x.status===k);return h?new Date(h.em).toLocaleDateString("pt-BR"):""};
+  const arq=(d.arquivos||[]).slice().reverse();
+  const ultimo=e=>arq.find(a=>a.etapa===e);
+  const docx=ultimo("gerado"),pdf=ultimo("pdf");
+  const proxima=d.status==="cancelado"?null:d.status==="gerado"||d.status==="enviado"?"parte":d.status==="parte"?"l2":d.status==="l2"?"concluido":null;
+  const rotulo={parte:`Subir PDF assinado ${quem}`,l2:"Subir PDF assinado pela 2L",concluido:t.semTestemunha?"Subir PDF final":"Subir PDF com a assinatura da testemunha"};
+  const w=modal(`<h2>${esc(t.nome)}</h2>
+    <p class="sub" style="margin:-10px 0 14px">${esc(d.parte)} · ${pillDoc(d)}</p>
+    <ol class="steps">${etapas.map(([k,l],i)=>{const feito=d.status!=="cancelado"&&i<=idx;return`<li class="${feito?"done":""}">${feito?"✓":"○"} ${l}${feito&&dataDe(k)?` <span class="hint">${dataDe(k)}</span>`:""}</li>`}).join("")}</ol>
+    ${d.status==="cancelado"?`<div class="banner">Documento cancelado.</div>`:`
+    <div class="rowbtns" style="margin:14px 0">
+      ${docx?`<button class="btn ghost small" data-dl="${esc(docx.path)}" data-nm="${esc(docx.nome)}">Baixar Word</button>`:""}
+      ${pdf?`<button class="btn ghost small" data-dl="${esc(pdf.path)}" data-nm="${esc(pdf.nome)}">Baixar PDF</button>`:docx?`<button class="btn ghost small" id="dPdf">Gerar PDF</button>`:""}
+      <button class="btn ghost small" id="dMsg">Copiar mensagem do WhatsApp</button>
+      <a class="btn ghost small" href="${ASSINADOR}" target="_blank" rel="noopener">Abrir assinador gov.br</a>
+      ${d.status==="gerado"?`<button class="btn primary small" id="dEnv">Marcar como enviado</button>`:""}
+    </div>
+    ${proxima?`<label class="btn primary" style="cursor:pointer;width:100%;justify-content:center">${rotulo[proxima]}<input type="file" accept=".pdf,application/pdf" id="dUp" hidden></label>
+      <p class="hint" style="margin-top:6px">Quando a pessoa devolver o PDF assinado, suba aqui. A 2L assina por cima desse mesmo arquivo no gov.br.</p>`:""}`}
+    ${arq.filter(a=>a.etapa!=="gerado"&&a.etapa!=="pdf").length?`<h3 style="margin-top:18px">Arquivos assinados</h3><ul class="arqs">${arq.filter(a=>a.etapa!=="gerado"&&a.etapa!=="pdf").map(a=>`<li><button class="arqbtn" data-dl="${esc(a.path)}" data-nm="${esc(a.nome)}">${esc(a.nome)}</button> <span class="hint">${DOC_ST[a.etapa]||a.etapa} · ${new Date(a.em).toLocaleDateString("pt-BR")}</span></li>`).join("")}</ul>
+      <p class="hint"><a href="${VALIDADOR}" target="_blank" rel="noopener">Validar as assinaturas no site do governo</a> (suba o PDF lá).</p>`:""}
+    <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">Dados usados no documento</summary>
+      <div class="d4" style="margin-top:8px">${t.campos.filter(([k])=>d.campos[k]).map(([k,,o])=>`<div class="d4row"><code>${esc(k)}</code><span class="v">${esc(textoCampo(o,d.campos[k]))}</span><span></span></div>`).join("")}</div></details>
+    <label class="field" style="margin-top:14px"><span>Observações</span><textarea class="in" id="dObs" rows="2">${esc(d.obs||"")}</textarea></label>
+    <div class="foot">
+      ${d.status==="gerado"?`<button class="btn danger small" id="dDel">Excluir</button>`:d.status!=="cancelado"&&d.status!=="concluido"?`<button class="btn danger small" id="dCan">Cancelar documento</button>`:""}
+      ${["gerado","enviado"].includes(d.status)?`<button class="btn ghost small" id="dEdit">Editar dados</button>`:""}
+      ${d.client_id&&S.view!=="ficha"?`<button class="btn ghost small" id="dFicha">Abrir ficha do cliente</button>`:""}
+      <span class="spacer"></span><button class="btn primary" id="dOk">Fechar</button></div>`);
+  const fechar=()=>{w.remove();voltarDeDoc()};
+  const salvar=async(msg)=>{try{const n=await DOCS.salvar(d);Object.assign(d,n);CT.docs=[d,...CT.docs.filter(x=>x.id!==d.id)];if(msg)toast(msg)}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000);throw e}};
+  $("#dOk",w).onclick=async()=>{const o=$("#dObs",w).value;if(o!==(d.obs||"")){d.obs=o;await salvar().catch(()=>{})}fechar()};
+  w.onclick=e=>{if(e.target===w)$("#dOk",w).click()};
+  w.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{try{const url=await DOCS.link(b.dataset.dl,b.dataset.nm);const a=document.createElement("a");a.href=url;a.download=b.dataset.nm;a.target="_blank";a.click()}catch(e){toast("Não foi possível baixar.")}});
+  $("#dMsg",w)&&($("#dMsg",w).onclick=()=>{navigator.clipboard.writeText(mensagemDoc(d)).then(()=>toast("Mensagem copiada. Mande junto com o arquivo."))});
+  $("#dEnv",w)&&($("#dEnv",w).onclick=async()=>{historicoAdd(d,"enviado");await salvar("Marcado como enviado.");w.remove();docModal(d)});
+  $("#dPdf",w)&&($("#dPdf",w).onclick=async e=>{
+    const b=e.target;b.disabled=true;b.textContent="Gerando PDF…";
+    try{const blob=await DOCS.baixar(docx.path);const b64=await DOCS.pdf(docx.nome,await blobToB64(blob));
+      const pdfBlob=b64ToBlob(b64,"application/pdf"),nome=nomeArquivo(d,"pdf"),path=await DOCS.subir(d.id,nome,pdfBlob);
+      d.arquivos=[...d.arquivos,{etapa:"pdf",nome,path,em:new Date().toISOString()}];await salvar();baixarBlob(pdfBlob,nome);w.remove();docModal(d)}
+    catch(err){console.error(err);toast("Não foi possível gerar o PDF: "+(err.message||err),9000);b.disabled=false;b.textContent="Gerar PDF"}});
+  $("#dUp",w)&&($("#dUp",w).onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){toast("Suba o arquivo em PDF que voltou do gov.br.");return}
+    try{const nome=nomeArquivo(d,"pdf").replace(/\.pdf$/,` - ${proxima==="parte"?"assinado "+t.parte:proxima==="l2"?"assinado 2L":"final"}.pdf`);
+      const path=await DOCS.subir(d.id,nome,file);
+      d.arquivos=[...d.arquivos,{etapa:proxima,nome,path,em:new Date().toISOString()}];
+      if(proxima==="parte"&&d.status==="gerado")historicoAdd(d,"enviado");
+      historicoAdd(d,proxima);if(proxima==="l2"&&t.semTestemunha)historicoAdd(d,"concluido");
+      await salvar("PDF salvo.");w.remove();docModal(d)}
+    catch(err){console.error(err);toast("Não foi possível subir o PDF: "+(err.message||err),8000)}});
+  $("#dEdit",w)&&($("#dEdit",w).onclick=()=>{w.remove();novoDocModal({},d)});
+  $("#dFicha",w)&&($("#dFicha",w).onclick=()=>{w.remove();openFicha(d.client_id)});
+  $("#dCan",w)&&($("#dCan",w).onclick=async()=>{if(!confirm("Cancelar este documento? Ele fica guardado como cancelado."))return;historicoAdd(d,"cancelado");await salvar("Documento cancelado.");w.remove();docModal(d)});
+  $("#dDel",w)&&($("#dDel",w).onclick=async()=>{if(!confirm("Excluir este documento e o arquivo gerado? Não dá para desfazer."))return;
+    try{await DOCS.excluir(d);CT.docs=CT.docs.filter(x=>x.id!==d.id);w.remove();toast("Documento excluído.");voltarDeDoc()}catch(e){toast("Não foi possível excluir.")}});
+}
+
+/* ---------- na ficha do cliente ---------- */
+async function fichaContratos(c){
+  const box=$("#docsCli");if(!box)return;
+  if(!CT.docs){box.innerHTML=`<p class="hint">Carregando contratos…</p>`;try{await carregarDocs()}catch(e){box.innerHTML=`<p class="hint">Não foi possível carregar os contratos.</p>`;return}}
+  if(!$("#docsCli"))return;
+  const meus=CT.docs.filter(d=>d.client_id===c.id);
+  $("#docsCli").innerHTML=meus.length?`<div class="clients" style="margin-top:12px">${meus.map(d=>`<button class="row" data-doc="${d.id}"><div><div class="name">${esc(DOC_TIPOS[d.tipo]?.nome||d.tipo)}</div><div class="pkg">atualizado ${quando(d.atualizado_em)}${parado(d)?" · ⚠ parado":""}</div></div><div class="rowr">${pillDoc(d)}</div></button>`).join("")}</div>`
+    :`<p class="hint" style="margin-top:12px">Nenhum contrato gerado ainda para este cliente.</p>`;
+  $("#docsCli").querySelectorAll("[data-doc]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(d=>d.id===b.dataset.doc)));
+  const g=$("#genContract");if(g)g.onclick=async()=>{if(!CT.modelos)await carregarDocs();novoDocModal({tipo:"cliente",client_id:c.id,campos:camposDoCliente(c)})};
+}
