@@ -116,6 +116,12 @@ A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign
 - **Assinatura:** mande o arquivo com a mensagem pronta (botão *Copiar mensagem do WhatsApp*). A pessoa assina em assinador.iti.br com a conta gov.br (prata ou ouro) e devolve o PDF. Suba cada PDF assinado no documento: outra parte → 2L → testemunha. A situação muda sozinha e os parados há 5 dias ou mais ficam marcados.
 - Os arquivos ficam no bucket privado `contratos` do Supabase. Para conferir as assinaturas, use validar.iti.gov.br.
 
+## Formulários (cliente, colaborador e link geral)
+
+- **Link pessoal:** na ficha do cliente (*Gerar link do formulário*) ou do colaborador (*Formulário do colaborador*). Vale uma vez e as respostas entram direto na ficha.
+- **Link geral:** em *Clientes > Respostas recebidas*, um para clientes e outro para colaboradores. Vale para várias pessoas; cada resposta chega "sem vínculo" e você liga ao cliente/colaborador existente ou cria o cadastro com os dados.
+- **Aviso:** as abas Clientes e Equipe mostram quantas respostas novas chegaram. Com o script do Google implantado, chega também um e-mail para o adm@ a cada resposta.
+
 ## Equipe (colaboradores)
 
 A aba **Equipe** (mesmo acesso de contratos, porque tem dados pessoais) guarda o cadastro de cada colaborador: CPF, CNPJ, endereço, telefone, nascimento, contato de emergência e valor mensal. Na ficha de cada pessoa dá para gerar o contrato de colaborador, o termo de comodato e o termo de encerramento (os dados já vêm preenchidos) e **anexar o contrato já assinado** de quem foi contratado antes do sistema.

@@ -15,6 +15,7 @@ const COL_CAMPOS=[
   ["nascimento","Data de nascimento",{date:1}],
   ["endereco","Endereço completo",{wide:1}],
   ["emergencia","Contato de emergência",{wide:1}],
+  ["pix","Chave Pix",{}],
   ["valor","Valor mensal (R$)",{money:1}]];
 const funcaoDoCargo=c=>{c=norm(c);return/social/.test(c)?"SOCIAL MEDIA":/trafego/.test(c)?"GESTOR DE TRÁFEGO":/film/.test(c)?"FILMMAKER":/design|editor|edic/.test(c)?"EDITOR/DESIGNER":""};
 const hojeISO=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
@@ -85,6 +86,10 @@ function renderColab(){
       <p class="hint" style="margin-top:12px">MEI no próprio nome: deixe razão social e responsável em branco, que o contrato usa o nome e o CPF da pessoa.</p>
     </section>
     <section class="sec">
+      <div class="sechead"><h2>Formulário do colaborador</h2></div>
+      <div id="colabForm"></div>
+    </section>
+    <section class="sec">
       <div class="sechead"><h2>Contratos e termos</h2></div>
       <div class="rowbtns" style="margin-bottom:12px"><button class="btn primary small" data-gen="prestador">Gerar contrato</button><button class="btn ghost small" data-gen="comodato">Termo de comodato</button><button class="btn ghost small" data-gen="encerramento">Termo de encerramento</button>
         <label class="btn ghost small" style="cursor:pointer">Anexar contrato já assinado<input type="file" accept=".pdf,application/pdf" id="cAnexo" hidden></label></div>
@@ -95,6 +100,7 @@ function renderColab(){
   const m=$("#main");
   const salvar=()=>saveSoon("colab:"+c.id,async()=>{const n=await DOCS.salvarColab({...c});c.atualizado_em=n.atualizado_em});
   $("#back").onclick=renderEquipe;
+  if(typeof bindLinkColab==="function")bindLinkColab(c);
   $("#cNome").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.nome=v;$("h1",m).textContent=v;salvar()};
   $("#cCargo").oninput=e=>{c.cargo=e.target.value.trim().toLocaleUpperCase("pt-BR");salvar()};
   $("#cSetor").oninput=e=>{c.setor=e.target.value.trim().toLocaleUpperCase("pt-BR");salvar()};

@@ -1,0 +1,112 @@
+/* =================== FORMULÁRIOS: respostas recebidas e links ===================
+   Tudo que clientes e colaboradores respondem chega aqui. Respostas de link pessoal já entram
+   na ficha; as do link geral chegam sem vínculo e você liga ao cliente ou colaborador certo. */
+const FR={lista:null,links:null,filtro:"novas"};
+const urlForm=t=>location.origin+location.pathname+"#cadastro="+t;
+const nomeResposta=r=>{const d=r.dados||{};return d["nome da loja"]||d["nome completo"]||d["nome fantasia"]||d["razão social"]||"(sem nome)"};
+const novas=()=>(FR.lista||[]).filter(r=>!r.visto_em).length;
+
+// contador nas abas Clientes e Equipe
+async function atualizarAvisos(){
+  if(!S.admin)return;
+  try{[FR.lista,FR.links]=await Promise.all([store.respostas(),store.listLinks()])}catch(e){console.error(e);return}
+  const n=novas();
+  document.querySelectorAll('#tabs [data-tab="clients"],#tabs [data-tab="team"]').forEach(b=>{
+    let s=b.querySelector(".nbadge");if(!n){s&&s.remove();return}
+    if(!s){s=document.createElement("span");s.className="nbadge";b.appendChild(s)}s.textContent=n});
+  const bt=$("#frBtn");if(bt)bt.innerHTML=`Respostas recebidas${n?` <span class="nbadge">${n}</span>`:""}`;
+}
+setInterval(()=>{if(S.loaded&&S.admin&&!document.hidden)atualizarAvisos()},120000);
+
+async function renderFormularios(){
+  flushTimers();S.view="forms";renderTop();$("#layer").innerHTML="";
+  const m=$("#main");
+  if(!FR.lista){m.innerHTML=`<div class="loading">Carregando…</div>`;await atualizarAvisos()}
+  if(!CT.colabs)try{await carregarDocs()}catch(e){}
+  if(S.view!=="forms")return;
+  const all=FR.lista||[];
+  const ligado=r=>r.client_id||r.colaborador_id;
+  const grupos={novas:r=>!r.visto_em,soltas:r=>!ligado(r),todas:()=>true};
+  const counts=Object.fromEntries(Object.entries(grupos).map(([k,f])=>[k,all.filter(f).length]));
+  const list=all.filter(grupos[FR.filtro]);
+  const seg=[["novas","Novas"],["soltas","Sem vínculo"],["todas","Todas"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${FR.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
+  const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo);
+  const linkBox=(tipo,label)=>{const g=geral(tipo);return`<div class="sec" style="padding:14px;margin:0">
+    <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Para quem ainda não está cadastrado. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
+    ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn primary small" data-cp="${esc(urlForm(g.token))}">Copiar</button></div>`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
+  const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
+  m.innerHTML=`
+    <button class="back" id="back">‹ Clientes</button>
+    <div class="listhead"><div class="grow"><h1>Respostas recebidas</h1>
+      <p class="sub">${counts.novas?`${counts.novas} nova${counts.novas>1?"s":""}`:"Nenhuma nova"}${counts.soltas?` · ${counts.soltas} sem vínculo`:""}</p></div></div>
+    <div class="grid2" style="margin-bottom:20px">${linkBox("cliente","Link geral de cliente")}${linkBox("colaborador","Link geral de colaborador")}</div>
+    ${all.length?`<div class="tools"><div class="seg">${seg}</div></div>`:""}
+    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhuma resposta ainda</strong>Gere um link na ficha do cliente, na ficha do colaborador ou use os links gerais acima.</div>`
+      :!list.length?`<div class="empty">Nada nesse filtro.</div>`
+      :list.map(r=>`<button class="row" data-id="${r.id}"><div><div class="name">${esc(nomeResposta(r))}</div>
+        <div class="pkg">${r.tipo==="colaborador"?"Colaborador":"Cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${ligado(r)?"ligado a "+esc(ref(r)):"sem vínculo"}</div></div>
+        <div class="rowr">${!r.visto_em?`<span class="pill sent">Nova</span>`:ligado(r)?`<span class="pill">Vista</span>`:`<span class="pill prog">Ligar</span>`}</div></button>`).join("")}</div>`;
+  $("#back").onclick=renderClients;
+  m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{FR.filtro=b.dataset.f;renderFormularios()});
+  m.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast("Link copiado.")));
+  m.querySelectorAll("[data-novo]").forEach(b=>b.onclick=async()=>{try{const f=await store.createLink({tipo:b.dataset.novo,geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),f];renderFormularios()}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}});
+  m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>respostaModal(all.find(r=>r.id===b.dataset.id)));
+}
+
+// dados do formulário de colaborador -> campos do cadastro na Equipe
+function dadosColabDaResposta(d){
+  const end=[d["endereço"],[d.cidade,d.estado].filter(Boolean).join("/"),d.CEP&&"CEP "+d.CEP].filter(Boolean).join(", ");
+  return Object.fromEntries(Object.entries({cpf:d.CPF,nascimento:d["data de nascimento"],telefone:d.telefone,email:d["e-mail"],endereco:end,
+    cnpj:d.CNPJ,razao:d["razão social"],emergencia:d["contato de emergência"],pix:d["chave pix"]}).filter(([,v])=>v));
+}
+function respostaModal(r){
+  if(!r)return;
+  const colab=r.tipo==="colaborador",d=r.dados||{},ligado=r.client_id||r.colaborador_id;
+  const campos=colab?[...F_COLAB,...F_COLAB_PJ]:[...F_LOJA,...F_CLIENT];
+  const opts=colab?(CT.colabs||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")
+    :[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  const w=modal(`<h2>${esc(nomeResposta(r))}</h2>
+    <p class="sub" style="margin:-10px 0 14px">${colab?"Formulário de colaborador":"Formulário de cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p>
+    <div class="d4">${campos.filter(([k])=>d[k]).map(([k,l])=>`<div class="d4row"><code>${esc(l)}</code><span class="v">${esc(d[k])}</span><span></span></div>`).join("")}</div>
+    ${ligado?`<p class="hint" style="margin-top:14px">Os dados já estão na ficha. Se algo veio errado, corrija direto na ficha.</p>`
+    :`<h3 style="margin-top:18px">Ligar a ${colab?"um colaborador":"um cliente"}</h3>
+      <div class="rowbtns" style="margin-top:8px"><select class="in" id="rqSel" style="flex:1;min-width:200px"><option value="">Escolher ${colab?"colaborador":"cliente"} existente…</option>${opts}</select>
+        <button class="btn primary small" id="rqLigar">Ligar e copiar os dados</button></div>
+      <p class="hint" style="margin:10px 0 6px">Ou, se ainda não existe:</p>
+      <button class="btn ghost small" id="rqCriar">${colab?"Criar colaborador com esses dados":"Criar cliente com esses dados"}</button>`}
+    <div class="foot">${ligado?`<button class="btn ghost small" id="rqAbrir">Abrir ficha</button>`:""}<span class="spacer"></span><button class="btn primary" id="rqOk">Fechar</button></div>`);
+  if(!r.visto_em)store.salvarResposta({id:r.id,visto_em:new Date().toISOString()}).then(n=>{Object.assign(r,n);atualizarAvisos()}).catch(console.error);
+  const fim=()=>{w.remove();if(S.view==="forms")renderFormularios()};
+  $("#rqOk",w).onclick=fim;w.onclick=e=>{if(e.target===w)fim()};
+  const abrir=async()=>{w.remove();if(r.client_id)openFicha(r.client_id);else{await abrirColab(r.colaborador_id)}};
+  $("#rqAbrir",w)&&($("#rqAbrir",w).onclick=abrir);
+  const ligar=async alvo=>{
+    if(colab){const c=(CT.colabs||[]).find(x=>x.id===alvo);c.dados={...c.dados,...dadosColabDaResposta(d)};Object.assign(c,await DOCS.salvarColab(c));Object.assign(r,await store.salvarResposta({id:r.id,colaborador_id:alvo}))}
+    else{const{["nome da loja"]:_,...p}=d;S.priv[alvo]=await store.mergePrivate(alvo,p);Object.assign(r,await store.salvarResposta({id:r.id,client_id:alvo}))}
+    toast("Pronto: os dados foram para a ficha.");w.remove();respostaModal(r);
+  };
+  $("#rqLigar",w)&&($("#rqLigar",w).onclick=async()=>{const v=$("#rqSel",w).value;if(!v){toast("Escolha na lista.");return}try{await ligar(v)}catch(e){console.error(e);toast("Não foi possível ligar: "+(e.message||e),7000)}});
+  $("#rqCriar",w)&&($("#rqCriar",w).onclick=async()=>{
+    try{
+      if(colab){const c=await DOCS.salvarColab({nome:upName(d["nome completo"]||"NOVO COLABORADOR"),status:"ativo",tipo_contrato:"PJ",admissao:hojeISO(),cargo:"",setor:"",dados:{}});CT.colabs.push(c);await ligar(c.id)}
+      else{const name=upName(d["nome da loja"]||d["nome fantasia"]||d["razão social"]||"NOVO CLIENTE");
+        const t=new Date(),c=await store.saveClient({name,status:"onboarding",due_day:suggestDue(t),start_date:mkey(t)+"-"+pad(t.getDate()),plan:"Performance",...PLANS.Performance});
+        S.clients.push(c);await ligar(c.id)}
+    }catch(e){console.error(e);toast("Não foi possível criar: "+(e.message||e),7000)}});
+}
+
+/* link pessoal do colaborador, na ficha da Equipe */
+function linkColabHTML(c){
+  const f=(FR.links||[]).filter(x=>x.colaborador_id===c.id).pop();
+  if(f&&!f.submitted_at)return`<p class="hint" style="margin:-4px 0 10px">Aguardando ${esc(c.nome.split(" ")[0])} responder. O link funciona uma vez só.</p>
+    <div class="linkbox"><input class="in" readonly value="${esc(urlForm(f.token))}"><button class="btn primary small" id="cfCopy">Copiar link</button></div>`;
+  return`${f?`<p class="hint" style="margin:-4px 0 10px">Respondeu em ${new Date(f.submitted_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}. Os dados já estão no cadastro acima.</p>`:`<p class="hint" style="margin:-4px 0 10px">Mande o link para a pessoa preencher CPF, CNPJ, endereço, nascimento, contato de emergência e Pix. As respostas entram direto aqui.</p>`}
+    <button class="btn ${f?"ghost":"primary"} small" id="cfNovo">${f?"Gerar link novo":"Gerar link do formulário"}</button>`;
+}
+async function bindLinkColab(c){
+  if(!FR.links)try{FR.links=await store.listLinks()}catch(e){}
+  const box=$("#colabForm");if(!box)return;box.innerHTML=linkColabHTML(c);
+  const cp=$("#cfCopy");if(cp)cp.onclick=()=>{const f=FR.links.filter(x=>x.colaborador_id===c.id).pop();
+    navigator.clipboard.writeText(`Olá, ${c.nome.split(" ")[0].charAt(0)+c.nome.split(" ")[0].slice(1).toLowerCase()}! Para prepararmos o seu contrato, preencha seus dados neste link (leva uns 3 minutos):\n${urlForm(f.token)}`).then(()=>toast("Mensagem com o link copiada."))};
+  const nv=$("#cfNovo");if(nv)nv.onclick=async()=>{try{const f=await store.createLink({tipo:"colaborador",colaborador_id:c.id});FR.links=[...(FR.links||[]),f];bindLinkColab(c)}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}};
+}

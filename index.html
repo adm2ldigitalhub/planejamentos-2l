@@ -213,6 +213,7 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .steps li.done{color:var(--text);font-weight:500}
 .arqs{margin:8px 0;padding-left:18px;display:grid;gap:4px;font-size:14px}
 a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
+.nbadge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:999px;background:#e5484d;color:#fff;font-size:11px;font-weight:700;line-height:1}
 .arqbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit;text-align:left}
 .d4row{display:grid;grid-template-columns:minmax(150px,230px) 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--surface2)}
 .d4row code{font:12px/1.3 ui-monospace,Consolas,monospace;color:var(--muted);word-break:break-word}
@@ -298,8 +299,14 @@ function makeDemoStore(){
     async mergePrivate(cid,patch){const db=load();db.priv[cid]={...db.priv[cid],...patch};save(db);return db.priv[cid]},
     async listForms(){return Object.values(load().forms)},
     async createForm(cid){const db=load(),f={token:rid("t"),client_id:cid,created_at:new Date().toISOString(),submitted_at:null};db.forms[f.token]=f;save(db);return f},
-    async formInfo(t){const db=load(),f=db.forms[t];return f?{name:db.clients[f.client_id]?.name||"",submitted:!!f.submitted_at}:null},
-    async submitForm(t,payload){const db=load(),f=db.forms[t];if(!f||f.submitted_at)return false;f.submitted_at=new Date().toISOString();db.priv[f.client_id]={...db.priv[f.client_id],...payload};save(db);return true},
+    async formInfo(t){const db=load(),f=db.forms[t];return f?{name:db.clients[f.client_id]?.name||f.nome||"",submitted:!!f.submitted_at&&!f.geral,tipo:f.tipo||"cliente",geral:!!f.geral}:null},
+    async submitForm(t,payload){const db=load(),f=db.forms[t];if(!f||(f.submitted_at&&!f.geral))return false;if(!f.geral)f.submitted_at=new Date().toISOString();
+      if(f.client_id)db.priv[f.client_id]={...db.priv[f.client_id],...payload};
+      db.resp=db.resp||{};const r={id:rid("r"),token:t,tipo:f.tipo||"cliente",client_id:f.client_id||null,colaborador_id:f.colaborador_id||null,dados:payload,criado_em:new Date().toISOString(),visto_em:null};db.resp[r.id]=r;save(db);return true},
+    async createLink(o){const db=load(),f={token:rid("t"),client_id:null,created_at:new Date().toISOString(),submitted_at:null,tipo:"cliente",geral:false,nome:"",...o};db.forms[f.token]=f;save(db);return f},
+    async listLinks(){return Object.values(load().forms)},
+    async respostas(){return Object.values(load().resp||{}).sort((a,b)=>b.criado_em.localeCompare(a.criado_em))},
+    async salvarResposta(r){const db=load();db.resp=db.resp||{};db.resp[r.id]={...db.resp[r.id],...r};save(db);return db.resp[r.id]},
     async listClients(){return Object.values(load().clients)},
     async saveClient(c){const db=load();if(!c.id)c.id=rid("c");db.clients[c.id]={...db.clients[c.id],...c};save(db);return db.clients[c.id]},
     async deleteClient(id){const db=load();delete db.clients[id];for(const k in db.plans)if(db.plans[k].client_id===id)delete db.plans[k];save(db)},
@@ -337,6 +344,10 @@ function makeSupaStore(){
     async createForm(cid){return ok(await sb.from("client_forms").insert({client_id:cid}).select().single())},
     async formInfo(t){const{data,error}=await sb.rpc("onboarding_info",{t});if(error)return null;return data},
     async submitForm(t,payload){return ok(await sb.rpc("submit_onboarding",{t,payload}))===true},
+    async createLink(o){return ok(await sb.from("client_forms").insert(o).select().single())},
+    async listLinks(){return ok(await sb.from("client_forms").select("*").order("created_at"))},
+    async respostas(){return ok(await sb.from("form_respostas").select("*").order("criado_em",{ascending:false}).limit(300))},
+    async salvarResposta(r){const{id,...row}=r;return ok(await sb.from("form_respostas").update(row).eq("id",id).select().single())},
     async listClients(){return ok(await sb.from("clients").select("*"))},
     async saveClient(c){const{id,...row}=c;
       return ok(await(id?sb.from("clients").update(row).eq("id",id):sb.from("clients").insert(row)).select().single())},
@@ -537,7 +548,7 @@ function renderTop(){
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"?"team":"clients";
+  const aba=plan?"plan":S.view==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();
 }
@@ -822,6 +833,23 @@ const F_FIN=[
   ["nome do financeiro","Nome do responsável pelo financeiro",{req:1}],
   ["contato do financeiro","Telefone/WhatsApp do financeiro",{req:1,mask:"phone",type:"tel"}]];
 const F_CLIENT=[...F_EMPRESA,...F_REPR,...F_FIN];
+const F_LOJA=[["nome da loja","Nome da loja (como ela é conhecida)",{req:1,wide:1}]];   // só no link geral
+// formulário do colaborador (cai na aba Equipe)
+const F_COLAB=[
+  ["nome completo","Nome completo",{req:1,wide:1}],
+  ["CPF","CPF",{req:1,mask:"cpf"}],
+  ["data de nascimento","Data de nascimento",{req:1,type:"date"}],
+  ["telefone","Telefone/WhatsApp",{req:1,mask:"phone",type:"tel"}],
+  ["e-mail","E-mail",{req:1,type:"email"}],
+  ["endereço","Endereço (rua, número e bairro)",{req:1,wide:1}],
+  ["cidade","Cidade",{req:1}],
+  ["estado","Estado (UF)",{req:1,mask:"uf"}],
+  ["CEP","CEP",{req:1,mask:"cep"}],
+  ["contato de emergência","Contato de emergência (nome e telefone)",{req:1,wide:1}]];
+const F_COLAB_PJ=[
+  ["CNPJ","CNPJ (MEI ou empresa)",{mask:"cnpj"}],
+  ["razão social","Razão social (só se a empresa não estiver no seu nome)",{wide:1}],
+  ["chave pix","Chave Pix para pagamento",{wide:1}]];
 
 const digits=s=>String(s||"").replace(/\D/g,"");
 function mask(kind,v){
@@ -921,6 +949,7 @@ function renderClients(){
     ${S.adminErr?`<div class="banner">Para liberar os dados de contrato, rode de novo o <b>supabase.sql</b> no Supabase (SQL Editor &gt; New query &gt; Run).</div>`:""}
     <div class="listhead"><div class="grow"><h1>Clientes</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${S.admin&&mrr?` · R$ ${money(mrr)} por mês`:""}</p></div>
+      ${S.admin?`<button class="btn ghost" id="frBtn">Respostas recebidas${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button>`:""}
       <button class="btn primary" id="newClient">Novo cliente</button></div>
     ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
@@ -931,6 +960,7 @@ function renderClients(){
           <div class="rowr">${val?`<span class="val">R$ ${esc(money(val))}</span>`:""}<span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
+  const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios();
   const qi=$("#cq");if(qi)qi.oninput=e=>{S.cq=e.target.value;const pos=e.target.selectionStart;renderClients();const n=$("#cq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{S.cfilter=b.dataset.f;renderClients()});
   m.querySelectorAll(".row").forEach(b=>b.onclick=()=>openFicha(b.dataset.id));
@@ -1072,24 +1102,30 @@ async function renderPublicForm(token){
   if(!info)return done("Link inválido","Confira o link ou peça um novo para a equipe da 2L Digital Hub.");
   if(info.submitted)return done("Recebemos seus dados","Obrigado! Este formulário já foi enviado. Se precisar corrigir algo, fale com a gente.");
   const sec=(t,fields)=>`<section class="sec"><h2>${t}</h2><div class="grid2">${fields.map(([k,l,o])=>inputHTML(k,l,o,"")).join("")}</div></section>`;
+  const colab=info.tipo==="colaborador";
+  const ALL=colab?[...F_COLAB,...F_COLAB_PJ]:[...(info.geral?F_LOJA:[]),...F_CLIENT];
+  const quem=info.name&&!info.geral?esc(info.name)+" · ":"";
   m.innerHTML=`<form class="pub" id="pf" novalidate>
-    <h1>Dados para o contrato</h1><p class="sub" style="margin-bottom:22px">${esc(info.name)} · preencha uma vez, leva uns 3 minutos.</p>
-    ${sec("Dados da empresa",F_EMPRESA)}${sec("Representante legal",F_REPR)}${sec("Financeiro",F_FIN)}
-    <p class="hint" style="margin-bottom:14px">Usamos esses dados só para o contrato e a cobrança, conforme a LGPD.</p>
+    ${colab?`<h1>Seus dados</h1><p class="sub" style="margin-bottom:22px">${quem}Bem-vindo(a) ao time da 2L Digital Hub! Preencha uma vez, leva uns 3 minutos.</p>
+      ${sec("Dados pessoais",F_COLAB)}${sec("Empresa e pagamento",F_COLAB_PJ)}
+      <p class="hint" style="margin-bottom:14px">Usamos esses dados só para o seu contrato e os pagamentos, conforme a LGPD.</p>`
+    :`<h1>Dados para o contrato</h1><p class="sub" style="margin-bottom:22px">${quem}Preencha uma vez, leva uns 3 minutos.</p>
+      ${info.geral?sec("Sua loja",F_LOJA):""}${sec("Dados da empresa",F_EMPRESA)}${sec("Representante legal",F_REPR)}${sec("Financeiro",F_FIN)}
+      <p class="hint" style="margin-bottom:14px">Usamos esses dados só para o contrato e a cobrança, conforme a LGPD.</p>`}
     <button class="btn primary" id="pfSend" style="width:100%">Enviar</button></form>`;
-  bindMasks(m,F_CLIENT);
+  bindMasks(m,ALL);
   $("#pf").onsubmit=async e=>{
     e.preventDefault();
     const payload={};let bad=null;
     m.querySelectorAll("input[data-k]").forEach(el=>{
-      const[k,,o]=F_CLIENT.find(x=>x[0]===el.dataset.k),v=el.value.trim(),wrong=(o.req&&!v)||!fieldOk(o,v)||(o.mask==="uf"&&v&&v.length!==2);
+      const[k,,o]=ALL.find(x=>x[0]===el.dataset.k),v=el.value.trim(),wrong=(o.req&&!v)||!fieldOk(o,v)||(o.mask==="uf"&&v&&v.length!==2);
       el.classList.toggle("bad",wrong);if(wrong&&!bad)bad=el;payload[k]=v;
     });
     if(bad){bad.focus();toast(bad.value.trim()?"Confira o campo marcado em vermelho.":"Preencha os campos obrigatórios (*).");return}
     const b=$("#pfSend");b.disabled=true;b.textContent="Enviando…";
     try{
       if(!await store.submitForm(token,payload))return done("Este link já foi usado","Se precisar corrigir algo, fale com a gente.");
-      window.scrollTo(0,0);done("Recebemos seus dados","Obrigado! Já vamos preparar o seu contrato.");
+      window.scrollTo(0,0);done("Recebemos seus dados",colab?"Obrigado! Já vamos preparar o seu contrato. Bem-vindo(a) ao time! 💙":"Obrigado! Já vamos preparar o seu contrato.");
     }catch(err){console.error(err);toast("Não foi possível enviar. Confira a internet e tente de novo.");b.disabled=false;b.textContent="Enviar"}
   };
 }
@@ -1477,6 +1513,7 @@ async function loadAll(){
     S.clients=clients;S.plans=plans;S.settings=st||{};S.perms=perms;S.admin=can("contratos");
     if(S.admin)await refreshPrivate().catch(e=>{console.error(e);S.adminErr=true});
     S.loaded=true;home();
+    if(S.admin&&typeof atualizarAvisos==="function")atualizarAvisos();
   }catch(e){console.error(e);$("#main").innerHTML=`<div class="empty"><strong>Não foi possível carregar os dados</strong>Confira a internet e os dados do config.js. <br><br><button class="btn primary" onclick="loadAll()">Tentar de novo</button></div>`}
 }
 async function changeMonth(n){
@@ -1503,5 +1540,6 @@ renderTop();
 </script>
 <script src="contratos.js"></script>
 <script src="equipe.js"></script>
+<script src="formularios.js"></script>
 </body>
 </html>

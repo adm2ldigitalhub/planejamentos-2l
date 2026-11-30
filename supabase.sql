@@ -240,3 +240,97 @@ alter table colaboradores enable row level security;
 drop policy if exists "admin" on colaboradores;
 create policy "admin" on colaboradores for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
 alter table documentos add column if not exists colaborador_id uuid references colaboradores(id) on delete set null;
+
+
+-- ===== FORMULÁRIOS (cliente, colaborador e link geral) =====
+-- client_forms: cada link. client_id/colaborador_id = link de uma pessoa (vale uma vez);
+-- geral = link aberto (vale várias vezes; a resposta chega sem vínculo e você liga ao cliente/colaborador).
+-- form_respostas: tudo que chega, com "visto" para o contador e o aviso por e-mail.
+create extension if not exists pg_net;
+alter table client_forms alter column client_id drop not null;
+alter table client_forms add column if not exists tipo text not null default 'cliente';
+alter table client_forms add column if not exists colaborador_id uuid references colaboradores(id) on delete cascade;
+alter table client_forms add column if not exists geral boolean not null default false;
+alter table client_forms add column if not exists nome text not null default '';
+create table if not exists form_respostas (
+  id uuid primary key default gen_random_uuid(),
+  token uuid references client_forms(token) on delete set null,
+  tipo text not null default 'cliente',
+  client_id uuid references clients(id) on delete set null,
+  colaborador_id uuid references colaboradores(id) on delete set null,
+  dados jsonb not null default '{}',
+  criado_em timestamptz not null default now(),
+  visto_em timestamptz,
+  avisado_em timestamptz
+);
+alter table form_respostas enable row level security;
+drop policy if exists "admin" on form_respostas;
+create policy "admin" on form_respostas for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
+create or replace function onboarding_info(t uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('name', coalesce(c.name, p.nome, f.nome, ''), 'submitted', f.submitted_at is not null and not f.geral,
+                           'tipo', f.tipo, 'geral', f.geral)
+  from client_forms f left join clients c on c.id = f.client_id left join colaboradores p on p.id = f.colaborador_id
+  where f.token = t
+$$;
+create or replace function submit_onboarding(t uuid, payload jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare f client_forms; clean jsonb; ks text[]; d jsonb;
+begin
+  select * into f from client_forms where token = t for update;
+  if f.token is null or (f.submitted_at is not null and not f.geral) then return false; end if;
+  -- link geral: no máximo 30 respostas por hora (evita abuso)
+  if f.geral and (select count(*) from form_respostas where token = t and criado_em > now() - interval '1 hour') >= 30 then return false; end if;
+  ks := case when f.tipo = 'colaborador' then array['nome completo','CPF','data de nascimento','telefone','e-mail','endereço','cidade','estado','CEP',
+              'CNPJ','razão social','contato de emergência','chave pix']
+         else array['nome da loja','razão social','CNPJ contratante','nome fantasia','endereço','cidade','estado','CEP',
+              'nome do representante legal','CPF do representante legal','e-mail do representante','data de nascimento',
+              'nome do financeiro','contato do financeiro'] end;
+  select coalesce(jsonb_object_agg(key, to_jsonb(left(value #>> '{}', 300))), '{}'::jsonb) into clean
+  from jsonb_each(payload) where jsonb_typeof(value) = 'string' and key = any (ks);
+  insert into form_respostas (token, tipo, client_id, colaborador_id, dados) values (t, f.tipo, f.client_id, f.colaborador_id, clean);
+  if f.client_id is not null then
+    insert into client_private (client_id, data) values (f.client_id, clean - 'nome da loja')
+    on conflict (client_id) do update set data = client_private.data || excluded.data, updated_at = now();
+  elsif f.colaborador_id is not null then
+    d := jsonb_strip_nulls(jsonb_build_object(
+      'cpf', clean->>'CPF', 'nascimento', clean->>'data de nascimento', 'telefone', clean->>'telefone', 'email', clean->>'e-mail',
+      'endereco', nullif(concat_ws(', ', nullif(clean->>'endereço',''), nullif(concat_ws('/', nullif(clean->>'cidade',''), nullif(clean->>'estado','')),''), 'CEP ' || nullif(clean->>'CEP','')),''),
+      'cnpj', nullif(clean->>'CNPJ',''), 'razao', nullif(clean->>'razão social',''), 'emergencia', clean->>'contato de emergência', 'pix', nullif(clean->>'chave pix','')));
+    update colaboradores set dados = dados || d, atualizado_em = now() where id = f.colaborador_id;
+  end if;
+  if not f.geral then update client_forms set submitted_at = now() where token = t; end if;
+  return true;
+end $$;
+revoke all on function submit_onboarding(uuid, jsonb) from public;
+revoke all on function onboarding_info(uuid) from public;
+grant execute on function onboarding_info(uuid) to anon, authenticated;
+grant execute on function submit_onboarding(uuid, jsonb) to anon, authenticated;
+
+-- aviso por e-mail: ao chegar uma resposta, chama o script do Google (que confere aqui antes de mandar)
+create or replace function aviso_form(rid uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare r form_respostas; nome text;
+begin
+  update form_respostas set avisado_em = now() where id = rid and avisado_em is null and criado_em > now() - interval '15 minutes'
+  returning * into r;
+  if r.id is null then return null; end if;
+  nome := coalesce((select name from clients where id = r.client_id), (select p.nome from colaboradores p where p.id = r.colaborador_id),
+                   r.dados->>'nome da loja', r.dados->>'razão social', r.dados->>'nome completo', '');
+  return json_build_object('tipo', r.tipo, 'nome', nome, 'vinculado', r.client_id is not null or r.colaborador_id is not null);
+end $$;
+revoke all on function aviso_form(uuid) from public;
+grant execute on function aviso_form(uuid) to anon, authenticated;
+create or replace function form_resposta_aviso() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare url text;
+begin
+  select data->>'drive_script_url' into url from esteira_config where id = 1;
+  if coalesce(url, '') <> '' then
+    perform net.http_post(url := url, body := jsonb_build_object('acao', 'aviso', 'id', new.id),
+                          headers := '{"Content-Type": "text/plain"}'::jsonb);
+  end if;
+  return new;
+end $$;
+drop trigger if exists form_resposta_aviso on form_respostas;
+create trigger form_resposta_aviso after insert on form_respostas for each row execute function form_resposta_aviso();
