@@ -123,6 +123,7 @@ function renderColab(){
         campos:{"nome ou razão social do prestador":d.razao||c.nome,"CNPJ do prestador":d.cnpj||"","data da assinatura":iso,anexado:"1"}});
       const nome=`Contrato de colaborador - ${c.nome} - assinado.pdf`,path=await DOCS.subir(x.id,nome,file);
       x.arquivos=[{etapa:"concluido",nome,path,em:new Date().toISOString()}];historicoAdd(x,"concluido","Contrato assinado anexado");
+      try{await arquivarNoDrive(x,x.arquivos[0],file)}catch(e){console.warn("Drive do adm:",e)}
       x=await DOCS.salvar(x);CT.docs=[x,...CT.docs];
       if(d.contrato_fora){c.dados={...c.dados,contrato_fora:false};salvar()}
       toast("Contrato anexado.");renderColab();

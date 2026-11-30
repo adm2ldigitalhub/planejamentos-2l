@@ -325,7 +325,8 @@ create or replace function form_resposta_aviso() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare url text;
 begin
-  select data->>'drive_script_url' into url from esteira_config where id = 1;
+  -- aviso sai do script de contratos (conta adm)
+  select data->>'contratos_script_url' into url from esteira_config where id = 1;
   if coalesce(url, '') <> '' then
     perform net.http_post(url := url, body := jsonb_build_object('acao', 'aviso', 'id', new.id),
                           headers := '{"Content-Type": "text/plain"}'::jsonb);

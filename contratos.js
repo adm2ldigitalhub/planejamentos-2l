@@ -82,9 +82,12 @@ const DOCS=(()=>{
       async salvarColab(c){const{id,...row}=c;row.atualizado_em=new Date().toISOString();
         return ok(await(id?sb.from("colaboradores").update(row).eq("id",id):sb.from("colaboradores").insert(row)).select().single())},
       async excluirColab(id){ok(await sb.from("colaboradores").delete().eq("id",id))},
-      async pdf(nome,base64){const{data,error}=await sb.functions.invoke("esteira-drive",{body:{acao:"pdf",nome,base64}});
+      async pdf(nome,base64){return(await this.script({acao:"pdf",nome,base64})).base64},
+      // guarda o PDF assinado no Drive do adm (pasta 2L - CONTRATOS), pelo script de contratos
+      async arquivar(tipo,pessoa,nome,base64){return this.script({acao:"arquivar",tipo,pessoa,nome,base64})},
+      async script(body){const{data,error}=await sb.functions.invoke("esteira-drive",{body});
         if(error){let m=error.message||"";try{const j=await error.context.json();m=j.error||j.erro||m}catch(_){}throw new Error(m)}
-        if(data?.error)throw new Error(data.error);return data.base64}
+        if(data?.error)throw new Error(data.error);return data}
     };
   }
   // modo demonstração: tudo no navegador (para testar sem Supabase)
@@ -106,9 +109,17 @@ const DOCS=(()=>{
     async colabs(){return(db().c||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"))},
     async salvarColab(c){const x=db();x.c=x.c||[];c={...c,atualizado_em:new Date().toISOString()};if(!c.id){c.id=rid("p");x.c.push(c)}else x.c=x.c.map(o=>o.id===c.id?c:o);put(x);return c},
     async excluirColab(id){const x=db();x.c=(x.c||[]).filter(o=>o.id!==id);put(x)},
-    async pdf(){throw new Error("O PDF precisa do Supabase e do script do Google (não funciona no modo demonstração).")}
+    async pdf(){throw new Error("O PDF precisa do Supabase e do script do Google (não funciona no modo demonstração).")},
+    async arquivar(){throw new Error("Arquivar no Drive não funciona no modo demonstração.")}
   };
 })();
+// manda o PDF final para o Drive do adm (2L - CONTRATOS / CLIENTES ou COLABORADORES / NOME). Não trava nada se falhar.
+async function arquivarNoDrive(d,arquivo,blob){
+  const colab=!!d.colaborador_id||["prestador","encerramento","comodato"].includes(d.tipo);
+  const pessoa=d.client_id?(S.clients.find(c=>c.id===d.client_id)?.name||d.parte):d.colaborador_id?((CT.colabs||[]).find(c=>c.id===d.colaborador_id)?.nome||d.parte):d.parte;
+  const r=await DOCS.arquivar(colab?"colaborador":"cliente",pessoa,arquivo.nome,await blobToB64(blob));
+  arquivo.drive=r.url;return r;
+}
 const blobToB64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)});
 const b64ToBlob=(b64,type)=>{const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type})};
 
@@ -332,7 +343,8 @@ function docModal(d){
     ${proxima?`<label class="btn primary" style="cursor:pointer;width:100%;justify-content:center">${rotulo[proxima]}<input type="file" accept=".pdf,application/pdf" id="dUp" hidden></label>
       <p class="hint" style="margin-top:6px">Quando a pessoa devolver o PDF assinado, suba aqui. A 2L assina por cima desse mesmo arquivo no gov.br.</p>`:""}`}
     ${arq.filter(a=>a.etapa!=="gerado"&&a.etapa!=="pdf").length?`<h3 style="margin-top:18px">Arquivos assinados</h3><ul class="arqs">${arq.filter(a=>a.etapa!=="gerado"&&a.etapa!=="pdf").map(a=>`<li><button class="arqbtn" data-dl="${esc(a.path)}" data-nm="${esc(a.nome)}">${esc(a.nome)}</button> <span class="hint">${DOC_ST[a.etapa]||a.etapa} · ${new Date(a.em).toLocaleDateString("pt-BR")}</span></li>`).join("")}</ul>
-      <p class="hint"><a href="${VALIDADOR}" target="_blank" rel="noopener">Validar as assinaturas no site do governo</a> (suba o PDF lá).</p>`:""}
+      <p class="hint"><a href="${VALIDADOR}" target="_blank" rel="noopener">Validar as assinaturas no site do governo</a> (suba o PDF lá).</p>
+      ${d.status==="concluido"?(()=>{const fin=arq.find(a=>a.etapa==="concluido");return fin?.drive?`<p class="hint">✓ Guardado no Drive do adm: <a href="${esc(fin.drive)}" target="_blank" rel="noopener">abrir</a></p>`:fin?`<button class="btn ghost small" id="dArq" style="margin-top:6px">Guardar no Drive do adm</button>`:""})():""}`:""}
     <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">Dados usados no documento</summary>
       <div class="d4" style="margin-top:8px">${t.campos.filter(([k])=>d.campos[k]).map(([k,,o])=>`<div class="d4row"><code>${esc(k)}</code><span class="v">${esc(textoCampo(o,d.campos[k]))}</span><span></span></div>`).join("")}</div></details>
     <label class="field" style="margin-top:14px"><span>Observações</span><textarea class="in" id="dObs" rows="2">${esc(d.obs||"")}</textarea></label>
@@ -359,13 +371,18 @@ function docModal(d){
     const file=e.target.files[0];if(!file)return;
     if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){toast("Suba o arquivo em PDF que voltou do gov.br.");return}
     try{const nome=nomeArquivo(d,"pdf").replace(/\.pdf$/,` - ${proxima==="parte"?"assinado "+t.parte:proxima==="l2"?"assinado 2L":"final"}.pdf`);
-      const path=await DOCS.subir(d.id,nome,file);
-      d.arquivos=[...d.arquivos,{etapa:proxima,nome,path,em:new Date().toISOString()}];
+      const path=await DOCS.subir(d.id,nome,file),entrada={etapa:proxima,nome,path,em:new Date().toISOString()};
+      d.arquivos=[...d.arquivos,entrada];
       if(proxima==="parte"&&d.status==="gerado")historicoAdd(d,"enviado");
       historicoAdd(d,proxima);if(proxima==="l2"&&t.semTestemunha)historicoAdd(d,"concluido");
-      await salvar("PDF salvo.");w.remove();docModal(d)}
+      let msg="PDF salvo.";
+      if(d.status==="concluido")try{await arquivarNoDrive(d,entrada,file);msg="Contrato concluído e guardado no Drive do adm."}catch(e){console.warn(e);msg="Contrato concluído. Não deu para guardar no Drive agora ("+(e.message||e)+"); use o botão Guardar no Drive."}
+      await salvar(msg);w.remove();docModal(d)}
     catch(err){console.error(err);toast("Não foi possível subir o PDF: "+(err.message||err),8000)}});
   $("#dEdit",w)&&($("#dEdit",w).onclick=()=>{w.remove();novoDocModal({},d)});
+  $("#dArq",w)&&($("#dArq",w).onclick=async e=>{const b=e.target;b.disabled=true;b.textContent="Guardando…";
+    try{const fin=d.arquivos.slice().reverse().find(a=>a.etapa==="concluido");await arquivarNoDrive(d,fin,await DOCS.baixar(fin.path));await salvar("Guardado no Drive do adm.");w.remove();docModal(d)}
+    catch(err){console.error(err);toast("Não foi possível guardar no Drive: "+(err.message||err),9000);b.disabled=false;b.textContent="Guardar no Drive do adm"}});
   $("#dFicha",w)&&($("#dFicha",w).onclick=()=>{w.remove();openFicha(d.client_id)});
   $("#dColab",w)&&($("#dColab",w).onclick=()=>{w.remove();abrirColab(d.colaborador_id)});
   $("#dCan",w)&&($("#dCan",w).onclick=async()=>{if(!confirm("Cancelar este documento? Ele fica guardado como cancelado."))return;historicoAdd(d,"cancelado");await salvar("Documento cancelado.");w.remove();docModal(d)});

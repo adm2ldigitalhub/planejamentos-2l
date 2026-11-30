@@ -114,7 +114,8 @@ A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign
 - **Modelos:** suba uma vez o .docx de cada documento (contrato de cliente, de colaborador, termo de encerramento, rescisão e comodato), com os campos no formato `${"nome do campo"}`. Para mudar o texto, edite o Word e suba de novo; os documentos antigos ficam com a versão em que foram gerados.
 - **Novo documento:** escolha o tipo e o cliente (ou preencha os dados do colaborador). O Core gera o Word já preenchido e, com o script do Google configurado, o PDF.
 - **Assinatura:** mande o arquivo com a mensagem pronta (botão *Copiar mensagem do WhatsApp*). A pessoa assina em assinador.iti.br com a conta gov.br (prata ou ouro) e devolve o PDF. Suba cada PDF assinado no documento: outra parte → 2L → testemunha. A situação muda sozinha e os parados há 5 dias ou mais ficam marcados.
-- Os arquivos ficam no bucket privado `contratos` do Supabase. Para conferir as assinaturas, use validar.iti.gov.br.
+- Os arquivos ficam no bucket privado `contratos` do Supabase. Quando o contrato é concluído, o PDF final também vai para o Drive da conta **adm** (pasta `2L - CONTRATOS / 01 - CLIENTES` ou `02 - COLABORADORES`). Para conferir as assinaturas, use validar.iti.gov.br.
+- O PDF, o arquivo no Drive do adm e o e-mail dos formulários saem do script **Contratos 2L** ([drive/contratos-adm.gs](drive/contratos-adm.gs)), que roda na conta adm. O script **Drive 2L** (conta criativo) só cuida das pastas dos clientes e da Esteira. Nada de contrato passa pela conta criativo.
 
 ## Formulários (cliente, colaborador e link geral)
 

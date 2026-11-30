@@ -14,10 +14,12 @@ const cors = {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-async function script(body: Record<string, unknown>, jwt: string) {
+// drive_script_url = script "Drive 2L" (conta criativo: pastas dos clientes e Esteira)
+// contratos_script_url = script "Contratos 2L" (conta adm: PDF e arquivo dos contratos)
+async function script(body: Record<string, unknown>, jwt: string, chave = "drive_script_url") {
   const { data } = await admin().from("esteira_config").select("data").eq("id", 1).maybeSingle();
-  const url = String(data?.data?.drive_script_url || "");
-  if (!url) throw new Error("O Drive ainda não foi configurado (falta o link do script do Google).");
+  const url = String(data?.data?.[chave] || "");
+  if (!url) throw new Error(chave === "contratos_script_url" ? "O script de contratos (conta adm) ainda não foi configurado." : "O Drive ainda não foi configurado (falta o link do script do Google).");
   const r = await fetch(url, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ ...body, jwt }) });
   const t = await r.text();
   let j: any;
@@ -42,10 +44,13 @@ Deno.serve(async (req) => {
   const perms = await permsDe(req);
   try {
     const b = await req.json();
-    // contrato .docx -> PDF (aba Contratos do 2L Core)
-    if (b.acao === "pdf") {
+    // contratos (aba Contratos do 2L Core): .docx -> PDF e arquivo do PDF assinado no Drive do adm
+    if (b.acao === "pdf" || b.acao === "arquivar") {
       if (!perms.includes("contratos")) return json({ erro: "Seu login não tem acesso a contratos." }, 403);
-      return json(await script({ acao: "pdf", nome: String(b.nome || "contrato.docx"), base64: b.base64 }, jwtDe(req)));
+      const corpo = b.acao === "pdf"
+        ? { acao: "pdf", nome: String(b.nome || "contrato.docx"), base64: b.base64 }
+        : { acao: "arquivar", tipo: String(b.tipo || "cliente"), pessoa: String(b.pessoa || ""), nome: String(b.nome || "contrato.pdf"), base64: b.base64 };
+      return json(await script(corpo, jwtDe(req), "contratos_script_url"));
     }
     if (!perms.includes("esteira")) return json({ erro: "Seu login não tem acesso à esteira." }, 403);
     if (b.acao === "pasta") {
