@@ -241,6 +241,24 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 .linkbox .in{flex:1;min-width:200px}
 .pub{max-width:640px;margin:0 auto}
 .pub .sec h2{margin-bottom:12px}
+.pub>h1{margin-bottom:6px}
+.pub>.sub{margin-bottom:18px;line-height:1.5}
+.pubquem{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+.pubsteps{list-style:none;display:flex;gap:8px;margin:0 0 16px;padding:0}
+.pubsteps li{flex:1;display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:13px;min-width:0}
+.pubsteps li b{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);font-size:12px}
+.pubsteps li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pubsteps li.on{border-color:var(--accent);color:var(--text)}
+.pubsteps li.on b{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pubsteps li.ok b{background:var(--surface2);color:var(--accent)}
+.pubnav{display:flex;justify-content:space-between;gap:10px;margin-top:4px}
+.pubnav .btn{min-width:140px;justify-content:center}
+.pubfim{text-align:center;padding:48px 18px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.pubfim h1{margin:14px 0 8px}
+.pubfim p{margin:6px auto;max-width:420px;line-height:1.55}
+.pubok{width:64px;height:64px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:32px;font-weight:700;background:var(--accent);color:var(--accent-ink)}
+.pubbv{font-weight:700;color:var(--accent);margin-top:16px!important}
+@media (max-width:520px){.pubsteps li{flex:0 0 auto}.pubsteps li.on{flex:1}.pubsteps li span{display:none}.pubsteps li.on span{display:inline}.pubnav .btn{min-width:0;flex:1}}
 .req{color:var(--accent)}
 @media (max-width:640px){.d4row{grid-template-columns:1fr auto}.d4row code{grid-column:1/-1}}
 @media (max-width:560px){.brand span{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
@@ -879,7 +897,11 @@ function cpfOk(v){const d=digits(v);if(d.length!==11||/^(\d)\1+$/.test(d))return
   for(const n of[9,10]){let s=0;for(let i=0;i<n;i++)s+=+d[i]*(n+1-i);if(s*10%11%10!==+d[n])return false}return true}
 function cnpjOk(v){const d=digits(v);if(d.length!==14||/^(\d)\1+$/.test(d))return false;
   for(const n of[12,13]){let s=0,w=n-7;for(let i=0;i<n;i++){s+=+d[i]*w--;if(w<2)w=9}if((s%11<2?0:11-s%11)!==+d[n])return false}return true}
-const fieldOk=(o,v)=>!v||(o.mask==="cpf"?cpfOk(v):o.mask==="cnpj"?cnpjOk(v):o.type==="email"?/^\S+@\S+\.\S+$/.test(v):true);
+const UFS="AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+// telefone: DDD + 8 dígitos (fixo) ou DDD + 9 + 8 dígitos (celular)
+const phoneOk=v=>{const d=digits(v);return d.length===10&&/^[1-9]{2}[2-8]/.test(d)||d.length===11&&/^[1-9]{2}9/.test(d)};
+const fieldOk=(o,v)=>!v||(o.mask==="cpf"?cpfOk(v):o.mask==="cnpj"?cnpjOk(v):o.mask==="phone"?phoneOk(v):o.mask==="cep"?digits(v).length===8:o.mask==="uf"?UFS.includes(v.toUpperCase()):o.type==="email"?/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v):true);
+const fieldMsg=o=>o.mask==="cpf"?"CPF inválido: confira os números.":o.mask==="cnpj"?"CNPJ inválido: confira os números.":o.mask==="phone"?"Telefone inválido: coloque o DDD e o número.":o.mask==="cep"?"CEP precisa ter 8 números.":o.mask==="uf"?"Estado: use a sigla, ex.: PR.":o.type==="email"?"E-mail inválido.":"Confira este campo.";
 // "1500", "1.500" ou "1500,5" viram "1.500,00" (o D4Sign já coloca o R$)
 const moneyNum=s=>{s=String(s||"").trim();if(!s)return NaN;return s.includes(",")?+s.replace(/[^\d,]/g,"").replace(",","."):+s.replace(/[^\d.]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"")};
 const money=s=>{const n=moneyNum(s);return isFinite(n)?n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):String(s||"").trim()};
@@ -1147,30 +1169,49 @@ async function renderPublicForm(token){
   if(info.submitted)return done("Recebemos seus dados","Obrigado! Este formulário já foi enviado. Se precisar corrigir algo, fale com a gente.");
   const sec=(t,fields)=>`<section class="sec"><h2>${t}</h2><div class="grid2">${fields.map(([k,l,o])=>inputHTML(k,l,o,"")).join("")}</div></section>`;
   const colab=info.tipo==="colaborador";
-  const ALL=colab?[...F_COLAB,...F_COLAB_PJ]:[...(info.geral?F_LOJA:[]),...F_CLIENT];
-  const quem=info.name&&!info.geral?esc(info.name)+" · ":"";
+  // o formulário vai em etapas: cada etapa confere os próprios campos antes de seguir
+  const ETAPAS=colab?[
+      {nome:"Dados pessoais",secs:[["Dados pessoais",F_COLAB]]},
+      {nome:"Empresa e pagamento",secs:[["Empresa e pagamento",F_COLAB_PJ]]}]
+    :[{nome:"Dados da empresa",secs:[...(info.geral?[["Sua loja",F_LOJA]]:[]),["Dados da empresa",F_EMPRESA]]},
+      {nome:"Representante e financeiro",secs:[["Representante legal",F_REPR],["Responsável financeiro",F_FIN]]}];
+  const ALL=ETAPAS.flatMap(x=>x.secs.flatMap(s=>s[1]));
+  const quem=info.name&&!info.geral?`<p class="pubquem">${esc(info.name)}</p>`:"";
+  const N=ETAPAS.length;
   m.innerHTML=`<form class="pub" id="pf" novalidate>
-    ${colab?`<h1>Seus dados</h1><p class="sub" style="margin-bottom:22px">${quem}Bem-vindo(a) ao time da 2L Digital Hub! Preencha uma vez, leva uns 3 minutos.</p>
-      ${sec("Dados pessoais",F_COLAB)}${sec("Empresa e pagamento",F_COLAB_PJ)}
-      <p class="hint" style="margin-bottom:14px">Usamos esses dados só para o seu contrato e os pagamentos, conforme a LGPD.</p>`
-    :`<h1>Dados para o contrato</h1><p class="sub" style="margin-bottom:22px">${quem}Preencha uma vez, leva uns 3 minutos.</p>
-      ${info.geral?sec("Sua loja",F_LOJA):""}${sec("Dados da empresa",F_EMPRESA)}${sec("Representante legal",F_REPR)}${sec("Financeiro",F_FIN)}
-      <p class="hint" style="margin-bottom:14px">Usamos esses dados só para o contrato e a cobrança, conforme a LGPD.</p>`}
-    <button class="btn primary" id="pfSend" style="width:100%">Enviar</button></form>`;
+    ${quem}${colab?`<h1>Integração 2L Digital Hub</h1><p class="sub">Seja bem-vindo(a) ao time! Preencha seus dados para prepararmos o seu contrato.</p>`
+      :`<h1>Integração 2L Digital Hub</h1><p class="sub">Seja bem-vindo à sua nova etapa no marketing digital. Preencha os dados para darmos andamento em nosso trabalho.</p>`}
+    <ol class="pubsteps">${ETAPAS.map((x,i)=>`<li data-i="${i}"><b>${i+1}</b><span>${x.nome}</span></li>`).join("")}</ol>
+    ${ETAPAS.map((x,i)=>`<div class="etapa" data-i="${i}" ${i?"hidden":""}>${x.secs.map(([t,f])=>sec(t,f)).join("")}
+      <div class="pubnav">${i?`<button type="button" class="btn ghost" data-volta>Voltar</button>`:"<span></span>"}
+        ${i<N-1?`<button type="button" class="btn primary" data-segue>Próxima etapa</button>`:`<button type="submit" class="btn primary" id="pfSend">Concluir</button>`}</div></div>`).join("")}
+    <p class="hint" style="margin-top:14px;text-align:center">Usamos esses dados só para o ${colab?"seu contrato e os pagamentos":"contrato e a cobrança"}, conforme a LGPD.</p></form>`;
   bindMasks(m,ALL);
+  let atual=0;
+  const ir=i=>{atual=i;m.querySelectorAll(".etapa").forEach(el=>el.hidden=+el.dataset.i!==i);
+    m.querySelectorAll(".pubsteps li").forEach(li=>{const k=+li.dataset.i;li.className=k===i?"on":k<i?"ok":""});window.scrollTo(0,0)};
+  // confere os campos de uma etapa; marca em vermelho e explica o primeiro erro
+  const confere=root=>{let bad=null,msg="";
+    root.querySelectorAll("input[data-k]").forEach(el=>{
+      const o=ALL.find(x=>x[0]===el.dataset.k)[2],v=el.value.trim(),vazio=o.req&&!v,errado=!fieldOk(o,v);
+      el.classList.toggle("bad",vazio||errado);if((vazio||errado)&&!bad){bad=el;msg=vazio?"Preencha os campos obrigatórios (*).":fieldMsg(o)}});
+    if(bad){bad.focus();bad.scrollIntoView({block:"center"});toast(msg,4500)}return!bad};
+  m.querySelectorAll("[data-segue]").forEach(b=>b.onclick=()=>{if(confere(m.querySelector(`.etapa[data-i="${atual}"]`)))ir(atual+1)});
+  m.querySelectorAll("[data-volta]").forEach(b=>b.onclick=()=>ir(atual-1));
+  ir(0);
   $("#pf").onsubmit=async e=>{
     e.preventDefault();
-    const payload={};let bad=null;
-    m.querySelectorAll("input[data-k]").forEach(el=>{
-      const[k,,o]=ALL.find(x=>x[0]===el.dataset.k),v=el.value.trim(),wrong=(o.req&&!v)||!fieldOk(o,v)||(o.mask==="uf"&&v&&v.length!==2);
-      el.classList.toggle("bad",wrong);if(wrong&&!bad)bad=el;payload[k]=v;
-    });
-    if(bad){bad.focus();toast(bad.value.trim()?"Confira o campo marcado em vermelho.":"Preencha os campos obrigatórios (*).");return}
+    for(let i=0;i<N;i++){const el=m.querySelector(`.etapa[data-i="${i}"]`);if(!confere(el)){if(i!==atual){ir(i);confere(el)}return}}
+    const payload={};m.querySelectorAll("input[data-k]").forEach(el=>{payload[el.dataset.k]=el.value.trim()});
     const b=$("#pfSend");b.disabled=true;b.textContent="Enviando…";
     try{
       if(!await store.submitForm(token,payload))return done("Este link já foi usado","Se precisar corrigir algo, fale com a gente.");
-      window.scrollTo(0,0);done("Recebemos seus dados",colab?"Obrigado! Já vamos preparar o seu contrato. Bem-vindo(a) ao time! 💙":"Obrigado! Já vamos preparar o seu contrato.");
-    }catch(err){console.error(err);toast("Não foi possível enviar. Confira a internet e tente de novo.");b.disabled=false;b.textContent="Enviar"}
+      window.scrollTo(0,0);
+      m.innerHTML=`<div class="pub"><div class="pubfim"><div class="pubok">✓</div><h1>Muito obrigado!</h1>
+        <p class="sub"><b>Dados recebidos com sucesso.</b></p>
+        <p>${colab?"Em breve você receberá o seu contrato para assinatura.":"Em breve você receberá o contrato por e-mail e pelo grupo do WhatsApp para assinatura."}</p>
+        <p class="pubbv">${colab?"Seja bem-vindo(a) ao time da 2L!":"Seja bem-vindo à 2L!"}</p></div></div>`;
+    }catch(err){console.error(err);toast("Não foi possível enviar. Confira a internet e tente de novo.");b.disabled=false;b.textContent="Concluir"}
   };
 }
 
