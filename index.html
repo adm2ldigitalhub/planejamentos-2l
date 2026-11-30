@@ -204,6 +204,15 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .pill.pausado,.pill.encerrado{border-style:dashed}
 .rowr{display:flex;gap:10px;align-items:center}
 .rowr .val{font-size:13px;font-weight:600;white-space:nowrap}
+/* seções travadas: aparecem como leitura até clicar em Editar */
+.sec.locked .in{border-color:transparent;background:transparent;padding-left:0;padding-right:0;color:var(--text);-webkit-text-fill-color:var(--text);opacity:1;resize:none;cursor:default;-webkit-appearance:none;appearance:none;background-image:none;box-shadow:none;min-height:0}
+.sec.locked .in::placeholder{color:var(--muted);-webkit-text-fill-color:var(--muted)}
+.sec.locked .req,.sec.locked .field .hintx{display:none}
+.sec.locked .toggle input{opacity:.85}
+.sec.locked .field>span{font-size:12px}
+.sec.editing{box-shadow:0 0 0 2px var(--accent-soft)}
+.lockbtn{margin-left:auto}
+.sechead .right .lockbtn{margin-left:0}
 .lock{font-size:12px;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .grid2 .wide{grid-column:1/-1}
@@ -370,7 +379,7 @@ const hasSupa=!!(CFG.SUPABASE_URL&&CFG.SUPABASE_ANON_KEY&&window.supabase);
 const store=hasSupa?makeSupaStore():makeDemoStore();
 
 /* =================== STATE / WRITES =================== */
-const S={clients:[],plans:{},settings:{},month:nextMonthKey(),view:"list",clientId:null,draft:null,filter:"all",q:"",uploads:0,loaded:false,
+const S={unlocked:new Set(),clients:[],plans:{},settings:{},month:nextMonthKey(),view:"list",clientId:null,draft:null,filter:"all",q:"",uploads:0,loaded:false,
   admin:false,adminErr:false,priv:{},privPend:{},forms:{},fichaId:null,cfilter:"live",cq:""};
 const writers={},timers={};
 function updateSaveState(){const busy=Object.values(writers).some(w=>w.busy||w.dirty)||Object.keys(timers).length||S.uploads;$("#saveState").textContent=S.loaded?(busy?"Salvando…":"Salvo"):""}
@@ -903,6 +912,30 @@ function d4HTML(c,p){
     <div class="d4">${f.map((x,i)=>`<div class="d4row"><code>${esc(x.k)}</code><span class="v ${x.v||x.opt?"":"miss"}">${x.v?esc(x.v):x.opt?"(opcional, vazio)":"falta preencher"}</span>${x.v?`<button data-cp="${i}">Copiar</button>`:"<span></span>"}</div>`).join("")}</div>`;
 }
 
+/* Seções com data-lock abrem só para leitura; o botão Editar libera os campos (e Concluir trava de novo).
+   key separa o estado por ficha (ex.: "cli:<id>"), então trocar de cliente volta a travar. */
+function lockSecs(root,key){
+  root.querySelectorAll(".sec[data-lock]").forEach(sec=>{
+    const id=key+":"+sec.dataset.lock,head=sec.querySelector(".sechead");if(!head)return;
+    let b=head.querySelector(".lockbtn");
+    if(!b){b=document.createElement("button");b.type="button";b.className="btn ghost small lockbtn";(head.querySelector(".right")||head).appendChild(b)}
+    const apply=open=>{
+      sec.classList.toggle("locked",!open);sec.classList.toggle("editing",open);b.textContent=open?"Concluir":"Editar";
+      sec.querySelectorAll("input,select,textarea").forEach(el=>{
+        if(el.type==="file"||el.readOnly)return;
+        el.disabled=!open;
+        if(el.tagName==="SELECT"||el.type==="checkbox")return;
+        // data vazia mostraria "dd/mm/aaaa": travada, vira texto com "—"
+        if(!open&&el.type==="date"&&!el.value){el.type="text";el.dataset.wasDate="1"}
+        else if(open&&el.dataset.wasDate){el.type="date";delete el.dataset.wasDate}
+        if(!open){if(el.dataset.ph===undefined)el.dataset.ph=el.getAttribute("placeholder")||"";el.setAttribute("placeholder","—")}
+        else if(el.dataset.ph!==undefined)el.setAttribute("placeholder",el.dataset.ph);
+      });
+    };
+    apply(S.unlocked.has(id));
+    b.onclick=()=>{const open=!S.unlocked.has(id);if(open)S.unlocked.add(id);else{S.unlocked.delete(id);flushTimers();toast("Alterações salvas.")}apply(open)};
+  });
+}
 function inputHTML(k,label,o,v){
   const val=o.type==="date"?v||"":v||"";
   return `<label class="field ${o.wide?"wide":""}"><span>${esc(label)}${o.req?` <b class="req">*</b>`:""}</span><input class="in ${fieldOk(o,v)?"":"bad"}" data-k="${esc(k)}" ${o.mask?`data-mask="${o.mask}" inputmode="${o.mask==="uf"?"text":"numeric"}"`:""} type="${o.type||"text"}" value="${esc(val)}" ${o.type==="email"?'autocomplete="email"':""}></label>`;
@@ -942,22 +975,21 @@ function renderClients(){
   const list=all.filter(c=>(S.cfilter==="all"||(S.cfilter==="live"?live(c):stOf(c)===S.cfilter))&&(!q||norm(c.name).includes(q)||norm(S.priv[c.id]?.["razão social"]).includes(q)));
   const seg=[["live","Ativos e em iniciação"],["onboarding","Em iniciação"],["pausado","Em pausa"],["encerrado","Inativos"],["all","Todos"]]
     .map(([k,t])=>`<button data-f="${k}" aria-pressed="${S.cfilter===k}">${t}<b>${counts[k]}</b></button>`).join("");
-  const mrr=S.admin?all.filter(c=>stOf(c)==="ativo").reduce((s,c)=>s+(moneyNum(S.priv[c.id]?.["valor mensal do plano"])||0),0):0;
   const m=$("#main");
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     ${S.adminErr?`<div class="banner">Para liberar os dados de contrato, rode de novo o <b>supabase.sql</b> no Supabase (SQL Editor &gt; New query &gt; Run).</div>`:""}
     <div class="listhead"><div class="grow"><h1>Clientes</h1>
-      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${S.admin&&mrr?` · R$ ${money(mrr)} por mês`:""}</p></div>
+      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}</p></div>
       ${S.admin?`<button class="btn ghost" id="frBtn">Respostas recebidas${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button>`:""}
       <button class="btn primary" id="newClient">Novo cliente</button></div>
     ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
       !all.length?`<div class="empty"><strong>Nenhum cliente cadastrado</strong>Clique em Novo cliente quando fechar um contrato.</div>`
       :!list.length?`<div class="empty">Nenhum cliente nesse filtro.</div>`
-      :list.map(c=>{const st=stOf(c),val=S.admin?S.priv[c.id]?.["valor mensal do plano"]:"";
+      :list.map(c=>{const st=stOf(c);
         return `<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.name)}</div><div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div></div>
-          <div class="rowr">${val?`<span class="val">R$ ${esc(money(val))}</span>`:""}<span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
+          <div class="rowr"><span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
   const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios();
@@ -967,7 +999,7 @@ function renderClients(){
 }
 
 async function openFicha(id){
-  flushTimers();S.view="ficha";S.fichaId=id;window.scrollTo(0,0);
+  flushTimers();if(S.fichaId!==id)S.unlocked.clear();S.view="ficha";S.fichaId=id;window.scrollTo(0,0);
   if(S.admin){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
   if(S.view==="ficha"&&S.fichaId===id)renderFicha();
 }
@@ -986,7 +1018,7 @@ function renderFicha(){
       <div class="pkgline">${pkgChips(c)}</div></div>
       ${live(c)&&can("planejamentos")?`<button class="btn ghost" id="toPlan">Abrir planejamento</button>`:""}</div>
 
-    <section class="sec" id="pkgSec">
+    <section class="sec" id="pkgSec" data-lock="pkg">
       <div class="sechead"><h2>Pacote e entregáveis</h2><span class="count">Toda a equipe vê esta parte</span></div>
       <div class="grid2">
         <label class="field"><span>Nome do cliente</span><input class="in" id="kName" value="${esc(c.name)}" style="text-transform:uppercase"></label>
@@ -1015,27 +1047,27 @@ function renderFicha(){
         <div class="linkbox"><input class="in" readonly value="${esc(formURL(f.token))}" id="formLink"><button class="btn primary small" id="copyForm">Copiar link</button></div>`}
     </section>
 
-    <section class="sec" id="privSec">
+    <section class="sec" id="dealSec" data-lock="deal">
+      <div class="sechead"><h2>Contrato</h2><span class="lock">Só administrador</span></div>
+      <div class="grid2">
+        <label class="field"><span>Valor mensal (R$)</span><input class="in" data-p="valor mensal do plano" data-money="1" inputmode="decimal" value="${esc(p["valor mensal do plano"]||"")}" placeholder="1.500,00"></label>
+        <label class="field"><span>Data da assinatura</span><input class="in" type="date" data-p="data da assinatura" value="${esc(p["data da assinatura"]||"")}"></label>
+        <label class="field"><span>Prazo de fidelidade</span><select class="in" data-p="prazo de fidelidade">${optsHTML(D4.fidelidade,p["prazo de fidelidade"])}</select></label>
+        <label class="field"><span>Forma de pagamento</span><select class="in" data-p="forma de pagamento">${optsHTML(D4.pagamento,p["forma de pagamento"])}</select></label>
+        <label class="field"><span>Taxa de implementação (R$)</span><input class="in" data-p="valor da taxa de implementação" data-money="1" inputmode="decimal" value="${esc(pv(p,"valor da taxa de implementação"))}"></label>
+        <label class="field"><span>Condição da taxa de implementação</span><select class="in" data-p="condição da taxa de implementação">${optsHTML(D4.condicao,pv(p,"condição da taxa de implementação"))}</select></label>
+        <label class="field wide"><span>Observações do comercial</span><textarea class="in" data-p="observações" rows="3" placeholder="Descontos, combinados, prazos especiais…">${esc(p["observações"]||"")}</textarea></label>
+      </div>
+      <p class="hint" style="margin-top:12px">Mantenha a taxa em 750,00 mesmo quando for dispensada: a dispensa vai na condição.</p>
+    </section>
+
+    <section class="sec" id="privSec" data-lock="priv">
       <div class="sechead"><h2>Dados da empresa</h2><span class="lock">Só administrador</span></div>
       ${grid(F_EMPRESA)}
       <h3 style="margin:18px 0 10px;font-size:15px">Representante legal</h3>
       ${grid(F_REPR)}
       <h3 style="margin:18px 0 10px;font-size:15px">Financeiro</h3>
       ${grid(F_FIN)}
-    </section>
-
-    <section class="sec" id="dealSec">
-      <div class="sechead"><h2>Contrato</h2><span class="lock">Só administrador</span><span class="count">O que foi alinhado com o comercial</span></div>
-      <div class="grid2">
-        <label class="field"><span>Valor mensal (R$)</span><input class="in" data-p="valor mensal do plano" data-money="1" inputmode="decimal" value="${esc(p["valor mensal do plano"]||"")}" placeholder="1.500,00"></label>
-        <label class="field"><span>Prazo de fidelidade</span><select class="in" data-p="prazo de fidelidade">${optsHTML(D4.fidelidade,p["prazo de fidelidade"])}</select></label>
-        <label class="field wide"><span>Forma de pagamento</span><select class="in" data-p="forma de pagamento">${optsHTML(D4.pagamento,p["forma de pagamento"])}</select></label>
-        <label class="field"><span>Taxa de implementação (R$)</span><input class="in" data-p="valor da taxa de implementação" data-money="1" inputmode="decimal" value="${esc(pv(p,"valor da taxa de implementação"))}"></label>
-        <label class="field"><span>Data da assinatura</span><input class="in" type="date" data-p="data da assinatura" value="${esc(p["data da assinatura"]||"")}"></label>
-        <label class="field wide"><span>Condição da taxa de implementação</span><select class="in" data-p="condição da taxa de implementação">${optsHTML(D4.condicao,pv(p,"condição da taxa de implementação"))}</select></label>
-        <label class="field wide"><span>Observações do comercial</span><textarea class="in" data-p="observações" rows="3" placeholder="Descontos, combinados, prazos especiais…">${esc(p["observações"]||"")}</textarea></label>
-      </div>
-      <p class="hint" style="margin-top:12px">Mantenha a taxa em 750,00 mesmo quando for dispensada: a dispensa vai na condição.</p>
     </section>
 
     <section class="sec">
@@ -1047,6 +1079,7 @@ function renderFicha(){
 
     <div class="foot" style="display:flex;gap:10px;flex-wrap:wrap">${can("clientes")?`<button class="btn danger small" id="delClient">Excluir cliente</button>`:""}</div>`;
   bindFicha(c);
+  lockSecs(m,"cli:"+c.id);
   if(admin&&typeof fichaContratos==="function")fichaContratos(c);
 }
 function bindFicha(c){

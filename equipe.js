@@ -61,7 +61,7 @@ async function renderEquipe(){
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.efiltro=b.dataset.f;renderEquipe()});
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>abrirColab(b.dataset.id));
 }
-async function abrirColab(id){if(!CT.docs)await carregarDocs();CT.colabId=id;window.scrollTo(0,0);renderColab()}
+async function abrirColab(id){if(!CT.docs)await carregarDocs();if(CT.colabId!==id)S.unlocked.clear();CT.colabId=id;window.scrollTo(0,0);renderColab()}
 function renderColab(){
   flushTimers();S.view="colab";renderTop();$("#layer").innerHTML="";
   const c=CT.colabs.find(x=>x.id===CT.colabId);if(!c){renderEquipe();return}
@@ -71,8 +71,8 @@ function renderColab(){
     <button class="back" id="back">‹ Toda a equipe</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.nome)}</h1>
       <p class="sub">${esc(c.cargo||"sem cargo")} · ${COL_ST[c.status]||c.status}${c.admissao?` · desde ${brDate(c.admissao)}`:""}</p></div></div>
-    <section class="sec">
-      <div class="sechead"><h2>Cadastro</h2><span class="lock">Só administrador</span></div>
+    <section class="sec" data-lock="cad">
+      <div class="sechead"><h2>Cadastro e contrato</h2><span class="lock">Só administrador</span></div>
       <div class="grid2">
         <label class="field"><span>Nome completo</span><input class="in" id="cNome" value="${esc(c.nome)}" style="text-transform:uppercase"></label>
         <label class="field"><span>Cargo</span><input class="in" id="cCargo" list="cargosList" value="${esc(c.cargo)}"><datalist id="cargosList">${CARGOS.map(x=>`<option value="${x}">`).join("")}</datalist></label>
@@ -101,6 +101,7 @@ function renderColab(){
   const salvar=()=>saveSoon("colab:"+c.id,async()=>{const n=await DOCS.salvarColab({...c});c.atualizado_em=n.atualizado_em});
   $("#back").onclick=renderEquipe;
   if(typeof bindLinkColab==="function")bindLinkColab(c);
+  lockSecs(m,"col:"+c.id);
   $("#cNome").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.nome=v;$("h1",m).textContent=v;salvar()};
   $("#cCargo").oninput=e=>{c.cargo=e.target.value.trim().toLocaleUpperCase("pt-BR");salvar()};
   $("#cSetor").oninput=e=>{c.setor=e.target.value.trim().toLocaleUpperCase("pt-BR");salvar()};
