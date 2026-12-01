@@ -18,6 +18,7 @@ alter table clients add column if not exists due_day int;                  -- di
 alter table clients add column if not exists start_date date;
 alter table clients add column if not exists pkg_notes text default '';
 alter table clients add column if not exists parceiro boolean not null default false;  -- cliente "não pagante" (atendido sem cobrança); só o administrador vê
+alter table clients add column if not exists segmento text not null default 'outros';  -- veiculos, oficina, imoveis, outros (decide a pasta 06 no Drive)
 
 -- regra: nome do cliente sempre em caixa alta (acentos também)
 create or replace function nome_maiusculo(t text) returns text language sql immutable as $$
@@ -341,3 +342,15 @@ begin
 end $$;
 drop trigger if exists form_resposta_aviso on form_respostas;
 create trigger form_resposta_aviso after insert on form_respostas for each row execute function form_resposta_aviso();
+
+-- ===== segmento do cliente para o script do Drive (rotina diária) =====
+-- devolve só o ID da pasta do cliente no Drive e o segmento; o script usa para criar (ou não) a pasta 06.CARROS / 06.IMÓVEIS
+alter table clients drop constraint if exists clients_segmento_check;
+alter table clients add constraint clients_segmento_check check (segmento in ('veiculos','oficina','imoveis','outros'));
+create or replace function drive_segmentos() returns table(pasta text, segmento text)
+language sql stable security definer set search_path = public as $$
+  select l.drive_pasta_id, c.segmento from esteira_lojas l join clients c on c.id = l.client_id
+  where coalesce(l.drive_pasta_id,'') <> ''
+$$;
+revoke all on function drive_segmentos() from public;
+grant execute on function drive_segmentos() to anon, authenticated;

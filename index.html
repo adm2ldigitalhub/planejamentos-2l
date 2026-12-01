@@ -458,8 +458,11 @@ function status(c){
   return{k:"prog",t:`${n} de ${+c.arts||n} artes`};
 }
 function pkgText(c){const p=[];if(c.plan&&c.plan!=="Personalizado")p.push(c.plan);p.push(`${+c.videos||0} vídeos`,`${+c.arts||0} artes`);return p.join(", ")}
+// segmento do cliente: decide a pasta 06 no Drive (só "veiculos" ganha 06.CARROS; "imoveis" ganha 06.IMÓVEIS)
+const SEGMENTOS={veiculos:"Loja de veículos",oficina:"Oficina mecânica",imoveis:"Imobiliária / corretor",outros:"Outros"};
+const segOpts=v=>Object.entries(SEGMENTOS).map(([k,t])=>`<option value="${k}" ${(v||"outros")===k?"selected":""}>${t}</option>`).join("");
 function pkgChips(c){
-  const o=[];if(c.plan&&c.plan!=="Personalizado")o.push(`<span class="chip">Plano ${esc(c.plan)}</span>`);
+  const o=[`<span class="chip">${SEGMENTOS[c.segmento||"outros"]}</span>`];if(c.plan&&c.plan!=="Personalizado")o.push(`<span class="chip">Plano ${esc(c.plan)}</span>`);
   o.push(`<span class="chip">${+c.videos||0} vídeos</span>`,`<span class="chip">${+c.arts||0} artes</span>`,
     `<span class="chip ${c.traffic?"":"off"}">Tráfego pago</span>`,`<span class="chip ${c.social?"":"off"}">Social media</span>`);
   return o.join("");
@@ -1074,6 +1077,7 @@ function renderFicha(){
       <div class="grid2">
         <label class="field"><span>Nome do cliente</span><input class="in" id="kName" value="${esc(c.name)}" style="text-transform:uppercase"></label>
         <label class="field"><span>Situação</span><select class="in" id="kStatus">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
+        <label class="field"><span>Segmento</span><select class="in" id="kSeg">${segOpts(c.segmento)}</select></label>
         <label class="field"><span>Plano</span><select class="in" id="kPlan">${opts}</select></label>
         <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Vídeos por mês</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
@@ -1142,6 +1146,7 @@ function bindFicha(c){
   const tp=$("#toPlan");if(tp)tp.onclick=()=>{flushTimers();openClient(cid)};
   $("#kName").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.name=v;saveClientSoon(c);$("h1",m).textContent=v};
   $("#kStatus").onchange=chg(()=>{c.status=$("#kStatus").value},true);
+  $("#kSeg").onchange=chg(()=>{c.segmento=$("#kSeg").value},true);
   $("#kPlan").onchange=chg(()=>{c.plan=$("#kPlan").value;const p=PLANS[c.plan];if(p)Object.assign(c,p)},true);
   $("#kDue").onchange=chg(()=>{c.due_day=+$("#kDue").value||null},true);
   $("#kVid").oninput=chg(()=>{c.videos=Math.max(0,+$("#kVid").value||0)});
@@ -1244,6 +1249,7 @@ function clientModal(c){
     <div class="form">
       <label class="field"><span>Nome do cliente</span><input class="in" id="fName" value="${esc(c.name)}" placeholder="Ex.: VALORIZA VEÍCULOS" style="text-transform:uppercase"></label>
       ${gEnabled()?`<label class="field"><span>Outros nomes na agenda (opcional)</span><input class="in" id="fCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"><p class="hint" id="fCalHint"></p></label>`:""}
+      <label class="field"><span>Segmento</span><select class="in" id="fSeg">${segOpts(c.segmento||(isNew?"veiculos":"outros"))}</select></label>
       <label class="field"><span>Plano</span><select class="in" id="fPlan">${opts}</select></label>
       <div class="two"><label class="field"><span>Vídeos por mês</span><input class="in" id="fVid" type="number" min="0" value="${+c.videos||0}"></label>
       <label class="field"><span>Artes por mês</span><input class="in" id="fArt" type="number" min="0" value="${+c.arts||0}"></label></div>
@@ -1261,7 +1267,7 @@ function clientModal(c){
   $("#fSave",w).onclick=async()=>{
     const name=upName($("#fName",w).value);if(!name){toast("Coloque o nome do cliente.");$("#fName",w).focus();return}
     const today=new Date(),fresh=S.view==="clients"?{status:"onboarding",due_day:suggestDue(today),start_date:mkey(today)+"-"+pad(today.getDate())}:{};
-    const data={...(isNew?fresh:{id:c.id}),name,calendar_name:($("#fCal",w)?.value||c.calendar_name||"").trim(),plan:$("#fPlan",w).value,
+    const data={...(isNew?fresh:{id:c.id}),name,calendar_name:($("#fCal",w)?.value||c.calendar_name||"").trim(),plan:$("#fPlan",w).value,segmento:$("#fSeg",w).value,
       videos:Math.max(0,+$("#fVid",w).value||0),arts:Math.max(0,+$("#fArt",w).value||0),traffic:$("#fTraf",w).checked,social:$("#fSoc",w).checked};
     const b=$("#fSave",w);b.disabled=true;
     try{
