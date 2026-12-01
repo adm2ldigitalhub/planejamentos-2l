@@ -53,6 +53,7 @@ const DOC_TIPOS={
   comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",semTestemunha:true,campos:[
     ["nome do colaborador","Nome do colaborador",{req:1,wide:1}],
     ["CPF do colaborador","CPF",{req:1,mask:"cpf"}],
+    ["CNPJ do colaborador","CNPJ (MEI)",{mask:"cnpj"}],
     ["endereço do colaborador","Endereço completo",{req:1,wide:1}],
     ...[1,2,3,4,5,6].flatMap(n=>[[`equipamento ${n}`,`Equipamento ${n}`,{}],[`modelo ou série ${n}`,`Modelo ou nº de série ${n}`,{}],[`valor ${n}`,`Valor de mercado ${n} (R$)`,{money:1}]]),
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]}

@@ -25,7 +25,7 @@ function camposDoColab(c,tipo){
   if(tipo==="encerramento"){
     const orig=(CT.docs||[]).filter(x=>x.colaborador_id===c.id&&x.tipo==="prestador"&&x.status!=="cancelado").pop();
     return{"nome do prestador":nome,"CNPJ do prestador":d.cnpj||"","data de celebração do contrato original":orig?.campos?.["data da assinatura"]||c.admissao||"","data efetiva do encerramento":hojeISO()}}
-  if(tipo==="comodato")return{"nome do colaborador":c.nome,"CPF do colaborador":d.cpf||"","endereço do colaborador":d.endereco||"","data da assinatura":hojeISO()};
+  if(tipo==="comodato")return{"nome do colaborador":c.nome,"CPF do colaborador":d.cpf||"","CNPJ do colaborador":d.cnpj||"","endereço do colaborador":d.endereco||"","data da assinatura":hojeISO()};
   return{"nome ou razão social do prestador":nome,"CNPJ do prestador":d.cnpj||"","nome do responsável":d.responsavel||c.nome,"CPF do responsável":d.cpf||"",
     "endereço do prestador":d.endereco||"","função":funcaoDoCargo(c.cargo),"valor mensal do prestador":d.valor?money(d.valor):"","data da assinatura":hojeISO()};
 }
