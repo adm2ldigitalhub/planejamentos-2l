@@ -41,15 +41,6 @@ const DOC_TIPOS={
     ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
     ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
     ["data efetiva do encerramento","Data do encerramento",{req:1,date:1}]]},
-  rescisao:{nome:"Termo de rescisão de cliente",parte:"cliente",campos:[
-    ["razão social","Razão social",{req:1,wide:1}],
-    ["CNPJ contratante","CNPJ",{req:1,mask:"cnpj"}],
-    ["nome do representante legal","Representante legal",{req:1,wide:1}],
-    ["CPF do representante legal","CPF do representante",{req:1,mask:"cpf"}],
-    ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
-    ["data efetiva da rescisão","Data da rescisão",{req:1,date:1}],
-    ["cláusula de confidencialidade","Cláusula de confidencialidade do contrato original",{req:1,list:["11ª","10ª"]}],
-    ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
   comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",semTestemunha:true,campos:[
     ["nome do colaborador","Nome do colaborador",{req:1,wide:1}],
     ["CPF do colaborador","CPF",{req:1,mask:"cpf"}],
@@ -165,7 +156,7 @@ function mensagemDoc(d){
 4. Baixe o arquivo assinado e nos envie por aqui.`;
   if(d.tipo==="encerramento")return`Olá! Segue o termo de encerramento do nosso contrato para assinatura pelo gov.br:\n\n${passo}\n\nFoi um prazer ter você no time. Muito obrigado por tudo e sucesso! 💙`;
   if(d.tipo==="prestador"||d.tipo==="comodato")return`Olá! Segue o seu ${d.tipo==="comodato"?"termo de comodato dos equipamentos":"contrato com a 2L Digital Hub"} para assinatura pelo gov.br:\n\n${passo}\n\nQualquer dúvida, é só chamar!`;
-  return`Olá! Segue o ${d.tipo==="rescisao"?"termo de rescisão":"contrato da 2L Digital Hub"} para assinatura. A assinatura é feita pelo gov.br, de graça e sem precisar tirar foto de documento:\n\n${passo}\n\nQualquer dúvida, estamos à disposição!`;
+  return`Olá! Segue o contrato da 2L Digital Hub para assinatura. A assinatura é feita pelo gov.br, de graça e sem precisar tirar foto de documento:\n\n${passo}\n\nQualquer dúvida, estamos à disposição!`;
 }
 
 /* ---------- estado e utilidades ---------- */
@@ -273,7 +264,7 @@ function novoDocModal(pre={},doc=null){
     $("#ndBody",w).innerHTML=`<div class="form">
       ${doc?"":`<label class="field"><span>Documento</span><select class="in" id="ndTipo">${Object.entries(DOC_TIPOS).map(([k,x])=>`<option value="${k}" ${k===tipo?"selected":""}>${x.nome}</option>`).join("")}</select></label>`}
       ${!m?`<div class="banner">Ainda não tem modelo para este documento. Suba o .docx em <b>Contratos &gt; Modelos</b>.</div>`:""}
-      ${!doc&&(tipo==="cliente"||tipo==="rescisao")?`<label class="field"><span>Cliente</span><select class="in" id="ndCli"><option value="">Escolher…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${c.id===clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+      ${!doc&&tipo==="cliente"?`<label class="field"><span>Cliente</span><select class="in" id="ndCli"><option value="">Escolher…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${c.id===clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
         <p class="hint">Os dados vêm da ficha do cliente. Se faltar algo, complete aqui ou na ficha.</p></label>`:""}
       ${!doc&&deColab(tipo)&&(CT.colabs||[]).length?`<label class="field"><span>Colaborador</span><select class="in" id="ndColab"><option value="">Escolher…</option>${CT.colabs.map(c=>`<option value="${c.id}" ${c.id===colabId?"selected":""}>${esc(c.nome)}</option>`).join("")}</select>
         <p class="hint">Os dados vêm do cadastro em Equipe. Se faltar algo, complete aqui ou no cadastro.</p></label>`:""}
@@ -283,9 +274,7 @@ function novoDocModal(pre={},doc=null){
     </div>`;
     const ti=$("#ndTipo",w);if(ti)ti.onchange=()=>{ler();tipo=ti.value;const c=(CT.colabs||[]).find(x=>x.id===colabId);if(c&&deColab(tipo))campos={...camposDoColab(c,tipo),...Object.fromEntries(Object.entries(campos).filter(([,v])=>v))};pinta()};
     const ci=$("#ndCli",w);if(ci)ci.onchange=()=>{clientId=ci.value||null;const c=S.clients.find(x=>x.id===clientId);
-      if(c){const v=camposDoCliente(c);if(tipo==="rescisao"){for(const k of["razão social","CNPJ contratante","nome do representante legal","CPF do representante legal"])campos[k]=v[k];
-        const orig=(CT.docs||[]).find(d=>d.client_id===c.id&&d.tipo==="cliente"&&d.status!=="cancelado");if(orig)campos["data de celebração do contrato original"]=orig.campos["data da assinatura"]||""}
-        else campos={...campos,...v}}pinta()};
+      if(c)campos={...campos,...camposDoCliente(c)};pinta()};
     const co=$("#ndColab",w);if(co)co.onchange=()=>{colabId=co.value||null;const c=(CT.colabs||[]).find(x=>x.id===colabId);if(c)campos={...campos,...camposDoColab(c,tipo)};pinta()};
     const pr=$("#ndPrest",w);if(pr)pr.onchange=()=>{const d=prestadores.find(x=>x.id===pr.value);if(d){campos["nome do prestador"]=d.campos["nome ou razão social do prestador"];campos["CNPJ do prestador"]=d.campos["CNPJ do prestador"];campos["data de celebração do contrato original"]=d.campos["data da assinatura"]}pinta()};
     w.querySelectorAll("input[data-mask]").forEach(el=>el.addEventListener("input",()=>{const v=mask(el.dataset.mask,el.value);if(v!==el.value)el.value=v}));
@@ -296,7 +285,7 @@ function novoDocModal(pre={},doc=null){
   $("#ndGo",w).onclick=async()=>{
     ler();const t=DOC_TIPOS[tipo],m=modeloAtual(tipo);
     if(!m){toast("Suba o modelo deste documento em Contratos > Modelos.",5000);return}
-    if((tipo==="cliente"||tipo==="rescisao")&&!doc&&!clientId){toast("Escolha o cliente.");return}
+    if(tipo==="cliente"&&!doc&&!clientId){toast("Escolha o cliente.");return}
     const falta=t.campos.filter(([k,,o])=>o.req&&!campos[k]).map(c=>c[1]);
     if(falta.length){toast("Falta preencher: "+falta.join(", "),7000);return}
     const ruim=t.campos.filter(([k,,o])=>campos[k]&&((o.mask==="cpf"&&!cpfOk(campos[k]))||(o.mask==="cnpj"&&!cnpjOk(campos[k])))).map(c=>c[1]);

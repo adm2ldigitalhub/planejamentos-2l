@@ -113,7 +113,7 @@ Ali também dá para trocar a senha de alguém ou excluir o acesso. Cada pessoa 
 ## Contratos (assinatura pelo gov.br)
 
 A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign:
-- **Modelos:** suba uma vez o .docx de cada documento (contrato de cliente, de colaborador, termo de encerramento, rescisão e comodato), com os campos no formato `${"nome do campo"}`. Para mudar o texto, edite o Word e suba de novo; os documentos antigos ficam com a versão em que foram gerados.
+- **Modelos:** suba uma vez o .docx de cada documento (contrato de cliente, de colaborador, termo de encerramento e comodato), com os campos no formato `${"nome do campo"}`. Para mudar o texto, edite o Word e suba de novo; os documentos antigos ficam com a versão em que foram gerados.
 - **Novo documento:** escolha o tipo e o cliente (ou preencha os dados do colaborador). O Core gera o Word já preenchido e, com o script do Google configurado, o PDF.
 - **Assinatura:** mande o arquivo com a mensagem pronta (botão *Copiar mensagem do WhatsApp*). A pessoa assina em assinador.iti.br com a conta gov.br (prata ou ouro) e devolve o PDF. Suba cada PDF assinado no documento: outra parte → 2L → testemunha. A situação muda sozinha e os parados há 5 dias ou mais ficam marcados.
 - Os arquivos ficam no bucket privado `contratos` do Supabase. Quando o contrato é concluído, o PDF final também vai para o Drive da conta **adm** (pasta `2L - CONTRATOS / 01 - CLIENTES` ou `02 - COLABORADORES`). Para conferir as assinaturas, use validar.iti.gov.br.
