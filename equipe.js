@@ -50,13 +50,13 @@ async function renderEquipe(){
     ${DOCS.demo?`<div class="banner">Modo demonstração: a equipe fica só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
-      <button class="btn primary" id="eqNovo">Novo colaborador</button></div>
+      <button class="btn primary" id="eqNovo">Novo prestador</button></div>
     ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome ou cargo" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
-    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum colaborador cadastrado</strong>Clique em Novo colaborador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
+    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum prestador cadastrado</strong>Clique em Novo prestador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
       :list.map(c=>`<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.nome)}</div>
         <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div></div>
         <div class="rowr"><span class="pill ${c.status==="desligado"?"encerrado":"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
-  $("#eqNovo").onclick=async()=>{const nome=upName(prompt("Nome completo do colaborador:")||"");if(!nome)return;
+  $("#eqNovo").onclick=async()=>{const nome=upName(prompt("Nome completo do prestador:")||"");if(!nome)return;
     try{const c=await DOCS.salvarColab({nome,status:"ativo",tipo_contrato:"PJ",admissao:hojeISO(),dados:{}});CT.colabs.push(c);abrirColab(c.id)}catch(e){toast("Não foi possível cadastrar: "+(e.message||e),7000)}};
   const qi=$("#eqq");if(qi)qi.oninput=e=>{CT.eq=e.target.value;const pos=e.target.selectionStart;renderEquipe();const n=$("#eqq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.efiltro=b.dataset.f;renderEquipe()});
@@ -87,7 +87,7 @@ function renderColab(){
       <p class="hint" style="margin-top:12px">MEI no próprio nome: deixe razão social e responsável em branco, que o contrato usa o nome e o CPF da pessoa.</p>
     </section>
     <section class="sec">
-      <div class="sechead"><h2>Formulário do colaborador</h2></div>
+      <div class="sechead"><h2>Formulário do prestador</h2></div>
       <div id="colabForm"></div>
     </section>
     <section class="sec">
@@ -123,7 +123,7 @@ function renderColab(){
     try{
       let x=await DOCS.salvar({tipo:"prestador",colaborador_id:c.id,client_id:null,parte:d.razao||c.nome,status:"concluido",arquivos:[],historico:[],
         campos:{"nome ou razão social do prestador":d.razao||c.nome,"CNPJ do prestador":d.cnpj||"","data da assinatura":iso,anexado:"1"}});
-      const nome=`Contrato de colaborador - ${c.nome} - assinado.pdf`,path=await DOCS.subir(x.id,nome,file);
+      const nome=`Contrato de prestador - ${c.nome} - assinado.pdf`,path=await DOCS.subir(x.id,nome,file);
       x.arquivos=[{etapa:"concluido",nome,path,em:new Date().toISOString()}];historicoAdd(x,"concluido","Contrato assinado anexado");
       try{await arquivarNoDrive(x,x.arquivos[0],file)}catch(e){console.warn("Drive do adm:",e)}
       x=await DOCS.salvar(x);CT.docs=[x,...CT.docs];
@@ -132,7 +132,7 @@ function renderColab(){
     }catch(err){console.error(err);toast("Não foi possível anexar: "+(err.message||err),8000)}
   };
   $("#cDel").onclick=async()=>{
-    if(docs.length){toast("Esse colaborador tem documentos. Marque como Desligado em vez de excluir.",6000);return}
+    if(docs.length){toast("Esse prestador tem documentos. Marque como Desligado em vez de excluir.",6000);return}
     if(!confirm(`Excluir o cadastro de ${c.nome}? Não dá para desfazer.`))return;
     try{await DOCS.excluirColab(c.id);CT.colabs=CT.colabs.filter(x=>x.id!==c.id);renderEquipe()}catch(e){toast("Não foi possível excluir.")}
   };

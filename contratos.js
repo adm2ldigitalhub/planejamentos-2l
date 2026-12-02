@@ -27,7 +27,7 @@ const DOC_TIPOS={
     ["condição da taxa de implementação","Condição da taxa",{req:1,list:D4.condicao,wide:1}],
     ["prazo de fidelidade","Prazo de fidelidade",{req:1,list:D4.fidelidade}],
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
-  prestador:{nome:"Contrato de colaborador",parte:"colaborador",campos:[
+  prestador:{nome:"Contrato de prestador",parte:"colaborador",campos:[
     ["nome ou razão social do prestador","Nome ou razão social (MEI: nome da pessoa)",{req:1,wide:1}],
     ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
     ["nome do responsável","Nome do responsável (MEI: repita o nome)",{req:1,wide:1}],
@@ -36,13 +36,13 @@ const DOC_TIPOS={
     ["função","Função",{req:1,list:FUNCOES_DOC}],
     ["valor mensal do prestador","Valor mensal (R$)",{req:1,money:1}],
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
-  encerramento:{nome:"Termo de encerramento de colaborador",parte:"colaborador",campos:[
+  encerramento:{nome:"Termo de encerramento de prestador",parte:"colaborador",campos:[
     ["nome do prestador","Nome do prestador",{req:1,wide:1}],
     ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
     ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
     ["data efetiva do encerramento","Data do encerramento",{req:1,date:1}]]},
   comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",semTestemunha:true,campos:[
-    ["nome do colaborador","Nome do colaborador",{req:1,wide:1}],
+    ["nome do colaborador","Nome do prestador",{req:1,wide:1}],
     ["CPF do colaborador","CPF",{req:1,mask:"cpf"}],
     ["CNPJ do colaborador","CNPJ (MEI)",{mask:"cnpj"}],
     ["endereço do colaborador","Endereço completo",{req:1,wide:1}],
@@ -266,9 +266,9 @@ function novoDocModal(pre={},doc=null){
       ${!m?`<div class="banner">Ainda não tem modelo para este documento. Suba o .docx em <b>Contratos &gt; Modelos</b>.</div>`:""}
       ${!doc&&tipo==="cliente"?`<label class="field"><span>Cliente</span><select class="in" id="ndCli"><option value="">Escolher…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${c.id===clientId?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
         <p class="hint">Os dados vêm da ficha do cliente. Se faltar algo, complete aqui ou na ficha.</p></label>`:""}
-      ${!doc&&deColab(tipo)&&(CT.colabs||[]).length?`<label class="field"><span>Colaborador</span><select class="in" id="ndColab"><option value="">Escolher…</option>${CT.colabs.map(c=>`<option value="${c.id}" ${c.id===colabId?"selected":""}>${esc(c.nome)}</option>`).join("")}</select>
+      ${!doc&&deColab(tipo)&&(CT.colabs||[]).length?`<label class="field"><span>Prestador</span><select class="in" id="ndColab"><option value="">Escolher…</option>${CT.colabs.map(c=>`<option value="${c.id}" ${c.id===colabId?"selected":""}>${esc(c.nome)}</option>`).join("")}</select>
         <p class="hint">Os dados vêm do cadastro em Equipe. Se faltar algo, complete aqui ou no cadastro.</p></label>`:""}
-      ${!doc&&tipo==="encerramento"&&!colabId&&prestadores.length?`<label class="field"><span>Ou puxar dados de um contrato de colaborador</span><select class="in" id="ndPrest"><option value="">Escolher…</option>${prestadores.map(d=>`<option value="${d.id}">${esc(d.parte)}</option>`).join("")}</select></label>`:""}
+      ${!doc&&tipo==="encerramento"&&!colabId&&prestadores.length?`<label class="field"><span>Ou puxar dados de um contrato de prestador</span><select class="in" id="ndPrest"><option value="">Escolher…</option>${prestadores.map(d=>`<option value="${d.id}">${esc(d.parte)}</option>`).join("")}</select></label>`:""}
       <div class="grid2">${t.campos.map(c=>campoHTML(c,campos[c[0]])).join("")}</div>
       ${tipo==="cliente"?`<p class="hint">Planos Media e Master: a quantidade de vídeos já sai com "(somente edição)". Mantenha a taxa em 750,00 mesmo quando for dispensada; a dispensa vai na condição.</p>`:""}
     </div>`;
@@ -312,7 +312,7 @@ function baixarBlob(blob,nome){const a=document.createElement("a");a.href=URL.cr
 function docModal(d){
   if(!d)return;
   const t=DOC_TIPOS[d.tipo]||{nome:d.tipo,parte:"outra parte",campos:[]};
-  const quem=t.parte==="cliente"?"pelo cliente":"pelo colaborador";
+  const quem=t.parte==="cliente"?"pelo cliente":"pelo prestador";
   const etapas=[["gerado","Documento gerado"],["enviado","Enviado para assinar"],["parte",`Assinado ${quem}`],["l2","Assinado pela 2L"],["concluido",t.semTestemunha?"Concluído":"Assinado pela testemunha (concluído)"]];
   const idx=DOC_ORDEM.indexOf(d.status);
   const dataDe=k=>{const h=[...(d.historico||[])].reverse().find(x=>x.status===k);return h?new Date(h.em).toLocaleDateString("pt-BR"):""};
@@ -344,7 +344,7 @@ function docModal(d){
       ${d.status==="gerado"?`<button class="btn danger small" id="dDel">Excluir</button>`:d.status!=="cancelado"&&d.status!=="concluido"?`<button class="btn danger small" id="dCan">Cancelar documento</button>`:""}
       ${["gerado","enviado"].includes(d.status)?`<button class="btn ghost small" id="dEdit">Editar dados</button>`:""}
       ${d.client_id&&S.view!=="ficha"?`<button class="btn ghost small" id="dFicha">Abrir ficha do cliente</button>`:""}
-      ${d.colaborador_id&&S.view!=="colab"?`<button class="btn ghost small" id="dColab">Abrir cadastro do colaborador</button>`:""}
+      ${d.colaborador_id&&S.view!=="colab"?`<button class="btn ghost small" id="dColab">Abrir cadastro do prestador</button>`:""}
       <span class="spacer"></span><button class="btn primary" id="dOk">Fechar</button></div>`);
   const fechar=()=>{w.remove();voltarDeDoc()};
   const salvar=async(msg)=>{try{const n=await DOCS.salvar(d);Object.assign(d,n);CT.docs=[d,...CT.docs.filter(x=>x.id!==d.id)];if(msg)toast(msg)}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000);throw e}};
