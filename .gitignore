@@ -1,3 +1,6 @@
 importar-clientes.sql
 atualizar-clientes.sql
 drive/
+
+# modelos de contrato (têm dados da empresa; ficam no Core, não no GitHub)
+MODELOS DE CONTRATO/
