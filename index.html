@@ -596,7 +596,7 @@ function renderTop(){
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"?"team":"clients";   // "forms" (respostas) fica em Clientes
+  const aba=plan?"plan":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();
 }

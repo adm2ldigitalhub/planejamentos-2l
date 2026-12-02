@@ -25,10 +25,14 @@ function camposDoColab(c,tipo){
   if(tipo==="encerramento"){
     const orig=(CT.docs||[]).filter(x=>x.colaborador_id===c.id&&x.tipo==="prestador"&&x.status!=="cancelado").pop();
     return{"nome do prestador":nome,"CNPJ do prestador":d.cnpj||"","data de celebração do contrato original":orig?.campos?.["data da assinatura"]||c.admissao||"","data efetiva do encerramento":hojeISO()}}
-  if(tipo==="comodato")return{"nome do colaborador":c.nome,"CPF do colaborador":d.cpf||"","CNPJ do colaborador":d.cnpj||"","endereço do colaborador":d.endereco||"","data da assinatura":hojeISO()};
+  if(tipo==="comodato")return{"nome do prestador":c.nome,"CPF do prestador":d.cpf||"","CNPJ do prestador":d.cnpj||"","endereço do prestador":d.endereco||"","data da assinatura":hojeISO(),itens:itensDaPessoa(c)};
   return{"nome ou razão social do prestador":nome,"CNPJ do prestador":d.cnpj||"","nome do responsável":d.responsavel||c.nome,"CPF do responsável":d.cpf||"",
     "endereço do prestador":d.endereco||"","função":funcaoDoCargo(c.cargo),"valor mensal do prestador":d.valor?money(d.valor):"","data da assinatura":hojeISO()};
 }
+// itens do inventário cujo "local / responsável" é a pessoa (ex.: "Camila") já vêm marcados no comodato
+function itensDaPessoa(c){const nome=norm(c.nome),primeiro=nome.split(" ")[0];
+  return(CT.inv||[]).filter(it=>{const l=norm(it.local);return l&&(l===nome||l===primeiro||l.split(" ")[0]===primeiro&&nome.startsWith(l))})
+    .map(it=>({inv:it.id,item:it.descricao+(it.quantidade>1?` (${it.quantidade} un.)`:""),serie:it.serie||"",valor:it.valor!=null?String(it.valor):""}))}
 const docsDoColab=id=>(CT.docs||[]).filter(d=>d.colaborador_id===id);
 function contratoDoColab(c){
   const ds=docsDoColab(c.id).filter(d=>d.tipo==="prestador"&&d.status!=="cancelado");
@@ -50,12 +54,13 @@ async function renderEquipe(){
     ${DOCS.demo?`<div class="banner">Modo demonstração: a equipe fica só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
-      <button class="btn primary" id="eqNovo">Novo prestador</button></div>
+      <button class="btn ghost" id="eqInv">Inventário</button><button class="btn primary" id="eqNovo">Novo prestador</button></div>
     ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome ou cargo" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum prestador cadastrado</strong>Clique em Novo prestador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
       :list.map(c=>`<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.nome)}</div>
         <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div></div>
         <div class="rowr"><span class="pill ${c.status==="desligado"?"encerrado":"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
+  $("#eqInv").onclick=renderInventario;
   $("#eqNovo").onclick=async()=>{const nome=upName(prompt("Nome completo do prestador:")||"");if(!nome)return;
     try{const c=await DOCS.salvarColab({nome,status:"ativo",tipo_contrato:"PJ",admissao:hojeISO(),dados:{}});CT.colabs.push(c);abrirColab(c.id)}catch(e){toast("Não foi possível cadastrar: "+(e.message||e),7000)}};
   const qi=$("#eqq");if(qi)qi.oninput=e=>{CT.eq=e.target.value;const pos=e.target.selectionStart;renderEquipe();const n=$("#eqq");n.focus();n.setSelectionRange(pos,pos)};
@@ -136,4 +141,93 @@ function renderColab(){
     if(!confirm(`Excluir o cadastro de ${c.nome}? Não dá para desfazer.`))return;
     try{await DOCS.excluirColab(c.id);CT.colabs=CT.colabs.filter(x=>x.id!==c.id);renderEquipe()}catch(e){toast("Não foi possível excluir.")}
   };
+}
+
+/* =================== INVENTÁRIO ===================
+   Itens da empresa. Os do comodato saem daqui. Importa a planilha (.xlsx ou .csv) com as colunas
+   ID, Descrição, Categoria, Localização / Responsável, Quantidade, Status, Valor, Data de Aquisição, Observações. */
+const INV_CAMPOS=[["descricao","Descrição",{wide:1}],["serie","Modelo / nº de série",{}],["categoria","Categoria",{}],["local","Localização / responsável",{}],
+  ["quantidade","Quantidade",{num:1}],["valor","Valor (R$)",{money:1}],["status","Status",{}],["aquisicao","Data de aquisição",{}],["codigo","ID da planilha",{}],["obs","Observações",{wide:1}]];
+async function renderInventario(){
+  flushTimers();S.view="inventario";S.fichaId=null;CT.colabId=null;renderTop();$("#layer").innerHTML="";
+  const m=$("#main");
+  if(!CT.docs){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await carregarDocs()}catch(e){m.innerHTML=`<div class="empty"><strong>Não foi possível carregar</strong>${esc(e.message||"")}</div>`;return}}
+  if(S.view!=="inventario")return;
+  const all=CT.inv||[],q=norm(CT.iq||""),com=comQuemEsta();
+  const list=all.filter(it=>!q||norm(`${it.descricao} ${it.local} ${it.categoria} ${it.serie} ${it.codigo} ${com[it.id]||""}`).includes(q));
+  const emprestados=all.filter(it=>com[it.id]).length;
+  m.innerHTML=`
+    <button class="back" id="back">‹ Equipe</button>
+    <div class="listhead"><div class="grow"><h1>Inventário</h1>
+      <p class="sub">${all.length} ${all.length===1?"item":"itens"}${emprestados?` · ${emprestados} em comodato`:""}</p></div>
+      <label class="btn ghost" style="cursor:pointer">Importar planilha<input type="file" accept=".xlsx,.csv" id="invImp" hidden></label>
+      <button class="btn primary" id="invNovo">Novo item</button></div>
+    ${all.length?`<div class="tools"><input class="search" id="invq" type="search" placeholder="Buscar por item, local, categoria ou pessoa" value="${esc(CT.iq||"")}"></div>`:""}
+    <div class="clients">${!all.length?`<div class="empty"><strong>Inventário vazio</strong>Importe a planilha (.xlsx) ou cadastre os itens em Novo item.</div>`
+      :!list.length?`<div class="empty">Nada encontrado.</div>`
+      :list.map(it=>`<button class="row" data-id="${it.id}"><div><div class="name">${esc(it.descricao)}${it.quantidade>1?` <span style="opacity:.6">(${it.quantidade} un.)</span>`:""}</div>
+        <div class="pkg">${esc([it.categoria,it.local,it.serie,it.valor!=null?"R$ "+money(it.valor):""].filter(Boolean).join(" · "))}</div></div>
+        <div class="rowr">${com[it.id]?`<span class="pill prog">com ${esc(com[it.id])}</span>`:""}</div></button>`).join("")}</div>`;
+  $("#back").onclick=renderEquipe;
+  $("#invNovo").onclick=()=>invModal({descricao:"",quantidade:1});
+  const qi=$("#invq");if(qi)qi.oninput=e=>{CT.iq=e.target.value;const pos=e.target.selectionStart;renderInventario();const n=$("#invq");n.focus();n.setSelectionRange(pos,pos)};
+  m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>invModal(all.find(x=>x.id===b.dataset.id)));
+  $("#invImp").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)importarInventario(f)};
+}
+function invModal(it){
+  const w=modal(`<h2>${it.id?"Item do inventário":"Novo item"}</h2>
+    <div class="grid2">${INV_CAMPOS.map(([k,l,o])=>`<label class="field ${o.wide?"wide":""}"><span>${l}</span><input class="in" data-k="${k}" ${o.num||o.money?'inputmode="decimal"':""} value="${esc(it[k]==null?"":o.money?money(it[k]):it[k])}"></label>`).join("")}</div>
+    <div class="foot">${it.id?`<button class="btn danger small" id="ivDel">Excluir</button>`:""}<span class="spacer"></span><button class="btn ghost" id="ivCancel">Cancelar</button><button class="btn primary" id="ivOk">Salvar</button></div>`);
+  $("#ivCancel",w).onclick=()=>w.remove();
+  $("#ivOk",w).onclick=async()=>{
+    const x={...it};w.querySelectorAll("[data-k]").forEach(el=>{const o=INV_CAMPOS.find(c=>c[0]===el.dataset.k)[2],v=el.value.trim();
+      x[el.dataset.k]=o.money?(v?numBR(v):null):o.num?(parseInt(v)||1):v});
+    if(!x.descricao){toast("Escreva a descrição.");return}
+    try{const n=await DOCS.salvarInv(x);CT.inv=[...(CT.inv||[]).filter(o=>o.id!==n.id),n].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"));w.remove();renderInventario()}
+    catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}};
+  const del=$("#ivDel",w);if(del)del.onclick=async()=>{
+    if(!confirm(`Excluir "${it.descricao}" do inventário? Os termos já gerados não mudam.`))return;
+    try{await DOCS.excluirInv(it.id);CT.inv=CT.inv.filter(o=>o.id!==it.id);w.remove();renderInventario()}catch(e){toast("Não foi possível excluir.")}};
+}
+const numBR=v=>{v=String(v).replace(/[^\d,.\-]/g,"");if(v.includes(","))v=v.replace(/\./g,"").replace(",",".");const n=parseFloat(v);return isNaN(n)?null:n};
+// lê a primeira aba da planilha que tenha a coluna de descrição/item
+async function lerPlanilha(file){
+  if(/\.csv$/i.test(file.name)){const t=await file.text(),sep=(t.split("\n")[0].match(/;/g)||[]).length?";":",";
+    return t.split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split(sep).map(c=>c.replace(/^"|"$/g,"").trim()))}
+  const zip=await JSZip.loadAsync(file),txt=async n=>zip.file(n)?zip.file(n).async("string"):"";
+  const dec=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+  const ss=[...(await txt("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m=>dec([...m[1].matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(x=>x[1]).join("")));
+  const col=r=>r.replace(/\d+/g,"").split("").reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
+  const abas=Object.keys(zip.files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+  for(const a of abas){
+    const rows=[...(await txt(a)).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map(r=>{const out=[];
+      for(const c of r[1].matchAll(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+        const v=(c[3]||"").match(/<v>([^<]*)<\/v>/)?.[1]??[...(c[3]||"").matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(x=>x[1]).join("");
+        out[col(c[1])]=/t="s"/.test(c[2])&&v!==""?ss[+v]:dec(v)}
+      return Array.from(out,x=>x??"")});
+    if(rows.some(r=>r.some(c=>/^(descri|item$|equipamento)/i.test(norm(String(c))))))return rows;
+  }
+  return[];
+}
+async function importarInventario(file){
+  let rows;try{rows=await lerPlanilha(file)}catch(e){toast("Não consegui ler a planilha: "+(e.message||e),7000);return}
+  const hi=rows.findIndex(r=>r.some(c=>/^(descri|item$|equipamento)/i.test(norm(String(c)))));
+  if(hi<0){toast("Não achei a coluna Descrição (ou Item) na planilha.",7000);return}
+  const h=rows[hi].map(c=>norm(String(c))),acha=re=>h.findIndex(c=>re.test(c));
+  const ix={codigo:acha(/^(id|codigo|cod)$/),descricao:acha(/^(descri|item$|equipamento)/),categoria:acha(/^categ/),local:acha(/^(local|respons)/),quantidade:acha(/^(quant|qtd)/),
+    status:acha(/^status/),valor:acha(/^valor/),aquisicao:acha(/aquisi|compra/),obs:acha(/^obs/),serie:acha(/serie|modelo/)};
+  const cel=(r,k)=>ix[k]<0?"":String(r[ix[k]]??"").trim();
+  const dataXL=v=>/^\d{5}(\.0)?$/.test(v)?brDate(new Date(Date.UTC(1899,11,30)+parseFloat(v)*864e5).toISOString().slice(0,10)):v;
+  const itens=rows.slice(hi+1).map(r=>({codigo:cel(r,"codigo").replace(/\.0$/,""),descricao:cel(r,"descricao"),categoria:cel(r,"categoria"),local:cel(r,"local"),
+    quantidade:parseInt(cel(r,"quantidade"))||1,status:cel(r,"status"),valor:cel(r,"valor")?numBR(cel(r,"valor").replace(/\.0$/,"")):null,
+    aquisicao:dataXL(cel(r,"aquisicao")),obs:cel(r,"obs"),serie:cel(r,"serie")})).filter(x=>x.descricao);
+  if(!itens.length){toast("A planilha não tem itens.");return}
+  const porCodigo=Object.fromEntries((CT.inv||[]).filter(x=>x.codigo).map(x=>[x.codigo,x]));
+  const velhos=itens.filter(x=>x.codigo&&porCodigo[x.codigo]).map(x=>({...porCodigo[x.codigo],...x,id:porCodigo[x.codigo].id,serie:x.serie||porCodigo[x.codigo].serie}));
+  const novos=itens.filter(x=>!(x.codigo&&porCodigo[x.codigo]));
+  if(!confirm(`${itens.length} itens na planilha: ${novos.length} novos e ${velhos.length} que já existem (pelo ID) e vão ser atualizados. Nada é apagado. Importar?`))return;
+  try{const out=await DOCS.importarInv(novos,velhos),ids=new Set(out.map(x=>x.id));
+    CT.inv=[...(CT.inv||[]).filter(x=>!ids.has(x.id)),...out].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"));
+    toast(`Inventário importado: ${out.length} itens.`);renderInventario()}
+  catch(e){console.error(e);toast("Não foi possível importar: "+(e.message||e),8000)}
 }

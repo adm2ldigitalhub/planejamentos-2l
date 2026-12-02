@@ -241,6 +241,26 @@ create table if not exists colaboradores (
 alter table colaboradores enable row level security;
 drop policy if exists "admin" on colaboradores;
 create policy "admin" on colaboradores for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
+
+-- inventário da empresa (itens emprestados aos prestadores pelo termo de comodato)
+create table if not exists inventario (
+  id uuid primary key default gen_random_uuid(),
+  codigo text not null default '',       -- ID da planilha (para reimportar sem duplicar)
+  descricao text not null,
+  categoria text not null default '',
+  local text not null default '',        -- localização ou responsável
+  quantidade int not null default 1,
+  status text not null default '',
+  valor numeric,
+  serie text not null default '',        -- modelo / nº de série
+  aquisicao text not null default '',
+  obs text not null default '',
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+alter table inventario enable row level security;
+drop policy if exists "admin" on inventario;
+create policy "admin" on inventario for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
 alter table documentos add column if not exists colaborador_id uuid references colaboradores(id) on delete set null;
 
 

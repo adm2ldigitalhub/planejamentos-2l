@@ -41,12 +41,13 @@ const DOC_TIPOS={
     ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
     ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
     ["data efetiva do encerramento","Data do encerramento",{req:1,date:1}]]},
-  comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",semTestemunha:true,campos:[
-    ["nome do colaborador","Nome do prestador",{req:1,wide:1}],
-    ["CPF do colaborador","CPF",{req:1,mask:"cpf"}],
-    ["CNPJ do colaborador","CNPJ (MEI)",{mask:"cnpj"}],
-    ["endereço do colaborador","Endereço completo",{req:1,wide:1}],
-    ...[1,2,3,4,5,6].flatMap(n=>[[`equipamento ${n}`,`Equipamento ${n}`,{}],[`modelo ou série ${n}`,`Modelo ou nº de série ${n}`,{}],[`valor ${n}`,`Valor de mercado ${n} (R$)`,{money:1}]]),
+  // itens: o modelo tem UMA linha de tabela com ${"equipamento"} ${"modelo ou série"} ${"valor"}; o Core repete a linha para cada item
+  comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",
+    lista:{campo:"itens",tokens:{"equipamento":"item","modelo ou série":"serie","valor":"valor"}},campos:[
+    ["nome do prestador","Nome do prestador",{req:1,wide:1}],
+    ["CPF do prestador","CPF",{req:1,mask:"cpf"}],
+    ["CNPJ do prestador","CNPJ (MEI)",{req:1,mask:"cnpj"}],
+    ["endereço do prestador","Endereço completo",{req:1,wide:1}],
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]}
 };
 const DOC_ST={gerado:"Gerado",enviado:"Enviado para assinar",parte:"Assinado pela outra parte",l2:"Assinado pela 2L",concluido:"Concluído",cancelado:"Cancelado"};
@@ -74,6 +75,13 @@ const DOCS=(()=>{
       async salvarColab(c){const{id,...row}=c;row.atualizado_em=new Date().toISOString();
         return ok(await(id?sb.from("colaboradores").update(row).eq("id",id):sb.from("colaboradores").insert(row)).select().single())},
       async excluirColab(id){ok(await sb.from("colaboradores").delete().eq("id",id))},
+      async inventario(){return ok(await sb.from("inventario").select("*").order("descricao"))},
+      async salvarInv(it){const{id,...row}=it;row.atualizado_em=new Date().toISOString();
+        return ok(await(id?sb.from("inventario").update(row).eq("id",id):sb.from("inventario").insert(row)).select().single())},
+      async importarInv(novos,velhos){const out=[],agora=new Date().toISOString();
+        if(velhos.length)out.push(...ok(await sb.from("inventario").upsert(velhos.map(x=>({...x,atualizado_em:agora}))).select()));
+        if(novos.length)out.push(...ok(await sb.from("inventario").insert(novos).select()));return out},
+      async excluirInv(id){ok(await sb.from("inventario").delete().eq("id",id))},
       async pdf(nome,base64){return(await this.script({acao:"pdf",nome,base64})).base64},
       // guarda o PDF assinado no Drive do adm (pasta 2L - CONTRATOS), pelo script de contratos
       async arquivar(tipo,pessoa,nome,base64){return this.script({acao:"arquivar",tipo,pessoa,nome,base64})},
@@ -101,6 +109,10 @@ const DOCS=(()=>{
     async colabs(){return(db().c||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"))},
     async salvarColab(c){const x=db();x.c=x.c||[];c={...c,atualizado_em:new Date().toISOString()};if(!c.id){c.id=rid("p");x.c.push(c)}else x.c=x.c.map(o=>o.id===c.id?c:o);put(x);return c},
     async excluirColab(id){const x=db();x.c=(x.c||[]).filter(o=>o.id!==id);put(x)},
+    async inventario(){return(db().i||[]).slice().sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"))},
+    async salvarInv(it){const x=db();x.i=x.i||[];it={...it};if(!it.id){it.id=rid("i");x.i.push(it)}else x.i=x.i.map(o=>o.id===it.id?it:o);put(x);return it},
+    async importarInv(novos,velhos){const out=[];for(const it of[...velhos,...novos])out.push(await this.salvarInv(it));return out},
+    async excluirInv(id){const x=db();x.i=(x.i||[]).filter(o=>o.id!==id);put(x)},
     async pdf(){throw new Error("O PDF precisa do Supabase e do script do Google (não funciona no modo demonstração).")},
     async arquivar(){throw new Error("Arquivar no Drive não funciona no modo demonstração.")}
   };
@@ -139,9 +151,12 @@ function textoCampo(o,v){
 }
 async function montarDocx(modelo,tipo,campos){
   const zip=await JSZip.loadAsync(await DOCS.baixar(modelo.path));
-  const spec=Object.fromEntries(DOC_TIPOS[tipo].campos.map(([k,,o])=>[k,o]));
+  const spec=Object.fromEntries(DOC_TIPOS[tipo].campos.map(([k,,o])=>[k,o])),lista=DOC_TIPOS[tipo].lista;
   for(const f of zip.file(XML_PARTES)){
-    const x=await f.async("string");
+    let x=await f.async("string");
+    if(lista){const itens=campos[lista.campo]||[],eh=k=>k.trim() in lista.tokens;
+      x=x.replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g,tr=>![...tr.matchAll(TOKEN_RE)].some(m=>eh(m[1]))?tr:
+        itens.map(it=>tr.replace(TOKEN_RE,(m,k)=>!eh(k)?m:xmlEsc((v=>k.trim()==="valor"&&v?money(v):String(v??"").trim())(it[lista.tokens[k.trim()]])))).join(""))}
     zip.file(f.name,x.replace(TOKEN_RE,(m,k,assin)=>assin?"":xmlEsc(textoCampo(spec[k.trim()]||{},campos[k.trim()]))));
   }
   return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
@@ -161,7 +176,7 @@ function mensagemDoc(d){
 
 /* ---------- estado e utilidades ---------- */
 const CT={docs:null,modelos:null,colabs:null,filtro:"andamento",q:"",efiltro:"ativo",eq:"",colabId:null};
-async function carregarDocs(){[CT.docs,CT.modelos,CT.colabs]=await Promise.all([DOCS.lista(),DOCS.modelos(),DOCS.colabs()]);return CT.docs}
+async function carregarDocs(){[CT.docs,CT.modelos,CT.colabs,CT.inv]=await Promise.all([DOCS.lista(),DOCS.modelos(),DOCS.colabs(),DOCS.inventario().catch(e=>{console.warn("inventário:",e);return[]})]);return CT.docs}
 const modeloAtual=tipo=>(CT.modelos||[]).find(m=>m.tipo===tipo);
 const diasDesde=iso=>Math.floor((Date.now()-new Date(iso))/864e5);
 const quando=iso=>{const n=diasDesde(iso);return n<=0?"hoje":n===1?"ontem":`há ${n} dias`};
@@ -207,8 +222,8 @@ const voltarDeDoc=()=>{if(S.view==="ficha"&&S.fichaId)renderFicha();else if(S.vi
 
 /* ---------- modelos ---------- */
 function modelosModal(){
-  const linha=([tipo,t])=>{const m=modeloAtual(tipo),esperados=t.campos.map(c=>c[0]);
-    const faltam=m?esperados.filter(k=>!m.tokens.includes(k)&&t.campos.find(c=>c[0]===k)[2].req):[];
+  const linha=([tipo,t])=>{const m=modeloAtual(tipo),esperados=[...t.campos.map(c=>c[0]),...Object.keys(t.lista?.tokens||{})];
+    const faltam=m?esperados.filter(k=>!m.tokens.includes(k)&&(t.campos.find(c=>c[0]===k)?.[2]||{req:1}).req):[];
     const sobram=m?m.tokens.filter(k=>!esperados.includes(k)):[];
     return`<div class="sec" style="padding:14px;margin:0 0 10px">
       <div class="sechead" style="margin-bottom:6px"><strong>${t.nome}</strong><span class="spacer" style="flex:1"></span>
@@ -252,12 +267,13 @@ function campoHTML([k,label,o],v){
   return`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}${req}</span><input class="in" data-c="${esc(k)}" type="${o.date?"date":"text"}" ${o.mask?`data-mask="${o.mask}" inputmode="numeric"`:o.money?'inputmode="decimal"':""} value="${esc(v)}"></label>`;
 }
 function novoDocModal(pre={},doc=null){
-  let tipo=doc?.tipo||pre.tipo||"cliente",campos={...(doc?.campos||pre.campos||{})},clientId=doc?.client_id||pre.client_id||null,colabId=doc?.colaborador_id||pre.colaborador_id||null;
+  let tipo=doc?.tipo||pre.tipo||"cliente",campos=JSON.parse(JSON.stringify(doc?.campos||pre.campos||{})),clientId=doc?.client_id||pre.client_id||null,colabId=doc?.colaborador_id||pre.colaborador_id||null;
   const deColab=t=>["prestador","encerramento","comodato"].includes(t);
   const w=modal(`<h2>${doc?"Editar dados e gerar de novo":"Novo documento"}</h2><div id="ndBody"></div>
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ndCancel">Cancelar</button><button class="btn primary" id="ndGo">Gerar documento</button></div>`);
   $(".sheet",w).style.maxWidth="760px";
-  const ler=()=>w.querySelectorAll("[data-c]").forEach(el=>{campos[el.dataset.c]=el.value.trim()});
+  const ler=()=>{w.querySelectorAll("[data-c]").forEach(el=>{campos[el.dataset.c]=el.value.trim()});
+    w.querySelectorAll("[data-it]").forEach(el=>{const it=(campos.itens||[])[+el.dataset.i];if(it)it[el.dataset.it]=el.value.trim()})};
   const pinta=()=>{
     const t=DOC_TIPOS[tipo],m=modeloAtual(tipo);
     const prestadores=(CT.docs||[]).filter(d=>d.tipo==="prestador"&&d.status!=="cancelado");
@@ -270,6 +286,7 @@ function novoDocModal(pre={},doc=null){
         <p class="hint">Os dados vêm do cadastro em Equipe. Se faltar algo, complete aqui ou no cadastro.</p></label>`:""}
       ${!doc&&tipo==="encerramento"&&!colabId&&prestadores.length?`<label class="field"><span>Ou puxar dados de um contrato de prestador</span><select class="in" id="ndPrest"><option value="">Escolher…</option>${prestadores.map(d=>`<option value="${d.id}">${esc(d.parte)}</option>`).join("")}</select></label>`:""}
       <div class="grid2">${t.campos.map(c=>campoHTML(c,campos[c[0]])).join("")}</div>
+      ${t.lista?itensHTML(campos.itens||[]):""}
       ${tipo==="cliente"?`<p class="hint">Planos Media e Master: a quantidade de vídeos já sai com "(somente edição)". Mantenha a taxa em 750,00 mesmo quando for dispensada; a dispensa vai na condição.</p>`:""}
     </div>`;
     const ti=$("#ndTipo",w);if(ti)ti.onchange=()=>{ler();tipo=ti.value;const c=(CT.colabs||[]).find(x=>x.id===colabId);if(c&&deColab(tipo))campos={...camposDoColab(c,tipo),...Object.fromEntries(Object.entries(campos).filter(([,v])=>v))};pinta()};
@@ -277,6 +294,7 @@ function novoDocModal(pre={},doc=null){
       if(c)campos={...campos,...camposDoCliente(c)};pinta()};
     const co=$("#ndColab",w);if(co)co.onchange=()=>{colabId=co.value||null;const c=(CT.colabs||[]).find(x=>x.id===colabId);if(c)campos={...campos,...camposDoColab(c,tipo)};pinta()};
     const pr=$("#ndPrest",w);if(pr)pr.onchange=()=>{const d=prestadores.find(x=>x.id===pr.value);if(d){campos["nome do prestador"]=d.campos["nome ou razão social do prestador"];campos["CNPJ do prestador"]=d.campos["CNPJ do prestador"];campos["data de celebração do contrato original"]=d.campos["data da assinatura"]}pinta()};
+    if(t.lista)ligarItens(w,()=>campos.itens=campos.itens||[],ler,pinta);
     w.querySelectorAll("input[data-mask]").forEach(el=>el.addEventListener("input",()=>{const v=mask(el.dataset.mask,el.value);if(v!==el.value)el.value=v}));
     w.querySelectorAll("input[inputmode=decimal]").forEach(el=>el.addEventListener("blur",()=>{if(el.value.trim())el.value=money(el.value)}));
   };
@@ -288,6 +306,7 @@ function novoDocModal(pre={},doc=null){
     if(tipo==="cliente"&&!doc&&!clientId){toast("Escolha o cliente.");return}
     const falta=t.campos.filter(([k,,o])=>o.req&&!campos[k]).map(c=>c[1]);
     if(falta.length){toast("Falta preencher: "+falta.join(", "),7000);return}
+    if(t.lista){campos.itens=(campos.itens||[]).filter(it=>it.item);if(!campos.itens.length){toast("Escolha pelo menos um equipamento.");return}}
     const ruim=t.campos.filter(([k,,o])=>campos[k]&&((o.mask==="cpf"&&!cpfOk(campos[k]))||(o.mask==="cnpj"&&!cnpjOk(campos[k])))).map(c=>c[1]);
     if(ruim.length&&!confirm(`Confira: ${ruim.join(", ")} parece inválido. Gerar mesmo assim?`))return;
     const b=$("#ndGo",w);b.disabled=true;b.textContent="Gerando…";
@@ -306,6 +325,40 @@ function novoDocModal(pre={},doc=null){
     }catch(e){console.error(e);toast("Não foi possível gerar: "+(e.message||e),8000);b.disabled=false;b.textContent="Gerar documento"}
   };
 }
+/* ---------- comodato: itens do inventário ---------- */
+function itensHTML(itens){
+  return`<div style="margin-top:16px"><strong>Equipamentos</strong>
+    ${itens.length?`<div style="margin-top:8px">${itens.map((it,i)=>`<div class="grid2" style="grid-template-columns:2fr 1.4fr 1fr auto;align-items:end;margin-bottom:6px">
+      <label class="field"><span>Item</span><input class="in" data-it="item" data-i="${i}" value="${esc(it.item||"")}"></label>
+      <label class="field"><span>Modelo / nº de série</span><input class="in" data-it="serie" data-i="${i}" value="${esc(it.serie||"")}"></label>
+      <label class="field"><span>Valor (R$)</span><input class="in" data-it="valor" data-i="${i}" inputmode="decimal" value="${esc(it.valor?money(it.valor):"")}"></label>
+      <button class="btn ghost small" data-tira="${i}" title="Tirar">✕</button></div>`).join("")}</div>`:`<p class="hint">Nenhum equipamento escolhido.</p>`}
+    <input class="in" id="invBusca" type="search" placeholder="Buscar no inventário (nome, local, categoria)" style="margin-top:8px">
+    <div id="invRes" style="max-height:220px;overflow:auto;margin-top:6px"></div>
+    <button class="btn ghost small" id="invLivre" style="margin-top:6px">+ Item fora do inventário</button></div>`;
+}
+// lista(): itens do documento; ler(): guarda o que foi digitado; pinta(): desenha de novo
+function ligarItens(w,lista,ler,pinta){
+  const res=$("#invRes",w),busca=$("#invBusca",w);if(!res)return;
+  const com=comQuemEsta();
+  const mostra=()=>{const q=norm(busca.value),usados=new Set(lista().map(it=>it.inv).filter(Boolean));
+    const inv=(CT.inv||[]).filter(it=>!usados.has(it.id)&&(!q||norm(`${it.descricao} ${it.local} ${it.categoria} ${it.serie}`).includes(q))).slice(0,40);
+    res.innerHTML=!(CT.inv||[]).length?`<p class="hint">O inventário está vazio. Cadastre ou importe em Equipe → Inventário.</p>`
+      :inv.map(it=>`<button class="row" data-add="${it.id}" style="padding:8px 10px"><div><div class="name">${esc(it.descricao)}${it.quantidade>1?` (${it.quantidade} un.)`:""}</div>
+        <div class="pkg">${esc([it.local,it.categoria,it.valor!=null?"R$ "+money(it.valor):""].filter(Boolean).join(" · "))}${com[it.id]?` · ⚠ já está com ${esc(com[it.id])}`:""}</div></div><div class="rowr">+</div></button>`).join("")||`<p class="hint">Nada encontrado.</p>`;
+    res.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const it=CT.inv.find(x=>x.id===b.dataset.add);
+      ler();lista().push({inv:it.id,item:it.descricao+(it.quantidade>1?` (${it.quantidade} un.)`:""),serie:it.serie||"",valor:it.valor!=null?String(it.valor):""});pinta()})};
+  busca.oninput=mostra;mostra();
+  $("#invLivre",w).onclick=()=>{ler();lista().push({item:"",serie:"",valor:""});pinta();const ins=w.querySelectorAll('[data-it="item"]');ins[ins.length-1]?.focus()};
+  w.querySelectorAll("[data-tira]").forEach(b=>b.onclick=()=>{ler();lista().splice(+b.dataset.tira,1);pinta()});
+  w.querySelectorAll('[data-it="valor"]').forEach(el=>el.addEventListener("blur",()=>{if(el.value.trim())el.value=money(el.value)}));
+}
+// item do inventário -> nome de quem está com ele (comodato não cancelado de quem não foi desligado)
+function comQuemEsta(){const out={};
+  for(const d of[...(CT.docs||[])].reverse())if(d.tipo==="comodato"&&d.status!=="cancelado"){
+    const c=(CT.colabs||[]).find(x=>x.id===d.colaborador_id);if(c?.status==="desligado")continue;
+    for(const it of d.campos?.itens||[])if(it.inv)out[it.inv]=d.parte}
+  return out}
 function baixarBlob(blob,nome){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 
 /* ---------- documento: etapas, arquivos e assinatura ---------- */

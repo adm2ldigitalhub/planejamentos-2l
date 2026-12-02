@@ -127,7 +127,9 @@ A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign
 
 ## Equipe (colaboradores)
 
-A aba **Equipe** (mesmo acesso de contratos, porque tem dados pessoais) guarda o cadastro de cada colaborador: CPF, CNPJ, endereço, telefone, nascimento, contato de emergência e valor mensal. Na ficha de cada pessoa dá para gerar o contrato de colaborador, o termo de comodato e o termo de encerramento (os dados já vêm preenchidos) e **anexar o contrato já assinado** de quem foi contratado antes do sistema.
+A aba **Equipe** (mesmo acesso de contratos, porque tem dados pessoais) guarda o cadastro de cada colaborador: CPF, CNPJ, endereço, telefone, nascimento, contato de emergência e valor mensal. Na ficha de cada pessoa dá para gerar o contrato de prestador, o termo de comodato e o termo de encerramento (os dados já vêm preenchidos) e **anexar o contrato já assinado** de quem foi contratado antes do sistema.
+
+**Inventário** (botão na aba Equipe): os itens da empresa. Dá para cadastrar um a um ou **importar a planilha** (.xlsx ou .csv) com as colunas ID, Descrição, Categoria, Localização / Responsável, Quantidade, Status, Valor e Observações; reimportar atualiza pelo ID e não apaga nada. No **termo de comodato** você escolhe os equipamentos do inventário (os que estão em nome da pessoa já vêm marcados) ou digita um item fora dele. O modelo tem uma linha de tabela com `${"equipamento"}`, `${"modelo ou série"}` e `${"valor"}`, que o Core repete para cada item. A lista mostra com quem cada item está.
 
 Clientes pausados ou encerrados saem da lista de planejamentos, mas a ficha continua guardada.
 
