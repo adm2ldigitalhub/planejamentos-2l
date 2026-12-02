@@ -162,6 +162,7 @@ async function renderInventario(){
     <button class="back" id="back">‹ Equipe</button>
     <div class="listhead"><div class="grow"><h1>Inventário</h1>
       <p class="sub">${all.length} ${all.length===1?"item":"itens"}${emprestados?` · ${emprestados} em comodato`:""}</p></div>
+      <button class="btn ghost" id="invConf">Conferência</button>
       <label class="btn ghost" style="cursor:pointer">Importar planilha<input type="file" accept=".xlsx,.csv" id="invImp" hidden></label>
       <button class="btn primary" id="invNovo">Novo item</button></div>
     ${all.length?`<div class="tools"><input class="search" id="invq" type="search" placeholder="Buscar por item, local, categoria ou pessoa" value="${esc(CT.iq||"")}"></div>`:""}
@@ -172,6 +173,7 @@ async function renderInventario(){
         <div class="rowr">${com[it.id]?`<span class="pill prog">com ${esc(com[it.id])}</span>`:""}</div></button>`).join("")}</div>`;
   $("#back").onclick=renderEquipe;
   $("#invNovo").onclick=()=>invModal({descricao:"",quantidade:1});
+  $("#invConf").onclick=()=>{window.scrollTo(0,0);renderConferencia()};
   const qi=$("#invq");if(qi)qi.oninput=e=>{CT.iq=e.target.value;const pos=e.target.selectionStart;renderInventario();const n=$("#invq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>invModal(all.find(x=>x.id===b.dataset.id)));
   $("#invImp").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)importarInventario(f)};
@@ -185,7 +187,7 @@ function invModal(it){
     const x={...it};w.querySelectorAll("[data-k]").forEach(el=>{const o=INV_CAMPOS.find(c=>c[0]===el.dataset.k)[2],v=el.value.trim();
       x[el.dataset.k]=o.money?(v?numBR(v):null):o.num?(parseInt(v)||1):v});
     if(!x.descricao){toast("Escreva a descrição.");return}
-    try{const n=await DOCS.salvarInv(x);CT.inv=[...(CT.inv||[]).filter(o=>o.id!==n.id),n].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"));w.remove();renderInventario()}
+    try{const n=await DOCS.salvarInv(x);CT.inv=[...(CT.inv||[]).filter(o=>o.id!==n.id),n].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"));w.remove();(S.view==="conferencia"?renderConferencia:renderInventario)()}
     catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}};
   const del=$("#ivDel",w);if(del)del.onclick=async()=>{
     if(!confirm(`Excluir "${it.descricao}" do inventário? Os termos já gerados não mudam.`))return;
@@ -232,4 +234,86 @@ async function importarInventario(file){
     CT.inv=[...(CT.inv||[]).filter(x=>!ids.has(x.id)),...out].sort((a,b)=>a.descricao.localeCompare(b.descricao,"pt-BR"));
     toast(`Inventário importado: ${out.length} itens.`);renderInventario()}
   catch(e){console.error(e);toast("Não foi possível importar: "+(e.message||e),8000)}
+}
+
+/* =================== CONFERÊNCIA DO INVENTÁRIO ===================
+   Para passar sala por sala: itens agrupados por local, edição direto na lista,
+   ✓ conferido em cada item e mover vários de uma vez. */
+CT.cSel=new Set();CT.cFechados=new Set();
+function renderConferencia(){
+  flushTimers();S.view="conferencia";renderTop();$("#layer").innerHTML="";
+  const m=$("#main"),all=CT.inv||[],q=norm(CT.cq||""),y=window.scrollY;
+  const ok=all.filter(it=>it.conferido_em).length,pct=all.length?Math.round(ok*100/all.length):0;
+  const vis=all.filter(it=>(!CT.cFalta||!it.conferido_em)&&(!q||norm(`${it.descricao} ${it.local} ${it.categoria} ${it.serie}`).includes(q)));
+  const grupos={};vis.forEach(it=>(grupos[it.local||"Sem local"]=grupos[it.local||"Sem local"]||[]).push(it));
+  const locais=[...new Set([...all.map(it=>it.local).filter(Boolean),...(CT.colabs||[]).filter(c=>c.status!=="desligado").map(c=>c.nome.split(" ")[0][0]+c.nome.split(" ")[0].slice(1).toLowerCase())])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const linha=it=>`<div class="cf-row ${it.conferido_em?"ok":""}" data-id="${it.id}">
+      <input type="checkbox" class="cf-sel" ${CT.cSel.has(it.id)?"checked":""} aria-label="Selecionar">
+      <div class="cf-nome"><div class="name">${esc(it.descricao)}</div><div class="pkg">${esc([it.categoria,it.codigo&&"ID "+it.codigo,it.serie].filter(Boolean).join(" · "))}</div></div>
+      <div class="cf-campos"><label class="cf-f"><span>Qtd</span><input class="in" data-f="quantidade" inputmode="numeric" value="${it.quantidade??1}"></label>
+      <label class="cf-f cf-local"><span>Local / responsável</span><input class="in" data-f="local" list="cfLocais" value="${esc(it.local||"")}"></label>
+      <label class="cf-f"><span>Valor (R$)</span><input class="in" data-f="valor" inputmode="decimal" value="${it.valor!=null?money(it.valor):""}"></label></div>
+      <button class="cf-ok" title="${it.conferido_em?"Conferido em "+new Date(it.conferido_em).toLocaleDateString("pt-BR")+" (clique para desmarcar)":"Marcar como conferido"}">${it.conferido_em?"✓":"Conferir"}</button>
+    </div>`;
+  m.innerHTML=`
+    <style>
+      .cf-bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
+      .cf-prog{height:8px;border-radius:6px;background:var(--surface2);overflow:hidden;margin:8px 0}.cf-prog i{display:block;height:100%;background:#2e9e5b}
+      .cf-grp{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+      .cf-grp>summary{padding:12px 14px;cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center}
+      .cf-grp>summary small{font-weight:400;color:var(--muted)}
+      .cf-row{display:grid;grid-template-columns:auto 1fr minmax(300px,380px) auto;gap:10px;align-items:end;padding:10px 14px;border-top:1px solid var(--line)}
+      .cf-campos{display:grid;grid-template-columns:56px 1fr 100px;gap:8px}
+      .cf-row.ok{background:color-mix(in srgb,#2e9e5b 10%,transparent)}
+      .cf-row .cf-sel{width:18px;height:18px;align-self:center}
+      .cf-f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}.cf-f .in{height:34px;padding:0 8px}
+      .cf-ok{height:34px;min-width:84px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-weight:600;cursor:pointer}
+      .cf-row.ok .cf-ok{background:#2e9e5b;border-color:#2e9e5b;color:#fff}
+      @media(max-width:720px){.cf-row{grid-template-columns:auto 1fr auto;align-items:center}.cf-campos{grid-column:1/4;grid-template-columns:52px 1fr 92px}.cf-ok{grid-row:1;grid-column:3}}
+    </style>
+    <button class="back" id="back">‹ Inventário</button>
+    <div class="listhead"><div class="grow"><h1>Conferência do inventário</h1>
+      <p class="sub">${ok} de ${all.length} conferidos (${pct}%)</p></div>
+      <button class="btn ghost" id="cfZerar">Nova conferência</button></div>
+    <div class="cf-bar">
+      <div class="cf-prog"><i style="width:${pct}%"></i></div>
+      <div class="tools" style="margin:0"><input class="search" id="cfq" type="search" placeholder="Buscar item ou local" value="${esc(CT.cq||"")}">
+        <div class="seg"><button data-falta="0" aria-pressed="${!CT.cFalta}">Todos</button><button data-falta="1" aria-pressed="${!!CT.cFalta}">Só os que faltam</button></div></div>
+      ${CT.cSel.size?`<div class="rowbtns" style="margin-top:10px;align-items:center"><b>${CT.cSel.size} selecionado${CT.cSel.size>1?"s":""}</b>
+        <input class="in" id="cfPara" list="cfLocais" placeholder="Mover para (local ou pessoa)" style="max-width:240px;height:34px">
+        <button class="btn primary small" id="cfMover">Mover</button><button class="btn ghost small" id="cfMarcar">Marcar conferidos</button><button class="btn ghost small" id="cfLimpar">Limpar seleção</button></div>`:""}
+    </div>
+    <datalist id="cfLocais">${locais.map(l=>`<option value="${esc(l)}">`).join("")}</datalist>
+    ${!all.length?`<div class="empty"><strong>Inventário vazio</strong>Importe a planilha ou cadastre itens primeiro.</div>`
+      :!vis.length?`<div class="empty">${CT.cFalta?"Tudo conferido aqui. 🎉":"Nada encontrado."}</div>`
+      :Object.keys(grupos).sort((a,b)=>a.localeCompare(b,"pt-BR")).map(g=>{const its=grupos[g],okg=its.filter(i=>i.conferido_em).length;
+        return`<details class="cf-grp" data-g="${esc(g)}" ${CT.cFechados.has(g)?"":"open"}><summary>${esc(g)} <small>${okg} de ${its.length} conferidos</small>
+          <span style="flex:1"></span><button class="btn ghost small" data-tudo="${esc(g)}">Selecionar todos</button></summary>${its.map(linha).join("")}</details>`}).join("")}`;
+  window.scrollTo(0,y);
+  const acha=id=>CT.inv.find(x=>x.id===id);
+  const grava=async(it,muda)=>{Object.assign(it,muda);try{Object.assign(it,await DOCS.salvarInv({...it}))}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}};
+  $("#back").onclick=()=>{window.scrollTo(0,0);renderInventario()};
+  $("#cfZerar").onclick=async()=>{if(!confirm("Começar uma nova conferência? Todos os itens voltam para \"não conferido\" (nada é apagado)."))return;
+    const marc=CT.inv.filter(i=>i.conferido_em).map(i=>({...i,conferido_em:null}));
+    try{const out=await DOCS.importarInv([],marc);out.forEach(n=>Object.assign(acha(n.id),n));renderConferencia()}catch(e){toast("Não foi possível: "+(e.message||e),7000)}};
+  const qi=$("#cfq");qi.oninput=e=>{CT.cq=e.target.value;const pos=e.target.selectionStart;renderConferencia();const n=$("#cfq");n.focus();n.setSelectionRange(pos,pos)};
+  m.querySelectorAll("[data-falta]").forEach(b=>b.onclick=()=>{CT.cFalta=b.dataset.falta==="1";renderConferencia()});
+  m.querySelectorAll("details.cf-grp").forEach(d=>d.addEventListener("toggle",()=>{d.open?CT.cFechados.delete(d.dataset.g):CT.cFechados.add(d.dataset.g)}));
+  m.querySelectorAll("[data-tudo]").forEach(b=>b.onclick=e=>{e.preventDefault();(grupos[b.dataset.tudo]||[]).forEach(i=>CT.cSel.add(i.id));renderConferencia()});
+  m.querySelectorAll(".cf-row").forEach(r=>{const it=acha(r.dataset.id);
+    r.querySelector(".cf-sel").onchange=e=>{e.target.checked?CT.cSel.add(it.id):CT.cSel.delete(it.id);renderConferencia()};
+    r.querySelector(".cf-ok").onclick=async()=>{await grava(it,{conferido_em:it.conferido_em?null:new Date().toISOString()});renderConferencia()};
+    r.querySelector(".cf-nome").onclick=()=>invModal(it);r.querySelector(".cf-nome").style.cursor="pointer";
+    r.querySelectorAll("[data-f]").forEach(el=>el.addEventListener("change",async()=>{const f=el.dataset.f,v=el.value.trim();
+      const val=f==="valor"?(v?numBR(v):null):f==="quantidade"?(parseInt(v)||1):v;
+      if(String(val??"")===String(it[f]??""))return;
+      await grava(it,{[f]:val});if(f==="valor"&&val!=null)el.value=money(val);if(f==="local")renderConferencia()}));
+  });
+  const mover=$("#cfMover");if(mover)mover.onclick=async()=>{const para=$("#cfPara").value.trim();if(!para){toast("Escreva para onde mover.");return}
+    const its=[...CT.cSel].map(acha).filter(Boolean).map(i=>({...i,local:para}));
+    try{const out=await DOCS.importarInv([],its);out.forEach(n=>Object.assign(acha(n.id),n));CT.cSel.clear();toast(`${out.length} ${out.length>1?"itens movidos":"item movido"} para ${para}.`);renderConferencia()}
+    catch(e){toast("Não foi possível mover: "+(e.message||e),7000)}};
+  const marcar=$("#cfMarcar");if(marcar)marcar.onclick=async()=>{const agora=new Date().toISOString(),its=[...CT.cSel].map(acha).filter(Boolean).map(i=>({...i,conferido_em:agora}));
+    try{const out=await DOCS.importarInv([],its);out.forEach(n=>Object.assign(acha(n.id),n));CT.cSel.clear();renderConferencia()}catch(e){toast("Não foi possível: "+(e.message||e),7000)}};
+  const limpar=$("#cfLimpar");if(limpar)limpar.onclick=()=>{CT.cSel.clear();renderConferencia()};
 }

@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261202d"></script>
+<script src="config.js?v=20261203a"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -596,7 +596,7 @@ function renderTop(){
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"?"team":"clients";   // "forms" (respostas) fica em Clientes
+  const aba=plan?"plan":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();
 }
@@ -1650,8 +1650,8 @@ renderTop();
   if(await store.session())loadAll();else renderLogin();
 })();
 </script>
-<script src="contratos.js?v=20261202d"></script>
-<script src="equipe.js?v=20261202d"></script>
-<script src="formularios.js?v=20261202d"></script>
+<script src="contratos.js?v=20261203a"></script>
+<script src="equipe.js?v=20261203a"></script>
+<script src="formularios.js?v=20261203a"></script>
 </body>
 </html>

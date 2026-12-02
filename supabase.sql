@@ -255,6 +255,7 @@ create table if not exists inventario (
   serie text not null default '',        -- modelo / nº de série
   aquisicao text not null default '',
   obs text not null default '',
+  conferido_em timestamptz,             -- marcado no modo conferência
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
