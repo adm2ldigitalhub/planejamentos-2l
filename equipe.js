@@ -3,6 +3,7 @@
    Usa o motor de documentos de contratos.js. */
 const CARGOS=["SOCIAL MEDIA","COORDENADORA CRIATIVA","DESIGNER JÚNIOR","DESIGNER PLENO","DESIGNER SÊNIOR","EDITOR DE VÍDEO JÚNIOR","EDITOR DE VÍDEO PLENO","EDITOR DE VÍDEO SÊNIOR",
   "GESTOR DE TRÁFEGO JÚNIOR","GESTOR DE TRÁFEGO PLENO","COORDENADOR DE TRÁFEGO PAGO","DIRETOR DE TRÁFEGO PAGO","FILMMAKER PLENO","COORDENADOR AUDIOVISUAL","DIRETOR DE OPERAÇÕES"];
+const TAMANHOS=["PP","P","M","G","GG","XG"];
 const TIPOS_CONTRATO=["PJ","Estágio","CLT","Freelancer"];
 const COL_ST={ativo:"Ativo",desligado:"Desligado"};
 // campos guardados em "dados"
@@ -16,6 +17,7 @@ const COL_CAMPOS=[
   ["nascimento","Data de nascimento",{date:1}],
   ["endereco","Endereço completo",{wide:1}],
   ["emergencia","Contato de emergência",{wide:1}],
+  ["camiseta","Tamanho de camiseta",{list:TAMANHOS}],
   ["pix","Chave Pix",{}],
   ["valor","Valor mensal (R$)",{money:1}]];
 const funcaoDoCargo=c=>{c=norm(c);return/social/.test(c)?"SOCIAL MEDIA":/trafego/.test(c)?"GESTOR DE TRÁFEGO":/film|audiovisual/.test(c)?"FILMMAKER":/design|editor|edic/.test(c)?"EDITOR/DESIGNER":""};
@@ -72,7 +74,7 @@ function renderColab(){
   flushTimers();S.view="colab";renderTop();$("#layer").innerHTML="";
   const c=CT.colabs.find(x=>x.id===CT.colabId);if(!c){renderEquipe();return}
   c.dados=c.dados||{};const d=c.dados,docs=docsDoColab(c.id);
-  const campo=([k,label,o])=>`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}</span><input class="in" data-d="${k}" type="${o.date?"date":"text"}" ${o.mask?`data-mask="${o.mask}" inputmode="numeric"`:o.money?'inputmode="decimal"':""} value="${esc(d[k]||"")}"></label>`;
+  const campo=([k,label,o])=>o.list?`<label class="field"><span>${esc(label)}</span><select class="in" data-d="${k}">${optsHTML(o.list,d[k]||"","—")}</select></label>`:`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}</span><input class="in" data-d="${k}" type="${o.date?"date":"text"}" ${o.mask?`data-mask="${o.mask}" inputmode="numeric"`:o.money?'inputmode="decimal"':""} value="${esc(d[k]||"")}"></label>`;
   $("#main").innerHTML=`
     <button class="back" id="back">‹ Toda a equipe</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.nome)}</h1>
