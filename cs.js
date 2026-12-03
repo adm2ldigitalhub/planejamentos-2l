@@ -204,14 +204,14 @@ function renderCSCliente(cid){
             ${f.audio?`<audio controls src="${URL.createObjectURL(f.audio)}" style="height:34px"></audio><span class="hint">${csFmtSeg(f.audioSeg)} gravados</span>`:""}
           </div>
           <p class="hint" style="margin-top:8px">Avise o cliente que a ligação está sendo gravada. Ligue no viva-voz perto do computador (ou pelo WhatsApp do computador sem fone) para a transcrição pegar as duas vozes.</p>
-          <label class="field wide" style="margin-top:8px"><span>Transcrição ${gravando?"(escrevendo enquanto vocês falam…)":""}</span><textarea class="in" id="csTrans" rows="4" placeholder="A transcrição aparece aqui durante a gravação. Dá para corrigir ou colar um texto.">${esc(f.transcricao)}</textarea></label>
+          <label class="field wide" style="margin-top:8px"><span>Transcrição ${gravando?"(escrevendo enquanto vocês falam…)":""}</span><textarea class="in" id="csTrans" rows="4" placeholder="A transcrição aparece aqui durante a gravação. Se não gravou a ligação, grave você mesmo contando como foi, ou escreva/cole um resumo.">${esc(f.transcricao)}</textarea></label>
           <button class="btn ghost small" id="csIA" style="margin-top:8px">✨ Preencher respostas com IA</button>
         </div>
         ${CS_PERGUNTAS.filter(q=>q.id!=="trafego"||c.traffic).map(pergunta).join("")}
-        <div class="cs-q"><div class="g">Indicação (NPS)</div><div style="font-weight:600;margin:2px 0 8px">De 0 a 10, o quanto você indicaria a 2L para outro lojista?</div>
-          <div class="cs-chips" style="margin:0">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="cs-chip" data-nps="${n}" aria-pressed="${f.nps===n}">${n}</button>`).join("")}</div></div>
         <div class="cs-q"><div class="g">Saúde do cliente</div><div style="font-weight:600;margin:2px 0 8px">Como você classifica este cliente hoje? <b class="req">*</b></div>
           <div class="cs-chips" style="margin:0">${CS_ORDEM_SAUDE.slice().reverse().map(s=>`<button class="cs-chip" data-saude="${s}" aria-pressed="${f.saude===s}">${CS_SAUDE[s].e} ${CS_SAUDE[s].t}</button>`).join("")}</div></div>
+        ${csNpsOk(f.saude)?`<div class="cs-q"><div class="g">Indicação (NPS) · só para quem está bem</div><div style="font-weight:600;margin:2px 0 8px">De 0 a 10, o quanto você indicaria a 2L para outro lojista?</div>
+          <div class="cs-chips" style="margin:0">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="cs-chip" data-nps="${n}" aria-pressed="${f.nps===n}">${n}</button>`).join("")}</div></div>`:""}
         <div class="grid2" style="margin-top:10px">
           <label class="field wide"><span>Resumo da conversa</span><textarea class="in" id="csResumo" rows="3">${esc(f.resumo)}</textarea></label>
           <label class="field wide"><span>Pendências (o que a 2L precisa fazer)</span><textarea class="in" id="csPend" rows="3" placeholder="- Ajustar a cor das artes&#10;- Agendar gravação nova">${esc(f.pendencias)}</textarea></label>
@@ -244,7 +244,8 @@ function renderCSCliente(cid){
     if($("#csTrans",m))f.transcricao=g("#csTrans");if($("#csResumo",m))f.resumo=g("#csResumo").trim();if($("#csPend",m))f.pendencias=g("#csPend").trim();
     m.querySelectorAll("[data-resp]").forEach(el=>{f.respostas[el.dataset.resp]={...(f.respostas[el.dataset.resp]||{}),texto:el.value.trim()}});
     csGuardaRascunho(cid)};
-  const repinta=()=>{ler();const y=window.scrollY;renderCSCliente(cid);window.scrollTo(0,y)};
+  const pinta=()=>{const y=window.scrollY;renderCSCliente(cid);window.scrollTo(0,y)};
+  const repinta=()=>{ler();pinta()};
   $("#back").onclick=()=>{ler();renderCS()};
   m.addEventListener("input",e=>{if(e.target.matches("textarea,#csRet"))ler()});
   // contato
@@ -270,8 +271,8 @@ function renderCSCliente(cid){
     ia.disabled=true;ia.textContent="Lendo a conversa…";
     try{const out=await CSDB.ia({cliente:c.name,perguntas:CS_PERGUNTAS.map(q=>({id:q.id,texto:q.texto})),notas:CS_NOTAS.map(n=>n[0]),saudes:CS_ORDEM_SAUDE,transcricao:f.transcricao,obs:f.obs});
       for(const q of CS_PERGUNTAS){const r=out.respostas?.[q.id];if(r&&(r.nota||r.texto))f.respostas[q.id]={nota:r.nota||f.respostas[q.id]?.nota||"",texto:r.texto||f.respostas[q.id]?.texto||""}}
-      if(out.nps!=null)f.nps=out.nps;if(out.saude&&!f.saude)f.saude=out.saude;if(out.resumo)f.resumo=out.resumo;if(out.pendencias)f.pendencias=out.pendencias;
-      csGuardaRascunho(cid);toast("Respostas preenchidas. Confira antes de salvar.");repinta()}
+      if(out.nps!=null)f.nps=out.nps;if(out.saude&&!f.saude)f.saude=out.saude;if(out.resumo)f.resumo=out.resumo;if(out.pendencias)f.pendencias=out.pendencias;if(!csNpsOk(f.saude))f.nps=null;
+      csGuardaRascunho(cid);toast("Respostas preenchidas. Confira antes de salvar.");pinta()}
     catch(e){console.error(e);toast("A IA não conseguiu: "+(e.message||e),8000);ia.disabled=false;ia.textContent="✨ Preencher respostas com IA"}};
   // salvar / descartar
   const ds=$("#csDescartar",m);if(ds)ds.onclick=()=>{if(!confirm("Descartar o que foi preenchido desta ligação?"))return;if(REC.ativo&&REC.cid===cid)REC.parar();csLimpaRascunho(cid);repinta()};
@@ -285,7 +286,7 @@ function renderCSCliente(cid){
       if(f.audio&&f.resultado==="atendeu")audio_path=await CSDB.subirAudio(`${cid}/${Date.now()}.webm`,f.audio);
       const at=f.resultado==="atendeu";
       const reg=await CSDB.salvarContato({client_id:cid,rodada_id:rod?.id||null,autor:CSX.eu,resultado:f.resultado,
-        saude:at?f.saude:"",nps:at?f.nps:null,respostas:at?f.respostas:{},obs:f.obs||"",resumo:at?f.resumo:"",pendencias:at?f.pendencias:"",
+        saude:at?f.saude:"",nps:at&&csNpsOk(f.saude)?f.nps:null,respostas:at?f.respostas:{},obs:f.obs||"",resumo:at?f.resumo:"",pendencias:at?f.pendencias:"",
         retorno_em:!at&&f.retorno_em?new Date(f.retorno_em).toISOString():null,audio_path,transcricao:at?f.transcricao:""});
       CSX.contatos.unshift(reg);csLimpaRascunho(cid);
       toast(at?"Feedback salvo.":"Salvo. O cliente foi para Retornar.");renderCS();
@@ -297,6 +298,7 @@ function renderCSCliente(cid){
     if(!confirm(`Excluir a ligação de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.${x.rodada_id===rod?.id?" O cliente volta para a coluna em que estava antes.":""}`))return;
     try{await CSDB.excluirContato(x);CSX.contatos=CSX.contatos.filter(h=>h.id!==x.id);repinta()}catch(e){toast("Não foi possível excluir.")}});
 }
+const csNpsOk=s=>s==="otimo"||s==="bom";
 const csFmtSeg=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
 
 /* ---------- gravação: microfone (+ som do computador) e transcrição ao vivo ---------- */

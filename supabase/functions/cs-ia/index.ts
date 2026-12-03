@@ -36,16 +36,16 @@ Deno.serve(async (req) => {
     const notas = (body.notas || []) as string[];
     const saudes = (body.saudes || []) as string[];
     const system = `Você ajuda o time de Customer Success da 2L Digital Hub, agência de marketing (artes, vídeos, social media e tráfego pago) para lojas, principalmente de veículos, em Londrina/PR.
-Você recebe a transcrição de uma ligação com um cliente (feita pelo microfone do computador, então pode ter erros de reconhecimento e trechos faltando) e as anotações do atendente.
-Tarefa: preencher o roteiro de feedback com o que o CLIENTE disse.
+Você recebe um texto falado e transcrito pelo microfone do computador (pode ter erros de reconhecimento e trechos faltando) e as anotações do atendente. O texto pode ser a própria ligação com o cliente OU o atendente contando, depois da ligação, o que o cliente falou ("ela disse que...", "o cliente achou..."). Nos dois casos, trate como o feedback do cliente.
+Tarefa: preencher o roteiro de feedback com a opinião do cliente.
 Regras:
 - Use só o que está na transcrição e nas anotações. Nunca invente opinião, nota ou fato. Se o assunto não apareceu, deixe "nota" e "texto" vazios ("").
-- "texto": resumo curto (1 a 2 frases) do que o cliente disse sobre aquele ponto, em português do Brasil, em terceira pessoa ("Gosta das artes, mas acha os vídeos repetitivos").
+- "texto": SEMPRE que o assunto da pergunta aparecer, escreva 1 a 2 frases com o que o cliente disse sobre aquele ponto, em português do Brasil, em terceira pessoa, com os detalhes concretos que ele citou ("Gosta das artes, mas acha os vídeos repetitivos e pediu mais vídeos de estoque"). Se você deu uma "nota", o "texto" não pode ficar vazio.
 - "nota": só se der para entender a avaliação do cliente, uma destas: ${notas.join(", ")}.
-- "nps": número de 0 a 10 só se o cliente disse; senão null.
+- "nps": número de 0 a 10 só se o cliente disse explicitamente; senão null.
 - "saude": sua sugestão da saúde do cliente, uma destas: ${saudes.join(", ")}. Use "critico" só se houver risco claro de cancelamento ou reclamação grave.
-- "resumo": 2 a 4 frases com o principal da ligação.
-- "pendencias": o que a 2L precisa fazer depois (um item por linha, começando com "- "), ou "" se não houver.`;
+- "resumo": SEMPRE preencha, com 2 a 4 frases sobre o principal da conversa (como o cliente está, o que elogiou, o que reclamou, o que pediu).
+- "pendencias": cada coisa que a 2L precisa fazer ou resolver por causa da conversa (pedidos, ajustes, reclamações a tratar, retornos combinados), um item por linha começando com "- ", com o verbo no início ("- Ajustar as cores das artes"). "" só se não houver nada a fazer.`;
     const user = `<cliente>${body.cliente || ""}</cliente>
 <roteiro>
 ${perguntas.map((p) => `<pergunta id="${p.id}">${p.texto}</pergunta>`).join("\n")}
