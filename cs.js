@@ -152,7 +152,24 @@ function csTempoCliente(c){if(!c.start_date)return"";const d=new Date(c.start_da
   return m<1?"menos de 1 mês":m<12?`${m} ${m>1?"meses":"mês"}`:`${Math.floor(m/12)} ano${m>=24?"s":""}${m%12?` e ${m%12} ${m%12>1?"meses":"mês"}`:""}`}
 function csRetornos(){const n=new Date(),at=(d,h,mi=0)=>{const x=new Date(n);x.setDate(n.getDate()+d);x.setHours(h,mi,0,0);return x};
   const seg=at(((8-n.getDay())%7)||7,9);
-  return[["Daqui a 1 hora",new Date(n.getTime()+3600e3)],n.getHours()<13&&["Hoje à tarde",at(0,14)],["Amanhã de manhã",at(1,9)],["Amanhã à tarde",at(1,14)],["Segunda de manhã",seg]].filter(Boolean)}
+  const umaHora=new Date(Math.ceil((n.getTime()+3600e3)/900e3)*900e3);
+  return[["Daqui a 1 hora",umaHora],n.getHours()<13&&["Hoje à tarde",at(0,14)],["Amanhã de manhã",at(1,9)],["Amanhã à tarde",at(1,14)],["Segunda de manhã",seg]].filter(Boolean)}
+/* dia (dd/mm/aaaa) e hora (de 15 em 15 min, 24h) do retorno; o valor fica como "AAAA-MM-DDTHH:MM" */
+const CS_SEMANA=["dom","seg","ter","qua","qui","sex","sáb"];
+function csRetSelects(v){
+  const[dv,hv]=(v||"").split("T"),hoje=new Date();hoje.setHours(12,0,0,0);
+  const dias=[];for(let i=0;i<90;i++){const d=new Date(hoje);d.setDate(hoje.getDate()+i);dias.push(d)}
+  const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const br=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
+  let od=dias.map((d,i)=>[iso(d),`${i===0?"hoje":i===1?"amanhã":CS_SEMANA[d.getDay()]}, ${br(d)}`]);
+  if(dv&&!od.some(o=>o[0]===dv)){const d=new Date(dv+"T12:00:00");od.unshift([dv,`${CS_SEMANA[d.getDay()]}, ${br(d)}`])}
+  let oh=[];for(let h=0;h<24;h++)for(let mi=0;mi<60;mi+=15)oh.push(`${pad(h)}:${pad(mi)}`);
+  if(hv&&!oh.includes(hv))oh=[...oh,hv].sort();
+  const op=(l,sel)=>l.map(([val,t])=>`<option value="${val}" ${val===sel?"selected":""}>${t}</option>`).join("");
+  return`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+    <label class="field" style="min-width:190px"><span>Dia</span><select class="in" id="csRetDia"><option value="">Escolha o dia</option>${op(od,dv)}</select></label>
+    <label class="field" style="min-width:110px"><span>Hora</span><select class="in" id="csRetHora">${op(oh.map(h=>[h,h]),hv||"09:00")}</select></label></div>`;
+}
 const csLocalISO=d=>{const x=new Date(d);return`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`};
 
 function renderCSCliente(cid){
@@ -194,7 +211,7 @@ function renderCSCliente(cid){
       ${!res?`<p class="hint">Escolha como foi a ligação.</p>`:res!=="atendeu"?`
         <p style="font-weight:600;margin:6px 0">Quando ligar de novo?</p>
         <div class="cs-chips">${csRetornos().map(([t,d])=>`<button class="cs-chip" data-ret="${csLocalISO(d)}" aria-pressed="${f.retorno_em===csLocalISO(d)}">${t}</button>`).join("")}</div>
-        <label class="field" style="max-width:260px"><span>Ou escolha dia e hora</span><input class="in" type="datetime-local" id="csRet" value="${esc(f.retorno_em)}"></label>
+        <p class="hint" style="margin:6px 0 0">Ou escolha o dia e a hora:</p>${csRetSelects(f.retorno_em)}
         ${gEnabled()?`<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" id="csAgenda" ${csAgendaOn()?"checked":""}> Colocar na Google Agenda (${esc(CS_AGENDA)})</label>`:""}
         <label class="field wide" style="margin-top:10px"><span>Observação</span><textarea class="in" id="csObs" rows="2" placeholder="Ex.: pediu para ligar depois das 17h; falar com o sócio">${esc(f.obs)}</textarea></label>`:`
         <div class="cs-rec ${gravando?"on":""}" id="csRecBox">
@@ -226,7 +243,7 @@ function renderCSCliente(cid){
         return`<div class="cs-hist">
         <div class="cs-hh"><div><b>${csDia(x.criado_em)} às ${new Date(x.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</b> · ${esc(CS_RES[x.resultado]||x.resultado)} ${at?csBadge(x.saude):x.retorno_em?`· retornar ${csQuando(x.retorno_em)}`:""}
           <div class="hint">${esc((CSX.rodadas.find(r=>r.id===x.rodada_id)||{}).nome||"")}${x.autor?` · ${esc(x.autor)}`:""}</div></div>
-          <div class="rowbtns"><button class="btn ghost small" data-editar="${x.id}" title="Editar esta ligação">✏️ Editar</button><button class="btn ghost small" data-apagar="${x.id}" title="Excluir esta ligação">🗑 Excluir</button></div></div>
+          <div class="rowbtns"><button class="btn ghost small" data-exportar="${x.id}" title="Baixar um resumo em HTML para mandar para a equipe">📄 Exportar</button><button class="btn ghost small" data-editar="${x.id}" title="Editar esta ligação">✏️ Editar</button><button class="btn ghost small" data-apagar="${x.id}" title="Excluir esta ligação">🗑 Excluir</button></div></div>
         ${at?`<p class="cs-resumo">${x.resumo?esc(x.resumo):`<span class="hint">Sem resumo.</span>`}</p>`:x.obs?`<p class="cs-resumo">${esc(x.obs)}</p>`:""}
         ${mais?`<details><summary class="hint">Ver respostas completas${x.audio_path?" e gravação":""}</summary>
         <div style="margin-top:8px;font-size:14px;line-height:1.5">
@@ -241,14 +258,15 @@ function renderCSCliente(cid){
     </section>`;
   const m=$("#main");
   const ler=()=>{const g=id=>$(id,m)?.value;
-    if($("#csObs",m))f.obs=g("#csObs").trim();if($("#csRet",m))f.retorno_em=g("#csRet");
+    if($("#csObs",m))f.obs=g("#csObs").trim();if($("#csRetDia",m)){const d=g("#csRetDia");f.retorno_em=d?`${d}T${g("#csRetHora")}`:""}
     if($("#csTrans",m))f.transcricao=g("#csTrans");if($("#csResumo",m))f.resumo=g("#csResumo").trim();if($("#csPend",m))f.pendencias=g("#csPend").trim();
     m.querySelectorAll("[data-resp]").forEach(el=>{f.respostas[el.dataset.resp]={...(f.respostas[el.dataset.resp]||{}),texto:el.value.trim()}});
     csGuardaRascunho(cid)};
   const pinta=()=>{const y=window.scrollY;renderCSCliente(cid);window.scrollTo(0,y)};
   const repinta=()=>{ler();pinta()};
   $("#back").onclick=()=>{ler();renderCS()};
-  m.addEventListener("input",e=>{if(e.target.matches("textarea,#csRet"))ler()});
+  m.addEventListener("input",e=>{if(e.target.matches("textarea"))ler()});
+  m.addEventListener("change",e=>{if(e.target.matches("#csRetDia,#csRetHora")){ler();csGuardaRascunho(cid);pinta()}});
   // contato
   const salvaContato=()=>saveSoon("cs:"+cid,async()=>{CSX.clientes[cid]=await CSDB.salvarCliente({client_id:cid,contato_nome:$("#csNome").value.trim(),contato_tel:$("#csTelIn").value.trim()})});
   $("#csNome").oninput=salvaContato;
@@ -309,6 +327,7 @@ function renderCSCliente(cid){
   // histórico
   m.querySelectorAll("[data-ouvir]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.ouvir);
     try{const url=await CSDB.linkAudio(x.audio_path);m.querySelector(`[data-player="${x.id}"]`).innerHTML=`<audio controls autoplay src="${esc(url)}" style="width:100%;margin-top:8px"></audio>`}catch(e){toast("Não foi possível abrir a gravação.")}});
+  m.querySelectorAll("[data-exportar]").forEach(b=>b.onclick=()=>csExportar(c,hist.find(h=>h.id===b.dataset.exportar),k));
   m.querySelectorAll("[data-editar]").forEach(b=>b.onclick=()=>{const x=hist.find(h=>h.id===b.dataset.editar);ler();
     const sujo=!f.editId&&(f.resultado||f.obs||f.transcricao||f.resumo);
     if(sujo&&!confirm("Você tem uma ligação nova preenchida e não salva. Trocar pela edição desta? (o que não foi salvo se perde)"))return;
@@ -321,6 +340,41 @@ function renderCSCliente(cid){
     if(!confirm(`Excluir a ligação de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.${x.rodada_id===rod?.id?" O cliente volta para a coluna em que estava antes.":""}`))return;
     if(x.gcal_id&&gEnabled())csGToken().then(t=>csApagarEvento(t,x.gcal_id)).catch(e=>console.error(e));
     try{await CSDB.excluirContato(x);CSX.contatos=CSX.contatos.filter(h=>h.id!==x.id);repinta()}catch(e){toast("Não foi possível excluir.")}});
+}
+/* ---------- exportar a ligação em HTML (para mandar nos grupos da equipe) ---------- */
+function csExportar(c,x,k){
+  const quando=new Date(x.criado_em),dia=quando.toLocaleDateString("pt-BR"),hora=quando.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  const sd=CS_SAUDE[x.saude],at=x.resultado==="atendeu",br=s=>esc(s).replace(/\n/g,"<br>");
+  const pend=(x.pendencias||"").split("\n").map(s=>s.replace(/^\s*[-•*]\s*/,"").trim()).filter(Boolean);
+  const resp=CS_PERGUNTAS.filter(q=>x.respostas?.[q.id]?.nota||x.respostas?.[q.id]?.texto);
+  const nota=n=>(CS_NOTAS.find(o=>o[0]===n)||[])[1]||"";
+  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS · ${esc(c.name)} · ${dia}</title><style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f5f5f3;color:#151515;margin:0;padding:24px 16px;line-height:1.5}
+.box{max-width:720px;margin:0 auto;background:#fff;border:1px solid #deded9;border-radius:16px;padding:24px}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start;border-bottom:1px solid #deded9;padding-bottom:14px;margin-bottom:18px}
+h1{font-size:22px;margin:0}.sub{color:#6a6a64;font-size:14px;margin-top:4px}
+.badge{display:inline-block;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px;white-space:nowrap}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#6a6a64;margin:22px 0 8px}
+.res{background:#f5f5f3;border-radius:10px;padding:12px 14px;font-size:15px}
+.q{border-top:1px solid #ececea;padding:10px 0}.q:first-of-type{border-top:0}.q b{display:block;font-size:14px}.q .n{font-size:13px;color:#6a6a64}
+ul.p{list-style:none;padding:0;margin:0}ul.p li{padding:8px 0 8px 30px;position:relative;border-top:1px solid #ececea}ul.p li:first-child{border-top:0}
+ul.p li:before{content:"";position:absolute;left:4px;top:11px;width:14px;height:14px;border:2px solid #151515;border-radius:4px}
+.foot{color:#9a9a94;font-size:12px;margin-top:22px;text-align:center}
+</style></head><body><div class="box">
+<div class="top"><div><h1>${esc(c.name)}</h1><div class="sub">Ligação de CS · ${dia} às ${hora}${x.autor?` · ${esc(x.autor)}`:""}${k.contato_nome?` · falou com ${esc(k.contato_nome)}`:""}</div></div>
+${at&&sd?`<span class="badge" style="background:${sd.c}">${sd.e} ${sd.t}</span>`:`<span class="badge" style="background:#6a6a64">${esc(CS_RES[x.resultado]||"")}</span>`}</div>
+${x.resumo?`<h2>Resumo</h2><div class="res">${br(x.resumo)}</div>`:""}
+${pend.length?`<h2>Pendências para a equipe</h2><ul class="p">${pend.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>`:""}
+${resp.length?`<h2>O que o cliente falou</h2>${resp.map(q=>{const r=x.respostas[q.id];return`<div class="q"><b>${esc(q.grupo)}${r.nota?` · ${esc(nota(r.nota))}`:""}</b><div class="n">${esc(q.texto)}</div>${r.texto?`<div>${br(r.texto)}</div>`:""}</div>`}).join("")}`:""}
+${x.nps!=null?`<h2>Indicação</h2><div>Nota ${x.nps} de 10</div>`:""}
+${x.obs?`<h2>Observações</h2><div>${br(x.obs)}</div>`:""}
+${!at&&x.retorno_em?`<h2>Retorno</h2><div>${new Date(x.retorno_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</div>`:""}
+<div class="foot">2L Digital Hub · gerado pelo 2L Core em ${new Date().toLocaleDateString("pt-BR")}</div>
+</div></body></html>`;
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([html],{type:"text/html"}));
+  a.download=`CS - ${c.name.replace(/[\/:*?"<>|]/g,"")} - ${dia.replace(/\//g,"-")}.html`;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 }
 const csNpsOk=s=>s==="otimo"||s==="bom";
 
