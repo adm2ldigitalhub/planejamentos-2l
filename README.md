@@ -139,6 +139,8 @@ Clientes pausados ou encerrados saem da lista de planejamentos, mas a ficha cont
 
 A aba **CS** (permissão "CS" em Acessos) organiza as ligações de feedback com os clientes que não estão encerrados. Cada **rodada** (ex.: "Rodada de dezembro de 2026") começa com todo mundo em **A ligar**; quem não atende ou pede retorno vai para **Retornar** (com dia e hora, e os atrasados em vermelho); quem deu feedback vai para **Feito**, com a saúde do cliente (Ótimo, Bom, Regular, Ruim, Crítico). Ao abrir o cliente aparece um resumo (plano, o que recebe, tempo de casa, pendências da última conversa), o contato do WhatsApp, o roteiro de perguntas igual para todos, NPS, resumo, pendências, observações e o histórico.
 
+Ao salvar um *Retornar*, o Core cria um lembrete "📞 Ligar para …" na **Google Agenda** do criativo (criativo.2ldigitalhub@gmail.com), com a observação e o link do WhatsApp; na primeira vez o Google pede para liberar o acesso de criar eventos. Excluir a ligação no histórico apaga o lembrete.
+
 **Gravação:** o botão *Gravar ligação* grava pelo microfone (e, se marcar, também o som do computador, para ligações pelo WhatsApp no computador) e escreve a transcrição enquanto vocês falam (Chrome). *Preencher respostas com IA* lê a transcrição e preenche o roteiro (função `cs-ia`, usa a mesma chave da Anthropic da esteira); confira antes de salvar. O áudio fica no bucket privado `cs`. Avise o cliente que a ligação está sendo gravada.
 
 ## Rotina do mês

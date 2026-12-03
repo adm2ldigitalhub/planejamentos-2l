@@ -393,6 +393,7 @@ create table if not exists cs_contatos (
   retorno_em timestamptz, audio_path text not null default '', transcricao text not null default '',
   criado_em timestamptz not null default now());
 create index if not exists cs_contatos_cliente on cs_contatos(client_id, criado_em desc);
+alter table cs_contatos add column if not exists gcal_id text not null default '';   -- lembrete de retorno criado na Google Agenda
 alter table cs_rodadas enable row level security;
 alter table cs_clientes enable row level security;
 alter table cs_contatos enable row level security;

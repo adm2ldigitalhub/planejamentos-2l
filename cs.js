@@ -195,6 +195,7 @@ function renderCSCliente(cid){
         <p style="font-weight:600;margin:6px 0">Quando ligar de novo?</p>
         <div class="cs-chips">${csRetornos().map(([t,d])=>`<button class="cs-chip" data-ret="${csLocalISO(d)}" aria-pressed="${f.retorno_em===csLocalISO(d)}">${t}</button>`).join("")}</div>
         <label class="field" style="max-width:260px"><span>Ou escolha dia e hora</span><input class="in" type="datetime-local" id="csRet" value="${esc(f.retorno_em)}"></label>
+        ${gEnabled()?`<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" id="csAgenda" ${csAgendaOn()?"checked":""}> Colocar na Google Agenda (${esc(CS_AGENDA)})</label>`:""}
         <label class="field wide" style="margin-top:10px"><span>Observação</span><textarea class="in" id="csObs" rows="2" placeholder="Ex.: pediu para ligar depois das 17h; falar com o sócio">${esc(f.obs)}</textarea></label>`:`
         <div class="cs-rec ${gravando?"on":""}" id="csRecBox">
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -258,7 +259,8 @@ function renderCSCliente(cid){
   m.querySelectorAll("[data-nota]").forEach(b=>b.onclick=()=>{ler();const r=f.respostas[b.dataset.nota]||{};r.nota=r.nota===b.dataset.v?"":b.dataset.v;f.respostas[b.dataset.nota]=r;repinta()});
   m.querySelectorAll("[data-nps]").forEach(b=>b.onclick=()=>{ler();const n=+b.dataset.nps;f.nps=f.nps===n?null:n;repinta()});
   m.querySelectorAll("[data-saude]").forEach(b=>b.onclick=()=>{ler();f.saude=b.dataset.saude;repinta()});
-  m.querySelectorAll("[data-ret]").forEach(b=>b.onclick=()=>{ler();f.retorno_em=b.dataset.ret;repinta()});
+  const ag=$("#csAgenda",m);if(ag)ag.onchange=()=>{try{localStorage.setItem("cs-agenda",ag.checked?"1":"0")}catch(e){}};
+  m.querySelectorAll("[data-ret]").forEach(b=>b.onclick=()=>{ler();f.retorno_em=b.dataset.ret;csGuardaRascunho(cid);pinta()});
   // gravação
   const gv=$("#csGravar",m);if(gv)gv.onclick=async()=>{ler();CSX.sistema=$("#csSistema",m).checked;
     try{await REC.iniciar(cid,CSX.sistema,(fin)=>{const fx=csForm(cid);fx.transcricao=(fx.transcricao?fx.transcricao.trimEnd()+" ":"")+fin.trim();csGuardaRascunho(cid);
@@ -279,26 +281,69 @@ function renderCSCliente(cid){
   const sv=$("#csSalvar",m);if(sv)sv.onclick=async()=>{ler();
     if(f.resultado==="atendeu"&&!f.saude){toast("Escolha a saúde do cliente.");return}
     if(f.resultado!=="atendeu"&&!f.retorno_em&&!confirm("Salvar sem dia para retornar?"))return;
+    const naAgenda=f.resultado!=="atendeu"&&f.retorno_em&&gEnabled()&&csAgendaOn();
+    const tok=naAgenda?csGToken().catch(e=>{console.error(e);return null}):null;
     if(REC.ativo&&REC.cid===cid){const{blob,seg}=await REC.parar();if(blob&&blob.size){f.audio=blob;f.audioSeg=seg}}
     sv.disabled=true;sv.textContent="Salvando…";
     try{
       let audio_path="";
       if(f.audio&&f.resultado==="atendeu")audio_path=await CSDB.subirAudio(`${cid}/${Date.now()}.webm`,f.audio);
       const at=f.resultado==="atendeu";
-      const reg=await CSDB.salvarContato({client_id:cid,rodada_id:rod?.id||null,autor:CSX.eu,resultado:f.resultado,
+      let gcal_id="",avisoAgenda="";
+      if(tok){const t=await tok;
+        if(!t)avisoAgenda=" Não entrou na Google Agenda (acesso não liberado).";
+        else try{gcal_id=await csCriarEvento(t,c,f,k)}catch(e){console.error(e);avisoAgenda=" Não entrou na Google Agenda: "+(e.message||e)}}
+      const reg=await CSDB.salvarContato({gcal_id,client_id:cid,rodada_id:rod?.id||null,autor:CSX.eu,resultado:f.resultado,
         saude:at?f.saude:"",nps:at&&csNpsOk(f.saude)?f.nps:null,respostas:at?f.respostas:{},obs:f.obs||"",resumo:at?f.resumo:"",pendencias:at?f.pendencias:"",
         retorno_em:!at&&f.retorno_em?new Date(f.retorno_em).toISOString():null,audio_path,transcricao:at?f.transcricao:""});
       CSX.contatos.unshift(reg);csLimpaRascunho(cid);
-      toast(at?"Feedback salvo.":"Salvo. O cliente foi para Retornar.");renderCS();
+      toast(at?"Feedback salvo.":`Salvo. O cliente foi para Retornar.${gcal_id?" Lembrete criado na Google Agenda.":""}${avisoAgenda}`,avisoAgenda?9000:4000);renderCS();
     }catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),8000);sv.disabled=false;sv.textContent="Salvar"}};
   // histórico
   m.querySelectorAll("[data-ouvir]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.ouvir);
     try{const url=await CSDB.linkAudio(x.audio_path);m.querySelector(`[data-player="${x.id}"]`).innerHTML=`<audio controls autoplay src="${esc(url)}" style="width:100%;margin-top:8px"></audio>`}catch(e){toast("Não foi possível abrir a gravação.")}});
   m.querySelectorAll("[data-apagar]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.apagar);
     if(!confirm(`Excluir a ligação de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.${x.rodada_id===rod?.id?" O cliente volta para a coluna em que estava antes.":""}`))return;
+    if(x.gcal_id&&gEnabled())csGToken().then(t=>csApagarEvento(t,x.gcal_id)).catch(e=>console.error(e));
     try{await CSDB.excluirContato(x);CSX.contatos=CSX.contatos.filter(h=>h.id!==x.id);repinta()}catch(e){toast("Não foi possível excluir.")}});
 }
 const csNpsOk=s=>s==="otimo"||s==="bom";
+
+/* ---------- Google Agenda: lembrete de "ligar de novo" ---------- */
+const CS_AGENDA="criativo.2ldigitalhub@gmail.com";
+const csAgendaOn=()=>{try{return localStorage.getItem("cs-agenda")!=="0"}catch(e){return true}};
+const GW={token:null,exp:0,client:null,ok:null,err:null};
+function csGToken(){
+  return new Promise((res,rej)=>{
+    if(GW.token&&Date.now()<GW.exp-60000)return res(GW.token);
+    if(!(window.google&&google.accounts&&google.accounts.oauth2))return rej(new Error("Google não carregou"));
+    GW.ok=r=>{GW.token=r.access_token;GW.exp=Date.now()+(+r.expires_in||3600)*1000;res(GW.token)};GW.err=rej;
+    if(!GW.client)GW.client=google.accounts.oauth2.initTokenClient({client_id:CFG.GOOGLE_CLIENT_ID,scope:"https://www.googleapis.com/auth/calendar.events",login_hint:CS_AGENDA,
+      callback:r=>{if(r.error)GW.err&&GW.err(r);else GW.ok&&GW.ok(r)},error_callback:e=>GW.err&&GW.err(e)});
+    GW.client.requestAccessToken({prompt:""});
+  });
+}
+async function csGcal(t,method,path,body){
+  const r=await fetch("https://www.googleapis.com/calendar/v3/"+path,{method,headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  if(r.status===401)GW.token=null;
+  if(!r.ok){let m="";try{m=(await r.json()).error.message}catch(e){}const er=new Error(m||"erro "+r.status);er.status=r.status;throw er}
+  return r.status===204?null:r.json();
+}
+async function csCriarEvento(t,c,f,k){
+  const ini=new Date(f.retorno_em),fim=new Date(ini.getTime()+15*60000),tel=csTel(k.contato_tel);
+  const ev={summary:`📞 Ligar para ${c.name} (CS)`,
+    description:[`${CS_RES[f.resultado]||""} na ligação de ${new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}.`,
+      f.obs&&`Obs.: ${f.obs}`,k.contato_nome&&`Falar com: ${k.contato_nome}`,tel&&`WhatsApp: https://wa.me/${tel}`,`2L Core: ${location.origin}${location.pathname}`].filter(Boolean).join("\n"),
+    start:{dateTime:ini.toISOString(),timeZone:"America/Sao_Paulo"},end:{dateTime:fim.toISOString(),timeZone:"America/Sao_Paulo"},
+    reminders:{useDefault:false,overrides:[{method:"popup",minutes:10}]}};
+  try{return(await csGcal(t,"POST",`calendars/${encodeURIComponent(CS_AGENDA)}/events`,ev)).id}
+  catch(e){if(e.status!==404&&e.status!==403)throw e;   // conta escolhida não enxerga a agenda do criativo: põe na agenda dela
+    return"primary:"+(await csGcal(t,"POST","calendars/primary/events",ev)).id}
+}
+async function csApagarEvento(t,id){
+  const[cal,ev]=id.startsWith("primary:")?["primary",id.slice(8)]:[CS_AGENDA,id];
+  try{await csGcal(t,"DELETE",`calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(ev)}`)}catch(e){if(e.status!==404&&e.status!==410)throw e}
+}
 const csFmtSeg=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
 
 /* ---------- gravação: microfone (+ som do computador) e transcrição ao vivo ---------- */
