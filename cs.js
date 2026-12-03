@@ -47,7 +47,7 @@ const CSDB=(()=>{
     async rodadas(){return db().r.slice().sort((a,b)=>b.inicio.localeCompare(a.inicio))},
     async novaRodada(nome){const x=db(),r={id:rid("r"),nome,inicio:new Date().toISOString()};x.r.push(r);put(x);return r},
     async contatos(){return db().c.slice().sort((a,b)=>b.criado_em.localeCompare(a.criado_em))},
-    async salvarContato(c){const x=db();c={...c};if(!c.id){c.id=rid("c");c.criado_em=new Date().toISOString();x.c.push(c)}else x.c=x.c.map(o=>o.id===c.id?c:o);put(x);return c},
+    async salvarContato(c){const x=db();c={...c};if(!c.id){c.id=rid("c");c.criado_em=new Date().toISOString();x.c.push(c)}else{x.c=x.c.map(o=>o.id===c.id?{...o,...c}:o);c=x.c.find(o=>o.id===c.id)}put(x);return c},
     async excluirContato(c){const x=db();x.c=x.c.filter(o=>o.id!==c.id);put(x)},
     async clientes(){return db().k},
     async salvarCliente(r){const x=db();x.k[r.client_id]=r;put(x);return r},
@@ -189,7 +189,7 @@ function renderCSCliente(cid){
       </div>
       ${tel?`<a class="btn ghost small" style="margin-top:8px;display:inline-flex" href="https://wa.me/${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>`:""}
     </section>
-    <section class="sec"><div class="sechead"><h2>Ligação de hoje</h2><span class="hint">${esc(rod?.nome||"")}</span></div>
+    <section class="sec" id="csLig"><div class="sechead"><h2>${f.editId?`Editando a ligação de ${esc(f.editDia||"")}`:"Ligação de hoje"}</h2><span class="hint">${f.editId?"as mudanças substituem o registro do histórico":esc(rod?.nome||"")}</span></div>
       <div class="cs-chips">${Object.entries(CS_RES).map(([v,t])=>`<button class="cs-chip" data-res="${v}" aria-pressed="${res===v}">${{atendeu:"✅",nao_atendeu:"📵",remarcar:"🕑"}[v]} ${t}</button>`).join("")}</div>
       ${!res?`<p class="hint">Escolha como foi a ligação.</p>`:res!=="atendeu"?`
         <p style="font-weight:600;margin:6px 0">Quando ligar de novo?</p>
@@ -218,15 +218,15 @@ function renderCSCliente(cid){
           <label class="field wide"><span>Pendências (o que a 2L precisa fazer)</span><textarea class="in" id="csPend" rows="3" placeholder="- Ajustar a cor das artes&#10;- Agendar gravação nova">${esc(f.pendencias)}</textarea></label>
           <label class="field wide"><span>Observações</span><textarea class="in" id="csObs" rows="2">${esc(f.obs)}</textarea></label>
         </div>`}
-      ${res?`<div class="cs-foot" style="margin-top:12px"><button class="btn ghost" id="csDescartar">Descartar</button><span class="spacer"></span><button class="btn primary" id="csSalvar">Salvar ${res==="atendeu"?"feedback":"e mover para Retornar"}</button></div>`:""}
+      ${res?`<div class="cs-foot" style="margin-top:12px"><button class="btn ghost" id="csDescartar">${f.editId?"Cancelar edição":"Descartar"}</button><span class="spacer"></span><button class="btn primary" id="csSalvar">${f.editId?"Salvar alterações":`Salvar ${res==="atendeu"?"feedback":"e mover para Retornar"}`}</button></div>`:""}
     </section>
-    <section class="sec"><div class="sechead"><h2>Histórico</h2></div>
+    <section class="sec" id="csHist"><div class="sechead"><h2>Histórico</h2></div>
       ${hist.length?hist.map(x=>{const at=x.resultado==="atendeu",resp=CS_PERGUNTAS.filter(q=>x.respostas?.[q.id]?.nota||x.respostas?.[q.id]?.texto);
         const mais=at&&(resp.length||x.nps!=null||x.pendencias||x.obs||x.transcricao||x.audio_path);
         return`<div class="cs-hist">
         <div class="cs-hh"><div><b>${csDia(x.criado_em)} às ${new Date(x.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</b> · ${esc(CS_RES[x.resultado]||x.resultado)} ${at?csBadge(x.saude):x.retorno_em?`· retornar ${csQuando(x.retorno_em)}`:""}
           <div class="hint">${esc((CSX.rodadas.find(r=>r.id===x.rodada_id)||{}).nome||"")}${x.autor?` · ${esc(x.autor)}`:""}</div></div>
-          <button class="btn ghost small" data-apagar="${x.id}" title="Excluir esta ligação">🗑 Excluir</button></div>
+          <div class="rowbtns"><button class="btn ghost small" data-editar="${x.id}" title="Editar esta ligação">✏️ Editar</button><button class="btn ghost small" data-apagar="${x.id}" title="Excluir esta ligação">🗑 Excluir</button></div></div>
         ${at?`<p class="cs-resumo">${x.resumo?esc(x.resumo):`<span class="hint">Sem resumo.</span>`}</p>`:x.obs?`<p class="cs-resumo">${esc(x.obs)}</p>`:""}
         ${mais?`<details><summary class="hint">Ver respostas completas${x.audio_path?" e gravação":""}</summary>
         <div style="margin-top:8px;font-size:14px;line-height:1.5">
@@ -277,31 +277,46 @@ function renderCSCliente(cid){
       csGuardaRascunho(cid);toast("Respostas preenchidas. Confira antes de salvar.");pinta()}
     catch(e){console.error(e);toast("A IA não conseguiu: "+(e.message||e),8000);ia.disabled=false;ia.textContent="✨ Preencher respostas com IA"}};
   // salvar / descartar
-  const ds=$("#csDescartar",m);if(ds)ds.onclick=()=>{if(!confirm("Descartar o que foi preenchido desta ligação?"))return;if(REC.ativo&&REC.cid===cid)REC.parar();csLimpaRascunho(cid);repinta()};
+  const ds=$("#csDescartar",m);if(ds)ds.onclick=()=>{if(!f.editId&&!confirm("Descartar o que foi preenchido desta ligação?"))return;if(REC.ativo&&REC.cid===cid)REC.parar();csLimpaRascunho(cid);repinta()};
   const sv=$("#csSalvar",m);if(sv)sv.onclick=async()=>{ler();
     if(f.resultado==="atendeu"&&!f.saude){toast("Escolha a saúde do cliente.");return}
     if(f.resultado!=="atendeu"&&!f.retorno_em&&!confirm("Salvar sem dia para retornar?"))return;
-    const naAgenda=f.resultado!=="atendeu"&&f.retorno_em&&gEnabled()&&csAgendaOn();
+    const naAgenda=gEnabled()&&(f.resultado!=="atendeu"&&f.retorno_em&&csAgendaOn()||!!f.gcal_id);
     const tok=naAgenda?csGToken().catch(e=>{console.error(e);return null}):null;
     if(REC.ativo&&REC.cid===cid){const{blob,seg}=await REC.parar();if(blob&&blob.size){f.audio=blob;f.audioSeg=seg}}
     sv.disabled=true;sv.textContent="Salvando…";
     try{
-      let audio_path="";
+      let audio_path=f.audio_path||"";
       if(f.audio&&f.resultado==="atendeu")audio_path=await CSDB.subirAudio(`${cid}/${Date.now()}.webm`,f.audio);
-      const at=f.resultado==="atendeu";
-      let gcal_id="",avisoAgenda="";
+      const at=f.resultado==="atendeu",querAgenda=!at&&f.retorno_em&&csAgendaOn();
+      let gcal_id=f.gcal_id||"",avisoAgenda="",agendaOk="";
       if(tok){const t=await tok;
-        if(!t)avisoAgenda=" Não entrou na Google Agenda (acesso não liberado).";
-        else try{gcal_id=await csCriarEvento(t,c,f,k)}catch(e){console.error(e);avisoAgenda=" Não entrou na Google Agenda: "+(e.message||e)}}
-      const reg=await CSDB.salvarContato({gcal_id,client_id:cid,rodada_id:rod?.id||null,autor:CSX.eu,resultado:f.resultado,
+        if(!t)avisoAgenda=" A Google Agenda não foi atualizada (acesso não liberado).";
+        else try{
+          if(gcal_id&&!querAgenda){await csApagarEvento(t,gcal_id);gcal_id="";agendaOk=" Lembrete tirado da Google Agenda."}
+          else if(gcal_id){gcal_id=await csAtualizarEvento(t,gcal_id,c,f,k);agendaOk=" Lembrete atualizado na Google Agenda."}
+          else if(querAgenda){gcal_id=await csCriarEvento(t,c,f,k);agendaOk=" Lembrete criado na Google Agenda."}
+        }catch(e){console.error(e);avisoAgenda=" A Google Agenda não foi atualizada: "+(e.message||e)}}
+      const base=f.editId?{id:f.editId}:{client_id:cid,rodada_id:rod?.id||null,autor:CSX.eu};
+      const reg=await CSDB.salvarContato({...base,gcal_id,resultado:f.resultado,
         saude:at?f.saude:"",nps:at&&csNpsOk(f.saude)?f.nps:null,respostas:at?f.respostas:{},obs:f.obs||"",resumo:at?f.resumo:"",pendencias:at?f.pendencias:"",
         retorno_em:!at&&f.retorno_em?new Date(f.retorno_em).toISOString():null,audio_path,transcricao:at?f.transcricao:""});
-      CSX.contatos.unshift(reg);csLimpaRascunho(cid);
-      toast(at?"Feedback salvo.":`Salvo. O cliente foi para Retornar.${gcal_id?" Lembrete criado na Google Agenda.":""}${avisoAgenda}`,avisoAgenda?9000:4000);renderCS();
+      if(f.editId)CSX.contatos=CSX.contatos.map(h=>h.id===reg.id?reg:h);else CSX.contatos.unshift(reg);
+      const editou=!!f.editId;csLimpaRascunho(cid);
+      toast((editou?"Alterações salvas.":at?"Feedback salvo.":"Salvo. O cliente foi para Retornar.")+agendaOk+avisoAgenda,avisoAgenda?9000:4000);
+      if(editou){renderCSCliente(cid);$("#csHist")?.scrollIntoView()}else renderCS();
     }catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),8000);sv.disabled=false;sv.textContent="Salvar"}};
   // histórico
   m.querySelectorAll("[data-ouvir]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.ouvir);
     try{const url=await CSDB.linkAudio(x.audio_path);m.querySelector(`[data-player="${x.id}"]`).innerHTML=`<audio controls autoplay src="${esc(url)}" style="width:100%;margin-top:8px"></audio>`}catch(e){toast("Não foi possível abrir a gravação.")}});
+  m.querySelectorAll("[data-editar]").forEach(b=>b.onclick=()=>{const x=hist.find(h=>h.id===b.dataset.editar);ler();
+    const sujo=!f.editId&&(f.resultado||f.obs||f.transcricao||f.resumo);
+    if(sujo&&!confirm("Você tem uma ligação nova preenchida e não salva. Trocar pela edição desta? (o que não foi salvo se perde)"))return;
+    if(REC.ativo&&REC.cid===cid)REC.parar();
+    CSX.forms[cid]={...csFormNovo(),editId:x.id,editDia:csDia(x.criado_em),resultado:x.resultado,respostas:JSON.parse(JSON.stringify(x.respostas||{})),
+      nps:x.nps??null,saude:x.saude||"",obs:x.obs||"",resumo:x.resumo||"",pendencias:x.pendencias||"",transcricao:x.transcricao||"",
+      retorno_em:x.retorno_em?csLocalISO(x.retorno_em):"",audio_path:x.audio_path||"",gcal_id:x.gcal_id||""};
+    csGuardaRascunho(cid);renderCSCliente(cid);$("#csLig")?.scrollIntoView({behavior:"smooth"})});
   m.querySelectorAll("[data-apagar]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.apagar);
     if(!confirm(`Excluir a ligação de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.${x.rodada_id===rod?.id?" O cliente volta para a coluna em que estava antes.":""}`))return;
     if(x.gcal_id&&gEnabled())csGToken().then(t=>csApagarEvento(t,x.gcal_id)).catch(e=>console.error(e));
@@ -329,16 +344,23 @@ async function csGcal(t,method,path,body){
   if(!r.ok){let m="";try{m=(await r.json()).error.message}catch(e){}const er=new Error(m||"erro "+r.status);er.status=r.status;throw er}
   return r.status===204?null:r.json();
 }
-async function csCriarEvento(t,c,f,k){
+function csEvento(c,f,k){
   const ini=new Date(f.retorno_em),fim=new Date(ini.getTime()+15*60000),tel=csTel(k.contato_tel);
   const ev={summary:`📞 Ligar para ${c.name} (CS)`,
     description:[`${CS_RES[f.resultado]||""} na ligação de ${new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}.`,
       f.obs&&`Obs.: ${f.obs}`,k.contato_nome&&`Falar com: ${k.contato_nome}`,tel&&`WhatsApp: https://wa.me/${tel}`,`2L Core: ${location.origin}${location.pathname}`].filter(Boolean).join("\n"),
     start:{dateTime:ini.toISOString(),timeZone:"America/Sao_Paulo"},end:{dateTime:fim.toISOString(),timeZone:"America/Sao_Paulo"},
     reminders:{useDefault:false,overrides:[{method:"popup",minutes:10}]}};
+  return ev}
+async function csCriarEvento(t,c,f,k){const ev=csEvento(c,f,k);
   try{return(await csGcal(t,"POST",`calendars/${encodeURIComponent(CS_AGENDA)}/events`,ev)).id}
   catch(e){if(e.status!==404&&e.status!==403)throw e;   // conta escolhida não enxerga a agenda do criativo: põe na agenda dela
     return"primary:"+(await csGcal(t,"POST","calendars/primary/events",ev)).id}
+}
+async function csAtualizarEvento(t,id,c,f,k){
+  const[cal,ev]=id.startsWith("primary:")?["primary",id.slice(8)]:[CS_AGENDA,id];
+  try{await csGcal(t,"PATCH",`calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(ev)}`,csEvento(c,f,k));return id}
+  catch(e){if(e.status!==404&&e.status!==410)throw e;return csCriarEvento(t,c,f,k)}   // apagaram o evento na agenda: cria de novo
 }
 async function csApagarEvento(t,id){
   const[cal,ev]=id.startsWith("primary:")?["primary",id.slice(8)]:[CS_AGENDA,id];
