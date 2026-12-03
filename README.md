@@ -135,6 +135,12 @@ Clientes pausados ou encerrados saem da lista de planejamentos, mas a ficha cont
 
 > Depois de atualizar o site, **rode de novo o `supabase.sql` inteiro** (SQL Editor > New query > Run). Ele só acrescenta o que falta, não apaga nada.
 
+## CS (Customer Success)
+
+A aba **CS** (permissão "CS" em Acessos) organiza as ligações de feedback com os clientes que não estão encerrados. Cada **rodada** (ex.: "Rodada de dezembro de 2026") começa com todo mundo em **A ligar**; quem não atende ou pede retorno vai para **Retornar** (com dia e hora, e os atrasados em vermelho); quem deu feedback vai para **Feito**, com a saúde do cliente (Ótimo, Bom, Regular, Ruim, Crítico). Ao abrir o cliente aparece um resumo (plano, o que recebe, tempo de casa, pendências da última conversa), o contato do WhatsApp, o roteiro de perguntas igual para todos, NPS, resumo, pendências, observações e o histórico.
+
+**Gravação:** o botão *Gravar ligação* grava pelo microfone (e, se marcar, também o som do computador, para ligações pelo WhatsApp no computador) e escreve a transcrição enquanto vocês falam (Chrome). *Preencher respostas com IA* lê a transcrição e preenche o roteiro (função `cs-ia`, usa a mesma chave da Anthropic da esteira); confira antes de salvar. O áudio fica no bucket privado `cs`. Avise o cliente que a ligação está sendo gravada.
+
 ## Rotina do mês
 
 1. Escolha o mês no topo.

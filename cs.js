@@ -1,0 +1,334 @@
+/* =================== CS (Customer Success) ===================
+   Rodadas de ligação para os clientes: quadro "A ligar / Retornar / Feito", resumo do cliente,
+   roteiro de feedback igual para todos, saúde do cliente, gravação da ligação com transcrição
+   e preenchimento das respostas pela IA (função cs-ia). Acesso: permissão "cs". */
+
+const CS_PERGUNTAS=[
+  {id:"criativo",grupo:"Criativo",texto:"Como você avalia as artes e os vídeos? Estão com a cara da loja?"},
+  {id:"gravacoes",grupo:"Criativo",texto:"Como estão as gravações (agendamento, filmmaker, captação)?"},
+  {id:"social",grupo:"Social media",texto:"As postagens estão saindo com frequência e no tempo certo?"},
+  {id:"trafego",grupo:"Tráfego",texto:"Como estão os anúncios? Estão chegando contatos/leads bons?"},
+  {id:"resultado",grupo:"Resultado",texto:"Você sente que o marketing está trazendo resultado para a loja (movimento, vendas)?"},
+  {id:"atendimento",grupo:"Atendimento",texto:"Como está o atendimento e a comunicação com a equipe da 2L?"},
+  {id:"melhorar",grupo:"Melhorias",texto:"O que a gente poderia fazer melhor ou diferente?",livre:1},
+  {id:"novidades",grupo:"Novidades",texto:"Tem alguma novidade, promoção ou evento vindo que a gente precisa saber?",livre:1}];
+const CS_NOTAS=[["otimo","😀 Ótimo"],["bom","🙂 Bom"],["regular","😐 Regular"],["ruim","🙁 Ruim"]];
+const CS_SAUDE={otimo:{t:"Ótimo",e:"😀",c:"#2e9e5b"},bom:{t:"Bom",e:"🙂",c:"#6aa84f"},regular:{t:"Regular",e:"😐",c:"#c99a00"},ruim:{t:"Ruim",e:"🙁",c:"#e06c1f"},critico:{t:"Crítico (urgente)",e:"🚨",c:"#d93025"}};
+const CS_ORDEM_SAUDE=["critico","ruim","regular","bom","otimo"];
+const CS_RES={atendeu:"Atendeu",nao_atendeu:"Não atendeu",remarcar:"Pediu para retornar"};
+const CSX={ok:false,rodadas:[],contatos:[],clientes:{},q:"",filtro:"",cid:null,forms:{},eu:""};
+
+/* ---------- dados ---------- */
+const CSDB=(()=>{
+  if(!store.demo){
+    const sb=store.sb,ok=({data,error})=>{if(error)throw error;return data},B=()=>sb.storage.from("cs");
+    return{
+      async eu(){const{data}=await sb.auth.getSession();return data.session?.user?.email||""},
+      async rodadas(){return ok(await sb.from("cs_rodadas").select("*").order("inicio",{ascending:false}))},
+      async novaRodada(nome){return ok(await sb.from("cs_rodadas").insert({nome}).select().single())},
+      async contatos(){return ok(await sb.from("cs_contatos").select("*").order("criado_em",{ascending:false}).limit(5000))},
+      async salvarContato(c){const{id,...row}=c;return ok(await(id?sb.from("cs_contatos").update(row).eq("id",id):sb.from("cs_contatos").insert(row)).select().single())},
+      async excluirContato(c){if(c.audio_path)await B().remove([c.audio_path]);ok(await sb.from("cs_contatos").delete().eq("id",c.id))},
+      async clientes(){return Object.fromEntries(ok(await sb.from("cs_clientes").select("*")).map(r=>[r.client_id,r]))},
+      async salvarCliente(r){return ok(await sb.from("cs_clientes").upsert({...r,atualizado_em:new Date().toISOString()}).select().single())},
+      async subirAudio(path,blob){ok(await B().upload(path,blob,{contentType:blob.type||"audio/webm"}));return path},
+      async linkAudio(path){return ok(await B().createSignedUrl(path,3600)).signedUrl},
+      async ia(body){const{data,error}=await sb.functions.invoke("cs-ia",{body});
+        if(error){let m=error.message||"";try{const j=await error.context.json();m=j.erro||j.error||m}catch(_){}throw new Error(m)}
+        if(data?.erro)throw new Error(data.erro);return data}
+    };
+  }
+  const K="cs-demo",files={};
+  const db=()=>{try{return JSON.parse(localStorage.getItem(K))||{r:[],c:[],k:{}}}catch(e){return{r:[],c:[],k:{}}}};
+  const put=x=>{try{localStorage.setItem(K,JSON.stringify(x))}catch(e){}};
+  return{
+    demo:true,
+    async eu(){return"voce@demo"},
+    async rodadas(){return db().r.slice().sort((a,b)=>b.inicio.localeCompare(a.inicio))},
+    async novaRodada(nome){const x=db(),r={id:rid("r"),nome,inicio:new Date().toISOString()};x.r.push(r);put(x);return r},
+    async contatos(){return db().c.slice().sort((a,b)=>b.criado_em.localeCompare(a.criado_em))},
+    async salvarContato(c){const x=db();c={...c};if(!c.id){c.id=rid("c");c.criado_em=new Date().toISOString();x.c.push(c)}else x.c=x.c.map(o=>o.id===c.id?c:o);put(x);return c},
+    async excluirContato(c){const x=db();x.c=x.c.filter(o=>o.id!==c.id);put(x)},
+    async clientes(){return db().k},
+    async salvarCliente(r){const x=db();x.k[r.client_id]=r;put(x);return r},
+    async subirAudio(path,blob){files[path]=blob;return path},
+    async linkAudio(path){return files[path]?URL.createObjectURL(files[path]):""},
+    async ia(){throw new Error("A IA precisa do Supabase (não funciona no modo demonstração).")}
+  };
+})();
+
+async function csCarregar(){
+  const[r,c,k,eu]=await Promise.all([CSDB.rodadas(),CSDB.contatos(),CSDB.clientes(),CSDB.eu()]);
+  CSX.rodadas=r;CSX.contatos=c;CSX.clientes=k;CSX.eu=eu;CSX.ok=true;
+  if(!CSX.rodadas.length){const n=new Date(),nome=`Rodada de ${n.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}`;CSX.rodadas=[await CSDB.novaRodada(nome)]}
+}
+const csRodada=()=>CSX.rodadas[0];
+const csClientes=()=>S.clients.filter(c=>stOf(c)!=="encerrado").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+const csDoCliente=cid=>CSX.contatos.filter(x=>x.client_id===cid);
+const csSaudeAtual=cid=>csDoCliente(cid).find(x=>x.resultado==="atendeu"&&x.saude);
+function csSituacao(cid){
+  const r=csRodada(),daRodada=csDoCliente(cid).filter(x=>x.rodada_id===r?.id);
+  const ult=daRodada[0];
+  if(!ult)return{col:"ligar",ult:null,tent:0};
+  if(ult.resultado==="atendeu")return{col:"feito",ult,tent:daRodada.length};
+  return{col:"retornar",ult,tent:daRodada.filter(x=>x.resultado!=="atendeu").length};
+}
+const csTel=t=>{const d=String(t||"").replace(/\D/g,"");return d?(d.length<=11?"55"+d:d):""};
+function csQuando(iso){if(!iso)return"";const d=new Date(iso),h=new Date(),am=new Date();am.setDate(h.getDate()+1);
+  const hm=d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  return d.toDateString()===h.toDateString()?`hoje ${hm}`:d.toDateString()===am.toDateString()?`amanhã ${hm}`:`${d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})} ${hm}`}
+const csDia=iso=>iso?new Date(iso).toLocaleDateString("pt-BR"):"";
+const csBadge=s=>s&&CS_SAUDE[s]?`<span class="cs-badge" style="background:${CS_SAUDE[s].c}">${CS_SAUDE[s].e} ${CS_SAUDE[s].t}</span>`:"";
+
+function csEstilo(){if($("#cs-style"))return;const st=document.createElement("style");st.id="cs-style";st.textContent=`
+  .cs-prog{height:8px;border-radius:6px;background:var(--surface2);overflow:hidden;margin:10px 0 4px}.cs-prog i{display:block;height:100%;background:#2e9e5b}
+  .cs-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .cs-chip{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .cs-chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .cs-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+  @media(max-width:900px){.cs-board{grid-template-columns:1fr}}
+  .cs-col{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px}
+  .cs-col h2{font-size:15px;margin:4px 6px 10px;display:flex;gap:6px;align-items:center}.cs-col h2 small{color:var(--muted);font-weight:400}
+  .cs-card{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+  .cs-card:hover{border-color:var(--muted)}.cs-card .n{font-weight:700;font-size:14px}.cs-card .m{font-size:12px;color:var(--muted);margin-top:3px}
+  .cs-card .late{color:#d93025;font-weight:600}
+  .cs-badge{display:inline-block;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+  .cs-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .cs-res div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}.cs-res b{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-bottom:3px}
+  .cs-q{border-top:1px solid var(--line);padding:12px 0}.cs-q .g{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .cs-rec{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:10px 0}
+  .cs-rec.on{border-color:#d93025;background:color-mix(in srgb,#d93025 7%,transparent)}
+  .cs-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#d93025;margin-right:6px;animation:csPulse 1s infinite}
+  @keyframes csPulse{50%{opacity:.25}}
+  .cs-hist{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
+  .cs-hist summary{cursor:pointer}.cs-foot{display:flex;gap:10px;flex-wrap:wrap}.cs-foot .spacer{flex:1}`;document.head.appendChild(st)}
+
+/* ---------- quadro ---------- */
+async function renderCS(){
+  flushTimers();S.view="cs";S.fichaId=null;renderTop();$("#layer").innerHTML="";csEstilo();
+  const m=$("#main");
+  if(!CSX.ok){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await csCarregar()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar o CS</strong>${esc(e.message||"")}</div>`;return}}
+  if(S.view!=="cs")return;
+  const r=csRodada(),todos=csClientes(),q=norm(CSX.q);
+  const sit=Object.fromEntries(todos.map(c=>[c.id,csSituacao(c.id)]));
+  const feitos=todos.filter(c=>sit[c.id].col==="feito"),pct=todos.length?Math.round(feitos.length*100/todos.length):0;
+  const contSaude={};feitos.forEach(c=>{const s=sit[c.id].ult.saude;if(s)contSaude[s]=(contSaude[s]||0)+1});
+  const vis=todos.filter(c=>(!q||norm(c.name).includes(q))&&(!CSX.filtro||(sit[c.id].col==="feito"&&sit[c.id].ult.saude===CSX.filtro)));
+  const agora=Date.now();
+  const cols={ligar:[],retornar:[],feito:[]};vis.forEach(c=>cols[sit[c.id].col].push(c));
+  const peso=s=>{const i=CS_ORDEM_SAUDE.indexOf(s);return i<0?9:i};
+  cols.ligar.sort((a,b)=>peso(csSaudeAtual(a.id)?.saude)-peso(csSaudeAtual(b.id)?.saude)||a.name.localeCompare(b.name,"pt-BR"));
+  cols.retornar.sort((a,b)=>(new Date(sit[a.id].ult.retorno_em||0))-(new Date(sit[b.id].ult.retorno_em||0)));
+  cols.feito.sort((a,b)=>peso(sit[a.id].ult.saude)-peso(sit[b.id].ult.saude));
+  const card=c=>{const s=sit[c.id],ant=csSaudeAtual(c.id),pl=c.plan||"";
+    let meta="";
+    if(s.col==="ligar")meta=ant?`última conversa: ${CS_SAUDE[ant.saude]?.e||""} ${CS_SAUDE[ant.saude]?.t||""} em ${csDia(ant.criado_em)}`:"ainda sem conversa de CS";
+    if(s.col==="retornar"){const late=s.ult.retorno_em&&new Date(s.ult.retorno_em).getTime()<=agora;
+      meta=`${CS_RES[s.ult.resultado]}${s.tent>1?` (${s.tent}x)`:""}${s.ult.retorno_em?` · <span class="${late?"late":""}">${late?"⚠ ":""}retornar ${csQuando(s.ult.retorno_em)}</span>`:""}`}
+    if(s.col==="feito"){const pend=(s.ult.pendencias||"").split("\n").filter(x=>x.trim()).length;meta=`${csBadge(s.ult.saude)} ${csDia(s.ult.criado_em)}${pend?` · ${pend} pendência${pend>1?"s":""}`:""}`}
+    return`<button class="cs-card" data-cid="${c.id}"><div class="n">${esc(c.name)}</div><div class="m">${esc(pl)}${stOf(c)!=="ativo"?` · ${esc(STATUS[stOf(c)])}`:""}</div><div class="m">${meta}</div></button>`};
+  const col=(k,t,lista)=>`<section class="cs-col"><h2>${t} <small>${lista.length}</small></h2>${lista.map(card).join("")||`<p class="hint" style="margin:6px">Ninguém aqui.</p>`}</section>`;
+  m.innerHTML=`
+    <div class="listhead"><div class="grow"><h1>CS</h1>
+      <p class="sub">${esc(r.nome)} · ${feitos.length} de ${todos.length} clientes com feedback (${pct}%)</p></div>
+      <button class="btn ghost" id="csNova">Nova rodada</button></div>
+    <div class="cs-prog"><i style="width:${pct}%"></i></div>
+    <div class="cs-chips"><button class="cs-chip" data-sf="" aria-pressed="${!CSX.filtro}">Todos</button>${CS_ORDEM_SAUDE.map(s=>`<button class="cs-chip" data-sf="${s}" aria-pressed="${CSX.filtro===s}">${CS_SAUDE[s].e} ${CS_SAUDE[s].t} <b>${contSaude[s]||0}</b></button>`).join("")}</div>
+    <div class="tools"><input class="search" id="csq" type="search" placeholder="Buscar cliente" value="${esc(CSX.q)}"></div>
+    <div class="cs-board">${col("ligar","📞 A ligar",cols.ligar)}${col("retornar","🔁 Retornar",cols.retornar)}${col("feito","✅ Feito",cols.feito)}</div>`;
+  $("#csNova").onclick=async()=>{const n=new Date(),nome=prompt("Nome da nova rodada (todos os clientes voltam para \"A ligar\"; o histórico fica guardado):",`Rodada de ${n.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}`);
+    if(!nome)return;try{CSX.rodadas.unshift(await CSDB.novaRodada(nome.trim()));renderCS()}catch(e){toast("Não foi possível criar: "+(e.message||e),7000)}};
+  m.querySelectorAll("[data-sf]").forEach(b=>b.onclick=()=>{CSX.filtro=b.dataset.sf;renderCS()});
+  const qi=$("#csq");qi.oninput=e=>{CSX.q=e.target.value;const pos=e.target.selectionStart;renderCS();const n=$("#csq");n.focus();n.setSelectionRange(pos,pos)};
+  m.querySelectorAll("[data-cid]").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);renderCSCliente(b.dataset.cid)});
+}
+
+/* ---------- ficha do cliente no CS ---------- */
+const csFormNovo=()=>({resultado:"",respostas:{},nps:null,saude:"",obs:"",resumo:"",pendencias:"",retorno_em:"",transcricao:"",audio:null,audioSeg:0});
+function csForm(cid){if(!CSX.forms[cid]){let f=csFormNovo();try{const r=JSON.parse(localStorage.getItem("cs-rascunho:"+cid)||"null");if(r)f={...f,...r,audio:null}}catch(e){}CSX.forms[cid]=f}return CSX.forms[cid]}
+function csGuardaRascunho(cid){const f=CSX.forms[cid];if(!f)return;try{const{audio,...r}=f;localStorage.setItem("cs-rascunho:"+cid,JSON.stringify(r))}catch(e){}}
+function csLimpaRascunho(cid){delete CSX.forms[cid];try{localStorage.removeItem("cs-rascunho:"+cid)}catch(e){}}
+function csTempoCliente(c){if(!c.start_date)return"";const d=new Date(c.start_date+"T12:00:00"),n=new Date();let m=(n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth();
+  return m<1?"menos de 1 mês":m<12?`${m} ${m>1?"meses":"mês"}`:`${Math.floor(m/12)} ano${m>=24?"s":""}${m%12?` e ${m%12} ${m%12>1?"meses":"mês"}`:""}`}
+function csRetornos(){const n=new Date(),at=(d,h,mi=0)=>{const x=new Date(n);x.setDate(n.getDate()+d);x.setHours(h,mi,0,0);return x};
+  const seg=at(((8-n.getDay())%7)||7,9);
+  return[["Daqui a 1 hora",new Date(n.getTime()+3600e3)],n.getHours()<13&&["Hoje à tarde",at(0,14)],["Amanhã de manhã",at(1,9)],["Amanhã à tarde",at(1,14)],["Segunda de manhã",seg]].filter(Boolean)}
+const csLocalISO=d=>{const x=new Date(d);return`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`};
+
+function renderCSCliente(cid){
+  flushTimers();S.view="cs";CSX.cid=cid;renderTop();$("#layer").innerHTML="";csEstilo();
+  const c=S.clients.find(x=>x.id===cid);if(!c){renderCS();return}
+  const f=csForm(cid),k=CSX.clientes[cid]||{},p=S.priv?.[cid]||{},ant=csSaudeAtual(cid),hist=csDoCliente(cid),rod=csRodada();
+  const plano=PLANS[c.plan];
+  const serv=[+c.videos&&`${c.videos} vídeos/mês`,+c.arts&&`${c.arts} artes/mês`,c.social&&"Social media",c.traffic&&"Tráfego pago"].filter(Boolean).join(" · ")||"—";
+  const sugNome=p["nome do representante legal"]||p["nome do financeiro"]||"",sugTel=p["contato do financeiro"]||"";
+  const tel=csTel(k.contato_tel);
+  const gravando=REC.ativo&&REC.cid===cid;
+  const res=f.resultado;
+  const pergunta=q=>{const r=f.respostas[q.id]||{};return`<div class="cs-q"><div class="g">${esc(q.grupo)}</div><div style="font-weight:600;margin:2px 0 8px">${esc(q.texto)}</div>
+    ${q.livre?"":`<div class="cs-chips" style="margin:0 0 8px">${CS_NOTAS.map(([v,t])=>`<button class="cs-chip" data-nota="${q.id}" data-v="${v}" aria-pressed="${r.nota===v}">${t}</button>`).join("")}</div>`}
+    <textarea class="in" data-resp="${q.id}" rows="2" placeholder="O que o cliente falou">${esc(r.texto||"")}</textarea></div>`};
+  $("#main").innerHTML=`
+    <button class="back" id="back">‹ Quadro do CS</button>
+    <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
+      <p class="sub">${esc(STATUS[stOf(c)])}${ant?` · saúde atual ${csBadge(ant.saude)} (${csDia(ant.criado_em)})`:" · ainda sem conversa de CS"}</p></div></div>
+    <section class="sec"><div class="sechead"><h2>Resumo do cliente</h2></div>
+      <div class="cs-res">
+        <div><b>Plano</b>${esc(c.plan||"—")}</div>
+        <div><b>O que recebe</b>${esc(serv)}</div>
+        <div><b>Cliente desde</b>${c.start_date?`${brDate(c.start_date)} (${csTempoCliente(c)})`:"—"}</div>
+        <div><b>Segmento</b>${esc(SEGMENTOS[c.segmento||"outros"]||"—")}</div>
+        <div><b>Vencimento</b>${c.due_day?`dia ${c.due_day}`:"—"}</div>
+        <div><b>Conversas de CS</b>${hist.filter(x=>x.resultado==="atendeu").length} com feedback · ${hist.filter(x=>x.resultado!=="atendeu").length} sem sucesso</div>
+        ${c.pkg_notes?`<div style="grid-column:1/-1"><b>Observações do pacote</b>${esc(c.pkg_notes)}</div>`:""}
+        ${ant?.pendencias?`<div style="grid-column:1/-1"><b>Pendências da última conversa (${csDia(ant.criado_em)})</b>${esc(ant.pendencias).replace(/\n/g,"<br>")}</div>`:""}
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <label class="field"><span>Com quem falar</span><input class="in" id="csNome" value="${esc(k.contato_nome||"")}" placeholder="${esc(sugNome||"Nome do dono ou responsável")}"></label>
+        <label class="field"><span>WhatsApp</span><input class="in" id="csTelIn" data-mask="phone" inputmode="numeric" value="${esc(k.contato_tel||"")}" placeholder="${esc(sugTel||"(43) 99999-9999")}"></label>
+      </div>
+      ${tel?`<a class="btn ghost small" style="margin-top:8px;display:inline-flex" href="https://wa.me/${tel}" target="_blank" rel="noopener">Abrir conversa no WhatsApp</a>`:""}
+    </section>
+    <section class="sec"><div class="sechead"><h2>Ligação de hoje</h2><span class="hint">${esc(rod?.nome||"")}</span></div>
+      <div class="cs-chips">${Object.entries(CS_RES).map(([v,t])=>`<button class="cs-chip" data-res="${v}" aria-pressed="${res===v}">${{atendeu:"✅",nao_atendeu:"📵",remarcar:"🕑"}[v]} ${t}</button>`).join("")}</div>
+      ${!res?`<p class="hint">Escolha como foi a ligação.</p>`:res!=="atendeu"?`
+        <p style="font-weight:600;margin:6px 0">Quando ligar de novo?</p>
+        <div class="cs-chips">${csRetornos().map(([t,d])=>`<button class="cs-chip" data-ret="${csLocalISO(d)}" aria-pressed="${f.retorno_em===csLocalISO(d)}">${t}</button>`).join("")}</div>
+        <label class="field" style="max-width:260px"><span>Ou escolha dia e hora</span><input class="in" type="datetime-local" id="csRet" value="${esc(f.retorno_em)}"></label>
+        <label class="field wide" style="margin-top:10px"><span>Observação</span><textarea class="in" id="csObs" rows="2" placeholder="Ex.: pediu para ligar depois das 17h; falar com o sócio">${esc(f.obs)}</textarea></label>`:`
+        <div class="cs-rec ${gravando?"on":""}" id="csRecBox">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            ${gravando?`<button class="btn danger small" id="csParar">■ Parar gravação</button><span><span class="cs-dot"></span><b id="csTempo">${csFmtSeg(REC.seg())}</b></span>`
+              :`<button class="btn primary small" id="csGravar">● Gravar ligação</button>
+                <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="csSistema" ${CSX.sistema?"checked":""}> incluir o som do computador (WhatsApp no computador)</label>`}
+            ${f.audio?`<audio controls src="${URL.createObjectURL(f.audio)}" style="height:34px"></audio><span class="hint">${csFmtSeg(f.audioSeg)} gravados</span>`:""}
+          </div>
+          <p class="hint" style="margin-top:8px">Avise o cliente que a ligação está sendo gravada. Ligue no viva-voz perto do computador (ou pelo WhatsApp do computador sem fone) para a transcrição pegar as duas vozes.</p>
+          <label class="field wide" style="margin-top:8px"><span>Transcrição ${gravando?"(escrevendo enquanto vocês falam…)":""}</span><textarea class="in" id="csTrans" rows="4" placeholder="A transcrição aparece aqui durante a gravação. Dá para corrigir ou colar um texto.">${esc(f.transcricao)}</textarea></label>
+          <button class="btn ghost small" id="csIA" style="margin-top:8px">✨ Preencher respostas com IA</button>
+        </div>
+        ${CS_PERGUNTAS.filter(q=>q.id!=="trafego"||c.traffic).map(pergunta).join("")}
+        <div class="cs-q"><div class="g">Indicação (NPS)</div><div style="font-weight:600;margin:2px 0 8px">De 0 a 10, o quanto você indicaria a 2L para outro lojista?</div>
+          <div class="cs-chips" style="margin:0">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="cs-chip" data-nps="${n}" aria-pressed="${f.nps===n}">${n}</button>`).join("")}</div></div>
+        <div class="cs-q"><div class="g">Saúde do cliente</div><div style="font-weight:600;margin:2px 0 8px">Como você classifica este cliente hoje? <b class="req">*</b></div>
+          <div class="cs-chips" style="margin:0">${CS_ORDEM_SAUDE.slice().reverse().map(s=>`<button class="cs-chip" data-saude="${s}" aria-pressed="${f.saude===s}">${CS_SAUDE[s].e} ${CS_SAUDE[s].t}</button>`).join("")}</div></div>
+        <div class="grid2" style="margin-top:10px">
+          <label class="field wide"><span>Resumo da conversa</span><textarea class="in" id="csResumo" rows="3">${esc(f.resumo)}</textarea></label>
+          <label class="field wide"><span>Pendências (o que a 2L precisa fazer)</span><textarea class="in" id="csPend" rows="3" placeholder="- Ajustar a cor das artes&#10;- Agendar gravação nova">${esc(f.pendencias)}</textarea></label>
+          <label class="field wide"><span>Observações</span><textarea class="in" id="csObs" rows="2">${esc(f.obs)}</textarea></label>
+        </div>`}
+      ${res?`<div class="cs-foot" style="margin-top:12px"><button class="btn ghost" id="csDescartar">Descartar</button><span class="spacer"></span><button class="btn primary" id="csSalvar">Salvar ${res==="atendeu"?"feedback":"e mover para Retornar"}</button></div>`:""}
+    </section>
+    <section class="sec"><div class="sechead"><h2>Histórico</h2></div>
+      ${hist.length?hist.map(x=>`<details class="cs-hist"><summary><b>${csDia(x.criado_em)}</b> · ${esc(CS_RES[x.resultado]||x.resultado)} ${x.resultado==="atendeu"?csBadge(x.saude):x.retorno_em?`· retornar ${csQuando(x.retorno_em)}`:""}
+          <span class="hint">· ${esc((CSX.rodadas.find(r=>r.id===x.rodada_id)||{}).nome||"")} · ${esc(x.autor||"")}</span></summary>
+        <div style="margin-top:8px;font-size:14px;line-height:1.5">
+          ${x.resumo?`<p><b>Resumo:</b> ${esc(x.resumo)}</p>`:""}
+          ${x.nps!=null?`<p><b>NPS:</b> ${x.nps}</p>`:""}
+          ${CS_PERGUNTAS.filter(q=>x.respostas?.[q.id]?.nota||x.respostas?.[q.id]?.texto).map(q=>{const r=x.respostas[q.id];return`<p><b>${esc(q.grupo)}:</b> ${r.nota?esc((CS_NOTAS.find(n=>n[0]===r.nota)||[])[1]||""):""} ${esc(r.texto||"")}</p>`}).join("")}
+          ${x.pendencias?`<p><b>Pendências:</b><br>${esc(x.pendencias).replace(/\n/g,"<br>")}</p>`:""}
+          ${x.obs?`<p><b>Observações:</b> ${esc(x.obs)}</p>`:""}
+          ${x.transcricao?`<details><summary class="hint">Transcrição</summary><p style="white-space:pre-wrap">${esc(x.transcricao)}</p></details>`:""}
+          <div class="rowbtns" style="margin-top:8px">${x.audio_path?`<button class="btn ghost small" data-ouvir="${x.id}">▶ Ouvir gravação</button>`:""}<button class="btn ghost small" data-apagar="${x.id}">Excluir registro</button></div>
+          <div data-player="${x.id}"></div>
+        </div></details>`).join(""):`<p class="hint">Nenhuma ligação registrada ainda.</p>`}
+    </section>`;
+  const m=$("#main");
+  const ler=()=>{const g=id=>$(id,m)?.value;
+    if($("#csObs",m))f.obs=g("#csObs").trim();if($("#csRet",m))f.retorno_em=g("#csRet");
+    if($("#csTrans",m))f.transcricao=g("#csTrans");if($("#csResumo",m))f.resumo=g("#csResumo").trim();if($("#csPend",m))f.pendencias=g("#csPend").trim();
+    m.querySelectorAll("[data-resp]").forEach(el=>{f.respostas[el.dataset.resp]={...(f.respostas[el.dataset.resp]||{}),texto:el.value.trim()}});
+    csGuardaRascunho(cid)};
+  const repinta=()=>{ler();const y=window.scrollY;renderCSCliente(cid);window.scrollTo(0,y)};
+  $("#back").onclick=()=>{ler();renderCS()};
+  m.addEventListener("input",e=>{if(e.target.matches("textarea,#csRet"))ler()});
+  // contato
+  const salvaContato=()=>saveSoon("cs:"+cid,async()=>{CSX.clientes[cid]=await CSDB.salvarCliente({client_id:cid,contato_nome:$("#csNome").value.trim(),contato_tel:$("#csTelIn").value.trim()})});
+  $("#csNome").oninput=salvaContato;
+  $("#csTelIn").oninput=e=>{const v=mask("phone",e.target.value);if(v!==e.target.value)e.target.value=v;salvaContato()};
+  $("#csTelIn").onblur=()=>{flushTimers();setTimeout(repinta,300)};
+  // resultado, notas, nps, saúde, retorno
+  m.querySelectorAll("[data-res]").forEach(b=>b.onclick=()=>{ler();f.resultado=b.dataset.res;if(f.resultado!=="atendeu"&&!f.retorno_em)f.retorno_em=csLocalISO(csRetornos().find(r=>r[0]==="Amanhã de manhã")[1]);repinta()});
+  m.querySelectorAll("[data-nota]").forEach(b=>b.onclick=()=>{ler();const r=f.respostas[b.dataset.nota]||{};r.nota=r.nota===b.dataset.v?"":b.dataset.v;f.respostas[b.dataset.nota]=r;repinta()});
+  m.querySelectorAll("[data-nps]").forEach(b=>b.onclick=()=>{ler();const n=+b.dataset.nps;f.nps=f.nps===n?null:n;repinta()});
+  m.querySelectorAll("[data-saude]").forEach(b=>b.onclick=()=>{ler();f.saude=b.dataset.saude;repinta()});
+  m.querySelectorAll("[data-ret]").forEach(b=>b.onclick=()=>{ler();f.retorno_em=b.dataset.ret;repinta()});
+  // gravação
+  const gv=$("#csGravar",m);if(gv)gv.onclick=async()=>{ler();CSX.sistema=$("#csSistema",m).checked;
+    try{await REC.iniciar(cid,CSX.sistema,(fin)=>{const fx=csForm(cid);fx.transcricao=(fx.transcricao?fx.transcricao.trimEnd()+" ":"")+fin.trim();csGuardaRascunho(cid);
+      const ta=$("#csTrans");if(ta&&CSX.cid===cid&&S.view==="cs"){ta.value=fx.transcricao;ta.scrollTop=ta.scrollHeight}},
+      seg=>{const t=$("#csTempo");if(t)t.textContent=csFmtSeg(seg)});repinta()}
+    catch(e){console.error(e);toast("Não foi possível gravar: "+(e.message||e),8000)}};
+  const pr=$("#csParar",m);if(pr)pr.onclick=async()=>{ler();const{blob,seg}=await REC.parar();if(blob&&blob.size){f.audio=blob;f.audioSeg=seg}repinta()};
+  // IA
+  const ia=$("#csIA",m);if(ia)ia.onclick=async()=>{ler();if(!f.transcricao.trim()&&!f.obs.trim()){toast("Grave a ligação ou escreva algo na transcrição/observações primeiro.",6000);return}
+    ia.disabled=true;ia.textContent="Lendo a conversa…";
+    try{const out=await CSDB.ia({cliente:c.name,perguntas:CS_PERGUNTAS.map(q=>({id:q.id,texto:q.texto})),notas:CS_NOTAS.map(n=>n[0]),saudes:CS_ORDEM_SAUDE,transcricao:f.transcricao,obs:f.obs});
+      for(const q of CS_PERGUNTAS){const r=out.respostas?.[q.id];if(r&&(r.nota||r.texto))f.respostas[q.id]={nota:r.nota||f.respostas[q.id]?.nota||"",texto:r.texto||f.respostas[q.id]?.texto||""}}
+      if(out.nps!=null)f.nps=out.nps;if(out.saude&&!f.saude)f.saude=out.saude;if(out.resumo)f.resumo=out.resumo;if(out.pendencias)f.pendencias=out.pendencias;
+      csGuardaRascunho(cid);toast("Respostas preenchidas. Confira antes de salvar.");repinta()}
+    catch(e){console.error(e);toast("A IA não conseguiu: "+(e.message||e),8000);ia.disabled=false;ia.textContent="✨ Preencher respostas com IA"}};
+  // salvar / descartar
+  const ds=$("#csDescartar",m);if(ds)ds.onclick=()=>{if(!confirm("Descartar o que foi preenchido desta ligação?"))return;if(REC.ativo&&REC.cid===cid)REC.parar();csLimpaRascunho(cid);repinta()};
+  const sv=$("#csSalvar",m);if(sv)sv.onclick=async()=>{ler();
+    if(f.resultado==="atendeu"&&!f.saude){toast("Escolha a saúde do cliente.");return}
+    if(f.resultado!=="atendeu"&&!f.retorno_em&&!confirm("Salvar sem dia para retornar?"))return;
+    if(REC.ativo&&REC.cid===cid){const{blob,seg}=await REC.parar();if(blob&&blob.size){f.audio=blob;f.audioSeg=seg}}
+    sv.disabled=true;sv.textContent="Salvando…";
+    try{
+      let audio_path="";
+      if(f.audio&&f.resultado==="atendeu")audio_path=await CSDB.subirAudio(`${cid}/${Date.now()}.webm`,f.audio);
+      const at=f.resultado==="atendeu";
+      const reg=await CSDB.salvarContato({client_id:cid,rodada_id:rod?.id||null,autor:CSX.eu,resultado:f.resultado,
+        saude:at?f.saude:"",nps:at?f.nps:null,respostas:at?f.respostas:{},obs:f.obs||"",resumo:at?f.resumo:"",pendencias:at?f.pendencias:"",
+        retorno_em:!at&&f.retorno_em?new Date(f.retorno_em).toISOString():null,audio_path,transcricao:at?f.transcricao:""});
+      CSX.contatos.unshift(reg);csLimpaRascunho(cid);
+      toast(at?"Feedback salvo.":"Salvo. O cliente foi para Retornar.");renderCS();
+    }catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),8000);sv.disabled=false;sv.textContent="Salvar"}};
+  // histórico
+  m.querySelectorAll("[data-ouvir]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.ouvir);
+    try{const url=await CSDB.linkAudio(x.audio_path);m.querySelector(`[data-player="${x.id}"]`).innerHTML=`<audio controls autoplay src="${esc(url)}" style="width:100%;margin-top:8px"></audio>`}catch(e){toast("Não foi possível abrir a gravação.")}});
+  m.querySelectorAll("[data-apagar]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.apagar);
+    if(!confirm(`Excluir o registro de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.`))return;
+    try{await CSDB.excluirContato(x);CSX.contatos=CSX.contatos.filter(h=>h.id!==x.id);repinta()}catch(e){toast("Não foi possível excluir.")}});
+}
+const csFmtSeg=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
+
+/* ---------- gravação: microfone (+ som do computador) e transcrição ao vivo ---------- */
+const REC={ativo:false,cid:null,mr:null,chunks:[],streams:[],ac:null,sr:null,t0:0,timer:null,
+  seg(){return this.ativo?(Date.now()-this.t0)/1000:0},
+  async iniciar(cid,comSistema,onTexto,onTick){
+    if(this.ativo)throw new Error("Já tem uma gravação em andamento.");
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Este navegador não grava áudio. Use o Chrome.");
+    const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    let stream=mic;this.streams=[mic];
+    if(comSistema){
+      try{const tela=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});this.streams.push(tela);tela.getVideoTracks().forEach(t=>t.stop());
+        if(tela.getAudioTracks().length){const ac=new AudioContext(),dest=ac.createMediaStreamDestination();
+          ac.createMediaStreamSource(mic).connect(dest);ac.createMediaStreamSource(new MediaStream(tela.getAudioTracks())).connect(dest);this.ac=ac;stream=dest.stream}
+        else toast("O som do computador não veio (marque \"Compartilhar áudio do sistema\"). Gravando só o microfone.",8000)}
+      catch(e){toast("Sem o som do computador; gravando só o microfone.",6000)}
+    }
+    const tipo=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t))||"";
+    this.mr=new MediaRecorder(stream,tipo?{mimeType:tipo,audioBitsPerSecond:32000}:{});this.chunks=[];
+    this.mr.ondataavailable=e=>{if(e.data.size)this.chunks.push(e.data)};this.mr.start(1000);
+    this.ativo=true;this.cid=cid;this.t0=Date.now();this.timer=setInterval(()=>onTick(this.seg()),1000);
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(SR){const sr=new SR();sr.lang="pt-BR";sr.continuous=true;sr.interimResults=false;
+      sr.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)t+=e.results[i][0].transcript+" ";if(t.trim())onTexto(t)};
+      sr.onend=()=>{if(this.ativo&&this.sr===sr)try{sr.start()}catch(e){}};
+      sr.onerror=e=>{if(e.error==="not-allowed")toast("A transcrição não foi liberada; o áudio continua sendo gravado.",6000)};
+      try{sr.start();this.sr=sr}catch(e){}}
+    else toast("Este navegador não transcreve (use o Chrome). O áudio está sendo gravado.",6000);
+    window.addEventListener("beforeunload",REC.avisa);
+  },
+  avisa(e){if(REC.ativo){e.preventDefault();e.returnValue=""}},
+  parar(){return new Promise(res=>{
+    if(!this.ativo)return res({blob:null,seg:0});
+    const seg=this.seg();this.ativo=false;clearInterval(this.timer);window.removeEventListener("beforeunload",REC.avisa);
+    const sr=this.sr;this.sr=null;try{sr&&sr.stop()}catch(e){}
+    this.mr.onstop=()=>{const blob=new Blob(this.chunks,{type:this.mr.mimeType||"audio/webm"});
+      this.streams.forEach(s=>s.getTracks().forEach(t=>t.stop()));this.streams=[];try{this.ac&&this.ac.close()}catch(e){}this.ac=null;this.cid=null;res({blob,seg})};
+    try{this.mr.stop()}catch(e){res({blob:null,seg})}
+  })}
+};

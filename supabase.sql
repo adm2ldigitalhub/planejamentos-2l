@@ -375,3 +375,32 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function drive_segmentos() from public;
 grant execute on function drive_segmentos() to anon, authenticated;
+
+-- ===== CS (Customer Success): rodadas de ligação, contato do cliente e registros de cada ligação =====
+create table if not exists cs_rodadas (id uuid primary key default gen_random_uuid(), nome text not null, inicio timestamptz not null default now());
+create table if not exists cs_clientes (
+  client_id uuid primary key references clients(id) on delete cascade,
+  contato_nome text not null default '', contato_tel text not null default '', atualizado_em timestamptz not null default now());
+create table if not exists cs_contatos (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references clients(id) on delete cascade,
+  rodada_id uuid references cs_rodadas(id) on delete set null,
+  autor text not null default '',
+  resultado text not null,                 -- atendeu | nao_atendeu | remarcar
+  saude text not null default '',          -- otimo | bom | regular | ruim | critico
+  nps int, respostas jsonb not null default '{}',
+  obs text not null default '', pendencias text not null default '', resumo text not null default '',
+  retorno_em timestamptz, audio_path text not null default '', transcricao text not null default '',
+  criado_em timestamptz not null default now());
+create index if not exists cs_contatos_cliente on cs_contatos(client_id, criado_em desc);
+alter table cs_rodadas enable row level security;
+alter table cs_clientes enable row level security;
+alter table cs_contatos enable row level security;
+drop policy if exists "cs" on cs_rodadas;  create policy "cs" on cs_rodadas  for all to authenticated using (has_perm('cs')) with check (has_perm('cs'));
+drop policy if exists "cs" on cs_clientes; create policy "cs" on cs_clientes for all to authenticated using (has_perm('cs')) with check (has_perm('cs'));
+drop policy if exists "cs" on cs_contatos; create policy "cs" on cs_contatos for all to authenticated using (has_perm('cs')) with check (has_perm('cs'));
+-- gravações das ligações (bucket privado "cs")
+insert into storage.buckets (id, name, public) values ('cs', 'cs', false) on conflict (id) do nothing;
+drop policy if exists "cs gravacoes" on storage.objects;
+create policy "cs gravacoes" on storage.objects for all to authenticated
+  using (bucket_id = 'cs' and has_perm('cs')) with check (bucket_id = 'cs' and has_perm('cs'));
