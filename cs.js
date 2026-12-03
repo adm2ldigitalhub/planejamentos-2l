@@ -101,7 +101,7 @@ function csEstilo(){if($("#cs-style"))return;const st=document.createElement("st
   .cs-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#d93025;margin-right:6px;animation:csPulse 1s infinite}
   @keyframes csPulse{50%{opacity:.25}}
   .cs-hist{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
-  .cs-hist summary{cursor:pointer}.cs-foot{display:flex;gap:10px;flex-wrap:wrap}.cs-foot .spacer{flex:1}`;document.head.appendChild(st)}
+  .cs-hist summary{cursor:pointer;margin-top:6px}.cs-hh{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.cs-resumo{margin:8px 0 0;font-size:14px;line-height:1.5}.cs-foot{display:flex;gap:10px;flex-wrap:wrap}.cs-foot .spacer{flex:1}`;document.head.appendChild(st)}
 
 /* ---------- quadro ---------- */
 async function renderCS(){
@@ -220,18 +220,23 @@ function renderCSCliente(cid){
       ${res?`<div class="cs-foot" style="margin-top:12px"><button class="btn ghost" id="csDescartar">Descartar</button><span class="spacer"></span><button class="btn primary" id="csSalvar">Salvar ${res==="atendeu"?"feedback":"e mover para Retornar"}</button></div>`:""}
     </section>
     <section class="sec"><div class="sechead"><h2>Histórico</h2></div>
-      ${hist.length?hist.map(x=>`<details class="cs-hist"><summary><b>${csDia(x.criado_em)}</b> · ${esc(CS_RES[x.resultado]||x.resultado)} ${x.resultado==="atendeu"?csBadge(x.saude):x.retorno_em?`· retornar ${csQuando(x.retorno_em)}`:""}
-          <span class="hint">· ${esc((CSX.rodadas.find(r=>r.id===x.rodada_id)||{}).nome||"")} · ${esc(x.autor||"")}</span></summary>
+      ${hist.length?hist.map(x=>{const at=x.resultado==="atendeu",resp=CS_PERGUNTAS.filter(q=>x.respostas?.[q.id]?.nota||x.respostas?.[q.id]?.texto);
+        const mais=at&&(resp.length||x.nps!=null||x.pendencias||x.obs||x.transcricao||x.audio_path);
+        return`<div class="cs-hist">
+        <div class="cs-hh"><div><b>${csDia(x.criado_em)} às ${new Date(x.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</b> · ${esc(CS_RES[x.resultado]||x.resultado)} ${at?csBadge(x.saude):x.retorno_em?`· retornar ${csQuando(x.retorno_em)}`:""}
+          <div class="hint">${esc((CSX.rodadas.find(r=>r.id===x.rodada_id)||{}).nome||"")}${x.autor?` · ${esc(x.autor)}`:""}</div></div>
+          <button class="btn ghost small" data-apagar="${x.id}" title="Excluir esta ligação">🗑 Excluir</button></div>
+        ${at?`<p class="cs-resumo">${x.resumo?esc(x.resumo):`<span class="hint">Sem resumo.</span>`}</p>`:x.obs?`<p class="cs-resumo">${esc(x.obs)}</p>`:""}
+        ${mais?`<details><summary class="hint">Ver respostas completas${x.audio_path?" e gravação":""}</summary>
         <div style="margin-top:8px;font-size:14px;line-height:1.5">
-          ${x.resumo?`<p><b>Resumo:</b> ${esc(x.resumo)}</p>`:""}
           ${x.nps!=null?`<p><b>NPS:</b> ${x.nps}</p>`:""}
-          ${CS_PERGUNTAS.filter(q=>x.respostas?.[q.id]?.nota||x.respostas?.[q.id]?.texto).map(q=>{const r=x.respostas[q.id];return`<p><b>${esc(q.grupo)}:</b> ${r.nota?esc((CS_NOTAS.find(n=>n[0]===r.nota)||[])[1]||""):""} ${esc(r.texto||"")}</p>`}).join("")}
+          ${resp.map(q=>{const r=x.respostas[q.id];return`<p><b>${esc(q.grupo)}:</b> ${r.nota?esc((CS_NOTAS.find(n=>n[0]===r.nota)||[])[1]||""):""} ${esc(r.texto||"")}</p>`}).join("")}
           ${x.pendencias?`<p><b>Pendências:</b><br>${esc(x.pendencias).replace(/\n/g,"<br>")}</p>`:""}
           ${x.obs?`<p><b>Observações:</b> ${esc(x.obs)}</p>`:""}
           ${x.transcricao?`<details><summary class="hint">Transcrição</summary><p style="white-space:pre-wrap">${esc(x.transcricao)}</p></details>`:""}
-          <div class="rowbtns" style="margin-top:8px">${x.audio_path?`<button class="btn ghost small" data-ouvir="${x.id}">▶ Ouvir gravação</button>`:""}<button class="btn ghost small" data-apagar="${x.id}">Excluir registro</button></div>
+          ${x.audio_path?`<div class="rowbtns" style="margin-top:8px"><button class="btn ghost small" data-ouvir="${x.id}">▶ Ouvir gravação</button></div>`:""}
           <div data-player="${x.id}"></div>
-        </div></details>`).join(""):`<p class="hint">Nenhuma ligação registrada ainda.</p>`}
+        </div></details>`:""}</div>`}).join(""):`<p class="hint">Nenhuma ligação registrada ainda.</p>`}
     </section>`;
   const m=$("#main");
   const ler=()=>{const g=id=>$(id,m)?.value;
@@ -289,7 +294,7 @@ function renderCSCliente(cid){
   m.querySelectorAll("[data-ouvir]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.ouvir);
     try{const url=await CSDB.linkAudio(x.audio_path);m.querySelector(`[data-player="${x.id}"]`).innerHTML=`<audio controls autoplay src="${esc(url)}" style="width:100%;margin-top:8px"></audio>`}catch(e){toast("Não foi possível abrir a gravação.")}});
   m.querySelectorAll("[data-apagar]").forEach(b=>b.onclick=async()=>{const x=hist.find(h=>h.id===b.dataset.apagar);
-    if(!confirm(`Excluir o registro de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.`))return;
+    if(!confirm(`Excluir a ligação de ${csDia(x.criado_em)}${x.audio_path?" e a gravação":""}? Não dá para desfazer.${x.rodada_id===rod?.id?" O cliente volta para a coluna em que estava antes.":""}`))return;
     try{await CSDB.excluirContato(x);CSX.contatos=CSX.contatos.filter(h=>h.id!==x.id);repinta()}catch(e){toast("Não foi possível excluir.")}});
 }
 const csFmtSeg=s=>`${Math.floor(s/60)}:${pad(Math.floor(s%60))}`;
