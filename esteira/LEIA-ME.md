@@ -70,3 +70,7 @@ Se mudar o código do script depois, use **Implantar > Gerenciar implantações 
   - Use **+ Texto** para incluir marca e modelo, ano, KM, valor etc. e escolha fonte, peso, cor e alinhamento.
   - Em "Área da foto do carro", diga onde a foto entra.
   - Clique em **Salvar ajustes**.
+- **Fonte ao subir template**: escolha na lista uma fonte já cadastrada (com prévia). Só suba arquivo de fonte quando ela não estiver na lista.
+- **Trocar PNG** (na janela da loja, em cada arte): sobe uma arte de fundo nova e mantém textos, posições e fontes. Dá para trocar a fonte de todos os textos ali mesmo.
+  - Se a área da foto do PNG não estiver transparente (por exemplo, um quadro branco), a esteira acha o quadro e coloca a foto por cima dele, recortada nos cantos.
+  - Reimportar o pacote do computador não desfaz um PNG trocado pelo site.

@@ -986,7 +986,7 @@ function editarLoja(nome) {
     ${ts.length ? `<table class="list"><thead><tr><th>Arte</th><th>Status</th><th></th></tr></thead><tbody>${ts.map(t => `<tr>
       <td><b>${esc(nomeArte(t))}</b><div class="small muted">${t.largura}×${t.altura}</div></td>
       <td>${t.liberado ? `<span class="pill salvo">liberada</span>` : `<span class="pill erro" title="${esc(t.bloqueio || "")}">bloqueada</span><div class="small muted">${esc(t.bloqueio || "")}</div>`}${t.ajustado ? ` <span class="pill">ajustada</span>` : ""}</td>
-      <td style="text-align:right">${t.caixas?.length || S.admin ? `<a class="btn small ghost" href="#ajustar/${t.id}" title="Posicionar os textos e a foto da arte">Ajustar textos</a> ` : ""}${S.admin ? `<button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Bloquear" : "Liberar"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+      <td style="text-align:right">${t.caixas?.length || S.admin ? `<a class="btn small ghost" href="#ajustar/${t.id}" title="Posicionar os textos e a foto da arte">Ajustar textos</a> ` : ""}${S.admin ? `<button class="btn small ghost" data-png="${t.id}" title="Subir uma arte de fundo nova, mantendo os textos e as fontes">Trocar PNG</button> <button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Bloquear" : "Liberar"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">Esta loja ainda não tem arte. Clique em + Template.</div>`}`);
   if (!S.admin) return;
   $("#e_save", el).onclick = async () => {
@@ -1000,6 +1000,7 @@ function editarLoja(nome) {
     } catch (e) { erro(e); }
   };
   $("#e_novo", el).onclick = () => { fechar(); novoTemplate(nome); };
+  $$("[data-png]", el).forEach(b => b.onclick = () => { fechar(); trocarPng(S.tpls.find(x => x.id === b.dataset.png), nome); });
   $$("[data-lib]", el).forEach(b => b.onclick = async () => {
     const t = S.tpls.find(x => x.id === b.dataset.lib);
     try { ok(await sb.from("esteira_templates").update({ liberado: !t.liberado }).eq("id", t.id)); t.liberado = !t.liberado; fechar(); editarLoja(nome); } catch (e) { erro(e); }
@@ -1060,18 +1061,25 @@ function novoTemplate(lojaNome) {
       <div><label class="f">Arte</label><select id="t_tipo">${Object.entries(ARTES).map(([k, a]) => `<option value="${k}">${a.nome}</option>`).join("")}</select></div>
       <div><label class="f">PNG da arte sem textos e sem foto (fundo transparente)</label><input type="file" id="t_png" accept="image/png"></div>
       <div><label class="f">Print da arte pronta (referência, opcional)</label><input type="file" id="t_ref" accept="image/*"></div>
-      <div><label class="f">Fontes usadas (.ttf, .otf; opcional)</label><input type="file" id="t_fon" accept=".ttf,.otf,.woff,.woff2" multiple></div>
+      <div><label class="f">Fonte dos textos (já cadastradas)</label><select id="t_fsel">${familiasFonte().map(f => `<option ${f === "Poppins" ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></div>
+      <div><label class="f">Fonte nova, só se não estiver na lista (.ttf, .otf)</label><input type="file" id="t_fon" accept=".ttf,.otf,.woff,.woff2" multiple></div>
+      <div class="full" style="grid-column:1/-1"><label class="f">Prévia da fonte</label><div id="t_prev" style="font-size:30px;font-weight:700;line-height:1.3;padding:6px 10px;border:1px solid var(--line,#ddd);border-radius:10px">TOYOTA COROLLA XEI 2.0 · 2021 | 45.000 km · R$ 119.900</div></div>
       <div><label class="f">Versão (só se a loja tiver mais de uma arte do mesmo tipo)</label><input id="t_var" value="padrao"></div>
     </div>
     <div id="t_fontes" style="margin-top:10px"></div>
     <div class="row" style="margin-top:14px"><span class="grow small muted" id="t_st"></span><button class="btn primary" id="t_ok">Criar e posicionar os textos</button></div>`);
   let fontes = [];
+  const prev = () => { $("#t_prev", el).style.fontFamily = `"${$("#t_fsel", el).value}", sans-serif`; };
+  $("#t_fsel", el).onchange = prev; prev();
+  fontsReady().then(prev).catch(() => {});
   $("#t_fon", el).onchange = e => {
     fontes = [...e.target.files].map(f => ({ f, ...lerFonte(f.name) }));
     $("#t_fontes", el).innerHTML = fontes.length ? `<label class="f">Confira o nome e o peso de cada fonte (igual ao Canva)</label>` + fontes.map((x, i) => `<div class="grid3" style="margin-bottom:6px">
       <input data-fi="${i}" data-k="familia" value="${esc(x.familia)}"><select data-fi="${i}" data-k="peso">${[100, 200, 300, 400, 500, 600, 700, 800, 900].map(p => `<option ${p === x.peso ? "selected" : ""}>${p}</option>`).join("")}</select>
       <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-fi="${i}" data-k="italico" ${x.italico ? "checked" : ""} style="width:auto"> itálico · <span class="muted">${esc(x.f.name)}</span></label></div>`).join("") : "";
     $$("[data-fi]", el).forEach(inp => inp.onchange = inp.oninput = () => { const x = fontes[+inp.dataset.fi]; x[inp.dataset.k] = inp.type === "checkbox" ? inp.checked : inp.dataset.k === "peso" ? +inp.value : inp.value.trim(); });
+    // a fonte nova já fica escolhida na lista
+    if (fontes.length) { const s = $("#t_fsel", el), f = fontes[0].familia; if (![...s.options].some(o => o.value === f)) s.add(new Option(f, f)); s.value = f; prev(); }
   };
   $("#t_ok", el).onclick = async () => {
     const tipo = $("#t_tipo", el).value, png = $("#t_png", el).files[0], ref = $("#t_ref", el).files[0], variacao = $("#t_var", el).value.trim() || "padrao";
@@ -1108,13 +1116,95 @@ function novoTemplate(lojaNome) {
       st("Gravando o template…");
       const temFoto = ["anuncio", "vendido", "imovel", "site"].includes(tipo);
       const row = { loja: nomeLoja, arte: ARTES[tipo].arte, variacao, tipo, largura, altura, camada_path, foto: temFoto ? { top: 0, left: 0, width: largura, height: altura } : null,
-        render: ref_path ? { ref_path } : {}, caixas: caixasIniciais(tipo, largura, fontes[0]?.familia || "Poppins"), liberado: true, bloqueio: null, ajustado: true, updated_at: new Date().toISOString() };
+        render: ref_path ? { ref_path } : {}, caixas: caixasIniciais(tipo, largura, $("#t_fsel", el).value || fontes[0]?.familia || "Poppins"), liberado: true, bloqueio: null, ajustado: true, updated_at: new Date().toISOString() };
       const t = ok(await sb.from("esteira_templates").upsert(row, { onConflict: "loja,arte,variacao" }).select().single());
       await loadBase(); blobCache.delete(camada_path); imgCache.delete(camada_path);
       toast("Template criado. Agora posicione os textos e a área da foto.", 5000); fechar();
       location.hash = (tipo === "cta" ? "lojas" : "ajustar/" + t.id);
       if (tipo === "cta") viewLojas();
     } catch (e) { erro(e); b.disabled = false; st(""); }
+  };
+}
+// ---- trocar só o PNG de uma arte que já existe (textos, fontes e ajustes continuam) ----
+// Se a área da foto do PNG não for transparente (ex.: quadro branco de cantos arredondados), acha esse quadro
+// e coloca a foto por cima dele, recortada no mesmo formato. Assim não precisa baixar o PNG de novo.
+async function analisarCamada(file, tpl) {
+  const im = await R.loadImage(URL.createObjectURL(file));
+  const W = im.naturalWidth, H = im.naturalHeight;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(im, 0, 0);
+  const px = ctx.getImageData(0, 0, W, H).data;
+  const at = (x, y) => { const i = (y * W + x) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
+  if (!tpl.foto) return { W, H, transparente: true, semFoto: true };   // arte sem foto (comunicado, CTA)
+  const f = tpl.foto;
+  const sx = W / tpl.largura, sy = H / tpl.altura;
+  const cx = Math.min(W - 1, Math.round((f.left + f.width / 2) * sx)), cy = Math.min(H - 1, Math.round((f.top + f.height / 2) * sy));
+  const c0 = at(cx, cy);
+  if (c0[3] < 20) return { W, H, transparente: true };
+  const igual = (x, y) => { const p = at(x, y); return p[3] > 200 && Math.abs(p[0] - c0[0]) + Math.abs(p[1] - c0[1]) + Math.abs(p[2] - c0[2]) < 40; };
+  let l = cx, r = cx, t = cy, b = cy;
+  while (l > 0 && igual(l - 1, cy)) l--;
+  while (r < W - 1 && igual(r + 1, cy)) r++;
+  while (t > 0 && igual(cx, t - 1)) t--;
+  while (b < H - 1 && igual(cx, b + 1)) b++;
+  const w = r - l + 1, h = b - t + 1;
+  if (w < W * 0.2 || h < H * 0.15) return { W, H, transparente: false, quadro: null };
+  // cantos arredondados: anda na diagonal a partir do canto até entrar no quadro
+  let d = 0; while (d < Math.min(w, h) / 2 && !igual(l + d, t + d)) d++;
+  const raio = d > 1 ? Math.round(d / (1 - Math.SQRT1_2)) : 0;
+  return { W, H, transparente: false, quadro: { left: l, top: t, width: w, height: h, raio } };
+}
+function trocarPng(t, nome) {
+  if (!t) return;
+  const fams = familiasFonte(), atuais = [...new Set((t.caixas || []).map(c => c.fonte).filter(Boolean))];
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Trocar o PNG · ${esc(nomeArte(t))}</h2>
+    <p class="sub" style="margin-top:-6px">Os textos, as posições e as fontes continuam. Só a arte de fundo muda.</p>
+    <div class="grid2">
+      <div><label class="f">PNG novo (sem os textos e sem a foto)</label><input type="file" id="p_png" accept="image/png"></div>
+      <div><label class="f">Fonte dos textos${atuais.length ? ` (hoje: ${esc(atuais.join(", "))})` : ""}</label><select id="p_fon"><option value="">Manter como está</option>${fams.map(f => `<option>${esc(f)}</option>`).join("")}</select></div>
+    </div>
+    <div id="p_info" class="small" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:14px"><span class="grow small muted" id="p_st"></span><button class="btn ghost" id="p_no">Cancelar</button><button class="btn primary" id="p_ok" disabled>Trocar</button></div>`);
+  let an = null, file = null;
+  $("#p_no", el).onclick = fechar;
+  $("#p_png", el).onchange = async e => {
+    file = e.target.files[0]; an = null; $("#p_ok", el).disabled = true; $("#p_info", el).innerHTML = ""; if (!file) return;
+    try {
+      an = await analisarCamada(file, t);
+      const msgs = [];
+      if (an.W !== t.largura || an.H !== t.altura) msgs.push(`O tamanho mudou de ${t.largura}×${t.altura} para ${an.W}×${an.H}. Os textos e a foto vão na mesma proporção.`);
+      if (an.semFoto) msgs.push("✓ Esta arte não tem foto.");
+      else if (an.transparente) msgs.push("✓ A área da foto está transparente: a foto entra por baixo da arte.");
+      else if (an.quadro) msgs.push(`✓ A área da foto não está transparente, mas achei o quadro onde ela entra (${an.quadro.width}×${an.quadro.height}${an.quadro.raio ? `, cantos arredondados` : ""}). A foto vai por cima dele, recortada no mesmo formato.`);
+      else msgs.push("⚠ A área da foto não está transparente e não achei o quadro da foto. A foto ficaria escondida atrás da arte. Baixe do Canva com fundo transparente.");
+      $("#p_info", el).innerHTML = msgs.map(m => `<p style="margin:4px 0">${esc(m)}</p>`).join("");
+      $("#p_ok", el).disabled = !an.transparente && !an.quadro;
+    } catch (err) { erro(err); }
+  };
+  $("#p_ok", el).onclick = async () => {
+    if (!file || !an) return;
+    const b = $("#p_ok", el), st = s => { $("#p_st", el).textContent = s; }; b.disabled = true;
+    try {
+      const sx = an.W / t.largura, sy = an.H / t.altura;
+      const escala = o => o && { ...o, top: o.top * sy, left: o.left * sx, width: o.width * sx, height: o.height * sy };
+      let foto = escala(t.foto);
+      const render = { ...(t.render || {}) };
+      if (render.clip) render.clip = { ...escala(render.clip), raio: render.clip.raio };
+      if (an.transparente) { if (render.auto_quadro) { delete render.clip; delete render.por_cima; delete render.auto_quadro; } }
+      else { render.clip = { ...an.quadro }; render.por_cima = true; render.auto_quadro = true; foto = { top: an.quadro.top, left: an.quadro.left, width: an.quadro.width, height: an.quadro.height }; }
+      render.png_site = true;   // reimportar o pacote do computador não desfaz esta troca
+      const fonte = $("#p_fon", el).value;
+      const caixas = (t.caixas || []).map(c => ({ ...c, top: c.top * sy, left: c.left * sx, largura: c.largura * sx, tamanho: Math.round(c.tamanho * Math.min(sx, sy)),
+        ...(fonte ? { fonte, ...(c.trechos ? { trechos: c.trechos.map(r => ({ ...r, fonte })) } : {}) } : {}) }));
+      st("Enviando o PNG…");
+      const camada_path = `camadas/${safeKey(nome)}/${safeKey(t.arte + " " + (t.variacao || "padrao")).replace(/\s+/g, "_")}-${Date.now().toString(36)}.png`;
+      ok(await sb.storage.from("esteira").upload(camada_path, file, { upsert: true, contentType: "image/png" }));
+      st("Gravando…");
+      const upd = { camada_path, largura: an.W, altura: an.H, foto, render, caixas, liberado: true, bloqueio: null, updated_at: new Date().toISOString() };
+      ok(await sb.from("esteira_templates").update(upd).eq("id", t.id));
+      Object.assign(t, upd); blobCache.delete(camada_path); imgCache.delete(camada_path);
+      toast("PNG trocado ✓ Confira em Ajustar textos.", 5000); fechar(); editarLoja(nome);
+    } catch (err) { erro(err); b.disabled = false; st(""); }
   };
 }
 async function importar(files) {
@@ -1139,7 +1229,8 @@ async function importar(files) {
   }
   $("#imptxt").textContent = "Gravando templates…";
   ok(await sb.from("esteira_lojas").upsert(T.clientes.map(c => ({ nome: c.nome })), { onConflict: "nome", ignoreDuplicates: true }));
-  const exist = ok(await sb.from("esteira_templates").select("loja,arte,variacao,ajustado"));
+  const exist = ok(await sb.from("esteira_templates").select("loja,arte,variacao,ajustado,render"));
+  const trocados = new Set(exist.filter(e => e.render?.png_site).map(e => `${e.loja}|${e.arte}|${e.variacao}`));
   const ajust = new Set(exist.filter(e => e.ajustado).map(e => `${e.loja}|${e.arte}|${e.variacao}`));
   const rows = [];
   for (const c of T.clientes) for (const t of c.artes) {
@@ -1147,6 +1238,7 @@ async function importar(files) {
       foto: t.foto, render: t.render || {}, liberado: t.liberado && !faltam.includes(t.camada), bloqueio: faltam.includes(t.camada) ? "PNG não encontrado na importação" : t.bloqueio || null,
       updated_at: new Date().toISOString() };
     if (!ajust.has(`${c.nome}|${t.arte}|${row.variacao}`)) row.caixas = t.caixas;
+    if (trocados.has(`${c.nome}|${t.arte}|${row.variacao}`)) continue;   // PNG trocado pelo site: fica como está
     rows.push(row);
   }
   // linhas com e sem "caixas" separadas (upsert exige as mesmas colunas)
