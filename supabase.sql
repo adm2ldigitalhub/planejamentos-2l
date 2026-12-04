@@ -432,6 +432,9 @@ create table if not exists post_prontos (
 alter table post_clientes enable row level security;
 alter table post_marcas   enable row level security;
 alter table post_prontos  enable row level security;
-drop policy if exists "postagens" on post_clientes; create policy "postagens" on post_clientes for all to authenticated using (has_perm('planejamentos')) with check (has_perm('planejamentos'));
-drop policy if exists "postagens" on post_marcas;   create policy "postagens" on post_marcas   for all to authenticated using (has_perm('planejamentos')) with check (has_perm('planejamentos'));
-drop policy if exists "postagens" on post_prontos;  create policy "postagens" on post_prontos  for all to authenticated using (has_perm('planejamentos')) with check (has_perm('planejamentos'));
+drop policy if exists "postagens" on post_clientes; create policy "postagens" on post_clientes for all to authenticated using (has_perm('postagens')) with check (has_perm('postagens'));
+drop policy if exists "postagens" on post_marcas;   create policy "postagens" on post_marcas   for all to authenticated using (has_perm('postagens')) with check (has_perm('postagens'));
+drop policy if exists "postagens" on post_prontos;  create policy "postagens" on post_prontos  for all to authenticated using (has_perm('postagens')) with check (has_perm('postagens'));
+alter table post_clientes add column if not exists clickup_list text, add column if not exists clickup_nome text;   -- lista do ClickUp do cliente
+-- quem já tinha Planejamentos ganhou Postagens quando a permissão foi criada
+update team set perms = array_append(perms, 'postagens') where 'planejamentos' = any(perms) and not ('postagens' = any(perms));

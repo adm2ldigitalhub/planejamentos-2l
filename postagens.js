@@ -2,13 +2,14 @@
    Uma linha por cliente, caixinhas para ticar artes e vídeos postados na semana, estoque de "prontos",
    produção do mês e resumos por dia e por responsável. Trazido do "Controle de Postagens" da social media.
    Clientes: os ativos e em iniciação do Core. A meta de cada um vem do pacote (artes/vídeos por mês) até alguém configurar.
-   Acesso: quem usa Planejamentos. Tabelas: post_clientes, post_marcas, post_prontos. */
+   Acesso: permissão "postagens". Tabelas: post_clientes, post_marcas, post_prontos.
+   ClickUp: cada cliente pode ser ligado a uma lista; a função "clickup" (só leitura) traz as tarefas. */
 
 const PT_INICIO="2026-11-30";   // segunda-feira em que o controle começou (sobras de semanas anteriores contam a partir daqui)
 const PT_DN=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"],PT_MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const PT_MESN=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const PT_NOME={arte:["arte","artes"],video:["vídeo","vídeos"]};
-const PT={ok:false,cfg:{},marcas:[],prontos:[],wk:null,fResp:"todos",fSt:"todos",busca:"",ocultos:false,eu:""};
+const PT={ok:false,cfg:{},marcas:[],prontos:[],wk:null,fResp:"todos",fSt:"todos",busca:"",ocultos:false,eu:"",cu:{estado:"",listas:null,tarefas:[],erro:""}};
 
 /* ---------- datas ---------- */
 const ptIso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -35,7 +36,11 @@ const PDB=(()=>{
       async rmMarca(id){ok(await sb.from("post_marcas").delete().eq("id",id))},
       async prontos(){return ok(await sb.from("post_prontos").select("*").gte("mes",PT_INICIO.slice(0,7)).order("em").limit(20000))},
       async addPronto(p){return ok(await sb.from("post_prontos").insert(p).select().single())},
-      async rmPronto(id){ok(await sb.from("post_prontos").delete().eq("id",id))}
+      async rmPronto(id){ok(await sb.from("post_prontos").delete().eq("id",id))},
+      async ligar(rows){return ok(await sb.from("post_clientes").upsert(rows).select())},
+      async clickup(body){const{data,error}=await sb.functions.invoke("clickup",{body});
+        if(error){let m=error.message||"";try{const j=await error.context.json();m=j.erro||j.error||m}catch(_){}throw new Error(m)}
+        if(data?.erro)throw new Error(data.erro);return data}
     };
   }
   const K="postagens-demo";
@@ -50,12 +55,20 @@ const PDB=(()=>{
     async rmMarca(id){const x=db();x.m=x.m.filter(o=>o.id!==id);put(x)},
     async prontos(){return db().p},
     async addPronto(p){const x=db();p={...p,id:rid("p"),em:new Date().toISOString()};x.p.push(p);put(x);return p},
-    async rmPronto(id){const x=db();x.p=x.p.filter(o=>o.id!==id);put(x)}
+    async rmPronto(id){const x=db();x.p=x.p.filter(o=>o.id!==id);put(x)},
+    async ligar(rows){const x=db();for(const r of rows)x.c[r.client_id]={...(x.c[r.client_id]||{configurado:false}),...r};put(x);return rows.map(r=>x.c[r.client_id])},
+    async clickup(body){   // demonstração: listas e tarefas de mentira
+      if(body.acao==="listas")return{listas:S.clients.map((c,i)=>({id:"L"+i,nome:c.name,pasta:"Clientes",espaco:"Social media",equipe:"2L"})).concat([{id:"Lx",nome:"Interno",pasta:"",espaco:"Geral",equipe:"2L"}])};
+      const ag=Date.now(),d=864e5;return{tarefas:(body.listas||[]).flatMap(l=>[
+        {id:l+"a",lista:l,nome:"Arte: promoção da semana",url:"#",status:"em produção",cor:"#f9d900",tipo:"custom",prazo:ag-d,feito:null,responsaveis:["Vitória"],tags:["arte"]},
+        {id:l+"b",lista:l,nome:"Reels: bastidores",url:"#",status:"a fazer",cor:"#d3d3d3",tipo:"open",prazo:ag+2*d,feito:null,responsaveis:[],tags:["vídeo"]},
+        {id:l+"c",lista:l,nome:"Carrossel: dicas",url:"#",status:"postado",cor:"#6bc950",tipo:"closed",prazo:ag-2*d,feito:ag-d,responsaveis:["Bruna"],tags:[]}])}}
   };
 })();
 async function ptCarregar(){
   const[cfg,m,p,eu]=await Promise.all([PDB.config(),PDB.marcas(),PDB.prontos(),PDB.eu()]);
   PT.cfg=Object.fromEntries(cfg.map(r=>[r.client_id,r]));PT.marcas=m;PT.prontos=p;PT.eu=eu;PT.ok=true;
+  ptClickupTarefas();
 }
 
 /* ---------- meta de cada cliente ----------
@@ -64,8 +77,10 @@ function ptMetaPadrao(qtd){qtd=+qtd||0;if(!qtd)return null;const sem=Math.max(1,
 function ptClientes(){
   return S.clients.filter(c=>["ativo","onboarding"].includes(stOf(c))).map(c=>{
     const k=PT.cfg[c.id];
-    const base={id:c.id,nome:c.name,resp:"",obs:"",arte:ptMetaPadrao(c.arts),video:ptMetaPadrao(c.videos),inicio:PT_INICIO,padrao:true,oculto:false};
-    return k?{...base,resp:k.resp||"",obs:k.obs||"",arte:k.arte,video:k.video,inicio:k.inicio||PT_INICIO,padrao:false,oculto:!!k.oculto}:base;
+    const base={id:c.id,nome:c.name,resp:k?.resp||"",obs:k?.obs||"",arte:ptMetaPadrao(c.arts),video:ptMetaPadrao(c.videos),inicio:PT_INICIO,padrao:true,oculto:!!k?.oculto,
+      clickup:k?.clickup_list||"",clickupNome:k?.clickup_nome||""};
+    // linha criada só para ligar o ClickUp (configurado=false) continua usando a meta do pacote
+    return k&&k.configurado!==false?{...base,arte:k.arte,video:k.video,inicio:k.inicio||PT_INICIO,padrao:false}:base;
   });
 }
 const ptMarcasDe=(cid,tipo)=>PT.marcas.filter(m=>m.client_id===cid&&m.tipo===tipo).map(m=>({...m,d:m.dia})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
@@ -208,7 +223,8 @@ async function renderPostagens(){
   m.innerHTML=`
     <div class="listhead"><div class="grow"><h1>Postagens</h1><p class="sub">Controle semanal do que foi postado, do que está pronto e do que falta produzir.</p></div>
       <div class="pt-wk"><button class="btn ghost small" id="ptPrev" aria-label="Semana anterior">‹</button><b>${cw?"Esta semana · ":""}${wk.getDate()} ${PT_MES[wk.getMonth()]} a ${end.getDate()} ${PT_MES[end.getMonth()]}</b>
-        <button class="btn ghost small" id="ptNext" aria-label="Próxima semana">›</button>${cw?"":`<button class="btn ghost small" id="ptHoje">Voltar para esta semana</button>`}</div></div>
+        <button class="btn ghost small" id="ptNext" aria-label="Próxima semana">›</button>${cw?"":`<button class="btn ghost small" id="ptHoje">Voltar para esta semana</button>`}
+        <button class="btn ghost small" id="ptCU" title="Escolher a lista do ClickUp de cada cliente">ClickUp</button></div></div>
     <div class="pt-sum">
       <div class="pt-box big"><div><div class="n">${fa}</div><div class="l">artes faltando</div></div><div><div class="n">${fv}</div><div class="l">vídeos faltando</div></div></div>
       <div class="pt-box r"><div class="n">${at}</div><div class="l">postagens atrasadas</div></div>
@@ -217,6 +233,7 @@ async function renderPostagens(){
       <div class="pt-box"><div class="n">${ok}</div><div class="l">postadas na semana</div></div></div>
     ${!clientes.length?`<div class="pt-alert">Nenhum cliente ativo.</div>`:late.length?`<div class="pt-alert bad"><b>${ptPlural(late.length,"cliente atrasado","clientes atrasados")}:</b> ${late.map(x=>esc(x.c.nome)).join(", ")}</div>`
       :`<div class="pt-alert good">${fa+fv?"Nada atrasado até agora. Ainda há postagens para sair nesta semana.":"Semana concluída: tudo o que estava previsto foi postado."}</div>`}
+    ${ptCuAviso(todos)}
     ${semCfg?`<p class="hint" style="margin:-4px 0 12px">${ptPlural(semCfg,"cliente está","clientes estão")} com a meta tirada do pacote do Core (marcados com <span class="pt-cfg">configurar</span>). Clique no nome para ajustar quantidade por semana, responsável e observação.</p>`:""}
     <div class="pt-chips">${["todos",...resps].map(r=>`<button class="pt-chip" data-r="${esc(r)}" aria-pressed="${PT.fResp===r}">${r==="todos"?"Todos os responsáveis":esc(r)}</button>`).join("")}</div>
     <div class="pt-chips">
@@ -227,7 +244,7 @@ async function renderPostagens(){
       ${!vis.length?`<div class="empty" style="border:0">Nenhum cliente neste filtro.</div>`:vis.map(x=>`<div class="pt-row ${x.st==="late"?"late":""}">
         <div class="pt-nm"><button class="cn" data-e="${x.c.id}" title="Configurar metas, responsável e observação">${esc(x.c.nome)}</button>
           <span>${x.c.padrao?`<span class="pt-cfg">configurar</span> `:""}<span class="pt-resp">${esc(x.c.resp||"Sem responsável")}</span>${x.c.oculto?` <span class="pt-resp">fora do controle</span>`:""}</span>
-          ${x.c.obs?`<small>${esc(x.c.obs)}</small>`:""}</div>
+          ${x.c.obs?`<small>${esc(x.c.obs)}</small>`:""}${ptCuChip(x.c)}</div>
         ${ptCelula(x.c.id,x.a,"arte")}${ptCelula(x.c.id,x.v,"video")}<div class="pt-av">${ptAviso(x)}</div></div>`).join("")}</div>
     <div class="pt-legend"><span><i style="background:#0a5cff;border-color:#0a5cff"></i>arte postada</span><span><i style="background:var(--text);border-color:var(--text)"></i>vídeo postado</span>
       <span><i></i>falta postar</span><span><i style="border-style:dashed"></i>extra (quando a meta é de 1 a 2)</span><span><i style="border-color:#d93025;background:color-mix(in srgb,#d93025 14%,transparent)"></i>atrasada</span></div>
@@ -254,6 +271,9 @@ async function renderPostagens(){
   m.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>ptConfigModal(todos.find(c=>c.id===b.dataset.e),resps));
   m.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(b.disabled)return;b.dataset.a==="add"?ptMarcar(b.dataset.c,b.dataset.t):ptDesmarcar(b.dataset.c,b.dataset.t)});
   m.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>ptPronto(b.dataset.c,b.dataset.t,b.dataset.m,b.dataset.p));
+  $("#ptCU").onclick=()=>ptLigarModal(todos);
+  m.querySelectorAll("[data-cu]").forEach(b=>b.onclick=()=>ptTarefasModal(todos.find(c=>c.id===b.dataset.cu)));
+  $("#ptCuRec")&&($("#ptCuRec").onclick=()=>ptClickupTarefas(true));
 }
 
 /* ---------- marcar postado / pronto ---------- */
@@ -305,10 +325,94 @@ function ptConfigModal(c,resps){
   const salvar=async extra=>{
     const row={client_id:c.id,resp:$("#ptResp",w).value.trim(),obs:$("#ptObs",w).value.trim(),
       arte:$("#aOn",w).checked?cfgDe("a"):null,video:$("#vOn",w).checked?($("#vLivre",w).checked?{livre:true}:cfgDe("v")):null,
-      inicio:PT.cfg[c.id]?.inicio||ptIso(ptCurMon()),oculto:c.oculto,...extra};
+      inicio:PT.cfg[c.id]?.inicio||ptIso(ptCurMon()),oculto:c.oculto,configurado:true,...extra};
     try{PT.cfg[c.id]=await PDB.salvarConfig(row);w.remove();ptRepinta();toast("Cliente atualizado.")}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000)}
   };
   $("#ptNo",w).onclick=()=>w.remove();
   $("#ptOk",w).onclick=()=>salvar({});
   $("#ptOculta",w).onclick=()=>{if(!c.oculto&&!confirm(`Tirar ${c.nome} do controle de postagens? As marcações ficam guardadas e dá para voltar depois.`))return;salvar({oculto:!c.oculto})};
+}
+
+/* ---------- ClickUp (só leitura) ----------
+   Cada cliente pode ser ligado a uma lista do ClickUp. As tarefas abertas e as fechadas dos últimos 45 dias aparecem na linha do cliente. */
+const ptCuAberta=t=>t.tipo!=="closed"&&t.tipo!=="done";
+const ptCuDe=cid=>{const l=PT.cfg[cid]?.clickup_list;return l?PT.cu.tarefas.filter(t=>t.lista===l&&!t.pai):[]};
+async function ptClickupTarefas(forcar){
+  const listas=[...new Set(Object.values(PT.cfg).map(r=>r.clickup_list).filter(Boolean))];
+  if(!listas.length){PT.cu.estado=PT.cu.estado==="sem"?"sem":"";PT.cu.tarefas=[];if(forcar)ptRepinta();return}
+  PT.cu.estado="carregando";if(forcar)ptRepinta();
+  try{const r=await PDB.clickup({acao:"tarefas",listas});
+    if(r.semToken){PT.cu.estado="sem";PT.cu.tarefas=[]}else{PT.cu.estado="ok";PT.cu.tarefas=r.tarefas||[];PT.cu.em=new Date()}}
+  catch(e){console.error(e);PT.cu.estado="erro";PT.cu.erro=e.message||String(e)}
+  ptRepinta();
+}
+function ptCuAviso(todos){
+  const ligados=todos.filter(c=>c.clickup).length,s=PT.cu.estado;
+  if(s==="sem")return`<div class="pt-alert"><b>ClickUp ainda não conectado.</b> Falta cadastrar o token do ClickUp no Supabase (veja o README, seção Postagens).</div>`;
+  if(s==="erro")return`<div class="pt-alert bad"><b>ClickUp:</b> ${esc(PT.cu.erro)} <button class="btn ghost small" id="ptCuRec">Tentar de novo</button></div>`;
+  if(!ligados)return"";
+  const em=PT.cu.em?` às ${pad(PT.cu.em.getHours())}:${pad(PT.cu.em.getMinutes())}`:"";
+  return`<p class="hint" style="margin:-4px 0 12px">ClickUp: ${ptPlural(ligados,"cliente ligado","clientes ligados")}${s==="carregando"?" · carregando tarefas…":` · tarefas atualizadas${em}`} <button class="btn ghost small" id="ptCuRec">Atualizar</button></p>`;
+}
+function ptCuChip(c){
+  if(!c.clickup||PT.cu.estado!=="ok")return"";
+  const ts=ptCuDe(c.id),ag=Date.now(),wS=PT.wk.getTime(),wE=ptAdd(PT.wk,7).getTime();
+  const ab=ts.filter(ptCuAberta),at=ab.filter(t=>t.prazo&&t.prazo<ag).length,fe=ts.filter(t=>!ptCuAberta(t)&&t.feito>=wS&&t.feito<wE).length;
+  return`<button class="pt-mb" data-cu="${c.id}" title="Ver as tarefas do ClickUp">ClickUp: ${ab.length} aberta${ab.length===1?"":"s"}${at?` · <span style="color:#d93025">${at} atrasada${at===1?"":"s"}</span>`:""} · ${fe} concluída${fe===1?"":"s"} na semana</button>`;
+}
+function ptTarefasModal(c){
+  if(!c)return;
+  const ts=ptCuDe(c.id),ag=Date.now(),dt=ms=>{const d=new Date(ms);return`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`};
+  const grupos={};for(const t of ts)(grupos[t.status||"sem status"]=grupos[t.status||"sem status"]||[]).push(t);
+  const ordem=Object.keys(grupos).sort((a,b)=>{const f=k=>grupos[k].every(t=>!ptCuAberta(t))?1:0;return f(a)-f(b)||a.localeCompare(b,"pt-BR")});
+  const w=modal(`<h2>${esc(c.nome)} · ClickUp</h2>
+    <p class="sub" style="margin:-10px 0 12px">Lista: ${esc(c.clickupNome||c.clickup)}. Tarefas abertas e as fechadas nos últimos 45 dias. Para mudar algo, abra no ClickUp.</p>
+    ${!ts.length?`<div class="empty">Nenhuma tarefa nessa lista.</div>`:ordem.map(s=>`<h3 style="margin:14px 0 6px;font-size:14px;text-transform:uppercase;color:${esc(grupos[s][0].cor||"inherit")}">${esc(s)} <span class="hint">(${grupos[s].length})</span></h3>
+      <div class="pt-tw"><table><tbody>${grupos[s].sort((a,b)=>(a.prazo||9e15)-(b.prazo||9e15)).map(t=>`<tr>
+        <td class="l"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.nome)}</a>${t.tags.length?` <span class="hint">${t.tags.map(esc).join(", ")}</span>`:""}</td>
+        <td>${esc(t.responsaveis.join(", "))}</td>
+        <td class="${ptCuAberta(t)&&t.prazo&&t.prazo<ag?"pt-red":""}">${!ptCuAberta(t)?(t.feito?"feita "+dt(t.feito):""):t.prazo?"prazo "+dt(t.prazo):""}</td></tr>`).join("")}</tbody></table></div>`).join("")}
+    <div class="foot"><span class="spacer"></span><button class="btn primary" id="ptTOk">Fechar</button></div>`);
+  $("#ptTOk",w).onclick=()=>w.remove();
+}
+// sugere a lista pelo nome do cliente (lista ou pasta com o mesmo nome)
+function ptCuSugerir(c,listas){
+  const n=norm(c.nome).replace(/[^a-z0-9 ]/g,"").trim();if(!n)return null;
+  const nl=l=>norm(l.nome).replace(/[^a-z0-9 ]/g,"").trim(),np=l=>norm(l.pasta||"").replace(/[^a-z0-9 ]/g,"").trim();
+  return listas.find(l=>nl(l)===n)||listas.find(l=>np(l)===n)||listas.find(l=>nl(l).length>3&&(nl(l).includes(n)||n.includes(nl(l))))
+    ||listas.find(l=>np(l).length>3&&(np(l).includes(n)||n.includes(np(l))))||null;
+}
+async function ptLigarModal(todos){
+  const w=modal(`<h2>Ligar clientes ao ClickUp</h2><div id="ptLBody"><div class="loading">Buscando as listas do ClickUp…</div></div>`);
+  let r;try{r=await PDB.clickup({acao:"listas"})}catch(e){$("#ptLBody",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="ptLNo">Fechar</button></div>`;$("#ptLNo",w).onclick=()=>w.remove();return}
+  if(r.semToken){$("#ptLBody",w).innerHTML=`<p>O ClickUp ainda não está conectado. Falta cadastrar o token no Supabase:</p>
+    <ol style="line-height:1.6"><li>No ClickUp: clique na sua foto &gt; <b>Settings</b> &gt; <b>Apps</b> &gt; <b>API Token</b> &gt; <b>Generate</b> e copie (começa com <code>pk_</code>).</li>
+    <li>No Supabase: <b>Edge Functions</b> &gt; <b>Secrets</b> &gt; <b>Add new secret</b>, nome <code>CLICKUP_TOKEN</code>, cole o token e salve.</li>
+    <li>Volte aqui e clique em <b>ClickUp</b> de novo.</li></ol>
+    <div class="foot"><span class="spacer"></span><button class="btn primary" id="ptLNo">Fechar</button></div>`;$("#ptLNo",w).onclick=()=>w.remove();PT.cu.estado="sem";return}
+  const listas=(r.listas||[]).sort((a,b)=>(a.espaco+a.pasta+a.nome).localeCompare(b.espaco+b.pasta+b.nome,"pt-BR"));
+  PT.cu.listas=listas;
+  const rot=l=>[l.espaco,l.pasta,l.nome].filter(Boolean).join(" › ");
+  const opts=sel=>`<option value="">Sem lista</option>`+listas.map(l=>`<option value="${esc(l.id)}" ${l.id===sel?"selected":""}>${esc(rot(l))}</option>`).join("");
+  const cs=todos.filter(c=>!c.oculto).sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
+  const sug={};for(const c of cs)if(!c.clickup){const s=ptCuSugerir(c,listas);if(s)sug[c.id]=s.id}
+  const nSug=Object.keys(sug).length;
+  $("#ptLBody",w).innerHTML=`<p class="sub" style="margin:-10px 0 12px">Escolha a lista de cada cliente. ${nSug?`${ptPlural(nSug,"lista foi sugerida","listas foram sugeridas")} pelo nome (marcadas com <span class="pt-cfg">sugerida</span>); confira antes de salvar.`:""} Isso só lê o ClickUp, nada muda lá.</p>
+    <div class="pt-tw" style="max-height:55vh"><table><tbody>${cs.map(c=>`<tr><td class="l"><b>${esc(c.nome)}</b>${sug[c.id]?` <span class="pt-cfg">sugerida</span>`:""}</td>
+      <td style="text-align:left"><select class="in" data-lc="${c.id}" style="max-width:420px">${opts(c.clickup||sug[c.id]||"")}</select></td></tr>`).join("")}</tbody></table></div>
+    <div class="foot"><button class="btn ghost" id="ptLNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="ptLOk">Salvar</button></div>`;
+  $("#ptLNo",w).onclick=()=>w.remove();
+  $("#ptLOk",w).onclick=async e=>{
+    const rows=[];w.querySelectorAll("[data-lc]").forEach(s=>{const cid=s.dataset.lc,v=s.value,antes=PT.cfg[cid]?.clickup_list||"";if(v===antes)return;
+      const l=listas.find(x=>x.id===v);rows.push({client_id:cid,clickup_list:v||null,clickup_nome:l?rot(l):null,...(PT.cfg[cid]?{}:{configurado:false})})});
+    if(!rows.length){w.remove();return}
+    e.target.disabled=true;e.target.textContent="Salvando…";
+    try{
+      // quem ainda não tem linha entra com configurado=false (continua com a meta do pacote)
+      const novos=rows.filter(r=>r.configurado===false),velhos=rows.filter(r=>r.configurado!==false);
+      const salvos=[...(novos.length?await PDB.ligar(novos):[]),...(velhos.length?await PDB.ligar(velhos):[])];
+      for(const s of salvos)PT.cfg[s.client_id]={...(PT.cfg[s.client_id]||{}),...s};
+      w.remove();toast(`${ptPlural(rows.length,"cliente atualizado","clientes atualizados")}.`);ptClickupTarefas(true);
+    }catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false;e.target.textContent="Salvar"}
+  };
 }
