@@ -32,6 +32,21 @@ function camposDoColab(c,tipo){
   return{"nome ou razão social do prestador":nome,...rep,"CNPJ do prestador":d.cnpj||"",
     "endereço do prestador":d.endereco||"","função":funcaoDoCargo(c.cargo),"valor mensal do prestador":d.valor?money(d.valor):"","data da assinatura":hojeISO()};
 }
+// contrato anexado: o que a IA leu do PDF preenche só o que está vazio no cadastro do prestador
+function preencherColabDoContrato(c,lidos){
+  const d={...(c.dados||{})},nome=norm(c.nome);let n=0;
+  const put=(k,v)=>{v=String(v||"").trim();if(!v||String(d[k]||"").trim())return;d[k]=v;n++};
+  const razao=lidos["nome ou razão social do prestador"]||lidos["nome do prestador"];
+  if(razao&&norm(razao)!==nome)put("razao",razao);
+  put("cnpj",lidos["CNPJ do prestador"]);
+  put("cpf",lidos["CPF do responsável"]);
+  const resp=lidos["nome do responsável"];if(resp&&norm(resp)!==nome)put("responsavel",resp);
+  put("endereco",lidos["endereço do prestador"]);
+  if(lidos["enquadramento"])put("tipo",/ME\)|microempresa/i.test(lidos["enquadramento"])&&!/MEI|individual/i.test(lidos["enquadramento"])?"ME":"MEI");
+  if(lidos["valor mensal do prestador"])put("valor",money(lidos["valor mensal do prestador"]));
+  if(n){c.dados=d;DOCS.salvarColab({...c}).catch(e=>{console.error(e);toast("Não foi possível salvar os dados do prestador.")})}
+  return n;
+}
 // itens do inventário cujo "local / responsável" é a pessoa (ex.: "Camila") já vêm marcados no comodato
 function itensDaPessoa(c){const nome=norm(c.nome),primeiro=nome.split(" ")[0];
   return(CT.inv||[]).filter(it=>{const l=norm(it.local);return l&&(l===nome||l===primeiro||l.split(" ")[0]===primeiro&&nome.startsWith(l))})
@@ -101,7 +116,7 @@ function renderColab(){
     <section class="sec">
       <div class="sechead"><h2>Contratos e termos</h2></div>
       <div class="rowbtns" style="margin-bottom:12px"><button class="btn primary small" data-gen="prestador">Gerar contrato</button><button class="btn ghost small" data-gen="comodato">Termo de comodato</button><button class="btn ghost small" data-gen="encerramento">Termo de encerramento</button>
-        <label class="btn ghost small" style="cursor:pointer">Anexar contrato já assinado<input type="file" accept=".pdf,application/pdf" id="cAnexo" hidden></label></div>
+        <button class="btn ghost small" id="cAnexo">Anexar contrato feito fora</button></div>
       ${docs.length?`<div class="clients">${docs.map(x=>`<button class="row" data-doc="${x.id}"><div><div class="name">${esc(DOC_TIPOS[x.tipo]?.nome||x.tipo)}</div><div class="pkg">atualizado ${quando(x.atualizado_em)}${parado(x)?" · ⚠ parado":""}${x.campos?.anexado?" · anexado":""}</div></div><div class="rowr">${pillDoc(x)}</div></button>`).join("")}</div>`
         :`<p class="hint">${d.contrato_fora?"Tem contrato assinado fora do sistema: use <b>Anexar contrato já assinado</b> para guardar o PDF aqui.":"Nenhum documento ainda."}</p>`}
     </section>
@@ -124,21 +139,8 @@ function renderColab(){
   });
   m.querySelectorAll("[data-gen]").forEach(b=>b.onclick=()=>{flushTimers();novoDocModal({tipo:b.dataset.gen,colaborador_id:c.id,campos:camposDoColab(c,b.dataset.gen)})});
   m.querySelectorAll("[data-doc]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(x=>x.id===b.dataset.doc)));
-  $("#cAnexo").onchange=async e=>{
-    const file=e.target.files[0];if(!file)return;
-    const data=prompt("Data em que o contrato foi assinado (DD/MM/AAAA):",c.admissao?brDate(c.admissao):"");if(data===null)return;
-    const iso=/^\d{2}\/\d{2}\/\d{4}$/.test(data.trim())?data.trim().split("/").reverse().join("-"):"";
-    try{
-      let x=await DOCS.salvar({tipo:"prestador",colaborador_id:c.id,client_id:null,parte:d.razao||c.nome,status:"concluido",arquivos:[],historico:[],
-        campos:{"nome ou razão social do prestador":d.razao||c.nome,"CNPJ do prestador":d.cnpj||"","data da assinatura":iso,anexado:"1"}});
-      const nome=`Contrato de prestador - ${c.nome} - assinado.pdf`,path=await DOCS.subir(x.id,nome,file);
-      x.arquivos=[{etapa:"concluido",nome,path,em:new Date().toISOString()}];historicoAdd(x,"concluido","Contrato assinado anexado");
-      try{await arquivarNoDrive(x,x.arquivos[0],file)}catch(e){console.warn("Drive do adm:",e)}
-      x=await DOCS.salvar(x);CT.docs=[x,...CT.docs];
-      if(d.contrato_fora){c.dados={...c.dados,contrato_fora:false};salvar()}
-      toast("Contrato anexado.");renderColab();
-    }catch(err){console.error(err);toast("Não foi possível anexar: "+(err.message||err),8000)}
-  };
+  $("#cAnexo").onclick=()=>anexarModal({tipo:"prestador",tipos:["prestador","encerramento","comodato"],colaborador_id:c.id,data:c.admissao||"",
+    depois:x=>{if(x.tipo==="prestador"&&c.dados?.contrato_fora){c.dados={...c.dados,contrato_fora:false};salvar()}renderColab();docModal(x)}});
   $("#cDel").onclick=async()=>{
     if(docs.length){toast("Esse prestador tem documentos. Marque como Desligado em vez de excluir.",6000);return}
     if(!confirm(`Excluir o cadastro de ${c.nome}? Não dá para desfazer.`))return;
