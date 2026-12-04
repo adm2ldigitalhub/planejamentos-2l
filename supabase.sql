@@ -405,3 +405,33 @@ insert into storage.buckets (id, name, public) values ('cs', 'cs', false) on con
 drop policy if exists "cs gravacoes" on storage.objects;
 create policy "cs gravacoes" on storage.objects for all to authenticated
   using (bucket_id = 'cs' and has_perm('cs')) with check (bucket_id = 'cs' and has_perm('cs'));
+
+-- ===================== POSTAGENS (controle semanal da social media) =====================
+-- Metas e responsável por cliente; sem linha aqui, o Core usa o pacote do cliente (artes/vídeos por mês).
+create table if not exists post_clientes (
+  client_id text primary key references clients(id) on delete cascade,
+  resp text default '', obs text default '',
+  arte jsonb, video jsonb,               -- {min, max?, per: sem|quinz|mes, mensal?} ou {livre:true}
+  inicio date, oculto boolean default false, configurado boolean default true,
+  atualizado_em timestamptz default now()
+);
+-- cada caixinha ticada = uma postagem (arte ou vídeo) num dia
+create table if not exists post_marcas (
+  id uuid primary key default gen_random_uuid(),
+  client_id text references clients(id) on delete cascade,
+  tipo text check (tipo in ('arte','video')), dia date not null,
+  autor text default '', em timestamptz default now()
+);
+-- cada "+ pronto" = uma arte ou vídeo pronto para postar no mês (aaaa-mm)
+create table if not exists post_prontos (
+  id uuid primary key default gen_random_uuid(),
+  client_id text references clients(id) on delete cascade,
+  tipo text check (tipo in ('arte','video')), mes text not null,
+  autor text default '', em timestamptz default now()
+);
+alter table post_clientes enable row level security;
+alter table post_marcas   enable row level security;
+alter table post_prontos  enable row level security;
+drop policy if exists "postagens" on post_clientes; create policy "postagens" on post_clientes for all to authenticated using (has_perm('planejamentos')) with check (has_perm('planejamentos'));
+drop policy if exists "postagens" on post_marcas;   create policy "postagens" on post_marcas   for all to authenticated using (has_perm('planejamentos')) with check (has_perm('planejamentos'));
+drop policy if exists "postagens" on post_prontos;  create policy "postagens" on post_prontos  for all to authenticated using (has_perm('planejamentos')) with check (has_perm('planejamentos'));

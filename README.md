@@ -147,6 +147,16 @@ Ao salvar um *Retornar*, o Core cria um lembrete "📞 Ligar para …" na **Goog
 
 **Gravação:** o botão *Gravar ligação* grava pelo microfone (e, se marcar, também o som do computador, para ligações pelo WhatsApp no computador) e escreve a transcrição enquanto vocês falam (Chrome). *Preencher respostas com IA* lê a transcrição e preenche o roteiro (função `cs-ia`, usa a mesma chave da Anthropic da esteira); confira antes de salvar. O áudio fica no bucket privado `cs`. Avise o cliente que a ligação está sendo gravada.
 
+## Postagens (controle semanal)
+
+Aba **Postagens**, para quem usa Planejamentos. Uma linha por cliente ativo ou em iniciação, com caixinhas de artes e vídeos da semana.
+
+- Ticar a caixinha marca uma postagem feita hoje (ou no domingo, se você estiver olhando uma semana passada). Clicar numa caixinha já ticada desfaz a última.
+- **Atrasado**: o ritmo da semana ficou para trás, ou sobrou postagem do período anterior (a sobra vira caixinha a mais).
+- **+ pronto**: arte ou vídeo pronto para postar. Ao postar, ele sai do estoque. A tabela "Produção do mês" mostra o que falta produzir.
+- Clique no nome do cliente para ajustar quantidade (por semana, a cada 15 dias ou por mês), total do mês, responsável e observação, ou para tirá-lo do controle.
+- Cliente sem ajuste usa o pacote do Core (artes e vídeos por mês divididos por 4,3) e aparece com "configurar".
+
 ## Rotina do mês
 
 1. Escolha o mês no topo.

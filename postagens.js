@@ -1,0 +1,314 @@
+/* =================== POSTAGENS (controle semanal da social media) ===================
+   Uma linha por cliente, caixinhas para ticar artes e vídeos postados na semana, estoque de "prontos",
+   produção do mês e resumos por dia e por responsável. Trazido do "Controle de Postagens" da social media.
+   Clientes: os ativos e em iniciação do Core. A meta de cada um vem do pacote (artes/vídeos por mês) até alguém configurar.
+   Acesso: quem usa Planejamentos. Tabelas: post_clientes, post_marcas, post_prontos. */
+
+const PT_INICIO="2026-11-30";   // segunda-feira em que o controle começou (sobras de semanas anteriores contam a partir daqui)
+const PT_DN=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"],PT_MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const PT_MESN=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const PT_NOME={arte:["arte","artes"],video:["vídeo","vídeos"]};
+const PT={ok:false,cfg:{},marcas:[],prontos:[],wk:null,fResp:"todos",fSt:"todos",busca:"",ocultos:false,eu:""};
+
+/* ---------- datas ---------- */
+const ptIso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const ptParse=s=>{const[a,b,c]=String(s).split("-").map(Number);return new Date(a,(b||1)-1,c||1)};
+const ptDow=d=>(d.getDay()+6)%7;
+const ptAdd=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const ptMonday=d=>ptAdd(new Date(d.getFullYear(),d.getMonth(),d.getDate()),-ptDow(d));
+const ptCurMon=()=>ptMonday(new Date());
+const ptDias=(a,b)=>Math.round((ptParse(b)-ptParse(a))/864e5);
+const ptPlural=(n,a,b)=>`${n} ${n===1?a:b}`;
+const ptMesDe=day=>String(day).slice(0,7);
+const ptMesAnterior=mS=>{const d=ptParse(mS);return ptIso(new Date(d.getFullYear(),d.getMonth()-1,1))};
+
+/* ---------- dados ---------- */
+const PDB=(()=>{
+  if(!store.demo){
+    const sb=store.sb,ok=({data,error})=>{if(error)throw error;return data};
+    return{
+      async eu(){const{data}=await sb.auth.getSession();return data.session?.user?.email||""},
+      async config(){return ok(await sb.from("post_clientes").select("*"))},
+      async salvarConfig(r){return ok(await sb.from("post_clientes").upsert({...r,atualizado_em:new Date().toISOString()}).select().single())},
+      async marcas(){return ok(await sb.from("post_marcas").select("*").gte("dia",PT_INICIO).order("em").limit(20000))},
+      async addMarca(m){return ok(await sb.from("post_marcas").insert(m).select().single())},
+      async rmMarca(id){ok(await sb.from("post_marcas").delete().eq("id",id))},
+      async prontos(){return ok(await sb.from("post_prontos").select("*").gte("mes",PT_INICIO.slice(0,7)).order("em").limit(20000))},
+      async addPronto(p){return ok(await sb.from("post_prontos").insert(p).select().single())},
+      async rmPronto(id){ok(await sb.from("post_prontos").delete().eq("id",id))}
+    };
+  }
+  const K="postagens-demo";
+  const db=()=>{try{return JSON.parse(localStorage.getItem(K))||{c:{},m:[],p:[]}}catch(e){return{c:{},m:[],p:[]}}};
+  const put=x=>{try{localStorage.setItem(K,JSON.stringify(x))}catch(e){}};
+  return{
+    async eu(){return"voce@demo"},
+    async config(){return Object.values(db().c)},
+    async salvarConfig(r){const x=db();x.c[r.client_id]={...(x.c[r.client_id]||{}),...r};put(x);return x.c[r.client_id]},
+    async marcas(){return db().m},
+    async addMarca(m){const x=db();m={...m,id:rid("m"),em:new Date().toISOString()};x.m.push(m);put(x);return m},
+    async rmMarca(id){const x=db();x.m=x.m.filter(o=>o.id!==id);put(x)},
+    async prontos(){return db().p},
+    async addPronto(p){const x=db();p={...p,id:rid("p"),em:new Date().toISOString()};x.p.push(p);put(x);return p},
+    async rmPronto(id){const x=db();x.p=x.p.filter(o=>o.id!==id);put(x)}
+  };
+})();
+async function ptCarregar(){
+  const[cfg,m,p,eu]=await Promise.all([PDB.config(),PDB.marcas(),PDB.prontos(),PDB.eu()]);
+  PT.cfg=Object.fromEntries(cfg.map(r=>[r.client_id,r]));PT.marcas=m;PT.prontos=p;PT.eu=eu;PT.ok=true;
+}
+
+/* ---------- meta de cada cliente ----------
+   Sem configuração: usa o pacote do Core (artes e vídeos por mês) dividido por semana. */
+function ptMetaPadrao(qtd){qtd=+qtd||0;if(!qtd)return null;const sem=Math.max(1,Math.round(qtd/4.3));return{min:sem,per:"sem",mensal:qtd}}
+function ptClientes(){
+  return S.clients.filter(c=>["ativo","onboarding"].includes(stOf(c))).map(c=>{
+    const k=PT.cfg[c.id];
+    const base={id:c.id,nome:c.name,resp:"",obs:"",arte:ptMetaPadrao(c.arts),video:ptMetaPadrao(c.videos),inicio:PT_INICIO,padrao:true,oculto:false};
+    return k?{...base,resp:k.resp||"",obs:k.obs||"",arte:k.arte,video:k.video,inicio:k.inicio||PT_INICIO,padrao:false,oculto:!!k.oculto}:base;
+  });
+}
+const ptMarcasDe=(cid,tipo)=>PT.marcas.filter(m=>m.client_id===cid&&m.tipo===tipo).map(m=>({...m,d:m.dia})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+const ptProntosDe=(mes,cid,tipo)=>PT.prontos.filter(p=>p.client_id===cid&&p.tipo===tipo&&p.mes===mes);
+
+/* ---------- regra da semana (igual ao controle original) ---------- */
+function ptRef(){const c=ptCurMon().getTime(),w=PT.wk.getTime();if(w===c){const t=new Date();return{day:ptIso(t),passEnd:ptIso(t),cur:true}}if(w<c)return{day:ptIso(ptAdd(PT.wk,6)),passEnd:ptIso(ptAdd(PT.wk,7))};return{day:ptIso(PT.wk),passEnd:ptIso(PT.wk),fut:true}}
+function ptPeriodo(per,day){const d=ptParse(day);if(per==="mes"){const S=new Date(d.getFullYear(),d.getMonth(),1),E=new Date(d.getFullYear(),d.getMonth()+1,0);return[ptIso(S),ptIso(E)]}
+  if(per==="quinz"){const k=Math.floor(ptDias(PT_INICIO,day)/14);const S=ptAdd(ptParse(PT_INICIO),k*14);return[ptIso(S),ptIso(ptAdd(S,13))]}const S=ptMonday(d);return[ptIso(S),ptIso(ptAdd(S,6))]}
+function ptPeriodoAnterior(per,S){const s=ptParse(S);if(per==="mes"){const P=new Date(s.getFullYear(),s.getMonth()-1,1);return[ptIso(P),ptIso(ptAdd(s,-1))]}const n=per==="quinz"?14:7;return[ptIso(ptAdd(s,-n)),ptIso(ptAdd(s,-1))]}
+function ptLinha(c,tipo){
+  const cfg=c[tipo];if(!cfg)return null;
+  const r=ptRef(),wkS=ptIso(PT.wk),wkE=ptIso(ptAdd(PT.wk,6));
+  const ts=ptMarcasDe(c.id,tipo).filter(t=>t.d<=wkE),inWeek=ts.filter(t=>t.d>=wkS);
+  const ini=c.inicio&&c.inicio>PT_INICIO?c.inicio:PT_INICIO;
+  const[mS,mE]=ptPeriodo("mes",r.day),mesN=ts.filter(t=>t.d>=mS&&t.d<=mE).length;
+  const mId=ptMesDe(mS),pS=ptMesAnterior(mS),pmId=ptMesDe(pS),pE=ptIso(ptAdd(ptParse(mS),-1));
+  const prN=ptProntosDe(mId,c.id,tipo).length,prP=ptProntosDe(pmId,c.id,tipo).length;
+  const sobra=Math.max(0,prP-ts.filter(t=>t.d>=pS&&t.d<=pE).length);
+  const estoque=Math.max(0,sobra+prN-mesN);
+  const aMais=cfg.mensal?mesN+estoque-cfg.mensal:null;
+  const prod={pr:prN,estoque,aMais,mId};
+  if(cfg.livre)return{tipo,livre:true,feitos:inWeek.length,inWeek,st:"ok",faltam:0,atras:0,boxes:0,need:0,prevDef:0,mesN,cfg,fut:r.fut,...prod};
+  const min=Math.max(1,+cfg.min||1),max=Math.max(min,+cfg.max||min),per=cfg.per||"sem";
+  const[S,E]=ptPeriodo(per,r.day),inP=ts.filter(t=>t.d>=S&&t.d<=E);
+  const total=ptDias(S,E)+1,passed=r.fut?0:Math.max(0,Math.min(total,ptDias(S,r.passEnd)));
+  const expected=Math.floor(min*passed/total);
+  const[PS,PE]=ptPeriodoAnterior(per,S);
+  const prevDef=PS>=ini?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0;
+  const feitos=inP.length,need=min+prevDef;
+  const atras=Math.max(0,prevDef+expected-feitos),faltam=Math.max(0,need-feitos);
+  return{tipo,per,min,max,feitos,inWeek,need,prevDef,atras,faltam,boxes:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,...prod};
+}
+function ptCliente(c){const a=ptLinha(c,"arte"),v=ptLinha(c,"video"),ls=[a,v].filter(Boolean);
+  return{c,a,v,st:!ls.length?"zero":ls.some(l=>l.st==="late")?"late":ls.some(l=>l.st==="pend")?"pend":"ok"}}
+const ptFreq=l=>{if(l.livre)return"ilimitado";const q=l.max>l.min?`${l.min} a ${l.max}`:l.min;return l.per==="quinz"?`${q} a cada 15 dias`:l.per==="mes"?`${q} por mês`:`${q} por semana`};
+
+/* ---------- tela ---------- */
+function ptEstilo(){if($("#pt-style"))return;const st=document.createElement("style");st.id="pt-style";st.textContent=`
+  .pt-wk{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.pt-wk b{font-size:16px;padding:0 6px;white-space:nowrap}
+  .pt-sum{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+  @media(max-width:900px){.pt-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.pt-sum .big{grid-column:1/-1}}
+  .pt-box{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px}
+  .pt-box .n{font-size:clamp(26px,3.4vw,40px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.pt-box .l{font-size:13px;color:var(--muted);margin-top:4px}
+  .pt-box.big{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:end;background:var(--text);color:var(--bg);border-color:var(--text)}.pt-box.big .l{color:inherit;opacity:.7}
+  .pt-box.r .n{color:#d93025}.pt-box.g .n{color:#2e9e5b}
+  .pt-alert{padding:10px 14px;border-radius:12px;font-weight:500;margin-bottom:12px;background:var(--surface2)}
+  .pt-alert.bad{background:color-mix(in srgb,#d93025 14%,transparent)}.pt-alert.bad b{color:#d93025}.pt-alert.good{background:color-mix(in srgb,#2e9e5b 14%,transparent)}
+  .pt-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+  .pt-chip{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;font-weight:600}
+  .pt-chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}.pt-chip .k{opacity:.7;margin-left:4px}
+  .pt-sheet{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+  .pt-row{display:grid;grid-template-columns:minmax(170px,1.2fr) minmax(200px,1.2fr) minmax(200px,1.2fr) minmax(160px,1fr);gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+  .pt-row.hd{border-top:0;background:var(--surface2);font-size:13px;color:var(--muted);font-weight:700;border-radius:14px 14px 0 0}
+  .pt-row.late{background:linear-gradient(90deg,color-mix(in srgb,#d93025 12%,transparent),transparent 55%)}
+  .pt-nm{display:flex;flex-direction:column;align-items:flex-start;gap:3px}.pt-nm .cn{font-weight:700;background:none;border:0;padding:0;text-align:left;font-size:15px;color:var(--text);cursor:pointer}.pt-nm .cn:hover{text-decoration:underline}
+  .pt-nm small{color:var(--muted);font-size:12px}.pt-resp{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--surface2);color:var(--muted)}
+  .pt-cfg{font-size:11px;font-weight:700;color:#c99a00}
+  .pt-ln{display:flex;flex-direction:column;gap:4px}.pt-bx{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .pt-t{width:32px;height:32px;border-radius:8px;border:2px solid color-mix(in srgb,var(--text) 30%,transparent);background:var(--bg);display:grid;place-items:center;font-weight:800;font-size:15px;padding:0;color:transparent;cursor:pointer}
+  .pt-t.opt{border-style:dashed;border-color:color-mix(in srgb,var(--text) 22%,transparent)}
+  .pt-t.lt{border-color:#d93025;background:color-mix(in srgb,#d93025 14%,transparent)}
+  .pt-t.on{background:#0a5cff;border-color:#0a5cff;color:#fff}.video .pt-t.on{background:var(--text);border-color:var(--text);color:var(--bg)}
+  .pt-t:disabled{cursor:default;opacity:.6}.pt-t.plus{border-style:dashed;color:var(--muted);font-size:17px}
+  .pt-more{font-weight:800;font-size:13px;color:var(--muted)}.pt-meta{font-size:12px;color:var(--muted)}.pt-meta b{color:#d93025}
+  .pt-none{font-size:13px;color:var(--muted)}
+  .pt-pr{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px}
+  .pt-stk{font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface2);color:var(--muted);white-space:nowrap}
+  .pt-stk.has{background:color-mix(in srgb,#2e9e5b 16%,transparent);color:#2e9e5b}.pt-stk.nada{background:color-mix(in srgb,#ffb400 20%,transparent);color:#a77800}
+  .pt-mb{padding:3px 10px;border-radius:999px;border:1px dashed color-mix(in srgb,var(--text) 35%,transparent);background:var(--bg);font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+  .pt-mb:hover{border-color:#2e9e5b;color:#2e9e5b}
+  .pt-mais{color:#2e9e5b;font-weight:700}.pt-falta{color:#d93025;font-weight:700}.pt-ok2{color:var(--muted)}
+  .pt-np{display:block;margin-top:4px;font-size:12px;color:#a77800;font-weight:600}
+  .pt-pill{display:inline-block;padding:4px 10px;border-radius:10px;font-size:13px;font-weight:700}
+  .pt-pill.late{background:#d93025;color:#fff}.pt-pill.pend{background:color-mix(in srgb,#ffb400 22%,transparent);color:#a77800}
+  .pt-pill.ok{background:color-mix(in srgb,#2e9e5b 16%,transparent);color:#2e9e5b}.pt-pill.zero{background:var(--surface2);color:var(--muted)}
+  .pt-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin-top:10px}.pt-legend span{display:inline-flex;gap:6px;align-items:center}
+  .pt-legend i{width:16px;height:16px;border-radius:5px;display:inline-block;border:2px solid color-mix(in srgb,var(--text) 30%,transparent)}
+  .pt-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}@media(max-width:900px){.pt-two{grid-template-columns:1fr}}
+  .pt-tw{border:1px solid var(--line);border-radius:14px;overflow:auto;background:var(--surface)}
+  .pt-tw table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+  .pt-tw th,.pt-tw td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .pt-tw th:first-child,.pt-tw td:first-child{text-align:left}.pt-tw th{font-size:12px;color:var(--muted);background:var(--surface2)}.pt-tw td.l{text-align:left;white-space:normal}
+  .pt-red{color:#d93025;font-weight:700}.pt-bar{display:inline-block;height:8px;border-radius:4px;background:#0a5cff;vertical-align:middle;margin-right:6px}.pt-bar.v{background:var(--text)}
+  .pt-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:520px){.pt-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .pt-grp{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}.pt-grp legend{font-weight:700;padding:0 6px}
+  @media(max-width:760px){.pt-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"nm av" "ar vi";padding:12px}.pt-row.hd{display:none}
+    .pt-nm{grid-area:nm}.pt-av{grid-area:av;justify-self:end;text-align:right}.arte{grid-area:ar}.video{grid-area:vi}
+    .pt-ln:before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--muted)}}
+  @media(max-width:420px){.pt-row{grid-template-areas:"nm av" "ar ar" "vi vi"}}`;document.head.appendChild(st)}
+
+function ptCelula(cid,l,tipo){
+  const rot=tipo==="arte"?"Artes":"Vídeos";
+  if(!l)return`<div class="pt-ln ${tipo}" data-l="${rot}"><span class="pt-none">Não tem</span></div>`;
+  const dis=l.fut?" disabled":"";let b="";
+  if(l.livre){b=`<span class="pt-more">${l.feitos} na semana</span>`+(l.fut?"":`<button class="pt-t plus" data-c="${cid}" data-t="${tipo}" data-a="add" title="Marcar ${PT_NOME[tipo][0]} postado">+</button>`+(l.inWeek.length?`<button class="pt-t plus" data-c="${cid}" data-t="${tipo}" data-a="rm" title="Desmarcar">−</button>`:""))}
+  else{for(let i=0;i<l.boxes;i++){const on=i<l.feitos,cls=on?"on":i>=l.need?"opt":i<l.feitos+l.atras?"lt":"";
+      b+=`<button class="pt-t ${cls}" data-c="${cid}" data-t="${tipo}" data-a="${on?"rm":"add"}"${dis} title="${on?"Desmarcar":"Marcar"} ${PT_NOME[tipo][0]} postado" aria-pressed="${on}">✓</button>`}
+    if(l.feitos>l.boxes)b+=`<span class="pt-more">+${l.feitos-l.boxes}</span>`;
+    if(!l.fut&&l.feitos>=l.boxes)b+=`<button class="pt-t plus" data-c="${cid}" data-t="${tipo}" data-a="add" title="Marcar ${PT_NOME[tipo][0]} extra">+</button>`}
+  let m=ptFreq(l);if(l.cfg.mensal)m+=` · mês ${l.mesN}/${l.cfg.mensal}`;
+  if(l.prevDef)m+=` · <b>+${l.prevDef} ${l.per==="mes"?"do mês passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}</b>`;
+  let pr=`<span class="pt-stk ${l.estoque?"has":l.faltam?"nada":""}">${l.estoque} ${l.estoque===1?"pronto":"prontos"}</span>`;
+  if(!l.fut)pr+=`<button class="pt-mb" data-p="add" data-c="${cid}" data-t="${tipo}" data-m="${l.mId}" title="Marcar ${PT_NOME[tipo][0]} pronto">+ pronto</button>`+(l.pr?`<button class="pt-mb" data-p="rm" data-c="${cid}" data-t="${tipo}" data-m="${l.mId}" title="Desfazer o último pronto">−</button>`:"");
+  if(l.aMais!=null)pr+=l.aMais>0?`<span class="pt-mais">+${l.aMais} a mais no mês</span>`:l.aMais<0?`<span class="pt-falta">falta produzir ${-l.aMais}</span>`:`<span class="pt-ok2">mês produzido</span>`;
+  return`<div class="pt-ln ${tipo}" data-l="${rot}"><div class="pt-bx">${b}</div><span class="pt-meta">${m}</span><div class="pt-pr">${pr}</div></div>`;
+}
+function ptAviso(x){if(x.st==="zero")return`<span class="pt-pill zero">Sem postagem</span>`;const ls=[x.a,x.v].filter(Boolean);
+  const np=ls.filter(l=>l.faltam>l.estoque),npT=np.length?`<span class="pt-np">Sem material pronto: ${np.map(l=>ptPlural(l.faltam-l.estoque,...PT_NOME[l.tipo])).join(" e ")}</span>`:"";
+  if(x.st==="late")return`<span class="pt-pill late">Atrasado: ${ls.filter(l=>l.atras).map(l=>ptPlural(l.atras,...PT_NOME[l.tipo])).join(" e ")}</span>`+npT;
+  if(x.st==="pend")return`<span class="pt-pill pend">Falta: ${ls.filter(l=>l.faltam).map(l=>ptPlural(l.faltam,...PT_NOME[l.tipo])).join(" e ")}</span>`+npT;
+  return`<span class="pt-pill ok">Em dia ✓</span>`}
+
+async function renderPostagens(){
+  flushTimers();S.view="postagens";S.fichaId=null;renderTop();$("#layer").innerHTML="";ptEstilo();
+  const m=$("#main");if(!PT.wk)PT.wk=ptCurMon();
+  if(!PT.ok){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await ptCarregar()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar as postagens</strong>${esc(e.message||"")}</div>`;return}}
+  if(S.view!=="postagens")return;
+  const wk=PT.wk,cw=wk.getTime()===ptCurMon().getTime(),end=ptAdd(wk,6);
+  const todos=ptClientes(),clientes=todos.filter(c=>PT.ocultos||!c.oculto),xs=clientes.map(ptCliente);
+  let fa=0,fv=0,at=0,cl=0,ok=0,pk=0;
+  for(const x of xs){if(x.a)fa+=x.a.faltam;if(x.v)fv+=x.v.faltam;at+=(x.a?x.a.atras:0)+(x.v?x.v.atras:0);if(x.st==="late")cl++;ok+=(x.a?x.a.inWeek.length:0)+(x.v?x.v.inWeek.length:0);pk+=(x.a?x.a.estoque:0)+(x.v?x.v.estoque:0)}
+  const late=xs.filter(x=>x.st==="late").sort((a,b)=>a.c.nome.localeCompare(b.c.nome,"pt-BR"));
+  const resps=[...new Set(clientes.map(c=>c.resp||"Sem responsável"))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  if(PT.fResp!=="todos"&&!resps.includes(PT.fResp))PT.fResp="todos";
+  const byR=xs.filter(x=>PT.fResp==="todos"||(x.c.resp||"Sem responsável")===PT.fResp);
+  const q=norm(PT.busca);
+  const vis=byR.filter(x=>(PT.fSt==="todos"||x.st===PT.fSt)&&(!q||norm(x.c.nome).includes(q))).sort((a,b)=>a.c.nome.localeCompare(b.c.nome,"pt-BR"));
+  const semCfg=todos.filter(c=>c.padrao).length,ocultos=todos.filter(c=>c.oculto).length;
+  // produção do mês
+  const rd=ptParse(ptRef().day);
+  const pc=l=>!l?"<td>—</td>":l.aMais==null?`<td>${l.estoque} pronto${l.estoque===1?"":"s"}</td>`:l.aMais<0?`<td class="pt-red">falta ${-l.aMais}</td>`:l.aMais>0?`<td style="color:#2e9e5b;font-weight:700">+${l.aMais} a mais</td>`:"<td>completo</td>";
+  const pv=byR.slice().sort((a,b)=>{const f=x=>Math.min(0,x.a&&x.a.aMais!=null?x.a.aMais:0)+Math.min(0,x.v&&x.v.aMais!=null?x.v.aMais:0);return f(a)-f(b)||a.c.nome.localeCompare(b.c.nome,"pt-BR")});
+  let sa=0,sv=0;for(const x of byR){if(x.a&&x.a.aMais<0)sa-=x.a.aMais;if(x.v&&x.v.aMais<0)sv-=x.v.aMais}
+  // por dia e por responsável
+  const hoje=ptIso(new Date());let mx=1;
+  const dias=PT_DN.map((n,i)=>{const d=ptIso(ptAdd(wk,i));const a=PT.marcas.filter(x=>x.dia===d&&x.tipo==="arte").length,v=PT.marcas.filter(x=>x.dia===d&&x.tipo==="video").length;mx=Math.max(mx,a,v);return{n,d,a,v}});
+  const rr=resps.map(r=>{const g=xs.filter(x=>(x.c.resp||"Sem responsável")===r);return{r,n:g.length,fa:g.reduce((t,x)=>t+(x.a?x.a.faltam:0),0),fv:g.reduce((t,x)=>t+(x.v?x.v.faltam:0),0),
+    at:g.reduce((t,x)=>t+(x.a?x.a.atras:0)+(x.v?x.v.atras:0),0),cl:g.filter(x=>x.st==="late").length}});
+  m.innerHTML=`
+    <div class="listhead"><div class="grow"><h1>Postagens</h1><p class="sub">Controle semanal do que foi postado, do que está pronto e do que falta produzir.</p></div>
+      <div class="pt-wk"><button class="btn ghost small" id="ptPrev" aria-label="Semana anterior">‹</button><b>${cw?"Esta semana · ":""}${wk.getDate()} ${PT_MES[wk.getMonth()]} a ${end.getDate()} ${PT_MES[end.getMonth()]}</b>
+        <button class="btn ghost small" id="ptNext" aria-label="Próxima semana">›</button>${cw?"":`<button class="btn ghost small" id="ptHoje">Voltar para esta semana</button>`}</div></div>
+    <div class="pt-sum">
+      <div class="pt-box big"><div><div class="n">${fa}</div><div class="l">artes faltando</div></div><div><div class="n">${fv}</div><div class="l">vídeos faltando</div></div></div>
+      <div class="pt-box r"><div class="n">${at}</div><div class="l">postagens atrasadas</div></div>
+      <div class="pt-box r"><div class="n">${cl}</div><div class="l">clientes atrasados</div></div>
+      <div class="pt-box g"><div class="n">${pk}</div><div class="l">prontas para postar</div></div>
+      <div class="pt-box"><div class="n">${ok}</div><div class="l">postadas na semana</div></div></div>
+    ${!clientes.length?`<div class="pt-alert">Nenhum cliente ativo.</div>`:late.length?`<div class="pt-alert bad"><b>${ptPlural(late.length,"cliente atrasado","clientes atrasados")}:</b> ${late.map(x=>esc(x.c.nome)).join(", ")}</div>`
+      :`<div class="pt-alert good">${fa+fv?"Nada atrasado até agora. Ainda há postagens para sair nesta semana.":"Semana concluída: tudo o que estava previsto foi postado."}</div>`}
+    ${semCfg?`<p class="hint" style="margin:-4px 0 12px">${ptPlural(semCfg,"cliente está","clientes estão")} com a meta tirada do pacote do Core (marcados com <span class="pt-cfg">configurar</span>). Clique no nome para ajustar quantidade por semana, responsável e observação.</p>`:""}
+    <div class="pt-chips">${["todos",...resps].map(r=>`<button class="pt-chip" data-r="${esc(r)}" aria-pressed="${PT.fResp===r}">${r==="todos"?"Todos os responsáveis":esc(r)}</button>`).join("")}</div>
+    <div class="pt-chips">
+      ${[["todos","Todos"],["late","Atrasados"],["pend","Faltando"],["ok","Em dia"]].map(([k,t])=>`<button class="pt-chip" data-f="${k}" aria-pressed="${PT.fSt===k}">${t}${k==="todos"?"":`<span class="k">${byR.filter(x=>x.st===k).length}</span>`}</button>`).join("")}
+      ${ocultos?`<button class="pt-chip" id="ptOcultos" aria-pressed="${PT.ocultos}">Mostrar fora do controle <span class="k">${ocultos}</span></button>`:""}
+      <input class="search" id="ptBusca" type="search" placeholder="Buscar cliente" value="${esc(PT.busca)}" style="max-width:240px;height:38px;margin-left:auto"></div>
+    <div class="pt-sheet"><div class="pt-row hd"><div>Cliente</div><div>Artes</div><div>Vídeos</div><div>Aviso</div></div>
+      ${!vis.length?`<div class="empty" style="border:0">Nenhum cliente neste filtro.</div>`:vis.map(x=>`<div class="pt-row ${x.st==="late"?"late":""}">
+        <div class="pt-nm"><button class="cn" data-e="${x.c.id}" title="Configurar metas, responsável e observação">${esc(x.c.nome)}</button>
+          <span>${x.c.padrao?`<span class="pt-cfg">configurar</span> `:""}<span class="pt-resp">${esc(x.c.resp||"Sem responsável")}</span>${x.c.oculto?` <span class="pt-resp">fora do controle</span>`:""}</span>
+          ${x.c.obs?`<small>${esc(x.c.obs)}</small>`:""}</div>
+        ${ptCelula(x.c.id,x.a,"arte")}${ptCelula(x.c.id,x.v,"video")}<div class="pt-av">${ptAviso(x)}</div></div>`).join("")}</div>
+    <div class="pt-legend"><span><i style="background:#0a5cff;border-color:#0a5cff"></i>arte postada</span><span><i style="background:var(--text);border-color:var(--text)"></i>vídeo postado</span>
+      <span><i></i>falta postar</span><span><i style="border-style:dashed"></i>extra (quando a meta é de 1 a 2)</span><span><i style="border-color:#d93025;background:color-mix(in srgb,#d93025 14%,transparent)"></i>atrasada</span></div>
+    <p class="hint" style="margin-top:8px">Não há dia fixo: basta postar a quantidade da semana. Fica <b>atrasado</b> quando o ritmo da semana ficou para trás ou quando sobrou postagem da semana (quinzena ou mês) anterior; a sobra entra como caixinha a mais até ser compensada. <b>+ pronto</b> marca uma arte ou vídeo que ficou pronto; ao ticar como postado, ele sai do estoque de prontos.</p>
+    <section class="sec" style="margin-top:18px"><div class="sechead"><h2>Produção de ${PT_MESN[rd.getMonth()]}</h2></div>
+      <p class="hint" style="margin:-6px 0 10px">Para designers e editores: quanto ainda falta produzir no mês para cada cliente (meta do mês menos o que já foi postado e o que já está pronto) e onde já tem material a mais.</p>
+      <div class="pt-tw" style="max-height:520px"><table><thead><tr><th>Cliente</th><th>Responsável</th><th>Artes</th><th>Vídeos</th><th>Postadas + prontas no mês</th></tr></thead><tbody>
+        <tr><td><b>Total a produzir</b></td><td></td><td class="${sa?"pt-red":""}"><b>${sa}</b></td><td class="${sv?"pt-red":""}"><b>${sv}</b></td><td></td></tr>
+        ${pv.filter(x=>x.a||x.v).map(x=>{const f=(l,k)=>l&&l.cfg.mensal?`${k} ${l.mesN+l.estoque}/${l.cfg.mensal}`:"";return`<tr><td class="l">${esc(x.c.nome)}</td><td>${esc(x.c.resp||"")}</td>${pc(x.a)}${pc(x.v)}<td>${[f(x.a,"artes"),f(x.v,"vídeos")].filter(Boolean).join(" · ")}</td></tr>`}).join("")}
+      </tbody></table></div></section>
+    <div class="pt-two">
+      <section class="sec"><div class="sechead"><h2>Resumo por dia</h2></div><div class="pt-tw"><table><thead><tr><th>Dia</th><th>Artes</th><th>Vídeos</th><th>Total</th></tr></thead><tbody>
+        ${dias.map(o=>{const dd=ptParse(o.d);return`<tr><td>${o.d===hoje?"<b>":""}${o.n} ${pad(dd.getDate())}/${pad(dd.getMonth()+1)}${o.d===hoje?" · hoje</b>":""}</td><td><span class="pt-bar" style="width:${Math.round(o.a/mx*60)}px"></span>${o.a}</td><td><span class="pt-bar v" style="width:${Math.round(o.v/mx*60)}px"></span>${o.v}</td><td><b>${o.a+o.v}</b></td></tr>`}).join("")}
+        <tr><td><b>Semana</b></td><td><b>${dias.reduce((s,o)=>s+o.a,0)}</b></td><td><b>${dias.reduce((s,o)=>s+o.v,0)}</b></td><td><b>${dias.reduce((s,o)=>s+o.a+o.v,0)}</b></td></tr></tbody></table></div></section>
+      <section class="sec"><div class="sechead"><h2>Resumo por responsável</h2></div><div class="pt-tw"><table><thead><tr><th>Responsável</th><th>Clientes</th><th>Artes faltam</th><th>Vídeos faltam</th><th>Atrasadas</th></tr></thead><tbody>
+        ${rr.map(o=>`<tr><td><b>${esc(o.r)}</b></td><td>${o.n}</td><td>${o.fa}</td><td>${o.fv}</td><td class="${o.at?"pt-red":""}">${o.at}${o.cl?` (${ptPlural(o.cl,"cliente","clientes")})`:""}</td></tr>`).join("")}</tbody></table></div>
+        <p class="hint" style="margin-top:8px">Artes e vídeos que ainda faltam sair nesta semana, para designers e editores organizarem a entrega.</p></section></div>`;
+  const ir=w=>{PT.wk=w;renderPostagens()};
+  $("#ptPrev").onclick=()=>ir(ptAdd(wk,-7));$("#ptNext").onclick=()=>ir(ptAdd(wk,7));$("#ptHoje")&&($("#ptHoje").onclick=()=>ir(ptCurMon()));
+  $("#ptOcultos")&&($("#ptOcultos").onclick=()=>{PT.ocultos=!PT.ocultos;renderPostagens()});
+  const bi=$("#ptBusca");bi.oninput=e=>{PT.busca=e.target.value;const pos=e.target.selectionStart;renderPostagens().then(()=>{const n=$("#ptBusca");if(n){n.focus();n.setSelectionRange(pos,pos)}})};
+  m.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{PT.fResp=b.dataset.r;renderPostagens()});
+  m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{PT.fSt=b.dataset.f;renderPostagens()});
+  m.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>ptConfigModal(todos.find(c=>c.id===b.dataset.e),resps));
+  m.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(b.disabled)return;b.dataset.a==="add"?ptMarcar(b.dataset.c,b.dataset.t):ptDesmarcar(b.dataset.c,b.dataset.t)});
+  m.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>ptPronto(b.dataset.c,b.dataset.t,b.dataset.m,b.dataset.p));
+}
+
+/* ---------- marcar postado / pronto ---------- */
+const ptRepinta=()=>{if(S.view==="postagens"){const y=window.scrollY;renderPostagens().then(()=>window.scrollTo(0,y))}};
+const ptNomeCli=cid=>S.clients.find(c=>c.id===cid)?.name||"";
+async function ptMarcar(cid,tipo){
+  const cw=PT.wk.getTime()===ptCurMon().getTime(),dia=cw?ptIso(new Date()):ptIso(ptAdd(PT.wk,6));
+  try{const m=await PDB.addMarca({client_id:cid,tipo,dia,autor:PT.eu});PT.marcas.push(m);ptRepinta();toast(`${ptNomeCli(cid)}: ${PT_NOME[tipo][0]} marcado como postado.`)}
+  catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000)}
+}
+async function ptDesmarcar(cid,tipo){
+  const wkS=ptIso(PT.wk),wkE=ptIso(ptAdd(PT.wk,6));
+  const daSemana=PT.marcas.filter(m=>m.client_id===cid&&m.tipo===tipo&&m.dia>=wkS&&m.dia<=wkE).sort((a,b)=>String(a.em).localeCompare(String(b.em)));
+  if(!daSemana.length){toast("Essa marcação é de uma semana anterior. Volte para aquela semana para desmarcar.");return}
+  const ult=daSemana.pop();
+  try{await PDB.rmMarca(ult.id);PT.marcas=PT.marcas.filter(m=>m.id!==ult.id);ptRepinta();toast("Marcação removida.")}
+  catch(e){console.error(e);toast("Não foi possível remover: "+(e.message||e),7000)}
+}
+async function ptPronto(cid,tipo,mes,acao){
+  try{
+    if(acao==="add"){const p=await PDB.addPronto({client_id:cid,tipo,mes,autor:PT.eu});PT.prontos.push(p);toast(`${ptNomeCli(cid)}: ${PT_NOME[tipo][0]} marcado como pronto.`)}
+    else{const l=ptProntosDe(mes,cid,tipo).sort((a,b)=>String(a.em).localeCompare(String(b.em)));const ult=l.pop();if(!ult)return;
+      await PDB.rmPronto(ult.id);PT.prontos=PT.prontos.filter(p=>p.id!==ult.id);toast("Pronto removido.")}
+    ptRepinta();
+  }catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000)}
+}
+
+/* ---------- configurar cliente ---------- */
+function ptConfigModal(c,resps){
+  if(!c)return;
+  const grupo=(p,cfg,video)=>`<fieldset class="pt-grp"><legend>${video?"Vídeos":"Artes"}</legend>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="${p}On" ${cfg?"checked":""}> Tem ${video?"vídeos":"artes"}</label>
+    ${video?`<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px"><input type="checkbox" id="vLivre" ${cfg&&cfg.livre?"checked":""}> Ilimitado (sem meta, só contar)</label>`:""}
+    <div class="pt-g4" id="${p}Box" style="margin-top:8px">
+      <label class="field"><span>Quantidade</span><input class="in" type="number" min="1" max="20" id="${p}Min" value="${cfg&&cfg.min||1}"></label>
+      <label class="field"><span>Até (opcional)</span><input class="in" type="number" min="1" max="20" id="${p}Max" value="${cfg&&cfg.max||""}"></label>
+      <label class="field"><span>Frequência</span><select class="in" id="${p}Per">${[["sem","por semana"],["quinz","a cada 15 dias"],["mes","por mês"]].map(([k,t])=>`<option value="${k}" ${(cfg&&cfg.per||"sem")===k?"selected":""}>${t}</option>`).join("")}</select></label>
+      <label class="field"><span>Total no mês</span><input class="in" type="number" min="1" max="99" id="${p}Mes" value="${cfg&&cfg.mensal||""}"></label></div></fieldset>`;
+  const w=modal(`<h2>${esc(c.nome)}</h2>
+    <p class="sub" style="margin:-10px 0 12px">${c.padrao?"Meta tirada do pacote do Core. Ajuste e salve.":"Metas de postagem deste cliente."}</p>
+    <div class="grid2"><label class="field"><span>Responsável</span><input class="in" id="ptResp" list="ptRespList" value="${esc(c.resp)}" placeholder="Vitória, Bruna…"><datalist id="ptRespList">${resps.filter(r=>r!=="Sem responsável").map(r=>`<option value="${esc(r)}">`).join("")}</datalist></label>
+      <label class="field"><span>Observação (opcional)</span><input class="in" id="ptObs" value="${esc(c.obs)}" placeholder="Ex.: não postamos, só entregamos"></label></div>
+    ${grupo("a",c.arte,false)}${grupo("v",c.video,true)}
+    <div class="foot"><button class="btn ghost" id="ptOculta">${c.oculto?"Voltar para o controle":"Tirar do controle"}</button><span class="spacer"></span><button class="btn ghost" id="ptNo">Cancelar</button><button class="btn primary" id="ptOk">Salvar</button></div>`);
+  const sync=()=>{$("#aBox",w).style.opacity=$("#aOn",w).checked?1:.4;const vl=$("#vLivre",w).checked;$("#vBox",w).style.opacity=$("#vOn",w).checked&&!vl?1:.4;$("#vLivre",w).disabled=!$("#vOn",w).checked};
+  ["#aOn","#vOn","#vLivre"].forEach(s=>$(s,w).onchange=sync);sync();
+  const num=id=>{const v=parseInt($(id,w).value,10);return isNaN(v)?null:v};
+  const cfgDe=p=>{const min=num(`#${p}Min`)||1,max=num(`#${p}Max`),mes=num(`#${p}Mes`);const o={min,per:$(`#${p}Per`,w).value};if(max&&max>min)o.max=max;if(mes)o.mensal=mes;return o};
+  const salvar=async extra=>{
+    const row={client_id:c.id,resp:$("#ptResp",w).value.trim(),obs:$("#ptObs",w).value.trim(),
+      arte:$("#aOn",w).checked?cfgDe("a"):null,video:$("#vOn",w).checked?($("#vLivre",w).checked?{livre:true}:cfgDe("v")):null,
+      inicio:PT.cfg[c.id]?.inicio||ptIso(ptCurMon()),oculto:c.oculto,...extra};
+    try{PT.cfg[c.id]=await PDB.salvarConfig(row);w.remove();ptRepinta();toast("Cliente atualizado.")}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000)}
+  };
+  $("#ptNo",w).onclick=()=>w.remove();
+  $("#ptOk",w).onclick=()=>salvar({});
+  $("#ptOculta",w).onclick=()=>{if(!c.oculto&&!confirm(`Tirar ${c.nome} do controle de postagens? As marcações ficam guardadas e dá para voltar depois.`))return;salvar({oculto:!c.oculto})};
+}
