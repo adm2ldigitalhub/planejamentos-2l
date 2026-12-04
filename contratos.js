@@ -5,6 +5,8 @@
 
 const PLANOS_DOC=["PLANO PRESENÇA","PLANO META","PLANO PERFORMANCE","PLANO CRESCIMENTO","PLANO START","PLANO MEDIA","PLANO MASTER"];
 const SERVICOS_DOC=["PRODUÇÃO DE CONTEÚDO","SOCIAL MEDIA","TRÁFEGO PAGO","PRODUÇÃO DE CONTEÚDO & SOCIAL MEDIA","PRODUÇÃO DE CONTEÚDO & TRÁFEGO PAGO","SOCIAL MEDIA & TRÁFEGO PAGO","PRODUÇÃO DE CONTEÚDO & SOCIAL MEDIA & TRÁFEGO PAGO"];
+const ENQUADRAMENTOS=["Microempreendedor Individual (MEI)","Microempresa (ME)"];
+const enquadramentoDe=t=>/^me$|micro ?empresa|ltda|\bme\b/i.test(String(t||"").trim())&&!/mei/i.test(String(t||""))?ENQUADRAMENTOS[1]:ENQUADRAMENTOS[0];
 const FUNCOES_DOC=["SOCIAL MEDIA","GESTOR DE TRÁFEGO","EDITOR/DESIGNER","FILMMAKER"];
 
 // tipos de documento: campos com o MESMO nome usado no modelo (${"nome do campo"})
@@ -28,25 +30,31 @@ const DOC_TIPOS={
     ["prazo de fidelidade","Prazo de fidelidade",{req:1,list:D4.fidelidade}],
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
   prestador:{nome:"Contrato de prestador",parte:"colaborador",campos:[
-    ["nome ou razão social do prestador","Nome ou razão social (MEI: nome da pessoa)",{req:1,wide:1}],
+    ["nome ou razão social do prestador","Nome ou razão social (MEI no próprio nome: nome da pessoa)",{req:1,wide:1}],
+    ["enquadramento","Tipo de empresa",{req:1,list:ENQUADRAMENTOS}],
     ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
-    ["nome do responsável","Nome do responsável (MEI: repita o nome)",{req:1,wide:1}],
+    ["nome do responsável","Representante (quem assina pela empresa)",{req:1,wide:1}],
     ["CPF do responsável","CPF do responsável",{req:1,mask:"cpf"}],
     ["endereço do prestador","Endereço completo",{req:1,wide:1}],
     ["função","Função",{req:1,list:FUNCOES_DOC}],
     ["valor mensal do prestador","Valor mensal (R$)",{req:1,money:1}],
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]},
   encerramento:{nome:"Termo de encerramento de prestador",parte:"colaborador",campos:[
-    ["nome do prestador","Nome do prestador",{req:1,wide:1}],
+    ["nome do prestador","Nome ou razão social do prestador",{req:1,wide:1}],
+    ["enquadramento","Tipo de empresa",{req:1,list:ENQUADRAMENTOS}],
     ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
+    ["nome do responsável","Representante (quem assina pela empresa)",{req:1,wide:1}],
+    ["CPF do responsável","CPF do representante",{req:1,mask:"cpf"}],
     ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
     ["data efetiva do encerramento","Data do encerramento",{req:1,date:1}]]},
   // itens: o modelo tem UMA linha de tabela com ${"equipamento"} ${"modelo ou série"} ${"valor"}; o Core repete a linha para cada item
   comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",
     lista:{campo:"itens",tokens:{"equipamento":"item","modelo ou série":"serie","valor":"valor"}},campos:[
-    ["nome do prestador","Nome do prestador",{req:1,wide:1}],
-    ["CPF do prestador","CPF",{req:1,mask:"cpf"}],
-    ["CNPJ do prestador","CNPJ (MEI)",{req:1,mask:"cnpj"}],
+    ["nome do prestador","Nome ou razão social do prestador",{req:1,wide:1}],
+    ["enquadramento","Tipo de empresa",{req:1,list:ENQUADRAMENTOS}],
+    ["CNPJ do prestador","CNPJ",{req:1,mask:"cnpj"}],
+    ["nome do responsável","Representante (quem assina pela empresa)",{req:1,wide:1}],
+    ["CPF do responsável","CPF do representante",{req:1,mask:"cpf"}],
     ["endereço do prestador","Endereço completo",{req:1,wide:1}],
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]}
 };

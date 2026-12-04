@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261203g"></script>
+<script src="config.js?v=20261204a"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -899,7 +899,9 @@ const F_COLAB_EMERG=[
   ["telefone de emergência","Telefone/WhatsApp dessa pessoa",{req:1,mask:"phone",type:"tel"}]];
 const F_COLAB_PJ=[
   ["CNPJ","CNPJ (MEI ou empresa)",{mask:"cnpj"}],
+  ["tipo de empresa","Tipo de empresa: MEI ou ME (microempresa)",{}],
   ["razão social","Razão social (só se a empresa não estiver no seu nome)",{wide:1}],
+  ["representante","Quem assina pela empresa (só se não for você)",{wide:1}],
   ["chave pix","Chave Pix para pagamento",{req:1,wide:1}]];
 
 const digits=s=>String(s||"").replace(/\D/g,"");
@@ -925,6 +927,31 @@ const fieldMsg=o=>o.mask==="cpf"?"CPF inválido: confira os números.":o.mask===
 const moneyNum=s=>{s=String(s||"").trim();if(!s)return NaN;return s.includes(",")?+s.replace(/[^\d,]/g,"").replace(",","."):+s.replace(/[^\d.]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"")};
 const money=s=>{const n=moneyNum(s);return isFinite(n)?n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):String(s||"").trim()};
 const brDate=iso=>iso?iso.split("-").reverse().join("/"):"";
+/* datas sempre dd/mm/aaaa e horas 24h, qualquer que seja o idioma do navegador: cada campo de data/hora nativo
+   fica escondido (continua sendo o valor que o código lê, em AAAA-MM-DD / HH:MM) e no lugar aparece um campo de texto com máscara */
+function brCampos(root){
+  root.querySelectorAll('input[type="date"]:not([data-br]),input[type="time"]:not([data-br])').forEach(orig=>{
+    const isD=orig.type==="date";orig.dataset.br="1";
+    const t=document.createElement("input");t.type="text";t.className=orig.className;t.inputMode="numeric";t.autocomplete="off";
+    t.placeholder=isD?"dd/mm/aaaa":"hh:mm";t.maxLength=isD?10:5;t.dataset.brDe="1";
+    const al=orig.getAttribute("aria-label");if(al)t.setAttribute("aria-label",al);
+    const txt=v=>isD?(/^\d{4}-\d{2}-\d{2}$/.test(v||"")?v.split("-").reverse().join("/"):""):String(v||"").slice(0,5);
+    const fmt=s=>{const d=s.replace(/\D/g,"").slice(0,isD?8:4);return isD?d.replace(/^(\d{2})(\d)/,"$1/$2").replace(/^(\d{2})\/(\d{2})(\d)/,"$1/$2/$3"):d.replace(/^(\d{2})(\d)/,"$1:$2")};
+    const val=s=>{if(isD){const m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return null;const dt=new Date(+m[3],+m[2]-1,+m[1]);
+        return dt.getDate()===+m[1]&&dt.getMonth()===+m[2]-1?`${m[3]}-${m[2]}-${m[1]}`:null}
+      const m=s.match(/^(\d{2}):(\d{2})$/);return m&&+m[1]<24&&+m[2]<60?s:null};
+    const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");
+    Object.defineProperty(orig,"value",{configurable:true,get(){return desc.get.call(this)},set(v){desc.set.call(this,v);if(document.activeElement!==t)t.value=txt(desc.get.call(this))}});
+    t.value=txt(orig.value);t.disabled=orig.disabled;
+    const pinta=()=>t.classList.toggle("bad",orig.classList.contains("bad")||(!!t.value&&!val(t.value)));
+    const manda=v=>{if(desc.get.call(orig)===v)return;desc.set.call(orig,v);orig.dispatchEvent(new Event("input",{bubbles:true}));orig.dispatchEvent(new Event("change",{bubbles:true}));pinta()};
+    t.addEventListener("input",e=>{e.stopPropagation();const f=fmt(t.value);if(f!==t.value)t.value=f;const v=val(t.value);if(v)manda(v);else if(!t.value)manda("");pinta()});
+    t.addEventListener("change",e=>e.stopPropagation());
+    t.addEventListener("blur",()=>{if(t.value&&!val(t.value))t.value=txt(desc.get.call(orig));pinta()});
+    new MutationObserver(()=>{t.disabled=orig.disabled;pinta()}).observe(orig,{attributes:true,attributeFilter:["disabled","class"]});
+    orig.style.display="none";orig.after(t);pinta();
+  });
+}
 // começou dia 3, vence dia 10: o primeiro dia 10, 20 ou 30 com pelo menos uma semana de folga
 function suggestDue(d=new Date()){const t=d.getDate()+7;return t<=10?10:t<=20?20:t<=30?30:10}
 
@@ -1639,6 +1666,7 @@ $("#mNext").onclick=()=>changeMonth(1);
 $("#openSettings").onclick=settingsModal;
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b||b.dataset.tab==="esteira")return;flushTimers();window.scrollTo(0,0);
   if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cs")renderCS();else renderClients()};
+brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});
 $("#themeBtn").onclick=()=>{const t=isDark()?"light":"dark";applyTheme(t);try{localStorage.setItem("theme",t)}catch(e){}};
 darkMQ.addEventListener("change",paintThemeBtn);
 let savedTheme="";try{savedTheme=localStorage.getItem("theme")||""}catch(e){}
@@ -1651,9 +1679,9 @@ renderTop();
   if(await store.session())loadAll();else renderLogin();
 })();
 </script>
-<script src="contratos.js?v=20261203g"></script>
-<script src="equipe.js?v=20261203g"></script>
-<script src="formularios.js?v=20261203g"></script>
-<script src="cs.js?v=20261203g"></script>
+<script src="contratos.js?v=20261204a"></script>
+<script src="equipe.js?v=20261204a"></script>
+<script src="formularios.js?v=20261204a"></script>
+<script src="cs.js?v=20261204a"></script>
 </body>
 </html>

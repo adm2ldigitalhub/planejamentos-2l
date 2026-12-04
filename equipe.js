@@ -10,8 +10,9 @@ const COL_ST={ativo:"Ativo",desligado:"Desligado"};
 const COL_CAMPOS=[
   ["cpf","CPF",{mask:"cpf"}],
   ["cnpj","CNPJ",{mask:"cnpj"}],
-  ["razao","Razão social (se não for MEI no próprio nome)",{wide:1}],
-  ["responsavel","Responsável pela empresa (se não for a própria pessoa)",{wide:1}],
+  ["tipo","Tipo de empresa",{list:["MEI","ME"]}],
+  ["razao","Razão social (nome da empresa no CNPJ, se não for MEI no próprio nome)",{wide:1}],
+  ["responsavel","Representante (quem assina pela empresa, se não for a própria pessoa)",{wide:1}],
   ["telefone","Telefone/WhatsApp",{mask:"phone"}],
   ["email","E-mail",{}],
   ["nascimento","Data de nascimento",{date:1}],
@@ -23,12 +24,12 @@ const COL_CAMPOS=[
 const funcaoDoCargo=c=>{c=norm(c);return/social/.test(c)?"SOCIAL MEDIA":/trafego/.test(c)?"GESTOR DE TRÁFEGO":/film|audiovisual/.test(c)?"FILMMAKER":/design|editor|edic/.test(c)?"EDITOR/DESIGNER":""};
 const hojeISO=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 function camposDoColab(c,tipo){
-  const d=c.dados||{},nome=d.razao||c.nome;
+  const d=c.dados||{},nome=d.razao||c.nome,enq=enquadramentoDe(d.tipo),rep={"enquadramento":enq,"nome do responsável":d.responsavel||c.nome,"CPF do responsável":d.cpf||""};
   if(tipo==="encerramento"){
     const orig=(CT.docs||[]).filter(x=>x.colaborador_id===c.id&&x.tipo==="prestador"&&x.status!=="cancelado").pop();
-    return{"nome do prestador":nome,"CNPJ do prestador":d.cnpj||"","data de celebração do contrato original":orig?.campos?.["data da assinatura"]||c.admissao||"","data efetiva do encerramento":hojeISO()}}
-  if(tipo==="comodato")return{"nome do prestador":c.nome,"CPF do prestador":d.cpf||"","CNPJ do prestador":d.cnpj||"","endereço do prestador":d.endereco||"","data da assinatura":hojeISO(),itens:itensDaPessoa(c)};
-  return{"nome ou razão social do prestador":nome,"CNPJ do prestador":d.cnpj||"","nome do responsável":d.responsavel||c.nome,"CPF do responsável":d.cpf||"",
+    return{"nome do prestador":nome,...rep,"CNPJ do prestador":d.cnpj||"","data de celebração do contrato original":orig?.campos?.["data da assinatura"]||c.admissao||"","data efetiva do encerramento":hojeISO()}}
+  if(tipo==="comodato")return{"nome do prestador":nome,...rep,"CNPJ do prestador":d.cnpj||"","endereço do prestador":d.endereco||"","data da assinatura":hojeISO(),itens:itensDaPessoa(c)};
+  return{"nome ou razão social do prestador":nome,...rep,"CNPJ do prestador":d.cnpj||"",
     "endereço do prestador":d.endereco||"","função":funcaoDoCargo(c.cargo),"valor mensal do prestador":d.valor?money(d.valor):"","data da assinatura":hojeISO()};
 }
 // itens do inventário cujo "local / responsável" é a pessoa (ex.: "Camila") já vêm marcados no comodato
@@ -91,7 +92,7 @@ function renderColab(){
         ${COL_CAMPOS.map(campo).join("")}
         <label class="field wide"><span>Observações</span><textarea class="in" data-d="obs" rows="2">${esc(d.obs||"")}</textarea></label>
       </div>
-      <p class="hint" style="margin-top:12px">MEI no próprio nome: deixe razão social e responsável em branco, que o contrato usa o nome e o CPF da pessoa.</p>
+      <p class="hint" style="margin-top:12px">MEI no próprio nome: deixe razão social e representante em branco, que o contrato usa o nome e o CPF da pessoa. ME (ou MEI com outro nome): escolha o tipo, preencha a razão social e o representante; o CPF acima é o do representante.</p>
     </section>
     <section class="sec">
       <div class="sechead"><h2>Formulário do prestador</h2></div>

@@ -59,7 +59,7 @@ async function renderFormularios(origem){
 function dadosColabDaResposta(d){
   const end=[d["endereço"],[d.cidade,d.estado].filter(Boolean).join("/"),d.CEP&&"CEP "+d.CEP].filter(Boolean).join(", ");
   return Object.fromEntries(Object.entries({cpf:d.CPF,nascimento:d["data de nascimento"],telefone:d.telefone,email:d["e-mail"],endereco:end,
-    cnpj:d.CNPJ,razao:d["razão social"],emergencia:[d["contato de emergência"],d["parentesco de emergência"]&&`(${d["parentesco de emergência"]})`,d["telefone de emergência"]].filter(Boolean).join(" "),pix:d["chave pix"],camiseta:(d["tamanho de camiseta"]||"").trim().toUpperCase()}).filter(([,v])=>v));
+    cnpj:d.CNPJ,tipo:d["tipo de empresa"]?(/mei/i.test(d["tipo de empresa"])||!/\bme\b|micro ?empresa|ltda/i.test(d["tipo de empresa"])?"MEI":"ME"):undefined,razao:d["razão social"],responsavel:d["representante"],emergencia:[d["contato de emergência"],d["parentesco de emergência"]&&`(${d["parentesco de emergência"]})`,d["telefone de emergência"]].filter(Boolean).join(" "),pix:d["chave pix"],camiseta:(d["tamanho de camiseta"]||"").trim().toUpperCase()}).filter(([,v])=>v));
 }
 function respostaModal(r){
   if(!r)return;
