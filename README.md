@@ -154,6 +154,7 @@ Aba **Postagens**, para quem usa Planejamentos. Uma linha por cliente ativo ou e
 - Clicar numa caixinha abre: **Postado hoje** ou **Programar** (uma data por post). Programado aparece tracejado com o dia em que vai ao ar e conta na semana da data. Na mesma janela dá para apagar uma marcação.
 - **Semana / Mês**: a visão do mês mostra cada cliente por semana, o calendário de postagens e um resumo pronto para copiar no WhatsApp.
 - O controle começou em 07/12/2026: antes disso nada conta como atrasado.
+- Pacote pelo vencimento do cliente: vence dia 30 (ou sem vencimento) = mês cheio, posta tudo até o fim do mês; vence dia 10 = mês cheio com até 10 dias de folga no mês seguinte; vence dia 20 = ciclo de 21 do mês anterior a 20, com até 7 dias de folga. Post que sai na folga conta para o pacote anterior enquanto ele não estiver completo. Ao marcar, dá para escolher o pacote à mão (ex.: arte de Natal postada 25/12 contando no pacote que fecha 20/12).
 - **Atrasado**: o ritmo da semana ficou para trás, ou sobrou postagem do período anterior (a sobra vira caixinha a mais).
 - **+ pronto**: arte ou vídeo pronto para postar. Ao postar, ele sai do estoque. A tabela "Produção do mês" mostra o que falta produzir.
 - Clique no nome do cliente para ajustar quantidade (por semana, a cada 15 dias ou por mês), total do mês, responsável e observação, ou para tirá-lo do controle.

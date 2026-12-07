@@ -22,6 +22,26 @@ const ptDias=(a,b)=>Math.round((ptParse(b)-ptParse(a))/864e5);
 const ptPlural=(n,a,b)=>`${n} ${n===1?a:b}`;
 const ptMesDe=day=>String(day).slice(0,7);
 const ptMesAnterior=mS=>{const d=ptParse(mS);return ptIso(new Date(d.getFullYear(),d.getMonth()-1,1))};
+const ptDM=d=>{const x=ptParse(d);return`${pad(x.getDate())}/${pad(x.getMonth()+1)}`};
+/* ---------- pacote do cliente pelo vencimento ----------
+   Vence 30: pacote = mês do dia 1 ao último dia; o ideal é postar tudo dentro do mês.
+   Vence 20: pacote = do dia 21 do mês anterior ao dia 20; pode passar até uma semana
+             (ex.: artes de Natal e Ano Novo contam para o pacote que fecha 20/12).
+   Vence 10: paga o mês anterior; pacote = mês do dia 1 ao último dia, e dá para terminar até o dia 10 do mês seguinte.
+   O pacote tem o nome do mês em que fecha (aaaa-mm). */
+const ptMesSeg=(id,n)=>{const[a,b]=id.split("-").map(Number);const d=new Date(a,b-1+n,1);return`${d.getFullYear()}-${pad(d.getMonth()+1)}`};
+const ptUltimo=(a,m)=>new Date(a,m,0).getDate();
+function ptCicloRegra(venc){venc=+venc||30;if(venc>=28)return{tipo:"mes",folga:0};if(venc<=10)return{tipo:"mes",folga:venc};return{tipo:"dia",dia:venc,folga:7}}
+function ptCicloPorId(venc,id){
+  const r=ptCicloRegra(venc),[a,m]=id.split("-").map(Number);let S,E;
+  if(r.tipo==="mes"){S=`${id}-01`;E=`${id}-${pad(ptUltimo(a,m))}`}
+  else{E=`${id}-${pad(Math.min(r.dia,ptUltimo(a,m)))}`;const pv=ptMesSeg(id,-1),[pa,pm]=pv.split("-").map(Number);S=ptIso(ptAdd(ptParse(`${pv}-${pad(Math.min(r.dia,ptUltimo(pa,pm)))}`),1))}
+  return{id,S,E,limite:ptIso(ptAdd(ptParse(E),r.folga)),folga:r.folga,venc:+venc||30};
+}
+function ptCicloDoDia(venc,day){const r=ptCicloRegra(venc),id=String(day).slice(0,7);if(r.tipo==="mes")return ptCicloPorId(venc,id);
+  return ptCicloPorId(venc,+String(day).slice(8,10)<=r.dia?id:ptMesSeg(id,1))}
+const ptCicloTxt=k=>`${ptDM(k.S)} a ${ptDM(k.E)}`;
+
 
 /* ---------- dados ---------- */
 const PDB=(()=>{
@@ -78,12 +98,22 @@ function ptClientes(){
   return S.clients.filter(c=>["ativo","onboarding"].includes(stOf(c))).map(c=>{
     const k=PT.cfg[c.id];
     const base={id:c.id,nome:c.name,resp:k?.resp||"",obs:k?.obs||"",arte:ptMetaPadrao(c.arts),video:ptMetaPadrao(c.videos),inicio:PT_INICIO,padrao:true,oculto:!!k?.oculto,
-      clickup:k?.clickup_list||"",clickupNome:k?.clickup_nome||""};
+      clickup:k?.clickup_list||"",clickupNome:k?.clickup_nome||"",venc:+c.due_day||null};
     // linha criada só para ligar o ClickUp (configurado=false) continua usando a meta do pacote
     return k&&k.configurado!==false?{...base,arte:k.arte,video:k.video,inicio:k.inicio||PT_INICIO,padrao:false}:base;
   });
 }
 const ptMarcasDe=(cid,tipo)=>PT.marcas.filter(m=>m.client_id===cid&&m.tipo===tipo).map(m=>({...m,d:m.dia})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+// a que pacote cada postagem conta: o escolhido ao marcar; se ficou no automático, o pacote da data.
+// Na folga logo depois do fechamento (até 7 dias no vence 20, até dia 10 no vence 10), conta para o pacote que fechou se ele ainda não estava completo.
+function ptPacotesDe(c,tipo){
+  const k=c.id+"|"+tipo;PT._pac=PT._pac||{};if(PT._pac[k])return PT._pac[k];
+  const meta=c[tipo]&&c[tipo].mensal||0,cont={},map={};
+  for(const m of ptMarcasDe(c.id,tipo)){let id=m.pacote;
+    if(!id){const cur=ptCicloDoDia(c.venc,m.d),ant=ptCicloPorId(c.venc,ptMesSeg(cur.id,-1));id=m.d<=ant.limite&&meta&&(cont[ant.id]||0)<meta?ant.id:cur.id}
+    map[m.id]=id;cont[id]=(cont[id]||0)+1}
+  return PT._pac[k]=map;
+}
 const ptProntosDe=(mes,cid,tipo)=>PT.prontos.filter(p=>p.client_id===cid&&p.tipo===tipo&&p.mes===mes);
 
 /* ---------- regra da semana (igual ao controle da social media) ---------- */
@@ -99,20 +129,21 @@ function ptLinha(c,tipo,W=PT.wk){
   const r=ptRef(W),wkS=ptIso(W),wkE=ptIso(ptAdd(W,6));
   const tsAll=ptMarcasDe(c.id,tipo),ts=tsAll.filter(t=>t.d<=wkE),inWeek=ts.filter(t=>t.d>=wkS);
   const ini=c.inicio&&c.inicio>PT_INICIO?c.inicio:PT_INICIO;
-  const[mS,mE]=ptPeriodo("mes",r.day),mesN=(r.fut||r.cur?tsAll:ts).filter(t=>t.d>=mS&&t.d<=mE).length;
-  const mId=ptMesDe(mS),pS=ptMesAnterior(mS),pmId=ptMesDe(pS),pE=ptIso(ptAdd(ptParse(mS),-1));
+  const ciclo=ptCicloDoDia(c.venc,r.day),pac=ptPacotesDe(c,tipo),mId=ciclo.id,pmId=ptMesSeg(mId,-1);
+  const mesN=(r.fut||r.cur?tsAll:ts).filter(t=>pac[t.id]===mId).length;
   const prN=ptProntosDe(mId,c.id,tipo).length,prP=ptProntosDe(pmId,c.id,tipo).length;
-  const sobra=Math.max(0,prP-ts.filter(t=>t.d>=pS&&t.d<=pE).length);
+  const sobra=Math.max(0,prP-tsAll.filter(t=>pac[t.id]===pmId).length);
   const estoque=Math.max(0,sobra+prN-mesN);
   const aMais=cfg.mensal?mesN+estoque-cfg.mensal:null;
-  const prod={pr:prN,estoque,aMais,mId,depois:r.fut?0:tsAll.filter(t=>t.d>wkE).length};
+  const prod={pr:prN,estoque,aMais,mId,ciclo,depois:r.fut?0:tsAll.filter(t=>t.d>wkE).length};
   if(wkE<ini)return{tipo,pre:true,feitos:0,inWeek:[],inP:[],need:0,prevDef:0,atras:0,faltam:0,boxes:0,st:"ok",mesN,cfg,fut:true,...prod,ini};
   if(cfg.livre)return{tipo,livre:true,feitos:inWeek.length,inWeek,inP:inWeek,st:"ok",faltam:0,atras:0,boxes:0,need:0,prevDef:0,mesN,cfg,fut:r.fut,...prod};
   const min=Math.max(1,+cfg.min||1),max=Math.max(min,+cfg.max||min),per=cfg.per||"sem";
-  const[S,E]=ptPeriodo(per,r.day),inP=ts.filter(t=>t.d>=S&&t.d<=E);
+  // "por mês" segue o pacote do cliente (vencimento), não o mês do calendário
+  const[S,E]=per==="mes"?[ciclo.S,ciclo.E]:ptPeriodo(per,r.day),inP=ts.filter(t=>t.d>=S&&t.d<=E);
   const total=ptDias(S,E)+1,passed=r.fut?0:Math.max(0,Math.min(total,ptDias(S,r.passEnd)));
   const expected=Math.floor(min*passed/total);
-  const[PS,PE]=ptPeriodoAnterior(per,S);
+  const[PS,PE]=per==="mes"?(k=>[k.S,k.E])(ptCicloPorId(c.venc,pmId)):ptPeriodoAnterior(per,S);
   const prevDef=PS>=ini?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0;
   const feitos=inP.length,need=min+prevDef;
   const atras=Math.max(0,prevDef+expected-feitos),faltam=Math.max(0,need-feitos);
@@ -122,18 +153,18 @@ function ptCliente(c,W=PT.wk){const a=ptLinha(c,"arte",W),v=ptLinha(c,"video",W)
   return{c,a,v,st:!ls.length?"zero":ls.every(l=>l.pre)?"pre":ls.some(l=>l.st==="late")?"late":ls.some(l=>l.st==="pend")?"pend":"ok"}}
 const ptFreq=l=>{if(l.livre)return"ilimitado";const q=l.max>l.min?`${l.min} a ${l.max}`:l.min;return l.per==="quinz"?`${q} a cada 15 dias`:l.per==="mes"?`${q} por mês`:`${q} por semana`};
 // números do mês inteiro (visão Mês, produção e resumo)
-function ptMesStat(c,tipo,mS){
+// id = pacote (aaaa-mm do mês em que fecha)
+function ptMesStat(c,tipo,id){
   const cfg=c[tipo];if(!cfg)return null;
-  const d=ptParse(mS),mE=ptIso(new Date(d.getFullYear(),d.getMonth()+1,0)),pS=ptMesAnterior(mS),pE=ptIso(ptAdd(d,-1));
-  const ts=ptMarcasDe(c.id,tipo),inM=ts.filter(t=>t.d>=mS&&t.d<=mE),post=inM.length,prog=inM.filter(t=>t.d>ptHoje()).length,postP=ts.filter(t=>t.d>=pS&&t.d<=pE).length;
-  const prN=ptProntosDe(ptMesDe(mS),c.id,tipo).length,prP=ptProntosDe(ptMesDe(pS),c.id,tipo).length;
+  const ciclo=ptCicloPorId(c.venc,id),pv=ptMesSeg(id,-1),pac=ptPacotesDe(c,tipo),ts=ptMarcasDe(c.id,tipo);
+  const inM=ts.filter(t=>pac[t.id]===id),post=inM.length,prog=inM.filter(t=>t.d>ptHoje()).length,postP=ts.filter(t=>pac[t.id]===pv).length;
+  const prN=ptProntosDe(id,c.id,tipo).length,prP=ptProntosDe(pv,c.id,tipo).length;
   const estoque=Math.max(0,Math.max(0,prP-postP)+prN-post),mensal=cfg.livre?null:(cfg.mensal||null);
-  return{tipo,post,prog,estoque,mensal,pr:prN,aMais:mensal?post+estoque-mensal:null,falta:mensal?Math.max(0,mensal-post):0,livre:!!cfg.livre};
+  return{tipo,post,prog,estoque,mensal,pr:prN,aMais:mensal?post+estoque-mensal:null,falta:mensal?Math.max(0,mensal-post):0,livre:!!cfg.livre,ciclo};
 }
 const ptSemanasDoMes=m=>{const last=new Date(m.getFullYear(),m.getMonth()+1,0),out=[];for(let w=ptMonday(m);w<=last;w=ptAdd(w,7))out.push(w);return out};
 function ptSemanaRefDoMes(){const cm=ptCurMon(),ws=ptSemanasDoMes(PT.mes);if(ws.some(w=>w.getTime()===cm.getTime()))return cm;return ws[0]>cm?ws[0]:ws[ws.length-1]}
 const ptCap=s=>s.charAt(0).toUpperCase()+s.slice(1);
-const ptDM=d=>{const x=ptParse(d);return`${pad(x.getDate())}/${pad(x.getMonth()+1)}`};
 
 /* ---------- tela ---------- */
 function ptEstilo(){if($("#pt-style"))return;const st=document.createElement("style");st.id="pt-style";st.textContent=`
@@ -225,12 +256,12 @@ function ptCelula(cid,l,tipo){
       b+=`<button class="pt-t ${cls}" data-c="${cid}" data-t="${tipo}" data-a="1" title="${tt}" aria-label="${PT_NOME[tipo][0]}: ${tt}">${pg?ptParse(tk.d).getDate():"✓"}</button>`}
     if(l.feitos>l.boxes)b+=`<span class="pt-more">+${l.feitos-l.boxes}</span>`;
     if(l.feitos>=l.boxes)b+=`<button class="pt-t plus" data-c="${cid}" data-t="${tipo}" data-a="1" title="Marcar ${PT_NOME[tipo][0]} extra">+</button>`}
-  let m=ptFreq(l);if(l.cfg.mensal)m+=` · mês ${l.mesN}/${l.cfg.mensal}`;
+  let m=ptFreq(l);if(l.cfg.mensal)m+=` · pacote ${l.mesN}/${l.cfg.mensal} até ${ptDM(l.ciclo.E)}`;
   if(l.depois)m+=` · ${l.depois} programado${l.depois>1?"s":""} p/ depois`;
   if(l.prevDef)m+=` · <b>+${l.prevDef} ${l.per==="mes"?"do mês passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}</b>`;
   let pr=`<span class="pt-stk ${l.estoque?"has":l.faltam?"nada":""}">${l.estoque} ${l.estoque===1?"pronto":"prontos"}</span>`;
   pr+=`<button class="pt-mb" data-p="add" data-c="${cid}" data-t="${tipo}" data-m="${l.mId}" title="Marcar ${PT_NOME[tipo][0]} pronto">+ pronto</button>`+(l.pr?`<button class="pt-mb" data-p="rm" data-c="${cid}" data-t="${tipo}" data-m="${l.mId}" title="Desfazer o último pronto">−</button>`:"");
-  if(l.aMais!=null)pr+=l.aMais>0?`<span class="pt-mais">+${l.aMais} a mais no mês</span>`:l.aMais<0?`<span class="pt-falta">falta produzir ${-l.aMais}</span>`:`<span class="pt-ok2">mês produzido</span>`;
+  if(l.aMais!=null)pr+=l.aMais>0?`<span class="pt-mais">+${l.aMais} a mais no pacote</span>`:l.aMais<0?`<span class="pt-falta">falta produzir ${-l.aMais}</span>`:`<span class="pt-ok2">pacote produzido</span>`;
   return`<div class="pt-ln ${tipo}" data-l="${rot}"><div class="pt-bx">${b}</div><span class="pt-meta">${m}</span><div class="pt-pr">${pr}</div></div>`;
 }
 function ptAviso(x){if(x.st==="zero")return`<span class="pt-pill zero">Sem postagem</span>`;if(x.st==="pre")return`<span class="pt-pill zero">Ainda não começou</span>`;
@@ -238,17 +269,26 @@ function ptAviso(x){if(x.st==="zero")return`<span class="pt-pill zero">Sem posta
   if(x.st==="late")return`<span class="pt-pill late">Atrasado: ${ls.filter(l=>l.atras).map(l=>ptPlural(l.atras,...PT_NOME[l.tipo])).join(" e ")}</span>`+npT;
   if(x.st==="pend")return`<span class="pt-pill pend">Falta: ${ls.filter(l=>l.faltam).map(l=>ptPlural(l.faltam,...PT_NOME[l.tipo])).join(" e ")}</span>`+npT;
   return`<span class="pt-pill ok">Em dia ✓</span>`}
+function ptPrazoTxt(k,TD){const d=ptDias(TD,k.E);
+  return`${ptCicloTxt(k)}${d>=0?` <span class="${d<=5?"pt-red":"hint"}">(${d===0?"fecha hoje":d===1?"fecha amanhã":`faltam ${d} dias`})</span>`:k.folga&&TD<=k.limite?` <span class="pt-red">(fechou; folga até ${ptDM(k.limite)})</span>`:` <span class="hint">(fechado)</span>`}`}
+// pacotes que fecham nos próximos 7 dias (ou estão na folga) e ainda têm postagem faltando
+function ptFechandoHTML(xs,TD){
+  const ls=xs.filter(x=>{const f=(x.ma?x.ma.falta:0)+(x.mv?x.mv.falta:0);return f>0&&TD>=x.ciclo.S&&ptDias(TD,x.ciclo.E)<=7&&TD<=x.ciclo.limite})
+    .sort((a,b)=>a.ciclo.E.localeCompare(b.ciclo.E));
+  if(!ls.length)return"";
+  return`<div class="pt-alert" style="background:color-mix(in srgb,#ffb400 18%,transparent)"><b>Pacotes fechando com postagem faltando:</b> ${ls.map(x=>`${esc(x.c.nome)} (fecha ${ptDM(x.ciclo.E)}: ${[x.ma&&x.ma.falta?ptPlural(x.ma.falta,"arte","artes"):"",x.mv&&x.mv.falta?ptPlural(x.mv.falta,"vídeo","vídeos"):""].filter(Boolean).join(" e ")})`).join(" · ")}</div>`}
 const ptContaDia=(d,ids)=>{let a=0,v=0;for(const m of PT.marcas)if(m.dia===d&&(!ids||ids.has(m.client_id)))m.tipo==="arte"?a++:v++;return{a,v}};
 
 async function renderPostagens(){
-  flushTimers();S.view="postagens";S.fichaId=null;renderTop();$("#layer").innerHTML="";ptEstilo();
+  flushTimers();S.view="postagens";S.fichaId=null;renderTop();$("#layer").innerHTML="";ptEstilo();PT._pac=null;
   const m=$("#main");if(!PT.wk)PT.wk=ptStartMon();if(!PT.mes){const t=ptAdd(PT.wk,3);PT.mes=new Date(t.getFullYear(),t.getMonth(),1)}
   if(!PT.ok){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await ptCarregar()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar as postagens</strong>${esc(e.message||"")}</div>`;return}}
   if(S.view!=="postagens")return;
   const isM=PT.modo==="mes",W0=isM?ptSemanaRefDoMes():PT.wk,wk=PT.wk,cw=wk.getTime()===ptCurMon().getTime(),end=ptAdd(wk,6);
   const todos=ptClientes(),clientes=todos.filter(c=>PT.ocultos||!c.oculto);
   const mS=isM?ptIso(PT.mes):ptRef().day.slice(0,8)+"01",mD=ptParse(mS);
-  const xs=clientes.map(c=>{const x=ptCliente(c,W0);x.ma=ptMesStat(c,"arte",mS);x.mv=ptMesStat(c,"video",mS);return x});
+  // visão Mês: o pacote que fecha no mês escolhido; visão Semana: o pacote em andamento na semana
+  const xs=clientes.map(c=>{const x=ptCliente(c,W0),id=isM?mS.slice(0,7):ptCicloDoDia(c.venc,ptRef().day).id;x.ma=ptMesStat(c,"arte",id);x.mv=ptMesStat(c,"video",id);x.ciclo=ptCicloPorId(c.venc,id);return x});
   let fa=0,fv=0,at=0,cl=0,ok=0,pk=0,pg=0;const TD=ptHoje();
   for(const x of xs){
     if(isM){if(x.ma)fa+=x.ma.falta;if(x.mv)fv+=x.mv.falta;for(const s of[x.ma,x.mv])if(s){ok+=s.post-s.prog;pg+=s.prog}}
@@ -272,7 +312,7 @@ async function renderPostagens(){
   // produção do mês
   const pc=s=>!s?"<td>—</td>":s.aMais==null?`<td>${s.estoque} pronto${s.estoque===1?"":"s"}</td>`:s.aMais<0?`<td class="pt-red">falta ${-s.aMais}</td>`:s.aMais>0?`<td style="color:#2e9e5b;font-weight:700">+${s.aMais} a mais</td>`:"<td>completo</td>";
   const neg=s=>s&&s.aMais!=null?Math.min(0,s.aMais):0;
-  const pv=byR.slice().sort((a,b)=>(neg(a.ma)+neg(a.mv))-(neg(b.ma)+neg(b.mv))||a.c.nome.localeCompare(b.c.nome,"pt-BR"));
+  const pv=byR.slice().sort((a,b)=>((neg(a.ma)+neg(a.mv)<0?0:1)-(neg(b.ma)+neg(b.mv)<0?0:1))||a.ciclo.E.localeCompare(b.ciclo.E)||(neg(a.ma)+neg(a.mv))-(neg(b.ma)+neg(b.mv))||a.c.nome.localeCompare(b.c.nome,"pt-BR"));
   let sa=0,sv=0;for(const x of byR){sa-=neg(x.ma);sv-=neg(x.mv)}
   const rr=resps.map(r=>{const g=xs.filter(x=>(x.c.resp||"Sem responsável")===r);return{r,n:g.length,
     fa:g.reduce((t,x)=>t+(isM?(x.ma?x.ma.falta:0):(x.a?x.a.faltam:0)),0),fv:g.reduce((t,x)=>t+(isM?(x.mv?x.mv.falta:0):(x.v?x.v.faltam:0)),0),
@@ -291,6 +331,7 @@ async function renderPostagens(){
       <div class="pt-box g"><div class="n">${pk}</div><div class="l">prontas para postar</div></div>
       <div class="pt-box"><div class="n">${ok}</div><div class="l">${isM?"postadas no mês":"postadas na semana"}${pg?` · ${pg} programada${pg>1?"s":""}`:""}</div></div></div>
     ${alerta}
+    ${ptFechandoHTML(xs,TD)}
     ${ptCuAviso(todos)}
     ${semCfg?`<p class="hint" style="margin:-4px 0 12px">${ptPlural(semCfg,"cliente está","clientes estão")} com a meta tirada do pacote do Core (marcados com <span class="pt-cfg">configurar</span>). Clique no nome para ajustar quantidade por semana, responsável e observação.</p>`:""}
     <div class="pt-chips">${["todos",...resps].map(r=>`<button class="pt-chip" data-r="${esc(r)}" aria-pressed="${PT.fResp===r}">${r==="todos"?"Todos os responsáveis":esc(r)}</button>`).join("")}</div>
@@ -309,11 +350,11 @@ async function renderPostagens(){
       <span><i style="border:2px dashed #0a5cff;background:color-mix(in srgb,#0a5cff 12%,transparent)"></i>programado (o número é o dia em que vai ao ar)</span>
       <span><i style="border-color:#d93025;background:color-mix(in srgb,#d93025 14%,transparent)"></i>atrasada</span></div>
     <p class="hint" style="margin-top:8px">Clique numa caixinha para marcar como postado hoje ou programar a data em que vai ao ar. Não há dia fixo: basta postar a quantidade da semana. Fica <b>atrasado</b> quando o ritmo da semana ficou para trás ou quando sobrou postagem da semana (quinzena ou mês) anterior; a sobra entra como caixinha a mais até ser compensada. <b>+ pronto</b> marca uma arte ou vídeo que ficou pronto; ao ticar como postado, ele sai do estoque de prontos.</p>`}
-    <section class="sec" style="margin-top:18px"><div class="sechead"><h2>Produção de ${PT_MESN[mD.getMonth()]}</h2></div>
-      <p class="hint" style="margin:-6px 0 10px">Para designers e editores: quanto ainda falta produzir no mês para cada cliente (meta do mês menos o que já foi postado e o que já está pronto) e onde já tem material a mais.</p>
-      <div class="pt-tw" style="max-height:520px"><table><thead><tr><th>Cliente</th><th>Responsável</th><th>Artes</th><th>Vídeos</th><th>Postadas + prontas no mês</th></tr></thead><tbody>
-        <tr><td><b>Total a produzir</b></td><td></td><td class="${sa?"pt-red":""}"><b>${sa}</b></td><td class="${sv?"pt-red":""}"><b>${sv}</b></td><td></td></tr>
-        ${pv.filter(x=>x.ma||x.mv).map(x=>{const f=(s,k)=>s&&s.mensal?`${k} ${s.post+s.estoque}/${s.mensal}`:"";return`<tr><td class="l">${esc(x.c.nome)}</td><td>${esc(x.c.resp||"")}</td>${pc(x.ma)}${pc(x.mv)}<td>${[f(x.ma,"artes"),f(x.mv,"vídeos")].filter(Boolean).join(" · ")}</td></tr>`}).join("")}
+    <section class="sec" style="margin-top:18px"><div class="sechead"><h2>Produção ${isM?`dos pacotes que fecham em ${PT_MESN[mD.getMonth()]}`:"do pacote atual"}</h2></div>
+      <p class="hint" style="margin:-6px 0 10px">Para designers e editores: quanto ainda falta produzir no pacote de cada cliente (meta menos o que já foi postado e o que já está pronto) e onde já tem material a mais. O pacote segue o vencimento: vence 30 fecha no fim do mês; vence 20 vai do dia 21 ao dia 20 (pode passar até uma semana); vence 10 é o mês, com folga até o dia 10 seguinte.</p>
+      <div class="pt-tw" style="max-height:520px"><table><thead><tr><th>Cliente</th><th>Responsável</th><th>Pacote</th><th>Artes</th><th>Vídeos</th><th>Postadas + prontas</th></tr></thead><tbody>
+        <tr><td><b>Total a produzir</b></td><td></td><td></td><td class="${sa?"pt-red":""}"><b>${sa}</b></td><td class="${sv?"pt-red":""}"><b>${sv}</b></td><td></td></tr>
+        ${pv.filter(x=>x.ma||x.mv).map(x=>{const f=(s,k)=>s&&s.mensal?`${k} ${s.post+s.estoque}/${s.mensal}`:"";return`<tr><td class="l">${esc(x.c.nome)}</td><td>${esc(x.c.resp||"")}</td><td>${ptPrazoTxt(x.ciclo,TD)}</td>${pc(x.ma)}${pc(x.mv)}<td>${[f(x.ma,"artes"),f(x.mv,"vídeos")].filter(Boolean).join(" · ")}</td></tr>`}).join("")}
       </tbody></table></div></section>
     <div class="pt-two">
       ${isM?"<div></div>":`<section class="sec"><div class="sechead"><h2>Resumo por dia</h2></div><div class="pt-tw"><table><thead><tr><th>Dia</th><th>Artes</th><th>Vídeos</th><th>Total</th></tr></thead><tbody>
@@ -355,15 +396,15 @@ function ptMesHTML(vis,byR){
     return`<span class="pt-mc ${l.st}" title="${esc(L+": "+n+" nesta semana"+(l.atras?", "+l.atras+" atrasada(s)":""))}">${txt}</span>`};
   const tot=(s,L)=>{if(!s)return"";if(s.livre)return`<div>${L}: <b>${s.post}</b> no mês</div>`;if(!s.mensal)return"";
     const st=s.aMais<0?`<span class="pt-falta">falta produzir ${-s.aMais}</span>`:s.aMais>0?`<span class="pt-mais">+${s.aMais} a mais</span>`:`<span class="pt-ok2">produzido</span>`;
-    return`<div>${L}: <b>${s.post}/${s.mensal}</b> no mês${s.prog?` (${s.prog} programad${s.prog>1?"os":"o"})`:""} · ${st}</div>`};
+    return`<div>${L}: <b>${s.post}/${s.mensal}</b>${s.prog?` (${s.prog} programad${s.prog>1?"os":"o"})`:""} · ${st}</div>`};
   const ids=new Set(byR.map(x=>x.c.id));let cal=PT_DN.map(n=>`<div class="h">${n}</div>`).join("");
   for(const w of ws)for(let i=0;i<7;i++){const d=ptAdd(w,i),ds=ptIso(d),o=ptContaDia(ds,ids),out=d.getMonth()!==PT.mes.getMonth();
     cal+=`<div class="d ${out?"out":""} ${ds===TD?"td":""}"><b>${d.getDate()}</b>${o.a?`<span class="ca">A ${o.a}</span>`:""}${o.v?`<span class="cv">V ${o.v}</span>`:""}</div>`}
-  return`<div class="pt-tw pt-mt"><table><thead><tr><th>Cliente</th>${ws.map((w,i)=>`<th class="${w.getTime()===cm?"cw":""}">Semana ${i+1}<small>${lab(w)}${w.getTime()===cm?" · atual":""}</small></th>`).join("")}<th>Total do mês</th></tr></thead><tbody>
+  return`<div class="pt-tw pt-mt"><table><thead><tr><th>Cliente</th>${ws.map((w,i)=>`<th class="${w.getTime()===cm?"cw":""}">Semana ${i+1}<small>${lab(w)}${w.getTime()===cm?" · atual":""}</small></th>`).join("")}<th>Pacote que fecha no mês</th></tr></thead><tbody>
     ${!vis.length?`<tr><td colspan="${ws.length+2}" class="empty">Nenhum cliente neste filtro.</td></tr>`:vis.map(x=>{const c=x.c;
       return`<tr class="${x.st==="late"?"late":""}"><td><b>${esc(c.nome)}</b><br><span class="pt-resp">${esc(c.resp||"Sem responsável")}</span></td>
         ${ws.map(w=>`<td><button class="pt-wc" data-wk="${ptIso(w)}" title="Abrir a semana ${lab(w)}">${chip(c,"arte",w)}${chip(c,"video",w)}${!c.arte&&!c.video?`<span class="pt-mc fut">sem postagem</span>`:""}</button></td>`).join("")}
-        <td class="pt-tot">${tot(x.ma,"Artes")}${tot(x.mv,"Vídeos")}</td></tr>`}).join("")}</tbody></table></div>
+        <td class="pt-tot"><div class="hint">pacote ${ptCicloTxt(x.ciclo)}</div>${tot(x.ma,"Artes")}${tot(x.mv,"Vídeos")}</td></tr>`}).join("")}</tbody></table></div>
     <div class="pt-legend"><span><i style="background:color-mix(in srgb,#2e9e5b 16%,transparent);border:0"></i>em dia</span><span><i style="background:color-mix(in srgb,#ffb400 22%,transparent);border:0"></i>falta (semana em andamento)</span>
       <span><i style="background:#d93025;border:0"></i>atrasado / não cumprido</span><span><i style="background:var(--surface2);border:0"></i>semana que ainda não chegou</span><span>Clique numa semana para abrir e ticar.</span></div>
     <section class="sec" style="margin-top:18px"><div class="sechead"><h2>Postagens por dia</h2></div><div class="pt-cal">${cal}</div></section>
@@ -379,13 +420,14 @@ function ptResumoTexto(byR){
   L.push(`Artes: ${ptPlural(A.post,"postada","postadas")}${A.prog?` + ${ptPlural(A.prog,"programada","programadas")}`:""} de ${A.meta} (faltam ${A.falta})`);
   L.push(`Vídeos: ${ptPlural(V.post,"postado","postados")}${V.prog?` + ${ptPlural(V.prog,"programado","programados")}`:""} de ${V.meta} (faltam ${V.falta})`);
   const comMeta=byR.filter(x=>x.ma||x.mv),done=comMeta.filter(x=>[x.ma,x.mv].every(s=>!s||s.livre||!s.mensal||s.post>=s.mensal)).length;
-  L.push(`Clientes com o mês completo: ${done} de ${comMeta.length}`);
+  L.push(`Clientes com o pacote completo: ${done} de ${comMeta.length}`);
   const late=byR.filter(x=>x.st==="late");
   L.push("",`*Atrasados agora (${late.length})*`);
   if(late.length)for(const x of late)L.push(`- ${x.c.nome}: ${[x.a,x.v].filter(l=>l&&l.atras).map(l=>ptPlural(l.atras,...PT_NOME[l.tipo])).join(" e ")}`);else L.push("Nenhum cliente atrasado.");
   const fp=byR.map(x=>({x,a:x.ma&&x.ma.aMais<0?-x.ma.aMais:0,v:x.mv&&x.mv.aMais<0?-x.mv.aMais:0})).filter(o=>o.a||o.v).sort((p,q)=>(q.a+q.v)-(p.a+p.v));
-  L.push("",`*Falta produzir no mês (${fp.length} clientes)*`);
-  if(fp.length)for(const o of fp)L.push(`- ${o.x.c.nome}: ${[o.a?ptPlural(o.a,"arte","artes"):"",o.v?ptPlural(o.v,"vídeo","vídeos"):""].filter(Boolean).join(" e ")}`);else L.push("Toda a produção do mês está feita.");
+  L.push("",`*Falta produzir no pacote (${fp.length} clientes)*`);
+  fp.sort((p,q)=>p.x.ciclo.E.localeCompare(q.x.ciclo.E));
+  if(fp.length)for(const o of fp)L.push(`- ${o.x.c.nome} (fecha ${ptDM(o.x.ciclo.E)}): ${[o.a?ptPlural(o.a,"arte","artes"):"",o.v?ptPlural(o.v,"vídeo","vídeos"):""].filter(Boolean).join(" e ")}`);else L.push("Toda a produção dos pacotes está feita.");
   const mm=byR.map(x=>({x,a:x.ma&&x.ma.aMais>0?x.ma.aMais:0,v:x.mv&&x.mv.aMais>0?x.mv.aMais:0})).filter(o=>o.a||o.v);
   if(mm.length){L.push("","*Material a mais*");for(const o of mm)L.push(`- ${o.x.c.nome}: +${[o.a?ptPlural(o.a,"arte","artes"):"",o.v?ptPlural(o.v,"vídeo","vídeos"):""].filter(Boolean).join(" e ")}`)}
   const rs=[...new Set(byR.map(x=>x.c.resp||"Sem responsável"))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
@@ -398,12 +440,15 @@ function ptResumoTexto(byR){
 /* ---------- marcar postado / programar / pronto ---------- */
 const ptRepinta=()=>{if(S.view==="postagens"){const y=window.scrollY;renderPostagens().then(()=>window.scrollTo(0,y))}};
 const ptNomeCli=cid=>S.clients.find(c=>c.id===cid)?.name||"";
-async function ptAddMarca(cid,tipo,dia){const m=await PDB.addMarca({client_id:cid,tipo,dia,autor:PT.eu});PT.marcas.push(m);return m}
+async function ptAddMarca(cid,tipo,dia,pacote){const m=await PDB.addMarca({client_id:cid,tipo,dia,autor:PT.eu,...(pacote?{pacote}:{})});PT.marcas.push(m);PT._pac=null;return m}
 function ptMarcarModal(c,tipo){
   if(!c||!c[tipo])return;
   const wk=PT.wk,cw=wk.getTime()===ptCurMon().getTime(),fut=wk>ptCurMon();
   const sugestao=cw?ptIso(ptAdd(new Date(),1)):ptIso(fut?wk:ptAdd(wk,6));
   const w=modal(`<h2>${esc(c.nome)} · ${tipo==="arte"?"Artes":"Vídeos"}</h2><p class="sub" id="ptMSub" style="margin:-10px 0 12px"></p>
+    <label class="field" style="margin-bottom:10px"><span>Conta para o pacote</span><select class="in" id="ptMPac">${(()=>{const k=ptCicloDoDia(c.venc,sugestao);
+      return`<option value="">Automático (pela data${c.venc?`; vence dia ${c.venc}`:""})</option>`+[-1,0,1].map(n=>ptCicloPorId(c.venc,ptMesSeg(k.id,n))).map(p=>`<option value="${p.id}">Pacote que fecha ${ptDM(p.E)} (${ptCicloTxt(p)})</option>`).join("")})()}</select>
+      <span class="hint" style="font-weight:400">Use quando um post de depois do fechamento é do pacote anterior (ex.: arte de Natal e Ano Novo de quem fecha dia 20).</span></label>
     <button class="btn primary" id="ptMHoje" style="width:100%">Postado hoje</button>
     <fieldset class="pt-grp"><legend>Programar</legend>
       <p class="hint" style="margin:0 0 10px">Coloque a data em que cada post vai ao ar. Programou vários de uma vez? Adicione uma data para cada um. Ele conta na semana da data e fica como programado até o dia chegar.</p>
@@ -415,23 +460,23 @@ function ptMarcarModal(c,tipo){
     r.querySelector("button").onclick=()=>r.remove();$("#ptMDatas",w).appendChild(r)};
   const lista=()=>{const l=ptLinha(c,tipo),de=ptIso(ptAdd(wk,-7)),TD=ptHoje();
     $("#ptMSub",w).textContent=l.livre?"Sem meta: só conta quantos saíram.":l.pre?`O controle deste cliente começa em ${ptDM(l.ini)}.`:`${ptFreq(l)} · ${l.feitos} de ${l.need} marcados neste período`;
-    const ts=ptMarcasDe(c.id,tipo).filter(t=>t.d>=de);
-    $("#ptMLista",w).innerHTML=ts.length?ts.map(t=>`<li><span>${PT_DN[ptDow(ptParse(t.d))]} ${ptDM(t.d)} · ${t.d>TD?`<span class="pg">programado</span>`:`<span class="po">postado</span>`}</span><button class="pt-x" data-rm="${t.id}" title="Apagar">×</button></li>`).join("")
+    PT._pac=null;const ts=ptMarcasDe(c.id,tipo).filter(t=>t.d>=de),pac=ptPacotesDe(c,tipo);
+    $("#ptMLista",w).innerHTML=ts.length?ts.map(t=>`<li><span>${PT_DN[ptDow(ptParse(t.d))]} ${ptDM(t.d)} · ${t.d>TD?`<span class="pg">programado</span>`:`<span class="po">postado</span>`} · <span class="hint">pacote até ${ptDM(ptCicloPorId(c.venc,pac[t.id]).E)}${t.pacote?" (escolhido)":""}</span></span><button class="pt-x" data-rm="${t.id}" title="Apagar">×</button></li>`).join("")
       :`<li><span class="hint">Nada marcado ainda.</span></li>`;
     $("#ptMLista",w).querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{b.disabled=true;
-      try{await PDB.rmMarca(b.dataset.rm);PT.marcas=PT.marcas.filter(x=>x.id!==b.dataset.rm);lista();ptRepinta();toast("Marcação removida.")}
+      try{await PDB.rmMarca(b.dataset.rm);PT.marcas=PT.marcas.filter(x=>x.id!==b.dataset.rm);PT._pac=null;lista();ptRepinta();toast("Marcação removida.")}
       catch(e){console.error(e);toast("Não foi possível remover: "+(e.message||e),7000);b.disabled=false}})};
   linha(sugestao);lista();
   $("#ptMMais",w).onclick=()=>{const ins=[...$("#ptMDatas",w).querySelectorAll('input[type="date"]')],ult=ins.length?ins[ins.length-1].value:"";linha(ult?ptIso(ptAdd(ptParse(ult),1)):ptHoje())};
   $("#ptMFechar",w).onclick=()=>w.remove();
   $("#ptMHoje",w).onclick=async e=>{e.target.disabled=true;
-    try{await ptAddMarca(c.id,tipo,ptHoje());w.remove();ptRepinta();toast(`${c.nome}: ${PT_NOME[tipo][0]} marcado como postado hoje.`)}
+    try{await ptAddMarca(c.id,tipo,ptHoje(),$("#ptMPac",w).value);w.remove();ptRepinta();toast(`${c.nome}: ${PT_NOME[tipo][0]} marcado como postado hoje.`)}
     catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false}};
   $("#ptMProg",w).onclick=async e=>{
     const ds=[...$("#ptMDatas",w).querySelectorAll('input[type="date"]')].map(i=>i.value).filter(v=>/^\d{4}-\d{2}-\d{2}$/.test(v));
     if(!ds.length){toast("Escolha pelo menos uma data.");return}
     e.target.disabled=true;
-    try{for(const d of ds)await ptAddMarca(c.id,tipo,d);
+    try{for(const d of ds)await ptAddMarca(c.id,tipo,d,$("#ptMPac",w).value);
       const TD=ptHoje(),pg=ds.filter(d=>d>TD).length,po=ds.length-pg;w.remove();ptRepinta();
       toast(`${c.nome}: ${[pg?ptPlural(pg,PT_NOME[tipo][0]+" programado",PT_NOME[tipo][1]+" programados"):"",po?ptPlural(po,PT_NOME[tipo][0]+" postado",PT_NOME[tipo][1]+" postados"):""].filter(Boolean).join(" e ")}.`)}
     catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false;ptRepinta()}};
@@ -457,7 +502,7 @@ function ptConfigModal(c,resps){
       <label class="field"><span>Frequência</span><select class="in" id="${p}Per">${[["sem","por semana"],["quinz","a cada 15 dias"],["mes","por mês"]].map(([k,t])=>`<option value="${k}" ${(cfg&&cfg.per||"sem")===k?"selected":""}>${t}</option>`).join("")}</select></label>
       <label class="field"><span>Total no mês</span><input class="in" type="number" min="1" max="99" id="${p}Mes" value="${cfg&&cfg.mensal||""}"></label></div></fieldset>`;
   const w=modal(`<h2>${esc(c.nome)}</h2>
-    <p class="sub" style="margin:-10px 0 12px">${c.padrao?"Meta tirada do pacote do Core. Ajuste e salve.":"Metas de postagem deste cliente."}</p>
+    <p class="sub" style="margin:-10px 0 12px">${c.padrao?"Meta tirada do pacote do Core. Ajuste e salve.":"Metas de postagem deste cliente."} ${c.venc?`Vence dia ${c.venc}: pacote atual ${ptCicloTxt(ptCicloDoDia(c.venc,ptHoje()))}.`:"Sem dia de vencimento na ficha: o pacote segue o mês."}</p>
     <div class="grid2"><label class="field"><span>Responsável</span><input class="in" id="ptResp" list="ptRespList" value="${esc(c.resp)}" placeholder="Vitória, Bruna…"><datalist id="ptRespList">${resps.filter(r=>r!=="Sem responsável").map(r=>`<option value="${esc(r)}">`).join("")}</datalist></label>
       <label class="field"><span>Observação (opcional)</span><input class="in" id="ptObs" value="${esc(c.obs)}" placeholder="Ex.: não postamos, só entregamos"></label></div>
     ${grupo("a",c.arte,false)}${grupo("v",c.video,true)}
