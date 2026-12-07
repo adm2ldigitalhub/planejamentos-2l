@@ -151,7 +151,9 @@ Ao salvar um *Retornar*, o Core cria um lembrete "📞 Ligar para …" na **Goog
 
 Aba **Postagens**, para quem usa Planejamentos. Uma linha por cliente ativo ou em iniciação, com caixinhas de artes e vídeos da semana.
 
-- Ticar a caixinha marca uma postagem feita hoje (ou no domingo, se você estiver olhando uma semana passada). Clicar numa caixinha já ticada desfaz a última.
+- Clicar numa caixinha abre: **Postado hoje** ou **Programar** (uma data por post). Programado aparece tracejado com o dia em que vai ao ar e conta na semana da data. Na mesma janela dá para apagar uma marcação.
+- **Semana / Mês**: a visão do mês mostra cada cliente por semana, o calendário de postagens e um resumo pronto para copiar no WhatsApp.
+- O controle começou em 07/12/2026: antes disso nada conta como atrasado.
 - **Atrasado**: o ritmo da semana ficou para trás, ou sobrou postagem do período anterior (a sobra vira caixinha a mais).
 - **+ pronto**: arte ou vídeo pronto para postar. Ao postar, ele sai do estoque. A tabela "Produção do mês" mostra o que falta produzir.
 - Clique no nome do cliente para ajustar quantidade (por semana, a cada 15 dias ou por mês), total do mês, responsável e observação, ou para tirá-lo do controle.
