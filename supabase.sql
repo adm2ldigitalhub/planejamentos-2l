@@ -443,3 +443,39 @@ create table if not exists clickup_cache (chave text primary key, dados jsonb no
 alter table clickup_cache enable row level security;
 -- quem já tinha Planejamentos ganhou Postagens quando a permissão foi criada
 update team set perms = array_append(perms, 'postagens') where 'planejamentos' = any(perms) and not ('postagens' = any(perms));
+
+-- ===== onboarding: novos segmentos e dados da empresa para a coordenação =====
+alter table clients drop constraint if exists clients_segmento_check;
+alter table clients add constraint clients_segmento_check check (segmento in ('veiculos','oficina','imoveis','consorcio','protecao','outros'));
+
+-- coordenação vê e edita só os dados da empresa (razão social, CNPJ, endereço, representante, financeiro); valores ficam só com o administrador
+create or replace function empresa_campos() returns text[]
+language sql immutable as $$
+  select array['razão social','CNPJ contratante','nome fantasia','endereço','cidade','estado','CEP',
+    'nome do representante legal','CPF do representante legal','e-mail do representante','nome do financeiro','contato do financeiro']
+$$;
+create or replace function empresa_listar() returns table(client_id uuid, data jsonb)
+language sql stable security definer set search_path = public as $$
+  select p.client_id,
+    case when has_perm('contratos') then p.data
+      else coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(p.data) e where e.key = any (empresa_campos())), '{}'::jsonb) end
+  from client_private p
+  where has_perm('contratos') or has_perm('coordenacao')
+$$;
+create or replace function empresa_salvar(cid uuid, patch jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare limpo jsonb; tudo jsonb;
+begin
+  if not (has_perm('contratos') or has_perm('coordenacao')) then raise exception 'sem permissão'; end if;
+  limpo := case when has_perm('contratos') then patch
+    else coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(patch) e where e.key = any (empresa_campos())), '{}'::jsonb) end;
+  insert into client_private (client_id, data) values (cid, limpo)
+  on conflict (client_id) do update set data = client_private.data || excluded.data, updated_at = now()
+  returning data into tudo;
+  return case when has_perm('contratos') then tudo
+    else coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(tudo) e where e.key = any (empresa_campos())), '{}'::jsonb) end;
+end $$;
+revoke all on function empresa_listar() from public, anon;
+revoke all on function empresa_salvar(uuid, jsonb) from public, anon;
+grant execute on function empresa_listar() to authenticated;
+grant execute on function empresa_salvar(uuid, jsonb) to authenticated;

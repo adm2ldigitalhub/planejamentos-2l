@@ -38,7 +38,7 @@ async function renderFormularios(origem){
     ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn primary small" data-cp="${esc(urlForm(g.token))}">Copiar</button></div>`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
   const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
   m.innerHTML=`
-    <button class="back" id="back">‹ ${FR.voltar==="contratos"?"Contratos":"Clientes"}</button>
+    <button class="back" id="back">‹ ${FR.voltar==="contratos"?"Contratos":FR.voltar==="inicio"?"Início":"Clientes"}</button>
     <div class="listhead"><div class="grow"><h1>Formulários e respostas</h1>
       <p class="sub">${counts.novas?`${counts.novas} nova${counts.novas>1?"s":""}`:"Nenhuma nova"}${counts.soltas?` · ${counts.soltas} sem vínculo`:""}</p></div></div>
     <div class="grid2" style="margin-bottom:20px">${linkBox("cliente","Link geral de cliente")}${linkBox("colaborador","Link geral de colaborador")}</div>
@@ -48,7 +48,7 @@ async function renderFormularios(origem){
       :list.map(r=>`<button class="row" data-id="${r.id}"><div><div class="name">${esc(nomeResposta(r))}</div>
         <div class="pkg">${r.tipo==="colaborador"?"Colaborador":"Cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${ligado(r)?"ligado a "+esc(ref(r)):"sem vínculo"}</div></div>
         <div class="rowr">${!r.visto_em?`<span class="pill sent">Nova</span>`:ligado(r)?`<span class="pill">Vista</span>`:`<span class="pill prog">Ligar</span>`}</div></button>`).join("")}</div>`;
-  $("#back").onclick=()=>FR.voltar==="contratos"?renderContratos():renderClients();
+  $("#back").onclick=()=>FR.voltar==="contratos"?renderContratos():FR.voltar==="inicio"?renderInicio():renderClients();
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{FR.filtro=b.dataset.f;renderFormularios()});
   m.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast("Link copiado.")));
   m.querySelectorAll("[data-novo]").forEach(b=>b.onclick=async()=>{try{const f=await store.createLink({tipo:b.dataset.novo,geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),f];renderFormularios()}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}});
@@ -70,6 +70,14 @@ function sugerirCliente(d){
   for(const n of nomes){const c=cs.filter(([,x])=>n.includes(x)||x.includes(n)).sort((a,b)=>b[1].length-a[1].length)[0];if(c)return c[0]}
   return null;
 }
+// depois de ligar a resposta ao cliente: já mostra se o contrato pode ser gerado ou o que falta
+function proximoContrato(cid){
+  const c=S.clients.find(x=>x.id===cid);if(!c||typeof faltaContrato!=="function")return"";
+  const d=docCliente(cid);if(d)return`<p class="hint" style="margin-top:8px">Contrato: <b>${esc(stDoc(d))}</b>.</p>`;
+  const f=faltaContrato(c);
+  return f.length?`<div class="ctfalta" style="margin-top:12px"><p>Para gerar o contrato ainda falta: <b>${esc(f.join(", "))}</b>. Complete na ficha.</p></div>`
+    :`<div class="ctfalta ok" style="margin-top:12px"><p>Tudo pronto para o contrato de ${esc(c.name)}.</p><button class="btn primary small" id="rqGerar">Gerar contrato</button></div>`;
+}
 function respostaModal(r){
   if(!r)return;
   const colab=r.tipo==="colaborador",d=r.dados||{},ligado=r.client_id||r.colaborador_id;
@@ -80,7 +88,7 @@ function respostaModal(r){
   const w=modal(`<h2>${esc(nomeResposta(r))}</h2>
     <p class="sub" style="margin:-10px 0 14px">${colab?"Formulário de colaborador":"Formulário de cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p>
     <div class="d4">${campos.filter(([k])=>d[k]).map(([k,l])=>`<div class="d4row"><code>${esc(l)}</code><span class="v">${esc(d[k])}</span><span></span></div>`).join("")}</div>
-    ${ligado?`<p class="hint" style="margin-top:14px">Os dados já estão na ficha. Se algo veio errado, corrija direto na ficha.</p>`
+    ${ligado?`<p class="hint" style="margin-top:14px">Os dados já estão na ficha. Se algo veio errado, corrija direto na ficha.</p>${!colab&&r.client_id?proximoContrato(r.client_id):""}`
     :`<h3 style="margin-top:18px">Ligar a ${colab?"um colaborador":"um cliente"}</h3>
       ${sug?`<p class="hint" style="margin:4px 0 0">Pelo nome, parece ser <b>${esc(sug.name)}</b>. Confira e clique em ligar.</p>`:""}
       <div class="rowbtns" style="margin-top:8px"><select class="in" id="rqSel" style="flex:1;min-width:200px"><option value="">Escolher ${colab?"colaborador":"cliente"} existente…</option>${opts}</select>
@@ -93,9 +101,11 @@ function respostaModal(r){
   $("#rqOk",w).onclick=fim;w.onclick=e=>{if(e.target===w)fim()};
   const abrir=async()=>{w.remove();if(r.client_id)openFicha(r.client_id);else{await abrirColab(r.colaborador_id)}};
   $("#rqAbrir",w)&&($("#rqAbrir",w).onclick=abrir);
+  $("#rqGerar",w)&&($("#rqGerar",w).onclick=()=>{w.remove();gerarContrato(S.clients.find(c=>c.id===r.client_id))});
   const ligar=async alvo=>{
     if(colab){const c=(CT.colabs||[]).find(x=>x.id===alvo);c.dados={...c.dados,...dadosColabDaResposta(d)};Object.assign(c,await DOCS.salvarColab(c));Object.assign(r,await store.salvarResposta({id:r.id,colaborador_id:alvo}))}
     else{const{["nome da loja"]:_,...p}=d;S.priv[alvo]=await store.mergePrivate(alvo,p);Object.assign(r,await store.salvarResposta({id:r.id,client_id:alvo}))}
+    FR.lista=(FR.lista||[]).map(x=>x.id===r.id?r:x);atualizarAvisos();   // a lista pode ter sido recarregada enquanto o modal estava aberto
     toast("Pronto: os dados foram para a ficha.");w.remove();respostaModal(r);
   };
   $("#rqLigar",w)&&($("#rqLigar",w).onclick=async()=>{const v=$("#rqSel",w).value;if(!v){toast("Escolha na lista.");return}try{await ligar(v)}catch(e){console.error(e);toast("Não foi possível ligar: "+(e.message||e),7000)}});

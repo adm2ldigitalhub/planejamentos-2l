@@ -92,38 +92,45 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 A aba **Clientes** substitui o controle no ClickUp. Cada cliente tem uma ficha com:
 
 - **Pacote e entregáveis**, situação (em iniciação, ativo, em pausa, inativo), dia de vencimento e início. **Em pausa** é quem parou a operação mas ainda não recebeu os acessos e os materiais. **Toda a equipe vê.**
-- **Dados da empresa, representante legal, financeiro e contrato** (valor, forma de pagamento, taxa, fidelidade, observações do comercial). **Só administradores veem.** Isso é bloqueado no próprio banco, não só escondido na tela.
+- **Próximos passos** (administrador e coordenação): o checklist do onboarding no topo da ficha. Pacote → valores e condições → dados da empresa → contrato → ClickUp e equipe. Cada linha tem o botão do que fazer agora. Quando tudo fica pronto, aparece *Mudar para Ativo*. Cliente ativo e completo não mostra o quadro.
+- **Contrato** (só administrador): situação do contrato, o que falta para gerar ou o botão *Gerar contrato*, e *Anexar contrato feito fora*.
+- **Valores e condições** (só administrador) e **Dados da empresa** (administrador e coordenação) ficam fechados, com o que falta no título; clique para abrir. A coordenação vê e corrige só os dados da empresa (razão social, CNPJ, endereço, representante, financeiro), nunca os valores. Isso é bloqueado no próprio banco (funções `empresa_listar` e `empresa_salvar`), não só escondido na tela.
 
 **Acessos:** o administrador (`adm@2ldigitalhub.com`) gerencia tudo em **Ajustes > Gerenciar acessos**: cria o login de cada pessoa com nome, e-mail e senha, e marca o que ela pode usar.
 - **Planejamentos**: monta e envia o planejamento do mês, cadastra cliente e pacote.
 - **Clientes**: aba Clientes, sem valores.
 - **Valores e contratos**: valores, dados do contrato e formulário do cliente.
+- **Coordenação**: página Início, próximos passos, dados da empresa e ClickUp e equipe de cada cliente (sem valores). Marque junto com **Clientes**.
 - **Esteira de posts**.
 - **Administrador**: cria logins e define os acessos.
 
 Ali também dá para trocar a senha de alguém ou excluir o acesso. Cada pessoa troca a própria senha em **Ajustes > Minha senha**. Quem não está na lista não vê nada. O `adm@2ldigitalhub.com` sempre tem tudo, mesmo que alguém mude: rodar o `supabase.sql` de novo devolve.
 
-**Cliente novo:**
-1. **Clientes > Novo cliente**. Ele já entra *em iniciação*, com o vencimento sugerido (começou dia 3, vence dia 10).
-2. Na ficha, escolha o plano e preencha o **Contrato** com o que foi alinhado com o comercial.
-3. Clique em **Gerar link do formulário** e mande para o cliente. Ele preenche os dados da empresa, do representante e do financeiro, e tudo cai direto na ficha. O link vale uma vez só.
-4. Em **Contratos > Gerar contrato**, o Core preenche o modelo com os dados da ficha e baixa o Word (ou o PDF).
-5. Quando assinar, mude a situação para **Ativo**.
+**Cliente novo (onboarding):**
+1. **Novo cliente** (no Início ou em Clientes): nome, segmento, plano e entregáveis. O administrador pode marcar **Adicionar dados do contrato agora** e já colocar valor, vencimento, pagamento e fidelidade. Ele entra *em iniciação*.
+2. Mande para o cliente o **link geral do formulário** (botão *Copiar link do formulário* nos próximos passos). Não precisa gerar link por cliente.
+3. Quando ele responder, a resposta aparece no **Início** e em **Contratos > A fazer**. Clique, confira o cliente sugerido e **ligue**. Os dados vão para a ficha e já aparece **Gerar contrato** (ou o que ainda falta).
+4. Assinaturas, nesta ordem: **testemunha → enviado ao cliente → cliente → 2L** (a 2L fecha o contrato).
+5. A coordenação (ou o administrador) define a equipe e cria a lista em **ClickUp e equipe**.
+6. Com tudo pronto, os próximos passos mostram **Mudar para Ativo**.
+
+**Início:** primeira tela de administrador e coordenação. Números rápidos (ativos, em iniciação, em pausa, planejamentos enviados, CS da rodada), **pendências** que pedem ação (próximo passo de cada cliente em iniciação, respostas para ligar, contratos prontos para gerar ou parados há 5 dias, clientes sem contrato, retornos de CS atrasados, clientes insatisfeitos, planejamentos para enviar) e um balanço da **carga da equipe**, dos **segmentos** e da **saúde no CS**. Cada linha abre o lugar certo.
 
 ## Contratos (assinatura pelo gov.br)
 
-A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign:
+A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign. No topo, **A fazer**: respostas do formulário para ligar e clientes sem contrato, com *Gerar contrato* ou o que falta.
 - **Modelos:** suba uma vez o .docx de cada documento (contrato de cliente, de colaborador, termo de encerramento e comodato), com os campos no formato `${"nome do campo"}`. Para mudar o texto, edite o Word e suba de novo; os documentos antigos ficam com a versão em que foram gerados.
 - **Novo documento:** escolha o tipo e o cliente (ou preencha os dados do colaborador). O Core gera o Word já preenchido e, com o script do Google configurado, o PDF.
-- **Assinatura:** mande o arquivo com a mensagem pronta (botão *Copiar mensagem do WhatsApp*). A pessoa assina em assinador.iti.br com a conta gov.br (prata ou ouro) e devolve o PDF. Suba cada PDF assinado no documento: outra parte → 2L → testemunha. A situação muda sozinha e os parados há 5 dias ou mais ficam marcados.
+- **Assinatura:** mande o arquivo com a mensagem pronta (botão *Copiar mensagem do WhatsApp*). A pessoa assina em assinador.iti.br com a conta gov.br (prata ou ouro) e devolve o PDF. Suba cada PDF assinado no documento, na ordem: testemunha → (marcar como enviado) → cliente ou prestador → 2L. Quando a 2L assina, o documento fica concluído. A situação muda sozinha e os parados há 5 dias ou mais ficam marcados.
 - Os arquivos ficam no bucket privado `contratos` do Supabase. Quando o contrato é concluído, o PDF final também vai para o Drive da conta **adm** (pasta `2L - CONTRATOS / 01 - CLIENTES` ou `02 - COLABORADORES`). Para conferir as assinaturas, use validar.iti.gov.br.
 - O PDF, o arquivo no Drive do adm e o e-mail dos formulários saem do script **Contratos 2L** ([drive/contratos-adm.gs](drive/contratos-adm.gs)), que roda na conta adm. O script **Drive 2L** (conta criativo) só cuida das pastas dos clientes e da Esteira. Nada de contrato passa pela conta criativo.
 
-**Contrato feito fora do sistema** (D4Sign, papel, outro modelo): use *Anexar contrato feito fora* na ficha do cliente, no cadastro do prestador ou na aba Contratos. Escolha em que etapa ele está (ex.: assinado pelo cliente, falta a 2L) e ele continua daqui como os gerados no Core. Com *Ler o contrato*, a função `contrato-ia` lê o PDF e preenche só os campos vazios da ficha (razão social, CNPJ, endereço, representante, valores…). Em qualquer documento dá para **corrigir a etapa** e **excluir**.
+**Contrato feito fora do sistema** (D4Sign, papel, outro modelo): use *Anexar contrato feito fora* na ficha do cliente, no cadastro do prestador ou na aba Contratos. Escolha em que etapa ele está (ex.: assinado pela testemunha e pelo cliente, falta a 2L) e ele continua daqui como os gerados no Core. Com *Ler o contrato*, a função `contrato-ia` lê o PDF e mostra o que veio (razão social, CNPJ, endereço, representante, valores, vencimento…) ao lado do que está na ficha; você marca o que atualizar. Em qualquer documento dá para **corrigir a etapa** e **excluir**.
 
 ## Formulários (cliente, colaborador e link geral)
 
-- **Link pessoal:** na ficha do cliente (*Gerar link do formulário*) ou do colaborador (*Formulário do colaborador*). Vale uma vez e as respostas entram direto na ficha.
+- **Cliente:** use sempre o link geral. A resposta chega sem vínculo e você liga ao cliente (Início, Contratos > A fazer ou Clientes > Respostas recebidas).
+- **Link pessoal de colaborador:** na ficha do colaborador (*Formulário do colaborador*). Vale uma vez e as respostas entram direto no cadastro.
 - **Link geral:** em *Clientes > Respostas recebidas*, um para clientes e outro para colaboradores. Vale para várias pessoas; cada resposta chega "sem vínculo" e você liga ao cliente/colaborador existente ou cria o cadastro com os dados.
 - **Aviso:** as abas Clientes e Equipe mostram quantas respostas novas chegaram. Com o script do Google implantado, chega também um e-mail para o adm@ a cada resposta.
 

@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261208f"></script>
+<script src="config.js?v=20261208g"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -106,6 +106,64 @@ h2{font-size:19px;font-weight:600;margin:0}
 .sechead .count{color:var(--muted);font-size:13px}
 .sechead .count.ok{color:var(--accent);font-weight:600}
 .sechead .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+details.fold>summary{list-style:none;cursor:pointer;margin-bottom:0}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h2::before{content:"›";display:inline-block;width:16px;color:var(--muted);transition:transform .15s}
+details.fold[open]>summary h2::before{transform:rotate(90deg)}
+details.fold[open]>summary{margin-bottom:14px}
+.fstat{font-size:13px;color:var(--accent);font-weight:500}
+.fstat.ok{color:var(--muted);font-weight:400}
+/* próximos passos do onboarding (ficha) */
+.onb{border-color:var(--accent)}
+.onbbar{height:6px;border-radius:99px;background:var(--surface2);overflow:hidden;margin:-4px 0 14px}
+.onbbar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.onbsteps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.onbsteps li{display:flex;align-items:center;gap:12px;padding:9px 6px;border-radius:10px}
+.onbsteps li.now{background:var(--accent-soft)}
+.onbsteps .ic{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:700}
+.onbsteps li.ok .ic{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.onbsteps li.now .ic{border-color:var(--accent)}
+.onbsteps .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.onbsteps .tx small{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.onbsteps li.ok .tx b{font-weight:500;color:var(--muted)}
+/* contrato na ficha */
+.ctfalta{background:var(--surface2);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ctfalta p{margin:0;flex:1;min-width:220px;font-size:14px}
+.ctfalta.ok{background:var(--accent-soft)}
+.ctsteps{list-style:none;display:flex;gap:4px;margin:4px 0 0;padding:0;flex-wrap:wrap}
+.ctsteps li{flex:1;min-width:70px;text-align:center;font-size:12px;color:var(--muted);padding:6px 4px;border-radius:8px;background:var(--surface2)}
+.ctsteps li.ok{background:var(--accent);color:var(--accent-ink)}
+.ctsteps li.now{outline:2px solid var(--accent);color:var(--text)}
+.revlist{display:grid;gap:4px;max-height:55vh;overflow:auto}
+.revrow{display:grid;grid-template-columns:auto 150px 1fr auto 1fr;gap:10px;align-items:center;padding:8px;border-radius:8px;border:1px solid var(--line);font-size:13px}
+.revrow .k{font-weight:600}.revrow .de{color:var(--muted);text-decoration:line-through}.revrow .seta{color:var(--muted)}.revrow .para{font-weight:500}
+@media(max-width:640px){.revrow{grid-template-columns:auto 1fr}.revrow .de,.revrow .seta{display:none}}
+/* início */
+.ini-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+.ini-kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:2px}
+.ini-kpi:hover{border-color:var(--accent)}
+.ini-kpi b{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.ini-kpi span{color:var(--muted);font-size:13px}
+.ini-kpi.hot b{color:var(--accent)}
+.ini-g{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 0 6px;font-weight:600}
+.ini-g:first-of-type{margin-top:0}
+.ini-list{display:grid;gap:6px}
+.ini-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.ini-item>div{flex:1;min-width:0}
+.ini-item:hover{border-color:var(--accent)}
+.ini-item .name{font-weight:600;font-size:14px}.ini-item .pkg{color:var(--muted);font-size:13px}
+.ini-item .seta{color:var(--muted);font-size:20px}
+.ini-item.alerta{border-left:3px solid var(--accent)}
+.ini-item.ok{border-left:3px solid #2e9e5b}
+.ini-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.ini-cols .sec{margin-bottom:0}
+.ini-grp{margin-bottom:14px}.ini-grp>b{display:block;font-size:13px;margin-bottom:4px}
+.ini-bar{display:grid;grid-template-columns:120px 1fr 32px;gap:10px;align-items:center;font-size:13px;padding:3px 0}
+.ini-bar i{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.ini-bar em{display:block;height:100%;background:var(--accent);border-radius:99px}
+.ini-bar small{text-align:right;font-weight:600}
+.ini-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ini-chip{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:4px 10px}
 
 .drop{display:block;border:1.5px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--muted);cursor:pointer;margin-bottom:16px;transition:border-color .15s,background .15s}
 .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
@@ -279,7 +337,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 <body>
 <header class="top"><div class="top-in">
   <div class="brand"><img id="logo" alt="2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
-  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="postagens">Postagens</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
+  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="postagens">Postagens</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
   <div class="month hidden" id="monthBox" aria-label="Mês do planejamento">
     <button id="mPrev" aria-label="Mês anterior">‹</button><strong id="mLabel"></strong><button id="mNext" aria-label="Próximo mês">›</button>
   </div>
@@ -342,6 +400,8 @@ function makeDemoStore(){
     async changePassword(){},
     async listPrivate(){return load().priv},
     async mergePrivate(cid,patch){const db=load();db.priv[cid]={...db.priv[cid],...patch};save(db);return db.priv[cid]},
+    async listEmpresa(){return load().priv},
+    async mergeEmpresa(cid,patch){return this.mergePrivate(cid,patch)},
     async listForms(){return Object.values(load().forms)},
     async createForm(cid){const db=load(),f={token:rid("t"),client_id:cid,created_at:new Date().toISOString(),submitted_at:null};db.forms[f.token]=f;save(db);return f},
     async formInfo(t){const db=load(),f=db.forms[t];return f?{name:db.clients[f.client_id]?.name||f.nome||"",submitted:!!f.submitted_at&&!f.geral,tipo:f.tipo||"cliente",geral:!!f.geral}:null},
@@ -385,6 +445,9 @@ function makeSupaStore(){
     async changePassword(password){const{error}=await sb.auth.updateUser({password});if(error)throw error},
     async listPrivate(){const out={};for(const r of ok(await sb.from("client_private").select("client_id,data")))out[r.client_id]=r.data||{};return out},
     async mergePrivate(cid,patch){return ok(await sb.rpc("merge_private",{cid,patch}))||{}},
+    // coordenação: só os dados da empresa (sem valores)
+    async listEmpresa(){const out={};for(const r of ok(await sb.rpc("empresa_listar"))||[])out[r.client_id]=r.data||{};return out},
+    async mergeEmpresa(cid,patch){return ok(await sb.rpc("empresa_salvar",{cid,patch}))||{}},
     async listForms(){return ok(await sb.from("client_forms").select("*").order("created_at"))},
     async createForm(cid){return ok(await sb.from("client_forms").insert({client_id:cid}).select().single())},
     async formInfo(t){const{data,error}=await sb.rpc("onboarding_info",{t});if(error)return null;return data},
@@ -459,7 +522,7 @@ function status(c){
 }
 function pkgText(c){const p=[];if(c.plan&&c.plan!=="Personalizado")p.push(c.plan);p.push(`${+c.videos||0} vídeos`,`${+c.arts||0} artes`);return p.join(", ")}
 // segmento do cliente: decide a pasta 06 no Drive (só "veiculos" ganha 06.CARROS; "imoveis" ganha 06.IMÓVEIS)
-const SEGMENTOS={veiculos:"Loja de veículos",oficina:"Oficina mecânica",imoveis:"Imobiliária / corretor",outros:"Outros"};
+const SEGMENTOS={veiculos:"Loja de veículos",oficina:"Oficina mecânica",consorcio:"Consórcio",protecao:"Proteção veicular",imoveis:"Imobiliária / corretor",outros:"Outros"};
 const segOpts=v=>Object.entries(SEGMENTOS).map(([k,t])=>`<option value="${k}" ${(v||"outros")===k?"selected":""}>${t}</option>`).join("");
 function pkgChips(c){
   const o=[`<span class="chip">${SEGMENTOS[c.segmento||"outros"]}</span>`];if(c.plan&&c.plan!=="Personalizado")o.push(`<span class="chip">Plano ${esc(c.plan)}</span>`);
@@ -591,12 +654,12 @@ function renderTop(){
   $("#mLabel").textContent=monthLabel(S.month);$("#logo").src=LOGO;
   $("#monthBox").classList.toggle("hidden",!S.loaded||!plan);$("#openSettings").classList.toggle("hidden",!S.loaded);
   // abas só das áreas que o login pode usar; com uma área só, fica o nome dela
-  const areas={plan:can("planejamentos"),clients:canClients(),contracts:can("contratos"),team:can("contratos"),cs:can("cs"),postagens:can("postagens"),esteira:can("esteira")};
+  const areas={inicio:coord(),plan:can("planejamentos"),clients:canClients(),contracts:can("contratos"),team:can("contratos"),cs:can("cs"),postagens:can("postagens"),esteira:can("esteira")};
   const both=S.loaded&&Object.values(areas).filter(Boolean).length>1;
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="cs"?"cs":S.view==="postagens"?"postagens":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
+  const aba=plan?"plan":S.view==="inicio"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="inicio"?"inicio":S.view==="cs"?"cs":S.view==="postagens"?"postagens":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();
 }
@@ -1022,8 +1085,9 @@ function bindMasks(root,fields,onVal){
   });
 }
 
+const coord=()=>S.admin||can("coordenacao");   // administrador ou coordenação: onboarding, equipe e dados da empresa
 async function refreshPrivate(){
-  if(!S.admin)return;
+  if(!S.admin){if(can("coordenacao"))S.priv=await store.listEmpresa();return}
   const[priv,forms]=await Promise.all([store.listPrivate(),store.listForms()]);
   S.priv=priv;S.forms={};for(const f of forms)S.forms[f.client_id]=f;   // fica o link mais recente
 }
@@ -1032,7 +1096,7 @@ function savePriv(cid,k,v){
   (S.privPend[cid]||(S.privPend[cid]={}))[k]=v;
   saveSoon("priv:"+cid,async()=>{
     const patch=S.privPend[cid];S.privPend[cid]={};if(!Object.keys(patch).length)return;
-    try{const d=await store.mergePrivate(cid,patch);S.priv[cid]={...d,...S.privPend[cid]}}
+    try{const d=await(S.admin?store.mergePrivate(cid,patch):store.mergeEmpresa(cid,patch));S.priv[cid]={...d,...S.privPend[cid]}}
     catch(e){S.privPend[cid]={...patch,...S.privPend[cid]};throw e}
   });
 }
@@ -1082,23 +1146,26 @@ function renderClients(){
 
 async function openFicha(id){
   flushTimers();if(S.fichaId!==id)S.unlocked.clear();S.view="ficha";S.fichaId=id;window.scrollTo(0,0);
-  if(S.admin){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
+  if(coord()){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
   if(S.view==="ficha"&&S.fichaId===id)renderFicha();
 }
 function renderFicha(){
   renderTop();$("#layer").innerHTML="";
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c){renderClients();return}
-  const p=S.priv[c.id]||{},f=S.forms[c.id],st=stOf(c),admin=S.admin;
+  const p=S.priv[c.id]||{},st=stOf(c),admin=S.admin,co=coord();
   const opts=Object.keys(PLANS).map(x=>`<option ${c.plan===x?"selected":""}>${x}</option>`).join("");
   const grid=(fields)=>`<div class="grid2">${fields.map(([k,l,o])=>inputHTML(k,l,o,p[k])).join("")}</div>`;
+  const fv=admin?faltaValores(c,p):[],fe=co?faltaEmpresa(p):[];
   const m=$("#main");
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <button class="back" id="back">‹ Todos os clientes</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
-      <p class="sub">${STATUS[st]}${c.due_day?` · vence todo dia ${+c.due_day}`:""}${c.start_date?` · cliente desde ${brDate(c.start_date)}`:""}</p>
+      <p class="sub">${STATUS[st]}${c.segmento&&SEGMENTOS[c.segmento]&&c.segmento!=="outros"?` · ${SEGMENTOS[c.segmento]}`:""}${c.due_day?` · vence todo dia ${+c.due_day}`:""}${c.start_date?` · cliente desde ${brDate(c.start_date)}`:""}</p>
       <div class="pkgline">${pkgChips(c)}</div></div>
       ${live(c)&&can("planejamentos")?`<button class="btn ghost" id="toPlan">Abrir planejamento</button>`:""}</div>
+
+    ${co?`<section class="sec onb" id="onbBox" hidden></section>`:""}
 
     <section class="sec" id="pkgSec" data-lock="pkg">
       <div class="sechead"><h2>Pacote e entregáveis</h2><span class="count">Toda a equipe vê esta parte</span></div>
@@ -1107,71 +1174,71 @@ function renderFicha(){
         <label class="field"><span>Situação</span><select class="in" id="kStatus">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Segmento</span><select class="in" id="kSeg">${segOpts(c.segmento)}</select></label>
         <label class="field"><span>Plano</span><select class="in" id="kPlan">${opts}</select></label>
-        <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Vídeos por mês</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
         <label class="field"><span>Artes por mês</span><input class="in" id="kArt" type="number" min="0" value="${+c.arts||0}"></label>
         <label class="toggle"><span>Tráfego pago</span><input type="checkbox" id="kTraf" ${c.traffic?"checked":""}></label>
         <label class="toggle"><span>Social media</span><input type="checkbox" id="kSoc" ${c.social?"checked":""}></label>
-        ${S.admin?`<label class="toggle"><span>Não pagante (sem cobrança)</span><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}></label>`:""}
+        <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Início do contrato</span><input class="in" id="kStart" type="date" value="${esc(c.start_date||"")}"></label>
+        ${S.admin?`<label class="toggle"><span>Não pagante (sem cobrança)</span><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}></label>`:""}
         ${gEnabled()?`<label class="field"><span>Outros nomes na agenda (opcional)</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
         <label class="field wide"><span>Observações do pacote</span><textarea class="in" id="kNotes" rows="2" placeholder="Ex.: artes só de datas comemorativas, vídeos só edição…">${esc(c.pkg_notes||"")}</textarea></label>
       </div>
       <p class="hint" style="margin-top:12px">O planejamento do mês usa esse pacote. O dia de vencimento é o dia de mandar o planejamento ou o relatório.</p>
     </section>
-    ${admin||can("coordenacao")?`<section class="sec" id="cuFicha"></section>`:""}
+    ${co?`<section class="sec" id="cuFicha"></section>`:""}
 
     ${admin?`
-    <section class="sec">
-      <div class="sechead"><h2>Formulário do cliente</h2><span class="lock">Só administrador</span></div>
-      ${!f?`<p class="hint" style="margin:-4px 0 12px">Gere um link e mande para o cliente preencher os dados da empresa, do representante legal e do financeiro. As respostas aparecem aqui embaixo.</p>
-        <button class="btn primary small" id="newForm">Gerar link do formulário</button>`
-      :f.submitted_at?`<p class="hint" style="margin:-4px 0 12px">O cliente respondeu em ${new Date(f.submitted_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}. Os dados já estão nos campos abaixo.</p>
-        <button class="btn ghost small" id="newForm">Gerar link novo</button>`
-      :`<p class="hint" style="margin:-4px 0 12px">Aguardando o cliente responder. O link funciona uma vez só.</p>
-        <div class="linkbox"><input class="in" readonly value="${esc(formURL(f.token))}" id="formLink"><button class="btn primary small" id="copyForm">Copiar link</button></div>`}
+    <section class="sec" id="ctSec">
+      <div class="sechead"><h2>Contrato</h2><span id="ctStatusCli"></span><span class="lock">Só administrador</span>
+        <div class="right"><button class="btn ghost small" id="anexoCli">Anexar contrato feito fora</button></div></div>
+      <div id="docsCli"></div>
     </section>
 
-    <section class="sec" id="dealSec" data-lock="deal">
-      <div class="sechead"><h2>Contrato</h2><span class="lock">Só administrador</span></div>
+    <details class="sec fold" id="dealSec" data-lock="deal" ${fv.length?"open":""}>
+      <summary class="sechead"><h2>Valores e condições</h2><span class="fstat" data-fs="deal"></span><span class="lock">Só administrador</span></summary>
       <div class="grid2">
         <label class="field"><span>Valor mensal (R$)</span><input class="in" data-p="valor mensal do plano" data-money="1" inputmode="decimal" value="${esc(p["valor mensal do plano"]||"")}" placeholder="1.500,00"></label>
-        <label class="field"><span>Data da assinatura</span><input class="in" type="date" data-p="data da assinatura" value="${esc(p["data da assinatura"]||"")}"></label>
-        <label class="field"><span>Prazo de fidelidade</span><select class="in" data-p="prazo de fidelidade">${optsHTML(D4.fidelidade,p["prazo de fidelidade"])}</select></label>
         <label class="field"><span>Forma de pagamento</span><select class="in" data-p="forma de pagamento">${optsHTML(D4.pagamento,p["forma de pagamento"])}</select></label>
+        <label class="field"><span>Prazo de fidelidade</span><select class="in" data-p="prazo de fidelidade">${optsHTML(D4.fidelidade,p["prazo de fidelidade"])}</select></label>
+        <label class="field"><span>Data da assinatura</span><input class="in" type="date" data-p="data da assinatura" value="${esc(p["data da assinatura"]||"")}"></label>
         <label class="field"><span>Taxa de implementação (R$)</span><input class="in" data-p="valor da taxa de implementação" data-money="1" inputmode="decimal" value="${esc(pv(p,"valor da taxa de implementação"))}"></label>
         <label class="field"><span>Condição da taxa de implementação</span><select class="in" data-p="condição da taxa de implementação">${optsHTML(D4.condicao,pv(p,"condição da taxa de implementação"))}</select></label>
-        <label class="field wide"><span>Observações do comercial</span><textarea class="in" data-p="observações" rows="3" placeholder="Descontos, combinados, prazos especiais…">${esc(p["observações"]||"")}</textarea></label>
+        <label class="field wide"><span>Observações do comercial</span><textarea class="in" data-p="observações" rows="2" placeholder="Descontos, combinados, prazos especiais…">${esc(p["observações"]||"")}</textarea></label>
       </div>
-      <p class="hint" style="margin-top:12px">Mantenha a taxa em 750,00 mesmo quando for dispensada: a dispensa vai na condição.</p>
-    </section>
+      <p class="hint" style="margin-top:12px">Mantenha a taxa em 750,00 mesmo quando for dispensada: a dispensa vai na condição. O dia de vencimento fica no pacote, lá em cima.</p>
+    </details>`:""}
 
-    <section class="sec" id="privSec" data-lock="priv">
-      <div class="sechead"><h2>Dados da empresa</h2><span class="lock">Só administrador</span></div>
+    ${co?`
+    <details class="sec fold" id="privSec" data-lock="priv" ${fe.length&&fe.length<faltaEmpresa({}).length?"open":""}>
+      <summary class="sechead"><h2>Dados da empresa</h2><span class="fstat" data-fs="priv"></span><span class="lock">${admin?"Administrador e coordenação":"Coordenação"}</span></summary>
+      <p class="hint" style="margin:-4px 0 12px">Vêm do formulário que o cliente preenche (link geral) ou do contrato anexado. Se precisar, corrija aqui.</p>
       ${grid(F_EMPRESA)}
       <h3 style="margin:18px 0 10px;font-size:15px">Representante legal</h3>
       ${grid(F_REPR)}
       <h3 style="margin:18px 0 10px;font-size:15px">Financeiro</h3>
       ${grid(F_FIN)}
-    </section>
-
-    <section class="sec">
-      <div class="sechead"><h2>Contratos</h2><span id="ctStatusCli"></span>
-        <div class="right"><button class="btn ghost small" id="anexoCli">Anexar contrato feito fora</button><button class="btn primary small" id="genContract">Gerar contrato</button></div></div>
-      <details><summary class="hint" style="cursor:pointer">Conferir os dados que vão para o contrato <button class="btn ghost small" id="copyAll" style="margin-left:8px">Copiar tudo</button></summary><div id="d4" style="margin-top:10px">${d4HTML(c,p)}</div></details>
-      <div id="docsCli"></div>
-    </section>`:""}
+    </details>`:""}
 
     <div class="foot" style="display:flex;gap:10px;flex-wrap:wrap">${can("clientes")?`<button class="btn danger small" id="delClient">Excluir cliente</button>`:""}</div>`;
   bindFicha(c);
   lockSecs(m,"cli:"+c.id);
+  pintaFold(c);
+  if(co&&typeof fichaOnb==="function")fichaOnb(c);
   if(admin&&typeof fichaContratos==="function")fichaContratos(c);
-  if((admin||can("coordenacao"))&&typeof ptFichaClickup==="function")ptFichaClickup(c);
+  if(co&&typeof ptFichaClickup==="function")ptFichaClickup(c);
+}
+// status no título das partes que abrem e fecham (Valores e condições / Dados da empresa)
+function pintaFold(c){
+  const p=S.priv[c.id]||{};
+  const put=(k,f)=>{const el=$(`[data-fs="${k}"]`);if(!el)return;el.textContent=f.length?`Falta${f.length>1?"m":""}: ${f.slice(0,3).join(", ")}${f.length>3?"…":""}`:"✓ Completo";el.classList.toggle("ok",!f.length)};
+  if(S.admin)put("deal",faltaValores(c,p));
+  if(coord()){const f=faltaEmpresa(p),el=$('[data-fs="priv"]');if(f.length===faltaEmpresa({}).length){if(el){el.textContent="Aguardando o formulário do cliente";el.classList.remove("ok")}}else put("priv",f)}
 }
 function bindFicha(c){
   const m=$("#main"),cid=c.id;
-  const paintD4=()=>{const box=$("#d4");if(box)box.innerHTML=d4HTML(c,S.priv[cid]||{})};
-  const chg=(fn,re)=>()=>{fn();saveClientSoon(c);re?renderFicha():paintD4()};
+  const depois=()=>{pintaFold(c);if(typeof fichaOnb==="function"&&coord())fichaOnb(c);if(S.admin&&typeof fichaContratos==="function")fichaContratos(c)};
+  const chg=(fn,re)=>()=>{fn();saveClientSoon(c);re?renderFicha():depois()};
   $("#back").onclick=renderClients;
   const tp=$("#toPlan");if(tp)tp.onclick=()=>{flushTimers();openClient(cid)};
   $("#kName").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.name=v;saveClientSoon(c);$("h1",m).textContent=v};
@@ -1193,26 +1260,18 @@ function bindFicha(c){
     try{flushTimers();await store.deleteClient(cid);S.clients=S.clients.filter(x=>x.id!==cid);delete S.plans[cid];delete S.priv[cid];renderClients()}
     catch(e){toast("Não foi possível excluir.")}
   };
-  if(!S.admin)return;
-
-  const priv=$("#privSec");
-  bindMasks(priv,F_CLIENT,(k,v)=>{savePriv(cid,k,v);paintD4()});
-  $("#dealSec").querySelectorAll("[data-p]").forEach(el=>{
-    const k=el.dataset.p,set=()=>{savePriv(cid,k,el.value.trim());paintD4()};
+  // botão Editar dentro do título que abre e fecha: abre a parte em vez de fechar
+  m.querySelectorAll("details.fold>summary").forEach(s=>s.addEventListener("click",e=>{if(e.target.closest("button")){e.preventDefault();s.parentElement.open=true}}));
+  if(!coord())return;
+  const priv=$("#privSec");if(priv)bindMasks(priv,F_CLIENT,(k,v)=>{savePriv(cid,k,v);depois()});
+  const deal=$("#dealSec");if(deal)deal.querySelectorAll("[data-p]").forEach(el=>{
+    const k=el.dataset.p,set=()=>{savePriv(cid,k,el.value.trim());depois()};
     el.addEventListener(el.tagName==="SELECT"||el.type==="date"?"change":"input",set);
     if(el.dataset.money)el.addEventListener("blur",()=>{const v=money(el.value);if(v!==el.value){el.value=v;set()}});
   });
-  $("#d4").onclick=e=>{const b=e.target.closest("[data-cp]");if(!b)return;const x=d4Fields(c,S.priv[cid]||{})[+b.dataset.cp];
-    copyText(x.v).then(ok=>{if(ok){b.textContent="Copiado";setTimeout(()=>{b.textContent="Copiar"},1400)}else msgModal(x.v)})};
-  $("#copyAll").onclick=async()=>{const t=d4Fields(c,S.priv[cid]||{}).map(x=>`${x.k}: ${x.v}`).join("\n");if(await copyText(t))toast("Todos os campos copiados.");else msgModal(t)};
-  const nf=$("#newForm");if(nf)nf.onclick=async()=>{
-    if(S.forms[cid]?.submitted_at&&!confirm("Gerar um link novo? O que o cliente mandar de novo substitui os dados atuais."))return;
-    nf.disabled=true;
-    try{const f=await store.createForm(cid);S.forms[cid]=f;renderFicha();if(await copyText(formURL(f.token)))toast("Link copiado. Mande para o cliente.")}
-    catch(e){console.error(e);toast("Não foi possível gerar o link.");nf.disabled=false}
-  };
-  const cf=$("#copyForm");if(cf)cf.onclick=async()=>{const u=$("#formLink").value;if(await copyText(u))toast("Link copiado.");else msgModal(u)};
 }
+// abre uma parte da ficha já em modo de edição (usado pelos "Próximos passos")
+function abrirParte(id){const s=$("#"+id);if(!s)return;if(s.tagName==="DETAILS")s.open=true;const b=s.querySelector(".lockbtn");if(b&&b.textContent==="Editar")b.click();s.scrollIntoView({behavior:"smooth",block:"start"})}
 
 /* ---- formulário que o cliente preenche (abre pelo link, sem login) ---- */
 async function renderPublicForm(token){
@@ -1286,6 +1345,16 @@ function clientModal(c){
       <label class="toggle"><span>Tráfego pago</span><input type="checkbox" id="fTraf" ${c.traffic?"checked":""}></label>
       <label class="toggle"><span>Social media</span><input type="checkbox" id="fSoc" ${c.social?"checked":""}></label>
       <p class="hint">O pacote fica salvo e vale para todos os meses. Só mude se o cliente trocar de plano.</p>
+      ${isNew&&S.admin?`<label class="toggle"><span><b>Adicionar dados do contrato agora</b><br><small class="hint">Valor, pagamento e fidelidade. Dá para fazer depois, na ficha.</small></span><input type="checkbox" id="fCt"></label>
+      <div id="fCtBox" class="hidden"><div class="two">
+        <label class="field"><span>Valor mensal (R$)</span><input class="in" id="fValor" inputmode="decimal" placeholder="1.500,00"></label>
+        <label class="field"><span>Dia de vencimento</span><select class="in" id="fDue">${optsHTML(D4.dias,suggestDue(),"Sem dia definido")}</select></label></div>
+        <label class="field"><span>Forma de pagamento</span><select class="in" id="fPag">${optsHTML(D4.pagamento,"")}</select></label>
+        <div class="two"><label class="field"><span>Prazo de fidelidade</span><select class="in" id="fFid">${optsHTML(D4.fidelidade,"")}</select></label>
+        <label class="field"><span>Taxa de implementação (R$)</span><input class="in" id="fTaxa" inputmode="decimal" value="750,00"></label></div>
+        <label class="field"><span>Condição da taxa</span><select class="in" id="fCond">${optsHTML(D4.condicao,PDEF["condição da taxa de implementação"])}</select></label>
+        <label class="field"><span>Observações do comercial</span><textarea class="in" id="fObs" rows="2" placeholder="Descontos, combinados, prazos especiais…"></textarea></label>
+      </div>`:""}
     </div>
     <div class="foot">${isNew||!can("clientes")?"":`<button class="btn danger" id="fDel">Excluir cliente</button>`}<span class="spacer"></span>
       <button class="btn ghost" id="fCancel">Cancelar</button><button class="btn primary" id="fSave">${isNew?"Cadastrar":"Salvar"}</button></div>`);
@@ -1294,17 +1363,23 @@ function clientModal(c){
   $("#fName",w).addEventListener("input",upd);if($("#fCal",w))$("#fCal",w).addEventListener("input",upd);upd();
   $("#fPlan",w).onchange=e=>{const p=PLANS[e.target.value];if(!p)return;$("#fVid",w).value=p.videos;$("#fArt",w).value=p.arts;$("#fTraf",w).checked=p.traffic;$("#fSoc",w).checked=p.social};
   $("#fCancel",w).onclick=()=>w.remove();
+  const fct=$("#fCt",w);if(fct)fct.onchange=()=>$("#fCtBox",w).classList.toggle("hidden",!fct.checked);
+  w.querySelectorAll("#fValor,#fTaxa").forEach(el=>el.addEventListener("blur",()=>{if(el.value.trim())el.value=money(el.value)}));
   $("#fSave",w).onclick=async()=>{
     const name=upName($("#fName",w).value);if(!name){toast("Coloque o nome do cliente.");$("#fName",w).focus();return}
-    const today=new Date(),fresh=S.view==="clients"?{status:"onboarding",due_day:suggestDue(today),start_date:mkey(today)+"-"+pad(today.getDate())}:{};
+    const comCt=!!fct?.checked;
+    const today=new Date(),fresh=S.view==="clients"||S.view==="inicio"?{status:"onboarding",due_day:comCt?(+$("#fDue",w).value||null):suggestDue(today),start_date:mkey(today)+"-"+pad(today.getDate())}:{};
     const data={...(isNew?fresh:{id:c.id}),name,calendar_name:($("#fCal",w)?.value||c.calendar_name||"").trim(),plan:$("#fPlan",w).value,segmento:$("#fSeg",w).value,
       videos:Math.max(0,+$("#fVid",w).value||0),arts:Math.max(0,+$("#fArt",w).value||0),traffic:$("#fTraf",w).checked,social:$("#fSoc",w).checked};
     const b=$("#fSave",w);b.disabled=true;
     try{
       const saved=await store.saveClient(data);
       const i=S.clients.findIndex(x=>x.id===saved.id);if(i>=0)S.clients[i]=saved;else S.clients.push(saved);
+      if(comCt){const v=id=>$(id,w).value.trim(),patch=Object.fromEntries(Object.entries({"valor mensal do plano":v("#fValor")&&money(v("#fValor")),"forma de pagamento":v("#fPag"),"prazo de fidelidade":v("#fFid"),
+          "valor da taxa de implementação":v("#fTaxa")&&money(v("#fTaxa")),"condição da taxa de implementação":v("#fCond"),"observações":v("#fObs")}).filter(([,x])=>x));
+        if(Object.keys(patch).length)try{S.priv[saved.id]=await store.mergePrivate(saved.id,patch)}catch(e){console.error(e);toast("Cliente cadastrado, mas os dados do contrato não foram salvos. Preencha na ficha.",7000)}}
       w.remove();
-      if(isNew){toast("Cliente cadastrado.");S.view==="clients"?openFicha(saved.id):openClient(saved.id)}else renderEditor();
+      if(isNew){toast("Cliente cadastrado.");S.view==="clients"||S.view==="inicio"?openFicha(saved.id):openClient(saved.id)}else renderEditor();
     }catch(e){console.error(e);toast("Não foi possível salvar o cliente."+(e&&e.message?" ("+e.message+")":""),8000);b.disabled=false}
   };
   const del=$("#fDel",w);
@@ -1644,7 +1719,8 @@ const can=p=>(S.perms||[]).includes(p);
 const canClients=()=>can("clientes")||can("contratos");
 // primeira tela conforme o que o login pode usar
 function home(){
-  if(can("planejamentos")){S.view="list";renderList()}
+  if(coord())renderInicio();
+  else if(can("planejamentos")){S.view="list";renderList()}
   else if(canClients())renderClients();
   else if(can("postagens"))renderPostagens();
   else if(can("cs"))renderCS();
@@ -1657,7 +1733,7 @@ async function loadAll(){
     const[clients,plans,st,perms]=await Promise.all([store.listClients(),store.listPlans(S.month),store.getSettings(),
       store.myPerms().catch(e=>{console.error(e);S.adminErr=true;return["planejamentos","clientes"]})]);
     S.clients=clients;S.plans=plans;S.settings=st||{};S.perms=perms;S.admin=can("contratos");
-    if(S.admin)await refreshPrivate().catch(e=>{console.error(e);S.adminErr=true});
+    if(coord())await refreshPrivate().catch(e=>{console.error(e);if(S.admin)S.adminErr=true});
     S.loaded=true;home();
     if(S.admin&&typeof atualizarAvisos==="function")atualizarAvisos();
   }catch(e){console.error(e);$("#main").innerHTML=`<div class="empty"><strong>Não foi possível carregar os dados</strong>Confira a internet e os dados do config.js. <br><br><button class="btn primary" onclick="loadAll()">Tentar de novo</button></div>`}
@@ -1671,24 +1747,26 @@ $("#mPrev").onclick=()=>changeMonth(-1);
 $("#mNext").onclick=()=>changeMonth(1);
 $("#openSettings").onclick=settingsModal;
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b||b.dataset.tab==="esteira")return;flushTimers();window.scrollTo(0,0);
-  if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
+  if(b.dataset.tab==="inicio")renderInicio();else if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
 brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});
 $("#themeBtn").onclick=()=>{const t=isDark()?"light":"dark";applyTheme(t);try{localStorage.setItem("theme",t)}catch(e){}};
 darkMQ.addEventListener("change",paintThemeBtn);
 let savedTheme="";try{savedTheme=localStorage.getItem("theme")||""}catch(e){}
 applyTheme(savedTheme);
 renderTop();
-(async()=>{
+// começa depois que todos os módulos (contratos, CS, postagens, início…) carregaram
+document.addEventListener("DOMContentLoaded",async()=>{
   if(CFG.SUPABASE_URL&&!window.supabase){$("#main").innerHTML=`<div class="empty"><strong>Não foi possível carregar o Supabase</strong>Confira a internet e recarregue a página.</div>`;return}
   const pub=location.hash.match(/^#cadastro=([\w-]+)$/);
   if(pub)return renderPublicForm(pub[1]);
   if(await store.session())loadAll();else renderLogin();
-})();
+});
 </script>
-<script src="contratos.js?v=20261208f"></script>
-<script src="equipe.js?v=20261208f"></script>
-<script src="formularios.js?v=20261208f"></script>
-<script src="cs.js?v=20261208f"></script>
-<script src="postagens.js?v=20261208f"></script>
+<script src="contratos.js?v=20261208g"></script>
+<script src="equipe.js?v=20261208g"></script>
+<script src="formularios.js?v=20261208g"></script>
+<script src="cs.js?v=20261208g"></script>
+<script src="postagens.js?v=20261208g"></script>
+<script src="inicio.js?v=20261208g"></script>
 </body>
 </html>
