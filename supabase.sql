@@ -437,5 +437,8 @@ drop policy if exists "postagens" on post_marcas;   create policy "postagens" on
 drop policy if exists "postagens" on post_prontos;  create policy "postagens" on post_prontos  for all to authenticated using (has_perm('postagens')) with check (has_perm('postagens'));
 alter table post_clientes add column if not exists clickup_list text, add column if not exists clickup_nome text;   -- lista do ClickUp do cliente
 alter table post_marcas add column if not exists pacote text;   -- pacote escolhido à mão (aaaa-mm do mês em que o ciclo fecha); vazio = pela data
+-- respostas do ClickUp guardadas por alguns minutos (só a função clickup lê e grava)
+create table if not exists clickup_cache (chave text primary key, dados jsonb not null default '{}'::jsonb, em timestamptz not null default now());
+alter table clickup_cache enable row level security;
 -- quem já tinha Planejamentos ganhou Postagens quando a permissão foi criada
 update team set perms = array_append(perms, 'postagens') where 'planejamentos' = any(perms) and not ('postagens' = any(perms));

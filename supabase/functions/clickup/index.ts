@@ -2,6 +2,8 @@
 // Leitura (Postagens): listas e tarefas. Escrita (só administrador, só quando ele aperta "Criar no ClickUp"):
 // cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações do modelo e cria as tarefas do pacote.
 // Nunca apaga nem altera tarefas existentes.
+// Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
+// o resultado fica guardado 5 minutos na tabela clickup_cache (vale para todo mundo) e, se o ClickUp pedir pausa, a função espera e tenta de novo.
 // Segredo necessário: CLICKUP_TOKEN (token pessoal do ClickUp, começa com "pk_"). Quem cadastra é o administrador.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -15,8 +17,20 @@ const json = (b: unknown, status = 200) =>
 const API = "https://api.clickup.com/api/v2";
 const idOk = (x: unknown) => typeof x === "string" && /^\w+$/.test(x);
 
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function lerCache(chave: string, maxMin: number) {
+  const { data } = await sb.from("clickup_cache").select("dados,em").eq("chave", chave).maybeSingle();
+  if (!data || Date.now() - new Date(data.em).getTime() > maxMin * 60000) return null;
+  return data as { dados: any; em: string };
+}
+async function gravarCache(chave: string, dados: unknown) {
+  const em = new Date().toISOString();
+  await sb.from("clickup_cache").upsert({ chave, dados, em });
+  return em;
+}
+
 async function permissoes(req: Request): Promise<string[]> {
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data } = await sb.auth.getUser(jwt);
   const email = (data?.user?.email || "").toLowerCase();
@@ -33,12 +47,18 @@ Deno.serve(async (req) => {
   if (!le) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
   const token = Deno.env.get("CLICKUP_TOKEN");
   if (!token) return json({ semToken: true });
-  const call = async (method: string, path: string, body?: unknown) => {
+  const call = async (method: string, path: string, body?: unknown, tentativa = 0): Promise<any> => {
     const r = await fetch(API + path, {
       method,
       headers: { Authorization: token, ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (r.status === 429 && tentativa < 3) {
+      // o ClickUp diz quando libera (X-RateLimit-Reset, em segundos); espera até lá (no máximo 25 s) e tenta de novo
+      const reset = Number(r.headers.get("X-RateLimit-Reset") || 0) * 1000;
+      await espera(Math.min(25000, Math.max(2000, reset ? reset - Date.now() + 500 : 5000)));
+      return call(method, path, body, tentativa + 1);
+    }
     if (r.status === 401) throw new Error("O token do ClickUp não foi aceito. Gere outro e atualize o segredo CLICKUP_TOKEN.");
     if (r.status === 429) throw new Error("O ClickUp pediu para esperar um pouco (muitas consultas). Tente de novo em 1 minuto.");
     if (!r.ok) throw new Error(`ClickUp respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -67,6 +87,7 @@ Deno.serve(async (req) => {
   try {
     const b = await req.json().catch(() => ({}));
     if (b.acao === "listas") {
+      if (!b.novo) { const c = await lerCache("listas", 10); if (c) return json({ listas: c.dados, em: c.em }); }
       const out: Record<string, string>[] = [];
       const { teams } = await get("/team");
       for (const t of teams || []) {
@@ -77,26 +98,37 @@ Deno.serve(async (req) => {
           for (const l of lists || []) out.push({ id: l.id, nome: l.name, pasta: "", espaco: s.name, equipe: t.name });
         }));
       }
-      return json({ listas: out });
+      const em = await gravarCache("listas", out);
+      return json({ listas: out, em });
     }
     if (b.acao === "tarefas") {
-      const ids = (Array.isArray(b.listas) ? b.listas : []).map(String).filter((x: string) => /^\w+$/.test(x)).slice(0, 60);
+      const ids: string[] = [...new Set((Array.isArray(b.listas) ? b.listas : []).map(String).filter((x: string) => /^\w+$/.test(x)))].slice(0, 200) as string[];
+      if (!ids.length) return json({ tarefas: [] });
+      const filtra = (ts: any[], em: string) => json({ tarefas: ts.filter((t) => ids.includes(t.lista)), em });
+      if (!b.novo) {
+        const c = await lerCache("tarefas", 5);
+        if (c && ids.every((x) => (c.dados.listas || []).includes(x))) return filtra(c.dados.tarefas || [], c.em);
+      }
       const desde = Date.now() - 45 * 864e5;   // abertas + fechadas nos últimos 45 dias
       const tarefas: Record<string, unknown>[] = [];
-      const umaLista = async (id: string) => {
-        for (let page = 0; page < 5; page++) {
-          const { tasks, last_page } = await get(`/list/${id}/task?archived=false&include_closed=true&subtasks=true&page=${page}&date_updated_gt=${desde}`);
-          for (const t of tasks || []) tarefas.push({
-            id: t.id, lista: id, nome: t.name, url: t.url, status: t.status?.status || "", cor: t.status?.color || "", tipo: t.status?.type || "",
-            prazo: t.due_date ? +t.due_date : null, feito: t.date_done ? +t.date_done : t.date_closed ? +t.date_closed : null,
-            responsaveis: (t.assignees || []).map((a: any) => a.username || a.email || ""), tags: (t.tags || []).map((x: any) => x.name),
-            pai: t.parent || null,
-          });
-          if (last_page !== false || (tasks || []).length < 100) break;
+      const { teams } = await get("/team");
+      for (const t of teams || []) {
+        for (let i = 0; i < ids.length; i += 80) {
+          const qs = ids.slice(i, i + 80).map((x) => `list_ids[]=${x}`).join("&");
+          for (let page = 0; page < 40; page++) {
+            const { tasks, last_page } = await get(`/team/${t.id}/task?${qs}&archived=false&include_closed=true&subtasks=true&date_updated_gt=${desde}&page=${page}`);
+            for (const k of tasks || []) tarefas.push({
+              id: k.id, lista: String(k.list?.id || ""), nome: k.name, url: k.url, status: k.status?.status || "", cor: k.status?.color || "", tipo: k.status?.type || "",
+              prazo: k.due_date ? +k.due_date : null, feito: k.date_done ? +k.date_done : k.date_closed ? +k.date_closed : null,
+              responsaveis: (k.assignees || []).map((x: any) => x.username || x.email || ""), tags: (k.tags || []).map((x: any) => x.name),
+              pai: k.parent || null,
+            });
+            if (last_page === true || (tasks || []).length < 100) break;
+          }
         }
-      };
-      for (let i = 0; i < ids.length; i += 8) await Promise.all(ids.slice(i, i + 8).map(umaLista));
-      return json({ tarefas });
+      }
+      const em = await gravarCache("tarefas", { listas: ids, tarefas });
+      return filtra(tarefas, em);
     }
 
     // ---------- onboarding: daqui para baixo só administrador ----------
@@ -152,6 +184,7 @@ Deno.serve(async (req) => {
       if (igual && !b.mesmoAssim) return json({ existe: { id: igual.id, nome: igual.name, url: urlDe(igual.id) } });
 
       const nova = await call("POST", `/folder/${pasta}/list`, { name: nome });
+      await sb.from("clickup_cache").delete().eq("chave", "listas");   // a lista nova tem que aparecer na hora
 
       // visualizações: copia as do modelo (Lista, Quadro, Calendário, Artes, Vídeos…). As que o ClickUp já criou sozinho são ajustadas.
       const campos = (v: any) => {

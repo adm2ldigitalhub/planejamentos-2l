@@ -3,7 +3,7 @@
    produção do mês e resumos por dia e por responsável. Trazido do "Controle de Postagens" da social media.
    Clientes: os ativos e em iniciação do Core. A meta de cada um vem do pacote (artes/vídeos por mês) até alguém configurar.
    Acesso: permissão "postagens". Tabelas: post_clientes, post_marcas, post_prontos.
-   ClickUp: cada cliente pode ser ligado a uma lista; a função "clickup" (só leitura) traz as tarefas. */
+   ClickUp: cada cliente pode ser ligado a uma lista; a função "clickup" traz as tarefas (guardadas 5 min para todos; "Atualizar" busca de novo). */
 
 const PT_INICIO="2026-12-07";   // segunda-feira em que o controle começou (antes disso nada conta como atrasado)
 const PT_DN=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"],PT_MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
@@ -535,8 +535,8 @@ async function ptClickupTarefas(forcar){
   const listas=[...new Set(Object.values(PT.cfg).map(r=>r.clickup_list).filter(Boolean))];
   if(!listas.length){PT.cu.estado=PT.cu.estado==="sem"?"sem":"";PT.cu.tarefas=[];if(forcar)ptRepinta();return}
   PT.cu.estado="carregando";if(forcar)ptRepinta();
-  try{const r=await PDB.clickup({acao:"tarefas",listas});
-    if(r.semToken){PT.cu.estado="sem";PT.cu.tarefas=[]}else{PT.cu.estado="ok";PT.cu.tarefas=r.tarefas||[];PT.cu.em=new Date()}}
+  try{const r=await PDB.clickup({acao:"tarefas",listas,novo:!!forcar});   // sem "novo" a função devolve o que buscou nos últimos 5 min
+    if(r.semToken){PT.cu.estado="sem";PT.cu.tarefas=[]}else{PT.cu.estado="ok";PT.cu.tarefas=r.tarefas||[];PT.cu.em=r.em?new Date(r.em):new Date()}}
   catch(e){console.error(e);PT.cu.estado="erro";PT.cu.erro=e.message||String(e)}
   ptRepinta();
 }
