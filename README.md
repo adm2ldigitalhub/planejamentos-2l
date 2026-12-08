@@ -156,16 +156,17 @@ Ao salvar um *Retornar*, o Core cria um lembrete "📞 Ligar para …" na **Goog
 
 ## Postagens (controle semanal)
 
-Aba **Postagens**, para quem usa Planejamentos. Uma linha por cliente ativo ou em iniciação, com caixinhas de artes e vídeos da semana.
+Aba **Postagens**, para quem usa Planejamentos. Um cartão por cliente ativo ou em iniciação, agrupados em Atrasados, Falta postar e Em dia, com uma barrinha de artes e outra de vídeos (verde postado, listrado programado, vermelho atrasado, cinza falta).
 
-- Clicar numa caixinha abre: **Postado hoje** ou **Programar** (uma data por post). Programado aparece tracejado com o dia em que vai ao ar e conta na semana da data. Na mesma janela dá para apagar uma marcação.
-- **Semana / Mês**: a visão do mês mostra cada cliente por semana, o calendário de postagens e um resumo pronto para copiar no WhatsApp.
-- O controle começou em 07/12/2026: antes disso nada conta como atrasado.
+- **Cliente ligado ao ClickUp conta sozinho** (ninguém precisa ticar): tarefa em *concluído* ou *programado* = postada na data de entrega da tarefa (data futura = programada); *pronto para postar* = pronta. A tag `• arte` / `• vídeo` diz o tipo e a tag do mês (ex.: `dezembro`) diz o pacote. Clicar em Artes, Vídeos ou ClickUp no cartão mostra as tarefas (programadas, postadas na semana, prontas, em produção).
+- **Leitura do ClickUp**: a última leitura fica guardada no navegador, então a aba abre na hora. Enquanto ela está aberta, o Core lê o ClickUp de novo a cada 10 minutos; o botão **Atualizar** lê na hora. No topo aparece "Última atualização HH:MM". **Listas** liga cada cliente a uma lista.
+- Cliente sem lista no ClickUp: clicar em Artes ou Vídeos abre **Postado hoje** ou **Programar** (uma data por post), e **+ pronto** marca o estoque.
+- **Semana / Mês**: a visão do mês mostra cada cliente por semana; o botão **Copiar resumo de (mês)** copia o texto para o WhatsApp.
+- **Produção do pacote** e **Por responsável** ficam recolhidos no fim da página (clique para abrir).
+- O controle começou em 07/12/2026: antes disso nada conta como atrasado, mas a semana mostra quantas saíram.
 - Pacote pelo vencimento do cliente: vence dia 30 (ou sem vencimento) = mês cheio, posta tudo até o fim do mês; vence dia 10 = mês cheio com até 10 dias de folga no mês seguinte; vence dia 20 = ciclo de 21 do mês anterior a 20, com até 7 dias de folga. Post que sai na folga conta para o pacote anterior enquanto ele não estiver completo. Ao marcar, dá para escolher o pacote à mão (ex.: arte de Natal postada 25/12 contando no pacote que fecha 20/12).
 - **Atrasado**: o ritmo da semana ficou para trás, ou sobrou postagem do período anterior (a sobra vira caixinha a mais).
-- **+ pronto**: arte ou vídeo pronto para postar. Ao postar, ele sai do estoque. A tabela "Produção do mês" mostra o que falta produzir.
-- Clique no nome do cliente para ajustar quantidade (por semana, a cada 15 dias ou por mês), total do mês, responsável e observação, ou para tirá-lo do controle.
-- Cliente sem ajuste usa o pacote do Core (artes e vídeos por mês divididos por 4,3) e aparece com "configurar".
+- Clique no nome do cliente (ou na engrenagem) para ajustar quantidade (por semana, a cada 15 dias ou por mês), total do mês, responsável e observação, ou para tirá-lo do controle.
 - Acesso: marque **Postagens** em Ajustes > Acessos.
 - **Onboarding no ClickUp** (administrador e coordenação), na ficha do cliente, seção "ClickUp e equipe":
   - **Quem usa**: administrador, ou quem tem **Clientes** + **Coordenação** marcados em Ajustes > Acessos. Coordenação define a equipe e cria a lista; apagar lista e configurar padrões ficam só com o administrador. Membro comum não vê a seção.
@@ -175,7 +176,7 @@ Aba **Postagens**, para quem usa Planejamentos. Uma linha por cliente ativo ou e
   - **Cliente sem lista**: "Salvar equipe e criar no ClickUp" cria a lista na pasta do modelo e as tarefas ARTE 01… / VIDEO 01… em RAIZ, com tag e responsáveis. "Só salvar equipe" guarda sem mexer no ClickUp. A lista nova entra no fim da pasta: o ClickUp não deixa ordenar por nome pela API, arraste à mão.
   - **Cliente com lista**: mostra "Lista conectada" com o nome. **Salvar equipe** já troca os responsáveis nas tarefas em RAIZ (as em andamento ficam como estão). **Desvincular lista** só solta o cliente da lista (não apaga nada no ClickUp). **Apagar lista no ClickUp** (só administrador) mostra quantas tarefas tem e só apaga se digitar APAGAR. Se a lista sumiu do ClickUp, o Core avisa.
 - Respostas do link geral de cliente sugerem o cliente cadastrado pelo nome da loja; é só conferir e ligar.
-- **ClickUp** (só leitura): o botão **ClickUp** liga cada cliente a uma lista (sugere pelo nome). A linha do cliente mostra tarefas abertas, atrasadas e concluídas na semana; clique para ver a lista.
+- **ClickUp** (só leitura): o botão **Listas** liga cada cliente a uma lista (sugere pelo nome). Cliente sem ajuste usa o pacote do Core (artes e vídeos por mês divididos por 4,3).
   - Uma vez: no ClickUp, foto > Settings > Apps > API Token > Generate. No Supabase, Edge Functions > Secrets, crie `CLICKUP_TOKEN` com esse token. A função `clickup` já está publicada.
 
 ## Rotina do mês

@@ -86,17 +86,65 @@ const PDB=(()=>{
       if(body.acao==="criar"){await new Promise(r=>setTimeout(r,500));if(/existe/i.test(body.nome)&&!body.mesmoAssim)return{existe:{id:"Lold",nome:body.nome,url:"#"}};
         window.__cuoUltimo=body;return{lista:{id:"Lnovo"+Date.now(),nome:body.nome,url:"#"},pasta:"POSTS",views:["Lista","Quadro","Calendário","Artes","Vídeos"],criadas:body.artes+body.videos,total:body.artes+body.videos,avisos:[]}}
       if(body.acao==="listas")return{listas:S.clients.map((c,i)=>({id:"L"+i,nome:c.name,pasta:"Clientes",espaco:"Social media",equipe:"2L"})).concat([{id:"Lx",nome:"Interno",pasta:"",espaco:"Geral",equipe:"2L"}])};
-      const ag=Date.now(),d=864e5;return{tarefas:(body.listas||[]).flatMap(l=>[
-        {id:l+"a",lista:l,nome:"Arte: promoção da semana",url:"#",status:"em produção",cor:"#f9d900",tipo:"custom",prazo:ag-d,feito:null,responsaveis:["Camila Souza","Lucas","Vitória"],tags:["• arte"]},
-        {id:l+"v",lista:l,nome:"VIDEO 01",url:"#",status:"raiz",cor:"#ccc",tipo:"open",prazo:null,feito:null,responsaveis:["Camila Souza","Gabriel","Vitória"],tags:["• vídeo"]},
-        {id:l+"b",lista:l,nome:"Reels: bastidores",url:"#",status:"a fazer",cor:"#d3d3d3",tipo:"open",prazo:ag+2*d,feito:null,responsaveis:[],tags:["vídeo"]},
-        {id:l+"c",lista:l,nome:"Carrossel: dicas",url:"#",status:"postado",cor:"#6bc950",tipo:"closed",prazo:ag-2*d,feito:ag-d,responsaveis:["Bruna"],tags:[]}])}}
+      const ag=Date.now(),d=864e5,mes=PT_MESN[new Date().getMonth()],h=[...String(body.listas)].reduce((a,c)=>a+c.charCodeAt(0),0);
+      await new Promise(r=>setTimeout(r,800));
+      return{em:new Date().toISOString(),tarefas:(body.listas||[]).flatMap((l,i)=>{const n=(h+i)%4,out=[
+        {id:l+"a",lista:l,nome:"ARTE 05",url:"#",status:"em produção",cor:"#f9d900",tipo:"custom",prazo:ag-d,feito:null,responsaveis:["Camila Souza","Lucas","Vitória"],tags:["• arte",mes]},
+        {id:l+"v",lista:l,nome:"VIDEO 03",url:"#",status:"raiz",cor:"#ccc",tipo:"open",prazo:null,feito:null,responsaveis:["Camila Souza","Gabriel","Vitória"],tags:["• vídeo"]},
+        {id:l+"p",lista:l,nome:"ARTE 04 - NATAL",url:"#",status:"pronto para postar",cor:"#1090e0",tipo:"done",prazo:ag+5*d,feito:ag-d,responsaveis:["Bruna"],tags:["• arte",mes]},
+        {id:l+"g",lista:l,nome:"VIDEO 02",url:"#",status:"programado",cor:"#7b68ee",tipo:"done",prazo:ag+2*d,feito:ag-d,responsaveis:["Bruna"],tags:["• vídeo",mes]}];
+        for(let k=0;k<=n;k++)out.push({id:l+"c"+k,lista:l,nome:`ARTE 0${k+1} - POST`,url:"#",status:"concluído",cor:"#6bc950",tipo:"closed",prazo:ag-(2+k*3)*d,feito:ag-(3+k*3)*d,responsaveis:["Bruna"],tags:["• arte",mes]});
+        out.push({id:l+"cv",lista:l,nome:"VIDEO 01",url:"#",status:"concluído",cor:"#6bc950",tipo:"closed",prazo:ag-6*d,feito:ag-7*d,responsaveis:["Bruna"],tags:["• vídeo",mes]});
+        return out})}}
   };
 })();
 async function ptCarregar(){
   const[cfg,m,p,eu]=await Promise.all([PDB.config(),PDB.marcas(),PDB.prontos(),PDB.eu()]);
   PT.cfg=Object.fromEntries(cfg.map(r=>[r.client_id,r]));PT.marcas=m;PT.prontos=p;PT.eu=eu;PT.ok=true;
-  ptClickupTarefas();
+  ptCuLerCache();ptCuMontar();   // mostra na hora o que foi lido do ClickUp da última vez; a atualização vem em segundo plano
+}
+
+/* ---------- ClickUp como fonte das postagens ----------
+   Cliente ligado a uma lista do ClickUp não precisa ticar nada: o Core conta pelas tarefas.
+   concluído ou programado = postado (na data de entrega da tarefa; data futura = programado)
+   pronto para postar = pronto. Tag "• arte" / "• vídeo" diz o tipo; tag do mês (dezembro…) diz o pacote.
+   A última leitura fica guardada no navegador e é atualizada a cada 10 minutos ou no botão Atualizar. */
+const PT_CU_K="pt-cu-cache-v1",PT_CU_MIN=10;
+const PT_MES_TAG=Object.fromEntries(PT_MESN.map((n,i)=>[norm(n),i]));
+const ptCuTipo=t=>{const tg=(t.tags||[]).map(x=>norm(x));if(tg.some(x=>/video/.test(x)))return"video";if(tg.some(x=>/arte/.test(x)))return"arte";
+  const n=norm(t.nome||"");return/^(video|reels?)\b/.test(n)?"video":/^arte\b/.test(n)?"arte":""};
+const ptCuFase=t=>{const s=norm(t.status||"");if(t.tipo==="closed"||/conclu|postad|programad/.test(s))return"post";if(/pronto/.test(s))return"pronto";return""};
+const ptCuPac=(t,dia)=>{for(const x of t.tags||[]){const i=PT_MES_TAG[norm(x).trim()];if(i==null)continue;
+  const r=ptParse(dia);let y=r.getFullYear();const d=i-r.getMonth();if(d>6)y--;else if(d<-6)y++;return`${y}-${pad(i+1)}`}return""};
+const ptCuOn=cid=>!!(PT.cu.tem&&PT.cfg[cid]?.clickup_list);
+function ptCuMontar(){
+  const porLista={};for(const[cid,r]of Object.entries(PT.cfg))if(r.clickup_list)(porLista[r.clickup_list]=porLista[r.clickup_list]||[]).push(cid);
+  const M=[],P=[],TD=ptHoje();
+  for(const t of PT.cu.tarefas||[]){
+    if(t.pai)continue;const cids=porLista[t.lista];if(!cids)continue;
+    const tipo=ptCuTipo(t),f=ptCuFase(t);if(!tipo||!f)continue;
+    const dia=ptIso(new Date(t.prazo||t.feito||Date.now())),pac=ptCuPac(t,dia);
+    for(const cid of cids){
+      if(f==="post")M.push({id:"cu"+t.id,client_id:cid,tipo,dia,pacote:pac||null,cu:t});
+      else{const venc=+S.clients.find(c=>c.id===cid)?.due_day||null;P.push({id:"cu"+t.id,client_id:cid,tipo,mes:pac||ptCicloDoDia(venc,dia>TD?dia:TD).id,cu:t})}
+    }
+  }
+  PT.cuM=M;PT.cuP=P;PT._pac=null;
+}
+function ptCuLerCache(){
+  try{const o=JSON.parse(localStorage.getItem(PT_CU_K)||"null");
+    if(o&&Array.isArray(o.tarefas)){PT.cu.tarefas=o.tarefas;PT.cu.em=new Date(o.em);PT.cu.estado="ok";PT.cu.tem=true;PT.cu.listasLidas=o.listas||[]}}catch(e){}
+}
+function ptCuGravarCache(listas){
+  try{localStorage.setItem(PT_CU_K,JSON.stringify({em:PT.cu.em.toISOString(),listas,tarefas:PT.cu.tarefas.map(t=>({id:t.id,lista:t.lista,nome:t.nome,url:t.url,status:t.status,cor:t.cor,tipo:t.tipo,prazo:t.prazo,feito:t.feito,responsaveis:t.responsaveis,tags:t.tags,pai:t.pai}))}))}
+  catch(e){console.warn("Não deu para guardar o ClickUp no navegador",e)}
+}
+const ptCuListas=()=>[...new Set(Object.values(PT.cfg).map(r=>r.clickup_list).filter(Boolean))];
+const ptCuVelho=()=>{if(!PT.cu.em)return true;if(Date.now()-PT.cu.em.getTime()>PT_CU_MIN*6e4)return true;const ja=new Set(PT.cu.listasLidas||[]);return ptCuListas().some(l=>!ja.has(l))};
+// confere a cada minuto, enquanto a aba Postagens está aberta, se a leitura passou de 10 minutos
+function ptCuAuto(){
+  if(PT.cu.estado!=="sem"&&!PT.cu.busy&&ptCuVelho())ptClickupTarefas(false);
+  if(!PT._iv)PT._iv=setInterval(()=>{if(S.view==="postagens"&&!document.hidden&&!PT.cu.busy&&PT.cu.estado!=="sem"&&ptCuVelho())ptClickupTarefas(false)},6e4);
 }
 
 /* ---------- meta de cada cliente ----------
@@ -111,7 +159,10 @@ function ptClientes(){
     return k&&k.configurado!==false?{...base,arte:k.arte,video:k.video,inicio:k.inicio||PT_INICIO,padrao:false}:base;
   });
 }
-const ptMarcasDe=(cid,tipo)=>PT.marcas.filter(m=>m.client_id===cid&&m.tipo===tipo).map(m=>({...m,d:m.dia})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+// cliente ligado ao ClickUp: as postagens vêm das tarefas; os outros: das marcações feitas aqui
+const ptFonteM=cid=>ptCuOn(cid)?PT.cuM||[]:PT.marcas;
+const ptMarcasDe=(cid,tipo)=>{PT._pac=PT._pac||{};const k="m|"+cid+"|"+tipo;if(PT._pac[k])return PT._pac[k];
+  return PT._pac[k]=ptFonteM(cid).filter(m=>m.client_id===cid&&m.tipo===tipo).map(m=>({...m,d:m.dia})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0)};
 // a que pacote cada postagem conta: o escolhido ao marcar; se ficou no automático, o pacote da data.
 // Na folga logo depois do fechamento (até 7 dias no vence 20, até dia 10 no vence 10), conta para o pacote que fechou se ele ainda não estava completo.
 function ptPacotesDe(c,tipo){
@@ -122,7 +173,9 @@ function ptPacotesDe(c,tipo){
     map[m.id]=id;cont[id]=(cont[id]||0)+1}
   return PT._pac[k]=map;
 }
-const ptProntosDe=(mes,cid,tipo)=>PT.prontos.filter(p=>p.client_id===cid&&p.tipo===tipo&&p.mes===mes);
+const ptProntosDe=(mes,cid,tipo)=>(ptCuOn(cid)?PT.cuP||[]:PT.prontos).filter(p=>p.client_id===cid&&p.tipo===tipo&&p.mes===mes);
+// estoque de prontos: no ClickUp a tarefa sai de "pronto" quando vai para concluído; nas marcações daqui, postar consome um pronto
+const ptEstoque=(cid,prN,prP,mesN,postP)=>ptCuOn(cid)?prN+prP:Math.max(0,Math.max(0,prP-postP)+prN-mesN);
 
 /* ---------- regra da semana (igual ao controle da social media) ---------- */
 // W = segunda-feira da semana olhada. Postagem com data futura = programada (conta na semana da data).
@@ -140,11 +193,11 @@ function ptLinha(c,tipo,W=PT.wk){
   const ciclo=ptCicloDoDia(c.venc,r.day),pac=ptPacotesDe(c,tipo),mId=ciclo.id,pmId=ptMesSeg(mId,-1);
   const mesN=(r.fut||r.cur?tsAll:ts).filter(t=>pac[t.id]===mId).length;
   const prN=ptProntosDe(mId,c.id,tipo).length,prP=ptProntosDe(pmId,c.id,tipo).length;
-  const sobra=Math.max(0,prP-tsAll.filter(t=>pac[t.id]===pmId).length);
-  const estoque=Math.max(0,sobra+prN-mesN);
+  const estoque=ptEstoque(c.id,prN,prP,mesN,tsAll.filter(t=>pac[t.id]===pmId).length);
   const aMais=cfg.mensal?mesN+estoque-cfg.mensal:null;
   const prod={pr:prN,estoque,aMais,mId,ciclo,depois:r.fut?0:tsAll.filter(t=>t.d>wkE).length};
-  if(wkE<ini)return{tipo,pre:true,feitos:0,inWeek:[],inP:[],need:0,prevDef:0,atras:0,faltam:0,boxes:0,st:"ok",mesN,cfg,fut:true,...prod,ini};
+  // antes do início do controle: só mostra o que saiu, sem meta nem atraso
+  if(wkE<ini)return{tipo,pre:true,feitos:inWeek.length,inWeek,inP:inWeek,need:0,prevDef:0,atras:0,faltam:0,boxes:0,st:"ok",mesN,cfg,fut:true,...prod,ini};
   if(cfg.livre)return{tipo,livre:true,feitos:inWeek.length,inWeek,inP:inWeek,st:"ok",faltam:0,atras:0,boxes:0,need:0,prevDef:0,mesN,cfg,fut:r.fut,...prod};
   const min=Math.max(1,+cfg.min||1),max=Math.max(min,+cfg.max||min),per=cfg.per||"sem";
   // "por mês" segue o pacote do cliente (vencimento), não o mês do calendário
@@ -167,7 +220,7 @@ function ptMesStat(c,tipo,id){
   const ciclo=ptCicloPorId(c.venc,id),pv=ptMesSeg(id,-1),pac=ptPacotesDe(c,tipo),ts=ptMarcasDe(c.id,tipo);
   const inM=ts.filter(t=>pac[t.id]===id),post=inM.length,prog=inM.filter(t=>t.d>ptHoje()).length,postP=ts.filter(t=>pac[t.id]===pv).length;
   const prN=ptProntosDe(id,c.id,tipo).length,prP=ptProntosDe(pv,c.id,tipo).length;
-  const estoque=Math.max(0,Math.max(0,prP-postP)+prN-post),mensal=cfg.livre?null:(cfg.mensal||null);
+  const estoque=ptEstoque(c.id,prN,prP,post,postP),mensal=cfg.livre?null:(cfg.mensal||null);
   return{tipo,post,prog,estoque,mensal,pr:prN,aMais:mensal?post+estoque-mensal:null,falta:mensal?Math.max(0,mensal-post):0,livre:!!cfg.livre,ciclo};
 }
 const ptSemanasDoMes=m=>{const last=new Date(m.getFullYear(),m.getMonth()+1,0),out=[];for(let w=ptMonday(m);w<=last;w=ptAdd(w,7))out.push(w);return out};
@@ -251,126 +304,195 @@ function ptEstilo(){if($("#pt-style"))return;const st=document.createElement("st
     .pt-ln:before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--muted)}}
   @media(max-width:420px){.pt-row{grid-template-areas:"nm av" "ar ar" "vi vi"}}`;document.head.appendChild(st)}
 
-function ptCelula(cid,l,tipo){
-  const rot=tipo==="arte"?"Artes":"Vídeos";
-  if(!l)return`<div class="pt-ln ${tipo}" data-l="${rot}"><span class="pt-none">Não tem</span></div>`;
-  if(l.pre)return`<div class="pt-ln ${tipo}" data-l="${rot}"><span class="pt-none">Controle começa em ${ptDM(l.ini)}</span></div>`;
-  let b="";const TD=ptHoje();
-  if(l.livre)b=`<span class="pt-more">${l.feitos} na semana</span><button class="pt-t plus" data-c="${cid}" data-t="${tipo}" data-a="1" title="Marcar ou programar ${PT_NOME[tipo][0]}">+</button>`;
-  else{const sorted=l.inP.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
-    for(let i=0;i<l.boxes;i++){const on=i<l.feitos,tk=on?sorted[i]:null,pg=tk&&tk.d>TD;
-      const cls=on?(pg?"prog":"on"):i>=l.need?"opt":i<l.feitos+l.atras?"lt":"";
-      const tt=tk?`${pg?"Programado para":"Postado em"} ${ptDM(tk.d)}`:"Marcar como postado ou programar";
-      b+=`<button class="pt-t ${cls}" data-c="${cid}" data-t="${tipo}" data-a="1" title="${tt}" aria-label="${PT_NOME[tipo][0]}: ${tt}">${pg?ptParse(tk.d).getDate():"✓"}</button>`}
-    if(l.feitos>l.boxes)b+=`<span class="pt-more">+${l.feitos-l.boxes}</span>`;
-    if(l.feitos>=l.boxes)b+=`<button class="pt-t plus" data-c="${cid}" data-t="${tipo}" data-a="1" title="Marcar ${PT_NOME[tipo][0]} extra">+</button>`}
-  let m=ptFreq(l);if(l.cfg.mensal)m+=` · pacote ${l.mesN}/${l.cfg.mensal} até ${ptDM(l.ciclo.E)}`;
-  if(l.depois)m+=` · ${l.depois} programado${l.depois>1?"s":""} p/ depois`;
-  if(l.prevDef)m+=` · <b>+${l.prevDef} ${l.per==="mes"?"do mês passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}</b>`;
-  let pr=`<span class="pt-stk ${l.estoque?"has":l.faltam?"nada":""}">${l.estoque} ${l.estoque===1?"pronto":"prontos"}</span>`;
-  pr+=`<button class="pt-mb" data-p="add" data-c="${cid}" data-t="${tipo}" data-m="${l.mId}" title="Marcar ${PT_NOME[tipo][0]} pronto">+ pronto</button>`+(l.pr?`<button class="pt-mb" data-p="rm" data-c="${cid}" data-t="${tipo}" data-m="${l.mId}" title="Desfazer o último pronto">−</button>`:"");
-  if(l.aMais!=null)pr+=l.aMais>0?`<span class="pt-mais">+${l.aMais} a mais no pacote</span>`:l.aMais<0?`<span class="pt-falta">falta produzir ${-l.aMais}</span>`:`<span class="pt-ok2">pacote produzido</span>`;
-  return`<div class="pt-ln ${tipo}" data-l="${rot}"><div class="pt-bx">${b}</div><span class="pt-meta">${m}</span><div class="pt-pr">${pr}</div></div>`;
+function ptEstilo2(){if($("#pt-style2"))return;const st=document.createElement("style");st.id="pt-style2";st.textContent=`
+  .pt-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+  .pt-top .grow{flex:1}
+  .pt-nav{display:inline-flex;align-items:center;gap:4px}.pt-nav b{font-size:16px;padding:0 6px;white-space:nowrap;min-width:150px;text-align:center}
+  .pt-upd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted)}.pt-upd b{color:var(--text)}.pt-upd .r{color:#d93025;font-weight:600}
+  .pt-spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ptgira .8s linear infinite;margin-right:6px;vertical-align:-2px}
+  @keyframes ptgira{to{transform:rotate(360deg)}}
+  .pt-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}@media(max-width:760px){.pt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .pt-k{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:10px 14px;text-align:left;color:var(--text);font:inherit}
+  .pt-k .n{font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.pt-k .n small{font-size:14px;font-weight:600;color:var(--muted)}
+  .pt-k .l{font-size:13px;color:var(--muted)}.pt-k.r .n{color:#d93025}.pt-k.g .n{color:#2e9e5b}
+  button.pt-k{cursor:pointer}button.pt-k:hover{border-color:var(--text)}button.pt-k[aria-pressed="true"]{border:2px solid #d93025;padding:9px 13px}
+  .pt-fl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+  .pt-fl select.in{height:38px;width:auto;max-width:240px}.pt-fl .search{max-width:220px;height:38px;margin-left:auto}
+  .pt-gh{display:flex;align-items:center;gap:8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:18px 0 8px}
+  .pt-gh span{background:var(--surface2);border-radius:999px;padding:1px 8px;color:var(--text)}.pt-gh.late{color:#d93025}
+  .pt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+  .pt-card{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+  .pt-card.late{border-left:4px solid #d93025}.pt-card.pend{border-left:4px solid #ffb400}.pt-card.ok{border-left:4px solid #2e9e5b}
+  .pt-ch{display:flex;align-items:flex-start;gap:8px}.pt-ch .cn{flex:1;min-width:0;font-weight:700;font-size:15px;background:none;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pt-ch .cn:hover{text-decoration:underline}
+  .pt-cm{font-size:12px;color:var(--muted);margin-top:-6px;display:flex;flex-wrap:wrap;gap:2px 8px}.pt-cm .r{color:#d93025;font-weight:700}
+  .pt-ln2{display:flex;flex-direction:column;gap:2px}
+  .pt-lb{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:10px;width:100%;background:none;border:0;padding:4px 6px;margin:0 -6px;border-radius:8px;cursor:pointer;color:var(--text);font:inherit;text-align:left}
+  .pt-lb:hover{background:var(--surface2)}.pt-lb .t{font-size:13px;font-weight:700;color:var(--muted)}
+  .pt-lb .q{font-weight:800;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}.pt-lb .q small{font-size:12px;color:var(--muted);font-weight:600}
+  .pt-bar2{display:flex;gap:3px;min-width:0}.pt-bar2 i{flex:1;max-width:28px;height:10px;border-radius:3px;background:color-mix(in srgb,var(--text) 12%,transparent)}
+  .pt-bar2 i.on{background:#2e9e5b}.pt-bar2 i.pg{background:repeating-linear-gradient(45deg,#0a5cff 0 3px,color-mix(in srgb,#0a5cff 35%,transparent) 3px 6px)}
+  .pt-bar2 i.lt{background:#d93025}.pt-bar2 i.opt{background:transparent;outline:1px dashed color-mix(in srgb,var(--text) 30%,transparent);outline-offset:-1px}
+  .pt-sub{font-size:12px;color:var(--muted);padding-left:62px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.pt-sub .r{color:#d93025;font-weight:700}.pt-sub .b{color:#0a5cff;font-weight:600}.pt-sub .g{color:#2e9e5b;font-weight:600}
+  .pt-cf{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}.pt-cf .r{color:#d93025;font-weight:700}
+  .pt-cf .sp{flex:1}
+  .pt-lk{background:none;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;color:var(--text);cursor:pointer}.pt-lk:hover{border-color:var(--text)}
+  .pt-ic{background:none;border:0;color:var(--muted);cursor:pointer;font-size:15px;padding:0 2px;line-height:1}.pt-ic:hover{color:var(--text)}
+  .pt-det{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-top:14px}
+  .pt-det>summary{cursor:pointer;padding:12px 14px;display:flex;align-items:center;gap:10px;list-style:none;flex-wrap:wrap}.pt-det>summary::-webkit-details-marker{display:none}
+  .pt-det>summary:before{content:"▸";color:var(--muted)}.pt-det[open]>summary:before{content:"▾"}
+  .pt-det>summary b{font-size:15px}.pt-det>summary span{font-size:13px;color:var(--muted)}.pt-det>summary .r{color:#d93025;font-weight:700}
+  .pt-det>.in2{padding:0 14px 14px}
+  .pt-note{font-size:12px;color:var(--muted);margin-top:12px}
+  .pt-tm h3{margin:16px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .pt-tm ul{list-style:none;margin:0;padding:0}.pt-tm li{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .pt-tm li a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pt-tm li .d{font-size:12px;color:var(--muted);white-space:nowrap}.pt-tm li .d.r{color:#d93025;font-weight:700}
+  .pt-tm .dot{width:9px;height:9px;border-radius:50%;flex:none}`;document.head.appendChild(st)}
+
+/* ---------- cartões ---------- */
+function ptBarra(l){   // um tracinho por postagem: verde postada, listrado programada, vermelho atrasada, cinza falta, tracejado extra
+  const TD=ptHoje(),s=l.inP.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0),n=Math.min(14,Math.max(l.boxes,l.feitos));let h="";
+  for(let i=0;i<n;i++){const on=i<l.feitos,tk=on?s[i]:null;h+=`<i class="${on?(tk&&tk.d>TD?"pg":"on"):i>=l.need?"opt":i<l.feitos+l.atras?"lt":""}"></i>`}
+  return h;
 }
-function ptAviso(x){if(x.st==="zero")return`<span class="pt-pill zero">Sem postagem</span>`;if(x.st==="pre")return`<span class="pt-pill zero">Ainda não começou</span>`;
-  const ls=[x.a,x.v].filter(Boolean),np=ls.filter(l=>l.faltam>l.estoque),npT=np.length?`<span class="pt-np">Sem material pronto: ${np.map(l=>ptPlural(l.faltam-l.estoque,...PT_NOME[l.tipo])).join(" e ")}</span>`:"";
-  if(x.st==="late")return`<span class="pt-pill late">Atrasado: ${ls.filter(l=>l.atras).map(l=>ptPlural(l.atras,...PT_NOME[l.tipo])).join(" e ")}</span>`+npT;
-  if(x.st==="pend")return`<span class="pt-pill pend">Falta: ${ls.filter(l=>l.faltam).map(l=>ptPlural(l.faltam,...PT_NOME[l.tipo])).join(" e ")}</span>`+npT;
-  return`<span class="pt-pill ok">Em dia ✓</span>`}
+function ptLinhaCard(c,l,cu){
+  if(!l)return"";
+  const TD=ptHoje(),a=l.tipo==="arte",rot=a?"Artes":"Vídeos",o=a?"a":"o";
+  const at=cu?`data-cu="${c.id}" data-t="${l.tipo}" title="Ver as tarefas de ${PT_NOME[l.tipo][1]} no ClickUp"`:`data-a="1" data-c="${c.id}" data-t="${l.tipo}" title="Marcar postado ou programar"`;
+  let q,bar="";const sub=[];
+  const past=ptIso(ptAdd(PT.wk,6))<TD;
+  if(l.pre){q=String(l.feitos)}
+  else if(l.livre){q=String(l.feitos);sub.push("sem meta, só conta")}
+  else{
+    q=`${l.feitos}<small>/${l.need}</small>`;bar=ptBarra(l);
+    if(l.per!=="sem")sub.push(l.per==="mes"?"meta do pacote":"meta da quinzena");
+    if(l.atras)sub.push(`<span class="r">${l.atras} atrasad${o}${l.atras>1?"s":""}</span>`);
+    if(l.prevDef)sub.push(`inclui ${l.prevDef} que sobr${l.prevDef>1?"aram":"ou"} ${l.per==="mes"?"do pacote passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}`);
+  }
+  const pg=l.inWeek.filter(t=>t.d>TD).length;if(pg)sub.push(`<span class="b">${pg} programad${o}${pg>1?"s":""}</span>`);
+  if(l.depois&&!past)sub.push(`${l.depois} p/ depois`);
+  if(l.estoque&&!past)sub.push(`<span class="g">${l.estoque} pront${o}${l.estoque>1?"s":""}</span>`);
+  if(!cu&&!l.pre)sub.push(`<button class="pt-mb" data-p="add" data-c="${c.id}" data-t="${l.tipo}" data-m="${l.mId}" title="Marcar ${PT_NOME[l.tipo][0]} pronto">+ pronto</button>`+(l.pr?`<button class="pt-mb" data-p="rm" data-c="${c.id}" data-t="${l.tipo}" data-m="${l.mId}" title="Desfazer o último pronto">−</button>`:""));
+  return`<div class="pt-ln2"><button class="pt-lb" ${at}><span class="t">${rot}</span><span class="pt-bar2">${bar}</span><span class="q">${q}</span></button>${sub.length?`<div class="pt-sub">${sub.join(" · ").replace(/ · (<button)/,"$1")}</div>`:""}</div>`;
+}
+function ptPill(x){
+  if(x.st==="late"){const n=[x.a,x.v].reduce((t,l)=>t+(l?l.atras:0),0);return`<span class="pt-pill late">${n} atrasad${n>1?"as":"a"}</span>`}
+  if(x.st==="pend"){const n=[x.a,x.v].reduce((t,l)=>t+(l?l.faltam:0),0);return`<span class="pt-pill pend">Falta${n>1?"m":""} ${n}</span>`}
+  if(x.st==="ok")return`<span class="pt-pill ok">Em dia ✓</span>`;
+  return"";
+}
+function ptCard(x){
+  const c=x.c,cu=ptCuOn(c.id),TD=ptHoje(),k=x.ciclo;
+  const fp=(x.ma&&x.ma.falta||0)+(x.mv&&x.mv.falta||0),dias=ptDias(TD,k.E),perto=fp>0&&dias>=0&&dias<=7;
+  const meta=[`<span>${esc(c.resp||"Sem responsável")}</span>`,c.oculto?"<span>fora do controle</span>":"",c.obs?`<span title="${esc(c.obs)}">${esc(c.obs.length>40?c.obs.slice(0,38)+"…":c.obs)}</span>`:""].filter(Boolean).join("·");
+  const pac=(s,t)=>!s||s.livre||!s.mensal?"":`${PT_NOME[t][1]} ${s.post}/${s.mensal}${s.aMais<0?` <span class="r">falta produzir ${-s.aMais}</span>`:s.aMais>0?` <span style="color:#2e9e5b;font-weight:700">+${s.aMais}</span>`:""}`;
+  const pk=[pac(x.ma,"arte"),pac(x.mv,"video")].filter(Boolean).join(" · ");
+  return`<article class="pt-card ${x.st}">
+    <div class="pt-ch"><button class="cn" data-e="${c.id}" title="${esc(c.nome)}: metas, responsável e observação">${esc(c.nome)}</button>${ptPill(x)}</div>
+    <div class="pt-cm">${meta}</div>
+    ${ptLinhaCard(c,x.a,cu)}${ptLinhaCard(c,x.v,cu)}
+    ${!x.a&&!x.v?`<div class="pt-sub" style="padding:0">Sem artes nem vídeos no pacote.</div>`:""}
+    <div class="pt-cf">${pk?`<span>Pacote até ${ptDM(k.E)}${perto?` <span class="r">(${dias===0?"fecha hoje":dias===1?"fecha amanhã":`fecha em ${dias} dias`})</span>`:""}: ${pk}</span>`:`<span>Pacote até ${ptDM(k.E)}</span>`}
+      <span class="sp"></span>${cu?`<button class="pt-lk" data-cu="${c.id}" title="Tarefas no ClickUp">ClickUp</button>`:""}<button class="pt-ic" data-e="${c.id}" title="Configurar metas" aria-label="Configurar ${esc(c.nome)}">⚙</button></div>
+  </article>`;
+}
+
 function ptPrazoTxt(k,TD){const d=ptDias(TD,k.E);
   return`${ptCicloTxt(k)}${d>=0?` <span class="${d<=5?"pt-red":"hint"}">(${d===0?"fecha hoje":d===1?"fecha amanhã":`faltam ${d} dias`})</span>`:k.folga&&TD<=k.limite?` <span class="pt-red">(fechou; folga até ${ptDM(k.limite)})</span>`:` <span class="hint">(fechado)</span>`}`}
-// pacotes que fecham nos próximos 7 dias (ou estão na folga) e ainda têm postagem faltando
-function ptFechandoHTML(xs,TD){
-  const ls=xs.filter(x=>{const f=(x.ma?x.ma.falta:0)+(x.mv?x.mv.falta:0);return f>0&&TD>=x.ciclo.S&&ptDias(TD,x.ciclo.E)<=7&&TD<=x.ciclo.limite})
-    .sort((a,b)=>a.ciclo.E.localeCompare(b.ciclo.E));
-  if(!ls.length)return"";
-  return`<div class="pt-alert" style="background:color-mix(in srgb,#ffb400 18%,transparent)"><b>Pacotes fechando com postagem faltando:</b> ${ls.map(x=>`${esc(x.c.nome)} (fecha ${ptDM(x.ciclo.E)}: ${[x.ma&&x.ma.falta?ptPlural(x.ma.falta,"arte","artes"):"",x.mv&&x.mv.falta?ptPlural(x.mv.falta,"vídeo","vídeos"):""].filter(Boolean).join(" e ")})`).join(" · ")}</div>`}
-const ptContaDia=(d,ids)=>{let a=0,v=0;for(const m of PT.marcas)if(m.dia===d&&(!ids||ids.has(m.client_id)))m.tipo==="arte"?a++:v++;return{a,v}};
+
+/* ---------- ClickUp: status da leitura ---------- */
+function ptUpdHTML(){
+  const lig=ptCuListas().length,s=PT.cu.estado,em=PT.cu.em;
+  if(!lig)return`<button class="btn ghost small" id="ptCU" title="Escolher a lista do ClickUp de cada cliente">Ligar ao ClickUp</button>`;
+  if(s==="sem")return`<span>ClickUp não conectado (falta o token)</span><button class="btn ghost small" id="ptCU">ClickUp</button>`;
+  const hh=em?`${ptIso(em)!==ptHoje()?ptDM(ptIso(em))+" ":""}${pad(em.getHours())}:${pad(em.getMinutes())}`:"";
+  const t=PT.cu.busy?`<span><span class="pt-spin"></span>Atualizando o ClickUp…${hh?` (mostrando ${hh})`:""}</span>`
+    :PT.cu.erro?`<span><span class="r" title="${esc(PT.cu.erro)}">ClickUp não respondeu.</span>${hh?` Mostrando a leitura de ${hh}`:""}</span>`
+    :hh?`<span title="O Core lê o ClickUp sozinho a cada ${PT_CU_MIN} minutos enquanto esta aba está aberta">Última atualização <b>${hh}</b></span>`:`<span>Ainda não leu o ClickUp</span>`;
+  return`${t}<button class="btn ghost small" id="ptAtualizar" ${PT.cu.busy?"disabled":""}>Atualizar</button><button class="btn ghost small" id="ptCU" title="Escolher a lista do ClickUp de cada cliente">Listas</button>`;
+}
+function ptBindUpd(){
+  const a=$("#ptAtualizar");if(a)a.onclick=()=>ptClickupTarefas(true);
+  const l=$("#ptCU");if(l)l.onclick=()=>ptLigarModal(ptClientes());
+}
+function ptPintaUpd(){const u=$("#ptUpd");if(u&&S.view==="postagens"){u.innerHTML=ptUpdHTML();ptBindUpd()}}
+// atualização em segundo plano: não fecha janela aberta nem tira o foco da busca
+function ptRepintaSuave(){
+  if(S.view!=="postagens")return;
+  if(($("#layer")&&$("#layer").children.length)||document.activeElement?.id==="ptBusca"){ptPintaUpd();return}
+  ptRepinta();
+}
 
 async function renderPostagens(){
-  flushTimers();S.view="postagens";S.fichaId=null;renderTop();$("#layer").innerHTML="";ptEstilo();PT._pac=null;
+  flushTimers();S.view="postagens";S.fichaId=null;renderTop();$("#layer").innerHTML="";ptEstilo();ptEstilo2();PT._pac=null;
   const m=$("#main");if(!PT.wk)PT.wk=ptStartMon();if(!PT.mes){const t=ptAdd(PT.wk,3);PT.mes=new Date(t.getFullYear(),t.getMonth(),1)}
   if(!PT.ok){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await ptCarregar()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar as postagens</strong>${esc(e.message||"")}</div>`;return}}
   if(S.view!=="postagens")return;
+  ptCuAuto();
   const isM=PT.modo==="mes",W0=isM?ptSemanaRefDoMes():PT.wk,wk=PT.wk,cw=wk.getTime()===ptCurMon().getTime(),end=ptAdd(wk,6);
   const todos=ptClientes(),clientes=todos.filter(c=>PT.ocultos||!c.oculto);
   const mS=isM?ptIso(PT.mes):ptRef().day.slice(0,8)+"01",mD=ptParse(mS);
   // visão Mês: o pacote que fecha no mês escolhido; visão Semana: o pacote em andamento na semana
   const xs=clientes.map(c=>{const x=ptCliente(c,W0),id=isM?mS.slice(0,7):ptCicloDoDia(c.venc,ptRef().day).id;x.ma=ptMesStat(c,"arte",id);x.mv=ptMesStat(c,"video",id);x.ciclo=ptCicloPorId(c.venc,id);return x});
-  let fa=0,fv=0,at=0,cl=0,ok=0,pk=0,pg=0;const TD=ptHoje();
-  for(const x of xs){
-    if(isM){if(x.ma)fa+=x.ma.falta;if(x.mv)fv+=x.mv.falta;for(const s of[x.ma,x.mv])if(s){ok+=s.post-s.prog;pg+=s.prog}}
-    else{if(x.a)fa+=x.a.faltam;if(x.v)fv+=x.v.faltam;for(const l of[x.a,x.v])if(l)for(const t of l.inWeek)t.d>TD?pg++:ok++}
-    at+=(x.a?x.a.atras:0)+(x.v?x.v.atras:0);if(x.st==="late")cl++;pk+=(x.ma?x.ma.estoque:0)+(x.mv?x.mv.estoque:0)}
-  const late=xs.filter(x=>x.st==="late").sort((a,b)=>a.c.nome.localeCompare(b.c.nome,"pt-BR"));
   const resps=[...new Set(clientes.map(c=>c.resp||"Sem responsável"))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   if(PT.fResp!=="todos"&&!resps.includes(PT.fResp))PT.fResp="todos";
   const byR=xs.filter(x=>PT.fResp==="todos"||(x.c.resp||"Sem responsável")===PT.fResp);
-  const q=norm(PT.busca);
-  const vis=byR.filter(x=>(PT.fSt==="todos"||x.st===PT.fSt)&&(!q||norm(x.c.nome).includes(q))).sort((a,b)=>a.c.nome.localeCompare(b.c.nome,"pt-BR"));
-  const semCfg=todos.filter(c=>c.padrao).length,ocultos=todos.filter(c=>c.oculto).length;
+  let fa=0,fv=0,at=0,cl=0,ok=0,pk=0,pg=0;const TD=ptHoje();
+  for(const x of byR){   // os números de cima seguem o responsável escolhido
+    if(isM){if(x.ma)fa+=x.ma.falta;if(x.mv)fv+=x.mv.falta;for(const s of[x.ma,x.mv])if(s){ok+=s.post-s.prog;pg+=s.prog}}
+    else{if(x.a)fa+=x.a.faltam;if(x.v)fv+=x.v.faltam;for(const l of[x.a,x.v])if(l)for(const t of l.inWeek)t.d>TD?pg++:ok++}
+    at+=(x.a?x.a.atras:0)+(x.v?x.v.atras:0);if(x.st==="late")cl++;pk+=(x.ma?x.ma.estoque:0)+(x.mv?x.mv.estoque:0)}
+  const q=norm(PT.busca),ORD={late:0,pend:1,ok:2,pre:3,zero:4};
+  const vis=byR.filter(x=>(PT.fSt==="todos"||x.st===PT.fSt)&&(!q||norm(x.c.nome).includes(q))).sort((a,b)=>ORD[a.st]-ORD[b.st]||a.c.nome.localeCompare(b.c.nome,"pt-BR"));
+  const ocultos=todos.filter(c=>c.oculto).length;
   const fst=ptIso(wk)===ptIso(ptMonday(ptParse(PT_INICIO)));
   const titulo=isM?`${ptCap(PT_MESN[PT.mes.getMonth()])} ${PT.mes.getFullYear()}`:`${cw?"Esta semana · ":fst?"1ª semana · ":""}${wk.getDate()} ${PT_MES[wk.getMonth()]} a ${end.getDate()} ${PT_MES[end.getMonth()]}`;
   const naHoje=isM?(()=>{const t=ptAdd(ptStartMon(),3);return PT.mes.getTime()===new Date(t.getFullYear(),t.getMonth(),1).getTime()})():wk.getTime()===ptStartMon().getTime();
-  let alerta;
-  if(!clientes.length)alerta=`<div class="pt-alert">Nenhum cliente ativo.</div>`;
-  else if(TD<PT_INICIO)alerta=`<div class="pt-alert info">O controle começa na segunda, ${ptDM(PT_INICIO)}. Antes disso nada conta como atrasado, mas já dá para programar posts e marcar prontos.</div>`;
-  else if(late.length)alerta=`<div class="pt-alert bad"><b>${ptPlural(late.length,"cliente atrasado","clientes atrasados")}:</b> ${late.map(x=>esc(x.c.nome)).join(", ")}</div>`;
-  else alerta=`<div class="pt-alert good">${fa+fv?(isM?"Nada atrasado até agora. Ainda há postagens para sair no mês.":"Nada atrasado até agora. Ainda há postagens para sair nesta semana."):(isM?"Mês concluído: tudo o que estava previsto foi postado.":"Semana concluída: tudo o que estava previsto foi postado.")}</div>`;
-  // produção do mês
-  const pc=s=>!s?"<td>—</td>":s.aMais==null?`<td>${s.estoque} pronto${s.estoque===1?"":"s"}</td>`:s.aMais<0?`<td class="pt-red">falta ${-s.aMais}</td>`:s.aMais>0?`<td style="color:#2e9e5b;font-weight:700">+${s.aMais} a mais</td>`:"<td>completo</td>";
+  const quando=isM?"no mês":"na semana";
+  // produção (designers e editores): meta do pacote menos o que já saiu e o que já está pronto
+  const pc=s=>!s?"<td>—</td>":s.aMais==null?`<td>${s.estoque} pront${s.estoque===1?"o":"os"}</td>`:s.aMais<0?`<td class="pt-red">falta ${-s.aMais}</td>`:s.aMais>0?`<td style="color:#2e9e5b;font-weight:700">+${s.aMais} a mais</td>`:"<td>completo</td>";
   const neg=s=>s&&s.aMais!=null?Math.min(0,s.aMais):0;
-  const pv=byR.slice().sort((a,b)=>((neg(a.ma)+neg(a.mv)<0?0:1)-(neg(b.ma)+neg(b.mv)<0?0:1))||a.ciclo.E.localeCompare(b.ciclo.E)||(neg(a.ma)+neg(a.mv))-(neg(b.ma)+neg(b.mv))||a.c.nome.localeCompare(b.c.nome,"pt-BR"));
+  const pv=byR.filter(x=>x.ma||x.mv).sort((a,b)=>((neg(a.ma)+neg(a.mv)<0?0:1)-(neg(b.ma)+neg(b.mv)<0?0:1))||a.ciclo.E.localeCompare(b.ciclo.E)||(neg(a.ma)+neg(a.mv))-(neg(b.ma)+neg(b.mv))||a.c.nome.localeCompare(b.c.nome,"pt-BR"));
   let sa=0,sv=0;for(const x of byR){sa-=neg(x.ma);sv-=neg(x.mv)}
   const rr=resps.map(r=>{const g=xs.filter(x=>(x.c.resp||"Sem responsável")===r);return{r,n:g.length,
     fa:g.reduce((t,x)=>t+(isM?(x.ma?x.ma.falta:0):(x.a?x.a.faltam:0)),0),fv:g.reduce((t,x)=>t+(isM?(x.mv?x.mv.falta:0):(x.v?x.v.faltam:0)),0),
     at:g.reduce((t,x)=>t+(x.a?x.a.atras:0)+(x.v?x.v.atras:0),0),cl:g.filter(x=>x.st==="late").length}});
-  let mx=1;const dias=PT_DN.map((n,i)=>{const d=ptIso(ptAdd(wk,i)),o=ptContaDia(d);mx=Math.max(mx,o.a,o.v);return{n,d,...o}});
+  const cnt=k=>byR.filter(x=>x.st===k).length;
+  const GR=[["late","Atrasados"],["pend","Falta postar"],["ok","Em dia"],["pre","Antes do início do controle (só a contagem)"],["zero","Sem postagem no pacote"]];
+  const cards=!vis.length?`<div class="empty">Nenhum cliente neste filtro.</div>`
+    :PT.fSt!=="todos"||q?`<div class="pt-grid">${vis.map(ptCard).join("")}</div>`
+    :GR.map(([k,t])=>{const g=vis.filter(x=>x.st===k);return g.length?`<h3 class="pt-gh ${k}">${t} <span>${g.length}</span></h3><div class="pt-grid">${g.map(ptCard).join("")}</div>`:""}).join("");
   m.innerHTML=`
-    <div class="listhead"><div class="grow"><h1>Postagens</h1><p class="sub">Controle do que foi postado, do que está programado, pronto e do que falta produzir.</p></div>
-      <div class="pt-wk"><div class="pt-seg" role="group" aria-label="Visão"><button data-modo="sem" aria-pressed="${!isM}">Semana</button><button data-modo="mes" aria-pressed="${isM}">Mês</button></div>
-        <button class="btn ghost small" id="ptPrev" aria-label="${isM?"Mês anterior":"Semana anterior"}">‹</button><b>${titulo}</b>
-        <button class="btn ghost small" id="ptNext" aria-label="${isM?"Próximo mês":"Próxima semana"}">›</button>${naHoje?"":`<button class="btn ghost small" id="ptHoje">Voltar para hoje</button>`}
-        <button class="btn ghost small" id="ptCU" title="Escolher a lista do ClickUp de cada cliente">ClickUp</button></div></div>
-    <div class="pt-sum">
-      <div class="pt-box big"><div><div class="n">${fa}</div><div class="l">artes faltando ${isM?"no mês":"na semana"}</div></div><div><div class="n">${fv}</div><div class="l">vídeos faltando ${isM?"no mês":"na semana"}</div></div></div>
-      <div class="pt-box r"><div class="n">${at}</div><div class="l">postagens atrasadas</div></div>
-      <div class="pt-box r"><div class="n">${cl}</div><div class="l">clientes atrasados</div></div>
-      <div class="pt-box g"><div class="n">${pk}</div><div class="l">prontas para postar</div></div>
-      <div class="pt-box"><div class="n">${ok}</div><div class="l">${isM?"postadas no mês":"postadas na semana"}${pg?` · ${pg} programada${pg>1?"s":""}`:""}</div></div></div>
-    ${alerta}
-    ${ptFechandoHTML(xs,TD)}
-    ${ptCuAviso(todos)}
-    ${semCfg?`<p class="hint" style="margin:-4px 0 12px">${ptPlural(semCfg,"cliente está","clientes estão")} com a meta tirada do pacote do Core (marcados com <span class="pt-cfg">configurar</span>). Clique no nome para ajustar quantidade por semana, responsável e observação.</p>`:""}
-    <div class="pt-chips">${["todos",...resps].map(r=>`<button class="pt-chip" data-r="${esc(r)}" aria-pressed="${PT.fResp===r}">${r==="todos"?"Todos os responsáveis":esc(r)}</button>`).join("")}</div>
-    <div class="pt-chips">
-      ${[["todos","Todos"],["late","Atrasados"],["pend","Faltando"],["ok","Em dia"]].map(([k,t])=>`<button class="pt-chip" data-f="${k}" aria-pressed="${PT.fSt===k}">${t}${k==="todos"?"":`<span class="k">${byR.filter(x=>x.st===k).length}</span>`}</button>`).join("")}
-      ${ocultos?`<button class="pt-chip" id="ptOcultos" aria-pressed="${PT.ocultos}">Mostrar fora do controle <span class="k">${ocultos}</span></button>`:""}
-      <input class="search" id="ptBusca" type="search" placeholder="Buscar cliente" value="${esc(PT.busca)}" style="max-width:240px;height:38px;margin-left:auto"></div>
-    ${isM?ptMesHTML(vis,byR):`<div class="pt-sheet"><div class="pt-row hd"><div>Cliente</div><div>Artes</div><div>Vídeos</div><div>Aviso</div></div>
-      ${!vis.length?`<div class="empty" style="border:0">Nenhum cliente neste filtro.</div>`:vis.map(x=>`<div class="pt-row ${x.st==="late"?"late":""}">
-        <div class="pt-nm"><button class="cn" data-e="${x.c.id}" title="Configurar metas, responsável e observação">${esc(x.c.nome)}</button>
-          <span>${x.c.padrao?`<span class="pt-cfg">configurar</span> `:""}<span class="pt-resp">${esc(x.c.resp||"Sem responsável")}</span>${x.c.oculto?` <span class="pt-resp">fora do controle</span>`:""}</span>
-          ${x.c.obs?`<small>${esc(x.c.obs)}</small>`:""}${ptCuChip(x.c)}</div>
-        ${ptCelula(x.c.id,x.a,"arte")}${ptCelula(x.c.id,x.v,"video")}<div class="pt-av">${ptAviso(x)}</div></div>`).join("")}</div>
-    <div class="pt-legend"><span><i style="background:#0a5cff;border-color:#0a5cff"></i>arte postada</span><span><i style="background:var(--text);border-color:var(--text)"></i>vídeo postado</span>
-      <span><i></i>falta postar</span><span><i style="border-style:dashed"></i>extra (quando a meta é de 1 a 2)</span>
-      <span><i style="border:2px dashed #0a5cff;background:color-mix(in srgb,#0a5cff 12%,transparent)"></i>programado (o número é o dia em que vai ao ar)</span>
-      <span><i style="border-color:#d93025;background:color-mix(in srgb,#d93025 14%,transparent)"></i>atrasada</span></div>
-    <p class="hint" style="margin-top:8px">Clique numa caixinha para marcar como postado hoje ou programar a data em que vai ao ar. Não há dia fixo: basta postar a quantidade da semana. Fica <b>atrasado</b> quando o ritmo da semana ficou para trás ou quando sobrou postagem da semana (quinzena ou mês) anterior; a sobra entra como caixinha a mais até ser compensada. <b>+ pronto</b> marca uma arte ou vídeo que ficou pronto; ao ticar como postado, ele sai do estoque de prontos.</p>`}
-    <section class="sec" style="margin-top:18px"><div class="sechead"><h2>Produção ${isM?`dos pacotes que fecham em ${PT_MESN[mD.getMonth()]}`:"do pacote atual"}</h2></div>
-      <p class="hint" style="margin:-6px 0 10px">Para designers e editores: quanto ainda falta produzir no pacote de cada cliente (meta menos o que já foi postado e o que já está pronto) e onde já tem material a mais. O pacote segue o vencimento: vence 30 fecha no fim do mês; vence 20 vai do dia 21 ao dia 20 (pode passar até uma semana); vence 10 é o mês, com folga até o dia 10 seguinte.</p>
-      <div class="pt-tw" style="max-height:520px"><table><thead><tr><th>Cliente</th><th>Responsável</th><th>Pacote</th><th>Artes</th><th>Vídeos</th><th>Postadas + prontas</th></tr></thead><tbody>
-        <tr><td><b>Total a produzir</b></td><td></td><td></td><td class="${sa?"pt-red":""}"><b>${sa}</b></td><td class="${sv?"pt-red":""}"><b>${sv}</b></td><td></td></tr>
-        ${pv.filter(x=>x.ma||x.mv).map(x=>{const f=(s,k)=>s&&s.mensal?`${k} ${s.post+s.estoque}/${s.mensal}`:"";return`<tr><td class="l">${esc(x.c.nome)}</td><td>${esc(x.c.resp||"")}</td><td>${ptPrazoTxt(x.ciclo,TD)}</td>${pc(x.ma)}${pc(x.mv)}<td>${[f(x.ma,"artes"),f(x.mv,"vídeos")].filter(Boolean).join(" · ")}</td></tr>`}).join("")}
-      </tbody></table></div></section>
-    <div class="pt-two">
-      ${isM?"<div></div>":`<section class="sec"><div class="sechead"><h2>Resumo por dia</h2></div><div class="pt-tw"><table><thead><tr><th>Dia</th><th>Artes</th><th>Vídeos</th><th>Total</th></tr></thead><tbody>
-        ${dias.map(o=>{const dd=ptParse(o.d);return`<tr><td>${o.d===TD?"<b>":""}${o.n} ${pad(dd.getDate())}/${pad(dd.getMonth()+1)}${o.d===TD?" · hoje</b>":""}</td><td><span class="pt-bar" style="width:${Math.round(o.a/mx*60)}px"></span>${o.a}</td><td><span class="pt-bar v" style="width:${Math.round(o.v/mx*60)}px"></span>${o.v}</td><td><b>${o.a+o.v}</b></td></tr>`}).join("")}
-        <tr><td><b>Semana</b></td><td><b>${dias.reduce((s,o)=>s+o.a,0)}</b></td><td><b>${dias.reduce((s,o)=>s+o.v,0)}</b></td><td><b>${dias.reduce((s,o)=>s+o.a+o.v,0)}</b></td></tr></tbody></table></div></section>`}
-      <section class="sec"><div class="sechead"><h2>Resumo por responsável</h2></div><div class="pt-tw"><table><thead><tr><th>Responsável</th><th>Clientes</th><th>Artes faltam</th><th>Vídeos faltam</th><th>Atrasadas hoje</th></tr></thead><tbody>
-        ${rr.map(o=>`<tr><td><b>${esc(o.r)}</b></td><td>${o.n}</td><td>${o.fa}</td><td>${o.fv}</td><td class="${o.at?"pt-red":""}">${o.at}${o.cl?` (${ptPlural(o.cl,"cliente","clientes")})`:""}</td></tr>`).join("")}</tbody></table></div>
-        <p class="hint" style="margin-top:8px">Artes e vídeos que ainda faltam sair ${isM?"no mês":"nesta semana"}, para designers e editores organizarem a entrega.</p></section></div>`;
+    <div class="listhead"><div class="grow"><h1>Postagens</h1></div><div class="pt-upd" id="ptUpd">${ptUpdHTML()}</div></div>
+    <div class="pt-top">
+      <div class="pt-seg" role="group" aria-label="Visão"><button data-modo="sem" aria-pressed="${!isM}">Semana</button><button data-modo="mes" aria-pressed="${isM}">Mês</button></div>
+      <div class="pt-nav"><button class="btn ghost small" id="ptPrev" aria-label="${isM?"Mês anterior":"Semana anterior"}">‹</button><b>${titulo}</b><button class="btn ghost small" id="ptNext" aria-label="${isM?"Próximo mês":"Próxima semana"}">›</button>
+        ${naHoje?"":`<button class="btn ghost small" id="ptHoje">Hoje</button>`}</div>
+      <span class="grow"></span>
+      ${isM?`<button class="btn ghost small" id="ptCopiar" title="Resumo do mês em texto, para colar no WhatsApp">Copiar resumo de ${PT_MESN[PT.mes.getMonth()]}</button>`:""}
+    </div>
+    <div class="pt-kpis">
+      <div class="pt-k"><div class="n">${fa+fv}</div><div class="l">faltam postar ${quando} · ${ptPlural(fa,"arte","artes")} e ${ptPlural(fv,"vídeo","vídeos")}</div></div>
+      <button class="pt-k ${cl?"r":""}" data-f="${PT.fSt==="late"?"todos":"late"}" aria-pressed="${PT.fSt==="late"}" title="Mostrar só os atrasados"><div class="n">${cl} <small>${cl===1?"cliente":"clientes"}</small></div><div class="l">atrasados · ${ptPlural(at,"postagem","postagens")}</div></button>
+      <div class="pt-k g"><div class="n">${ok}${pg?` <small>+ ${pg} prog.</small>`:""}</div><div class="l">postadas ${quando}${pg?` e ${pg} programada${pg>1?"s":""}`:""}</div></div>
+      <div class="pt-k"><div class="n">${pk}</div><div class="l">prontas para postar</div></div>
+    </div>
+    <div class="pt-fl">
+      ${[["todos","Todos",byR.length],["late","Atrasados",cnt("late")],["pend","Falta postar",cnt("pend")],["ok","Em dia",cnt("ok")]].map(([k,t,n])=>`<button class="pt-chip" data-f="${k}" aria-pressed="${PT.fSt===k}">${t}<span class="k">${n}</span></button>`).join("")}
+      <select class="in" id="ptResp" aria-label="Responsável"><option value="todos">Todos os responsáveis</option>${resps.map(r=>`<option value="${esc(r)}" ${PT.fResp===r?"selected":""}>${esc(r)} (${xs.filter(x=>(x.c.resp||"Sem responsável")===r).length})</option>`).join("")}</select>
+      ${ocultos?`<button class="pt-chip" id="ptOcultos" aria-pressed="${PT.ocultos}">Fora do controle<span class="k">${ocultos}</span></button>`:""}
+      <input class="search" id="ptBusca" type="search" placeholder="Buscar cliente" value="${esc(PT.busca)}"></div>
+    ${!clientes.length?`<div class="empty">Nenhum cliente ativo.</div>`:isM?ptMesHTML(vis,byR):cards}
+    <details class="pt-det" id="ptDProd" ${PT.abProd?"open":""}><summary><b>Produção ${isM?`dos pacotes que fecham em ${PT_MESN[mD.getMonth()]}`:"do pacote atual"}</b>
+      <span>${sa||sv?`<span class="r">falta produzir ${[sa?ptPlural(sa,"arte","artes"):"",sv?ptPlural(sv,"vídeo","vídeos"):""].filter(Boolean).join(" e ")}</span>`:"tudo produzido"} · para designers e editores</span></summary>
+      <div class="in2"><div class="pt-tw" style="max-height:520px"><table><thead><tr><th>Cliente</th><th>Responsável</th><th>Pacote</th><th>Artes</th><th>Vídeos</th><th>Postadas + prontas</th></tr></thead><tbody>
+        ${pv.map(x=>{const f=(s,k)=>s&&s.mensal?`${k} ${s.post+s.estoque}/${s.mensal}`:"";return`<tr><td class="l">${esc(x.c.nome)}</td><td>${esc(x.c.resp||"")}</td><td>${ptPrazoTxt(x.ciclo,TD)}</td>${pc(x.ma)}${pc(x.mv)}<td>${[f(x.ma,"artes"),f(x.mv,"vídeos")].filter(Boolean).join(" · ")}</td></tr>`}).join("")}
+      </tbody></table></div>
+      <p class="pt-note">Falta produzir = meta do pacote menos o que já foi postado ou programado e o que já está pronto. Vence 30: pacote do dia 1 ao fim do mês. Vence 20: do dia 21 ao dia 20 (pode passar até uma semana). Vence 10: o mês, com folga até o dia 10 seguinte.</p></div></details>
+    <details class="pt-det" id="ptDResp" ${PT.abResp?"open":""}><summary><b>Por responsável</b><span>${rr.filter(o=>o.cl).length?`<span class="r">${rr.filter(o=>o.cl).map(o=>`${esc(o.r)}: ${ptPlural(o.cl,"atrasado","atrasados")}`).join(" · ")}</span>`:"ninguém com atraso"}</span></summary>
+      <div class="in2"><div class="pt-tw"><table><thead><tr><th>Responsável</th><th>Clientes</th><th>Artes faltam</th><th>Vídeos faltam</th><th>Atrasadas hoje</th></tr></thead><tbody>
+        ${rr.map(o=>`<tr><td><b>${esc(o.r)}</b></td><td>${o.n}</td><td>${o.fa}</td><td>${o.fv}</td><td class="${o.at?"pt-red":""}">${o.at}${o.cl?` (${ptPlural(o.cl,"cliente","clientes")})`:""}</td></tr>`).join("")}</tbody></table></div></div></details>
+    <p class="pt-note">${PT.cu.tem?"Clientes ligados ao ClickUp contam sozinhos: <b>concluído</b> ou <b>programado</b> = postado na data de entrega da tarefa (data futura = programado); <b>pronto para postar</b> = pronto; a tag do mês diz o pacote. ":""}Clientes sem lista no ClickUp: clique em Artes ou Vídeos para marcar postado ou programar.</p>`;
   const ir=w=>{PT.wk=w;renderPostagens()},irMes=n=>{PT.mes=new Date(PT.mes.getFullYear(),PT.mes.getMonth()+n,1);renderPostagens()};
   $("#ptPrev").onclick=()=>isM?irMes(-1):ir(ptAdd(wk,-7));$("#ptNext").onclick=()=>isM?irMes(1):ir(ptAdd(wk,7));
   $("#ptHoje")&&($("#ptHoje").onclick=()=>{PT.wk=ptStartMon();const t=ptAdd(PT.wk,3);PT.mes=new Date(t.getFullYear(),t.getMonth(),1);renderPostagens()});
@@ -378,17 +500,17 @@ async function renderPostagens(){
     if(md==="mes"){const t=ptAdd(PT.wk,3);PT.mes=new Date(t.getFullYear(),t.getMonth(),1)}else{const ws=ptSemanasDoMes(PT.mes),cm=ptStartMon();PT.wk=ws.some(w=>w.getTime()===cm.getTime())?cm:ws[0]}
     PT.modo=md;renderPostagens()});
   m.querySelectorAll("[data-wk]").forEach(b=>b.onclick=()=>{PT.wk=ptParse(b.dataset.wk);PT.modo="sem";renderPostagens().then(()=>window.scrollTo(0,0))});
-  $("#ptCopiar")&&($("#ptCopiar").onclick=async()=>{const t=$("#ptRsTx").textContent;try{await navigator.clipboard.writeText(t);toast("Resumo copiado. É só colar no WhatsApp.")}catch(e){toast("Não consegui copiar: selecione o texto e use Ctrl+C.")}});
+  $("#ptCopiar")&&($("#ptCopiar").onclick=async()=>{const t=ptResumoTexto(byR);try{await navigator.clipboard.writeText(t);toast("Resumo copiado. É só colar no WhatsApp.")}catch(e){toast("Não consegui copiar. Tente de novo.")}});
   $("#ptOcultos")&&($("#ptOcultos").onclick=()=>{PT.ocultos=!PT.ocultos;renderPostagens()});
   const bi=$("#ptBusca");bi.oninput=e=>{PT.busca=e.target.value;const pos=e.target.selectionStart;renderPostagens().then(()=>{const n=$("#ptBusca");if(n){n.focus();n.setSelectionRange(pos,pos)}})};
-  m.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{PT.fResp=b.dataset.r;renderPostagens()});
+  $("#ptResp").onchange=e=>{PT.fResp=e.target.value;renderPostagens()};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{PT.fSt=b.dataset.f;renderPostagens()});
   m.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>ptConfigModal(todos.find(c=>c.id===b.dataset.e),resps));
   m.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>ptMarcarModal(todos.find(c=>c.id===b.dataset.c),b.dataset.t));
   m.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>ptPronto(b.dataset.c,b.dataset.t,b.dataset.m,b.dataset.p));
-  $("#ptCU").onclick=()=>ptLigarModal(todos);
-  m.querySelectorAll("[data-cu]").forEach(b=>b.onclick=()=>ptTarefasModal(todos.find(c=>c.id===b.dataset.cu)));
-  $("#ptCuRec")&&($("#ptCuRec").onclick=()=>ptClickupTarefas(true));
+  m.querySelectorAll("[data-cu]").forEach(b=>b.onclick=()=>ptTarefasModal(todos.find(c=>c.id===b.dataset.cu),b.dataset.t||""));
+  $("#ptDProd").ontoggle=e=>{PT.abProd=e.target.open};$("#ptDResp").ontoggle=e=>{PT.abResp=e.target.open};
+  ptBindUpd();
 }
 
 /* ---------- visão do mês: semanas, calendário e resumo para o WhatsApp ---------- */
@@ -398,26 +520,20 @@ function ptMesHTML(vis,byR){
   const chip=(c,tipo,w)=>{const L=tipo==="arte"?"Artes":"Vídeos";if(!c[tipo])return"";
     if(w.getTime()>cm&&ptIso(ptAdd(w,6))>=PT_INICIO){const n=ptMarcasDe(c.id,tipo).filter(t=>t.d>=ptIso(w)&&t.d<=ptIso(ptAdd(w,6))).length;return`<span class="pt-mc fut">${L} ${n?n+" programad"+(n>1?"os":"o"):"–"}</span>`}
     const l=ptLinha(c,tipo,w);
-    if(l.pre)return`<span class="pt-mc fut">${L} –</span>`;
+    if(l.pre)return`<span class="pt-mc ${l.inWeek.length?"ok":"fut"}" title="Antes do início do controle: só a contagem">${L} ${l.inWeek.length||"–"}</span>`;
     if(l.livre)return`<span class="pt-mc ok">${L} ${l.inWeek.length}</span>`;
     const n=l.inWeek.length,txt=l.per==="sem"?`${L} ${n}/${l.need}`:`${L} ${n} · ${l.per==="quinz"?"quinz.":"mês"} ${l.feitos}/${l.need}`;
     return`<span class="pt-mc ${l.st}" title="${esc(L+": "+n+" nesta semana"+(l.atras?", "+l.atras+" atrasada(s)":""))}">${txt}</span>`};
   const tot=(s,L)=>{if(!s)return"";if(s.livre)return`<div>${L}: <b>${s.post}</b> no mês</div>`;if(!s.mensal)return"";
     const st=s.aMais<0?`<span class="pt-falta">falta produzir ${-s.aMais}</span>`:s.aMais>0?`<span class="pt-mais">+${s.aMais} a mais</span>`:`<span class="pt-ok2">produzido</span>`;
     return`<div>${L}: <b>${s.post}/${s.mensal}</b>${s.prog?` (${s.prog} programad${s.prog>1?"os":"o"})`:""} · ${st}</div>`};
-  const ids=new Set(byR.map(x=>x.c.id));let cal=PT_DN.map(n=>`<div class="h">${n}</div>`).join("");
-  for(const w of ws)for(let i=0;i<7;i++){const d=ptAdd(w,i),ds=ptIso(d),o=ptContaDia(ds,ids),out=d.getMonth()!==PT.mes.getMonth();
-    cal+=`<div class="d ${out?"out":""} ${ds===TD?"td":""}"><b>${d.getDate()}</b>${o.a?`<span class="ca">A ${o.a}</span>`:""}${o.v?`<span class="cv">V ${o.v}</span>`:""}</div>`}
   return`<div class="pt-tw pt-mt"><table><thead><tr><th>Cliente</th>${ws.map((w,i)=>`<th class="${w.getTime()===cm?"cw":""}">Semana ${i+1}<small>${lab(w)}${w.getTime()===cm?" · atual":""}</small></th>`).join("")}<th>Pacote que fecha no mês</th></tr></thead><tbody>
     ${!vis.length?`<tr><td colspan="${ws.length+2}" class="empty">Nenhum cliente neste filtro.</td></tr>`:vis.map(x=>{const c=x.c;
       return`<tr class="${x.st==="late"?"late":""}"><td><b>${esc(c.nome)}</b><br><span class="pt-resp">${esc(c.resp||"Sem responsável")}</span></td>
         ${ws.map(w=>`<td><button class="pt-wc" data-wk="${ptIso(w)}" title="Abrir a semana ${lab(w)}">${chip(c,"arte",w)}${chip(c,"video",w)}${!c.arte&&!c.video?`<span class="pt-mc fut">sem postagem</span>`:""}</button></td>`).join("")}
         <td class="pt-tot"><div class="hint">pacote ${ptCicloTxt(x.ciclo)}</div>${tot(x.ma,"Artes")}${tot(x.mv,"Vídeos")}</td></tr>`}).join("")}</tbody></table></div>
     <div class="pt-legend"><span><i style="background:color-mix(in srgb,#2e9e5b 16%,transparent);border:0"></i>em dia</span><span><i style="background:color-mix(in srgb,#ffb400 22%,transparent);border:0"></i>falta (semana em andamento)</span>
-      <span><i style="background:#d93025;border:0"></i>atrasado / não cumprido</span><span><i style="background:var(--surface2);border:0"></i>semana que ainda não chegou</span><span>Clique numa semana para abrir e ticar.</span></div>
-    <section class="sec" style="margin-top:18px"><div class="sechead"><h2>Postagens por dia</h2></div><div class="pt-cal">${cal}</div></section>
-    <div class="pt-rs"><div class="sechead" style="display:flex;align-items:center;gap:10px"><h2 class="grow" style="margin:0">Resumo de ${PT_MESN[PT.mes.getMonth()]}</h2><button class="btn primary small" id="ptCopiar">Copiar resumo</button></div>
-      <p class="hint" style="margin:4px 0 10px">Texto pronto para colar no WhatsApp. Segue o filtro de responsável escolhido acima.</p><pre id="ptRsTx">${esc(ptResumoTexto(byR))}</pre></div>`;
+      <span><i style="background:#d93025;border:0"></i>atrasado / não cumprido</span><span><i style="background:var(--surface2);border:0"></i>semana que ainda não chegou</span><span>Clique numa semana para abrir e ticar.</span></div>`;
 }
 function ptResumoTexto(byR){
   const nm=ptCap(PT_MESN[PT.mes.getMonth()])+" "+PT.mes.getFullYear();
@@ -530,47 +646,50 @@ function ptConfigModal(c,resps){
   $("#ptOculta",w).onclick=()=>{if(!c.oculto&&!confirm(`Tirar ${c.nome} do controle de postagens? As marcações ficam guardadas e dá para voltar depois.`))return;salvar({oculto:!c.oculto})};
 }
 
-/* ---------- ClickUp (só leitura) ----------
-   Cada cliente pode ser ligado a uma lista do ClickUp. As tarefas abertas e as fechadas dos últimos 45 dias aparecem na linha do cliente. */
+/* ---------- ClickUp (leitura) ----------
+   Cada cliente pode ser ligado a uma lista do ClickUp. A função traz as tarefas abertas e as fechadas dos últimos 45 dias. */
 const ptCuAberta=t=>t.tipo!=="closed"&&t.tipo!=="done";
-const ptCuDe=cid=>{const l=PT.cfg[cid]?.clickup_list;return l?PT.cu.tarefas.filter(t=>t.lista===l&&!t.pai):[]};
+const ptCuDe=cid=>{const l=PT.cfg[cid]?.clickup_list;return l?(PT.cu.tarefas||[]).filter(t=>t.lista===l&&!t.pai):[]};
+// forcar = botão Atualizar (busca no ClickUp agora); sem forcar = automático (a função devolve o que alguém leu nos últimos 5 min)
 async function ptClickupTarefas(forcar){
-  const listas=[...new Set(Object.values(PT.cfg).map(r=>r.clickup_list).filter(Boolean))];
-  if(!listas.length){PT.cu.estado=PT.cu.estado==="sem"?"sem":"";PT.cu.tarefas=[];if(forcar)ptRepinta();return}
-  PT.cu.estado="carregando";if(forcar)ptRepinta();
-  try{const r=await PDB.clickup({acao:"tarefas",listas,novo:!!forcar});   // sem "novo" a função devolve o que buscou nos últimos 5 min
-    if(r.semToken){PT.cu.estado="sem";PT.cu.tarefas=[]}else{PT.cu.estado="ok";PT.cu.tarefas=r.tarefas||[];PT.cu.em=r.em?new Date(r.em):new Date()}}
-  catch(e){console.error(e);PT.cu.estado="erro";PT.cu.erro=e.message||String(e)}
-  ptRepinta();
+  const listas=ptCuListas();
+  if(!listas.length){PT.cu.tarefas=[];PT.cu.tem=false;ptCuMontar();ptRepintaSuave();return}
+  if(PT.cu.busy)return;
+  PT.cu.busy=true;PT.cu.tentou=Date.now();PT.cu.erro="";ptPintaUpd();
+  try{const r=await PDB.clickup({acao:"tarefas",listas,novo:!!forcar});
+    if(r.semToken){PT.cu.estado="sem";PT.cu.tarefas=[];PT.cu.tem=false}
+    else{PT.cu.estado="ok";PT.cu.tarefas=r.tarefas||[];PT.cu.em=r.em?new Date(r.em):new Date();PT.cu.tem=true;PT.cu.listasLidas=listas;ptCuGravarCache(listas);if(forcar)toast("ClickUp atualizado.")}}
+  catch(e){console.error(e);PT.cu.erro=e.message||String(e);if(!PT.cu.tem)PT.cu.estado="erro";if(forcar)toast("Não foi possível atualizar o ClickUp: "+PT.cu.erro,7000)}
+  PT.cu.busy=false;ptCuMontar();ptRepintaSuave();
 }
-function ptCuAviso(todos){
-  const ligados=todos.filter(c=>c.clickup).length,s=PT.cu.estado;
-  if(s==="sem")return`<div class="pt-alert"><b>ClickUp ainda não conectado.</b> Falta cadastrar o token do ClickUp no Supabase (veja o README, seção Postagens).</div>`;
-  if(s==="erro")return`<div class="pt-alert bad"><b>ClickUp:</b> ${esc(PT.cu.erro)} <button class="btn ghost small" id="ptCuRec">Tentar de novo</button></div>`;
-  if(!ligados)return"";
-  const em=PT.cu.em?` às ${pad(PT.cu.em.getHours())}:${pad(PT.cu.em.getMinutes())}`:"";
-  return`<p class="hint" style="margin:-4px 0 12px">ClickUp: ${ptPlural(ligados,"cliente ligado","clientes ligados")}${s==="carregando"?" · carregando tarefas…":` · tarefas atualizadas${em}`} <button class="btn ghost small" id="ptCuRec">Atualizar</button></p>`;
-}
-function ptCuChip(c){
-  if(!c.clickup||PT.cu.estado!=="ok")return"";
-  const ts=ptCuDe(c.id),ag=Date.now(),wS=PT.wk.getTime(),wE=ptAdd(PT.wk,7).getTime();
-  const ab=ts.filter(ptCuAberta),at=ab.filter(t=>t.prazo&&t.prazo<ag).length,fe=ts.filter(t=>!ptCuAberta(t)&&t.feito>=wS&&t.feito<wE).length;
-  return`<button class="pt-mb" data-cu="${c.id}" title="Ver as tarefas do ClickUp">ClickUp: ${ab.length} aberta${ab.length===1?"":"s"}${at?` · <span style="color:#d93025">${at} atrasada${at===1?"":"s"}</span>`:""} · ${fe} concluída${fe===1?"":"s"} na semana</button>`;
-}
-function ptTarefasModal(c){
+function ptTarefasModal(c,tipo){
   if(!c)return;
-  const ts=ptCuDe(c.id),ag=Date.now(),dt=ms=>{const d=new Date(ms);return`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`};
-  const grupos={};for(const t of ts)(grupos[t.status||"sem status"]=grupos[t.status||"sem status"]||[]).push(t);
-  const ordem=Object.keys(grupos).sort((a,b)=>{const f=k=>grupos[k].every(t=>!ptCuAberta(t))?1:0;return f(a)-f(b)||a.localeCompare(b,"pt-BR")});
+  const TD=ptHoje(),wS=ptIso(PT.wk),wE=ptIso(ptAdd(PT.wk,6)),ag=Date.now();
+  const dia=t=>ptIso(new Date(t.prazo||t.feito||ag));
   const w=modal(`<h2>${esc(c.nome)} · ClickUp</h2>
-    <p class="sub" style="margin:-10px 0 12px">Lista: ${esc(c.clickupNome||c.clickup)}. Tarefas abertas e as fechadas nos últimos 45 dias. Para mudar algo, abra no ClickUp.</p>
-    ${!ts.length?`<div class="empty">Nenhuma tarefa nessa lista.</div>`:ordem.map(s=>`<h3 style="margin:14px 0 6px;font-size:14px;text-transform:uppercase;color:${esc(grupos[s][0].cor||"inherit")}">${esc(s)} <span class="hint">(${grupos[s].length})</span></h3>
-      <div class="pt-tw"><table><tbody>${grupos[s].sort((a,b)=>(a.prazo||9e15)-(b.prazo||9e15)).map(t=>`<tr>
-        <td class="l"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.nome)}</a>${t.tags.length?` <span class="hint">${t.tags.map(esc).join(", ")}</span>`:""}</td>
-        <td>${esc(t.responsaveis.join(", "))}</td>
-        <td class="${ptCuAberta(t)&&t.prazo&&t.prazo<ag?"pt-red":""}">${!ptCuAberta(t)?(t.feito?"feita "+dt(t.feito):""):t.prazo?"prazo "+dt(t.prazo):""}</td></tr>`).join("")}</tbody></table></div>`).join("")}
+    <p class="sub" style="margin:-10px 0 10px">Lista ${esc(c.clickupNome||c.clickup)}. Para mudar algo, abra a tarefa no ClickUp.</p>
+    <div class="pt-seg" role="group" aria-label="Tipo" id="ptTTp">${[["","Tudo"],["arte","Artes"],["video","Vídeos"]].map(([k,t])=>`<button data-tt="${k}" aria-pressed="${k===tipo}">${t}</button>`).join("")}</div>
+    <div class="pt-tm" id="ptTB"></div>
     <div class="foot"><span class="spacer"></span><button class="btn primary" id="ptTOk">Fechar</button></div>`);
+  const pinta=()=>{
+    const ts=ptCuDe(c.id).filter(t=>!tipo||ptCuTipo(t)===tipo),G={prog:[],sem:[],pronto:[],prod:[],antes:[]};
+    for(const t of ts){const f=ptCuFase(t),d=dia(t);
+      if(f==="post"){if(d>TD)G.prog.push(t);else if(d>=wS&&d<=wE)G.sem.push(t);else G.antes.push(t)}
+      else if(f==="pronto")G.pronto.push(t);else G.prod.push(t)}
+    const by=(a,b)=>(a.prazo||9e15)-(b.prazo||9e15);
+    const li=(t,txt,red)=>`<li><span class="dot" style="background:${esc(t.cor||"#999")}" title="${esc(t.status)}"></span><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.nome)}</a><span class="d ${red?"r":""}">${txt}</span></li>`;
+    const sec=(tit,arr,fn)=>arr.length?`<h3>${tit} (${arr.length})</h3><ul>${arr.map(fn).join("")}</ul>`:"";
+    $("#ptTB",w).innerHTML=!ts.length?`<div class="empty" style="margin-top:12px">Nenhuma tarefa ${tipo?"desse tipo ":""}nessa lista.</div>`
+      :sec("Programadas",G.prog.sort(by),t=>li(t,"vai ao ar "+ptDM(dia(t))))
+      +sec(PT.wk.getTime()===ptCurMon().getTime()?"Postadas nesta semana":"Postadas na semana olhada",G.sem.sort(by),t=>li(t,ptDM(dia(t))))
+      +sec("Prontas para postar",G.pronto.sort(by),t=>li(t,t.prazo?"entrega "+ptDM(dia(t)):""))
+      +sec("Em produção",G.prod.sort(by),t=>li(t,`${esc(t.status)}${t.prazo?" · "+ptDM(dia(t)):""}`,t.prazo&&t.prazo<ag))
+      +(G.antes.length?`<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--muted);font-size:13px">Postadas em outras semanas (${G.antes.length})</summary><ul>${G.antes.sort((a,b)=>by(b,a)).map(t=>li(t,ptDM(dia(t)))).join("")}</ul></details>`:"");
+    w.querySelectorAll("[data-tt]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tt===tipo)));
+  };
+  w.querySelectorAll("[data-tt]").forEach(b=>b.onclick=()=>{tipo=b.dataset.tt;pinta()});
   $("#ptTOk",w).onclick=()=>w.remove();
+  pinta();
 }
 // sugere a lista pelo nome do cliente (lista ou pasta com o mesmo nome)
 function ptCuSugerir(c,listas){
