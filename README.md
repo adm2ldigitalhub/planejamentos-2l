@@ -160,6 +160,8 @@ Aba **Postagens**, para quem usa Planejamentos. Uma linha por cliente ativo ou e
 - Clique no nome do cliente para ajustar quantidade (por semana, a cada 15 dias ou por mês), total do mês, responsável e observação, ou para tirá-lo do controle.
 - Cliente sem ajuste usa o pacote do Core (artes e vídeos por mês divididos por 4,3) e aparece com "configurar".
 - Acesso: marque **Postagens** em Ajustes > Acessos.
+- **Onboarding no ClickUp** (só administrador): na ficha do cliente, seção ClickUp. Em "Ajustes do onboarding" escolha uma lista de cliente como modelo (ex.: JOCA MULTIMARCAS), o status (RAIZ), nomes, tags e os responsáveis padrão de artes e de vídeos. Depois de preencher o pacote, "Criar no ClickUp" cria a lista na mesma pasta do modelo, copia as visualizações dele (Lista, Quadro, Calendário, Artes, Vídeos) e cria ARTE 01… e VIDEO 01… no status escolhido, já ligando o cliente na aba Postagens. Se já existir lista com o mesmo nome, pergunta se liga a ela. Nunca altera nem apaga nada que já existe no ClickUp.
+- Respostas do link geral de cliente sugerem o cliente cadastrado pelo nome da loja; é só conferir e ligar.
 - **ClickUp** (só leitura): o botão **ClickUp** liga cada cliente a uma lista (sugere pelo nome). A linha do cliente mostra tarefas abertas, atrasadas e concluídas na semana; clique para ver a lista.
   - Uma vez: no ClickUp, foto > Settings > Apps > API Token > Generate. No Supabase, Edge Functions > Secrets, crie `CLICKUP_TOKEN` com esse token. A função `clickup` já está publicada.
 

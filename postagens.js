@@ -78,6 +78,11 @@ const PDB=(()=>{
     async rmPronto(id){const x=db();x.p=x.p.filter(o=>o.id!==id);put(x)},
     async ligar(rows){const x=db();for(const r of rows)x.c[r.client_id]={...(x.c[r.client_id]||{configurado:false}),...r};put(x);return rows.map(r=>x.c[r.client_id])},
     async clickup(body){   // demonstração: listas e tarefas de mentira
+      if(body.acao==="modelo")return{lista:{id:body.lista,nome:"JOCA MULTIMARCAS"},pasta:{id:"F1",nome:"POSTS"},espaco:{id:"E1",nome:"PRODUÇÃO"},
+        status:["raiz","pendente","para revisão","postado"],views:[{nome:"Lista",tipo:"list"},{nome:"Quadro",tipo:"board"},{nome:"Calendário",tipo:"calendar"},{nome:"Artes",tipo:"board"},{nome:"Vídeos",tipo:"board"}],
+        tags:["arte","vídeo","dezembro"],membros:[{id:11,nome:"Bruna"},{id:12,nome:"Vitória"},{id:13,nome:"Gabriel (filmmaker)"},{id:14,nome:"Lucas"}],sugestao:{arte:[11,12],video:[12,13]}};
+      if(body.acao==="criar"){await new Promise(r=>setTimeout(r,500));if(/existe/i.test(body.nome)&&!body.mesmoAssim)return{existe:{id:"Lold",nome:body.nome,url:"#"}};
+        window.__cuoUltimo=body;return{lista:{id:"Lnovo"+Date.now(),nome:body.nome,url:"#"},pasta:"POSTS",views:["Lista","Quadro","Calendário","Artes","Vídeos"],criadas:body.artes+body.videos,total:body.artes+body.videos,avisos:[]}}
       if(body.acao==="listas")return{listas:S.clients.map((c,i)=>({id:"L"+i,nome:c.name,pasta:"Clientes",espaco:"Social media",equipe:"2L"})).concat([{id:"Lx",nome:"Interno",pasta:"",espaco:"Geral",equipe:"2L"}])};
       const ag=Date.now(),d=864e5;return{tarefas:(body.listas||[]).flatMap(l=>[
         {id:l+"a",lista:l,nome:"Arte: promoção da semana",url:"#",status:"em produção",cor:"#f9d900",tipo:"custom",prazo:ag-d,feito:null,responsaveis:["Vitória"],tags:["arte"]},
@@ -604,4 +609,123 @@ async function ptLigarModal(todos){
       w.remove();toast(`${ptPlural(rows.length,"cliente atualizado","clientes atualizados")}.`);ptClickupTarefas(true);
     }catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false;e.target.textContent="Salvar"}
   };
+}
+
+/* ---------- Onboarding no ClickUp (só administrador) ----------
+   Na ficha do cliente: cria a lista dele na mesma pasta da lista modelo, copia as visualizações do modelo
+   (Lista, Quadro, Calendário, Artes, Vídeos…) e cria as tarefas do pacote no status escolhido (RAIZ),
+   com tag e responsáveis padrão. Os ajustes ficam em settings.clickupOnb. */
+const cuoCfg=()=>({status:"raiz",nomeArte:"ARTE",nomeVideo:"VIDEO",tagArte:"arte",tagVideo:"vídeo",respArte:[],respVideo:[],nomes:{},...(S.settings.clickupOnb||{})});
+const cuoNomes=(ids,nomes)=>(ids||[]).map(i=>nomes?.[i]||"?").join(", ")||"ninguém";
+async function cuoLigacao(cid){
+  if(PT.ok)return PT.cfg[cid]||null;
+  try{const rows=await PDB.config();return rows.find(r=>r.client_id===cid)||null}catch(e){return null}
+}
+async function ptFichaClickup(c){
+  const box=$("#cuFicha");if(!box)return;
+  box.innerHTML=`<div class="sechead"><h2>ClickUp</h2><span class="lock">Só administrador</span></div><p class="hint">Carregando…</p>`;
+  const lig=await cuoLigacao(c.id),k=cuoCfg();
+  if(!$("#cuFicha")||S.fichaId!==c.id)return;
+  box.innerHTML=`<div class="sechead"><h2>ClickUp</h2><span class="lock">Só administrador</span></div>
+    ${lig?.clickup_list?`<p class="hint" style="margin:-4px 0 12px">Ligado à lista <b>${esc(lig.clickup_nome||lig.clickup_list)}</b>. As tarefas aparecem na aba Postagens.</p>`
+    :`<p class="hint" style="margin:-4px 0 12px">${k.modelo?`Cria a lista <b>${esc(c.name)}</b> na pasta <b>${esc(k.pastaNome||"do modelo")}</b>, com as visualizações da lista modelo (${esc(k.modeloNome||"")}) e as tarefas do pacote no status <b>${esc(String(k.status).toUpperCase())}</b>. Confira o pacote acima antes.`
+      :"Antes da primeira vez, escolha a lista modelo e os responsáveis padrão em Ajustes do onboarding."}</p>
+      <div class="rowbtns">${k.modelo?`<button class="btn primary small" id="cuCriar">Criar no ClickUp</button>`:""}<button class="btn ghost small" id="cuAj">Ajustes do onboarding</button></div>`}`;
+  const cr=$("#cuCriar");if(cr)cr.onclick=()=>cuoCriarModal(c);
+  const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
+}
+async function cuoAjustesModal(depois){
+  const k=cuoCfg();
+  const w=modal(`<h2>Ajustes do onboarding no ClickUp</h2><div id="cuoB"><div class="loading">Buscando as listas do ClickUp…</div></div>`);
+  let listas;try{const r=await PDB.clickup({acao:"listas"});if(r.semToken)throw new Error("o token do ClickUp ainda não foi cadastrado");listas=r.listas||[]}
+  catch(e){$("#cuoB",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuoNo">Fechar</button></div>`;$("#cuoNo",w).onclick=()=>w.remove();return}
+  listas.sort((a,b)=>(a.pasta+a.nome).localeCompare(b.pasta+b.nome,"pt-BR"));
+  const rot=l=>[l.espaco,l.pasta,l.nome].filter(Boolean).join(" / ");
+  $("#cuoB",w).innerHTML=`<p class="sub" style="margin:-10px 0 14px">Escolha uma lista de cliente que já está do jeito certo. A lista nova entra na mesma pasta e copia as visualizações dela.</p>
+    <label class="field"><span>Lista modelo</span><select class="in" id="cuoMod"><option value="">Escolher…</option>${listas.map(l=>`<option value="${esc(l.id)}" ${l.id===k.modelo?"selected":""}>${esc(rot(l))}</option>`).join("")}</select></label>
+    <div id="cuoInfo" style="margin-top:14px"></div>
+    <div class="foot"><button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuoOk" disabled>Salvar ajustes</button></div>`;
+  $("#cuoNo",w).onclick=()=>w.remove();
+  let info=null;
+  const pinta=(trocouModelo)=>{
+    const box=$("#cuoInfo",w);if(!info){box.innerHTML="";$("#cuoOk",w).disabled=true;return}
+    const resp=(tipo)=>{const sel=(trocouModelo?info.sugestao[tipo]:(tipo==="arte"?k.respArte:k.respVideo)).map(String);
+      return info.membros.map(m=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-r="${tipo}" value="${m.id}" ${sel.includes(String(m.id))?"checked":""}>${esc(m.nome)}</label>`).join("")};
+    const st=info.status.map(s=>`<option ${s.toLowerCase()===String(k.status).toLowerCase()?"selected":""}>${esc(s)}</option>`).join("");
+    box.innerHTML=`<p class="hint">Pasta: <b>${esc(info.pasta?.nome||"(a lista não está em pasta: escolha outra)")}</b> · Visualizações que serão copiadas: ${esc(info.views.map(v=>v.nome).join(", ")||"nenhuma")}</p>
+      <div class="grid2" style="margin-top:10px">
+        <label class="field"><span>Status das tarefas novas</span><select class="in" id="cuoSt">${st}</select></label><span></span>
+        <label class="field"><span>Nome das tarefas de arte</span><input class="in" id="cuoNA" value="${esc(k.nomeArte)}"></label>
+        <label class="field"><span>Tag das artes</span><input class="in" id="cuoTA" value="${esc(k.tagArte)}" list="cuoTags"></label>
+        <label class="field"><span>Nome das tarefas de vídeo</span><input class="in" id="cuoNV" value="${esc(k.nomeVideo)}"></label>
+        <label class="field"><span>Tag dos vídeos</span><input class="in" id="cuoTV" value="${esc(k.tagVideo)}" list="cuoTags"></label>
+      </div><datalist id="cuoTags">${info.tags.map(t=>`<option value="${esc(t)}">`).join("")}</datalist>
+      <p class="hint" style="margin-top:8px">Ex.: 4 artes viram ARTE 01 a ARTE 04; 8 vídeos viram VIDEO 01 a VIDEO 08.</p>
+      <h3 style="margin:16px 0 8px;font-size:15px">Responsáveis padrão das artes</h3><div>${resp("arte")}</div>
+      <h3 style="margin:16px 0 8px;font-size:15px">Responsáveis padrão dos vídeos</h3><div>${resp("video")}</div>
+      ${trocouModelo?`<p class="hint" style="margin-top:8px">Marquei quem está nas tarefas em ${esc(String(k.status).toUpperCase())} da lista modelo. Ajuste se precisar.</p>`:""}`;
+    $("#cuoOk",w).disabled=!info.pasta;
+  };
+  const carrega=async(id,trocou)=>{
+    info=null;pinta();if(!id)return;$("#cuoInfo",w).innerHTML=`<div class="loading">Lendo a lista modelo…</div>`;
+    try{info=await PDB.clickup({acao:"modelo",lista:id,status:k.status});pinta(trocou)}
+    catch(e){$("#cuoInfo",w).innerHTML=`<div class="banner">Não foi possível ler a lista: ${esc(e.message||e)}</div>`}
+  };
+  $("#cuoMod",w).onchange=e=>carrega(e.target.value,true);
+  if(k.modelo)carrega(k.modelo,!k.respArte.length&&!k.respVideo.length);
+  $("#cuoOk",w).onclick=async e=>{
+    const pega=t=>[...w.querySelectorAll(`[data-r="${t}"]:checked`)].map(x=>+x.value);
+    const nomes=Object.fromEntries(info.membros.map(m=>[m.id,m.nome]));
+    const novo={modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
+      nomeArte:$("#cuoNA",w).value.trim()||"ARTE",nomeVideo:$("#cuoNV",w).value.trim()||"VIDEO",tagArte:$("#cuoTA",w).value.trim(),tagVideo:$("#cuoTV",w).value.trim(),
+      respArte:pega("arte"),respVideo:pega("video"),nomes,views:info.views.map(v=>v.nome)};
+    e.target.disabled=true;
+    try{const data={...S.settings,clickupOnb:novo};await store.saveSettings(data);S.settings=data;w.remove();toast("Ajustes do onboarding salvos.");depois&&depois()}
+    catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false}
+  };
+}
+function cuoCriarModal(c){
+  const k=cuoCfg(),a=+c.arts||0,v=+c.videos||0,n2=i=>String(i).padStart(2,"0");
+  const faixa=(nm,q)=>q?`${nm} 01${q>1?` a ${nm} ${n2(q)}`:""}`:"nenhuma";
+  const w=modal(`<h2>Criar ${esc(c.name)} no ClickUp</h2>
+    <p class="sub" style="margin:-10px 0 14px">Confira o que vai ser criado. Nada que já existe no ClickUp é alterado.</p>
+    <div class="d4">
+      <div class="d4row"><code>Lista</code><span class="v">${esc(c.name)} · pasta ${esc(k.pastaNome||"do modelo")}</span><span></span></div>
+      <div class="d4row"><code>Visualizações</code><span class="v">${esc((k.views||[]).join(", ")||"as da lista "+(k.modeloNome||"modelo"))}</span><span></span></div>
+      <div class="d4row"><code>Artes (${a})</code><span class="v">${esc(faixa(k.nomeArte,a))}${a?` · tag ${esc(k.tagArte||"—")} · ${esc(cuoNomes(k.respArte,k.nomes))}`:""}</span><span></span></div>
+      <div class="d4row"><code>Vídeos (${v})</code><span class="v">${esc(faixa(k.nomeVideo,v))}${v?` · tag ${esc(k.tagVideo||"—")} · ${esc(cuoNomes(k.respVideo,k.nomes))}`:""}</span><span></span></div>
+      <div class="d4row"><code>Status</code><span class="v">${esc(String(k.status).toUpperCase())}</span><span></span></div>
+    </div>
+    ${!a&&!v?`<p class="hint" style="margin-top:12px">O pacote está sem artes e sem vídeos: só a lista e as visualizações serão criadas.</p>`:""}
+    <div id="cuoRes"></div>
+    <div class="foot"><button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuoGo">Criar no ClickUp</button></div>`);
+  $("#cuoNo",w).onclick=()=>w.remove();
+  const ligar=async l=>{
+    const antes=await cuoLigacao(c.id);
+    const [row]=await PDB.ligar([{client_id:c.id,clickup_list:l.id,clickup_nome:l.nome,...(antes?{}:{configurado:false})}]);
+    if(PT.ok)PT.cfg[c.id]={...(PT.cfg[c.id]||{}),...row};
+  };
+  const fim=html=>{$("#cuoRes",w).innerHTML=html;w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuoFim">Fechar</button>`;
+    $("#cuoFim",w).onclick=()=>{w.remove();ptFichaClickup(c)}};
+  const vai=async mesmoAssim=>{
+    const bt=$("#cuoGo",w);if(bt){bt.disabled=true;bt.textContent="Criando… (leva alguns segundos)"}
+    try{
+      const r=await PDB.clickup({acao:"criar",modelo:k.modelo,nome:c.name,artes:a,videos:v,mesmoAssim:!!mesmoAssim,
+        cfg:{status:k.status,nomeArte:k.nomeArte,nomeVideo:k.nomeVideo,tagArte:k.tagArte,tagVideo:k.tagVideo,respArte:k.respArte,respVideo:k.respVideo}});
+      if(r.semToken)throw new Error("o token do ClickUp ainda não foi cadastrado");
+      if(r.existe){
+        $("#cuoRes",w).innerHTML=`<div class="banner" style="margin-top:14px">Já existe a lista <b>${esc(r.existe.nome)}</b> nessa pasta. Quer só ligar o cliente a ela, ou criar outra mesmo assim?</div>`;
+        w.querySelector(".foot").innerHTML=`<button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn ghost" id="cuoDup">Criar outra</button><button class="btn primary" id="cuoLig">Ligar à que existe</button>`;
+        $("#cuoNo",w).onclick=()=>w.remove();
+        $("#cuoDup",w).onclick=()=>{w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuoGo" disabled>Criando…</button>`;vai(true)};
+        $("#cuoLig",w).onclick=async()=>{try{await ligar(r.existe);toast("Cliente ligado à lista do ClickUp.");w.remove();ptFichaClickup(c)}catch(e){toast("Não foi possível ligar: "+(e.message||e),7000)}};
+        return;
+      }
+      await ligar(r.lista);
+      fim(`<div class="pt-alert" style="margin-top:14px"><b>Pronto.</b> Lista ${esc(r.lista.nome)} criada na pasta ${esc(r.pasta||"")} com ${r.criadas} de ${r.total} tarefas${r.views?.length?` e as visualizações ${esc(r.views.join(", "))}`:""}. O cliente já está ligado na aba Postagens.
+        ${r.lista.url?` <a href="${esc(r.lista.url)}" target="_blank" rel="noopener">Abrir no ClickUp</a>`:""}</div>
+        ${r.avisos?.length?`<div class="banner" style="margin-top:10px"><b>Atenção:</b><br>${r.avisos.map(esc).join("<br>")}</div>`:""}`);
+    }catch(e){console.error(e);fim(`<div class="banner" style="margin-top:14px">Não foi possível criar: ${esc(e.message||e)}</div>`)}
+  };
+  $("#cuoGo",w).onclick=()=>vai(false);
 }

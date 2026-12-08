@@ -61,17 +61,28 @@ function dadosColabDaResposta(d){
   return Object.fromEntries(Object.entries({cpf:d.CPF,nascimento:d["data de nascimento"],telefone:d.telefone,email:d["e-mail"],endereco:end,
     cnpj:d.CNPJ,tipo:d["tipo de empresa"]?(/mei/i.test(d["tipo de empresa"])||!/\bme\b|micro ?empresa|ltda/i.test(d["tipo de empresa"])?"MEI":"ME"):undefined,razao:d["razão social"],responsavel:d["representante"],emergencia:[d["contato de emergência"],d["parentesco de emergência"]&&`(${d["parentesco de emergência"]})`,d["telefone de emergência"]].filter(Boolean).join(" "),pix:d["chave pix"],camiseta:(d["tamanho de camiseta"]||"").trim().toUpperCase()}).filter(([,v])=>v));
 }
+// acha o cliente cadastrado pelo nome da loja / fantasia / razão social da resposta
+function sugerirCliente(d){
+  const lim=x=>norm(x||"").replace(/\b(ltda|me|eireli|epp|s\/?a|veiculos|multimarcas|automoveis)\b/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+  const nomes=[d["nome da loja"],d["nome fantasia"],d["razão social"]].map(lim).filter(x=>x.length>2);if(!nomes.length)return null;
+  const cs=S.clients.map(c=>[c,lim(c.name)]).filter(([,n])=>n.length>2);
+  for(const n of nomes){const c=cs.find(([,x])=>x===n);if(c)return c[0]}
+  for(const n of nomes){const c=cs.filter(([,x])=>n.includes(x)||x.includes(n)).sort((a,b)=>b[1].length-a[1].length)[0];if(c)return c[0]}
+  return null;
+}
 function respostaModal(r){
   if(!r)return;
   const colab=r.tipo==="colaborador",d=r.dados||{},ligado=r.client_id||r.colaborador_id;
   const campos=colab?[...F_COLAB,...F_COLAB_PJ]:[...F_LOJA,...F_CLIENT];
+  const sug=colab?null:sugerirCliente(d);
   const opts=colab?(CT.colabs||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")
-    :[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    :[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${sug?.id===c.id?"selected":""}>${esc(c.name)}</option>`).join("");
   const w=modal(`<h2>${esc(nomeResposta(r))}</h2>
     <p class="sub" style="margin:-10px 0 14px">${colab?"Formulário de colaborador":"Formulário de cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p>
     <div class="d4">${campos.filter(([k])=>d[k]).map(([k,l])=>`<div class="d4row"><code>${esc(l)}</code><span class="v">${esc(d[k])}</span><span></span></div>`).join("")}</div>
     ${ligado?`<p class="hint" style="margin-top:14px">Os dados já estão na ficha. Se algo veio errado, corrija direto na ficha.</p>`
     :`<h3 style="margin-top:18px">Ligar a ${colab?"um colaborador":"um cliente"}</h3>
+      ${sug?`<p class="hint" style="margin:4px 0 0">Pelo nome, parece ser <b>${esc(sug.name)}</b>. Confira e clique em ligar.</p>`:""}
       <div class="rowbtns" style="margin-top:8px"><select class="in" id="rqSel" style="flex:1;min-width:200px"><option value="">Escolher ${colab?"colaborador":"cliente"} existente…</option>${opts}</select>
         <button class="btn primary small" id="rqLigar">Ligar e copiar os dados</button></div>
       <p class="hint" style="margin:10px 0 6px">Ou, se ainda não existe:</p>
