@@ -58,14 +58,75 @@ function contratoDoColab(c){
   return c.dados?.contrato_fora?"contrato assinado fora do sistema (anexar o PDF)":"⚠ contrato pendente";
 }
 
+/* ---------- ligação com o ClickUp: de quais clientes cada pessoa cuida ----------
+   A equipe de cada cliente fica em post_clientes.equipe (papel -> id do ClickUp).
+   Cada prestador guarda as contas dele em dados.clickup_ids; sem isso, tenta achar pelo primeiro nome e pelo cargo. */
+const EQ_PAPEL_CARGO={social:/social/,designer:/design/,editor:/editor|edic/,filmmaker:/film|audiovisual/,fixos:/./};
+async function eqCarregarCU(forcar){
+  if(typeof cuoCfg!=="function")return;
+  if(!CT.pc||forcar)try{CT.pc=await cuoRows()}catch(e){console.warn("equipe/clickup:",e);CT.pc=[]}
+}
+// contas do ClickUp da pessoa: as escolhidas ou, se nunca escolheu, as achadas pelo nome
+function eqContas(c){
+  if(typeof cuoCfg!=="function")return{ids:[],auto:false};
+  const salvas=c.dados?.clickup_ids;if(Array.isArray(salvas))return{ids:salvas.map(Number),auto:false};
+  const k=cuoCfg(),cargo=norm(c.cargo||""),prim=cuoPrim(c.nome),ids=[];
+  for(const[p,lista]of Object.entries(k.papeis))for(const id of lista)
+    if(cuoPrim(cuoNm(k,id))===prim&&EQ_PAPEL_CARGO[p]?.test(cargo)&&!ids.includes(+id))ids.push(+id);
+  return{ids,auto:true};
+}
+// clientes (ativos ou em iniciação) em que a pessoa está, com o papel
+function eqClientes(c){
+  const{ids}=eqContas(c);if(!ids.length||!CT.pc||typeof cuoCfg!=="function")return[];
+  const k=cuoCfg(),vivos=S.clients.filter(live),out=[];
+  for(const cl of vivos){const r=CT.pc.find(x=>x.client_id===cl.id);if(r?.oculto)continue;
+    const eq=cuoEquipe(cl.id,CT.pc,k),papeis=CUO_PAPEIS.filter(([p])=>ids.includes(+eq[p])).map(([,rot])=>rot);
+    if(papeis.length)out.push({c:cl,papeis})}
+  return out.sort((a,b)=>a.c.name.localeCompare(b.c.name,"pt-BR"));
+}
+function eqResumo(c){
+  const l=eqClientes(c);if(!l.length)return"";
+  const por={};l.forEach(x=>x.papeis.forEach(p=>por[p]=(por[p]||0)+1));
+  return Object.entries(por).map(([p,n])=>`${p.toLowerCase()} de ${n} cliente${n>1?"s":""}`).join(" · ");
+}
+function eqClientesHTML(c){
+  if(typeof cuoCfg!=="function")return"";
+  const k=cuoCfg(),{ids,auto}=eqContas(c),l=eqClientes(c),fixa=ids.some(id=>k.papeis.fixos.map(Number).includes(id));
+  const todos=Object.keys(k.nomes||{}).map(Number).sort((a,b)=>cuoNm(k,a).localeCompare(cuoNm(k,b),"pt-BR"));
+  const chips=ids.map(id=>`<span class="eq-chip">${esc(cuoNm(k,id))}<button data-cudel="${id}" title="Desligar esta conta" aria-label="Desligar">×</button></span>`).join("");
+  return`<section class="sec">
+    <style>.eq-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface2);margin:0 6px 6px 0;font-size:13px}
+      .eq-chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}
+      .eq-cl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px}
+      .eq-cl button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer}
+      .eq-cl button:hover{border-color:var(--accent,#f26b1d)}.eq-cl small{display:block;color:var(--muted);margin-top:2px}</style>
+    <div class="sechead"><h2>Clientes</h2><span class="count">${l.length?`${l.length} cliente${l.length>1?"s":""}`:""}</span></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+      <span class="hint" style="margin:0 6px 6px 0">Conta no ClickUp${auto&&ids.length?" (achada pelo nome)":""}:</span>${chips||`<span class="hint" style="margin:0 8px 6px 0">nenhuma ligada</span>`}
+      <select class="in" id="eqCuAdd" style="width:auto;height:34px;margin-bottom:6px"><option value="">${ids.length?"Ligar outra conta…":"Ligar conta do ClickUp…"}</option>${todos.filter(id=>!ids.includes(id)).map(id=>`<option value="${id}">${esc(cuoNm(k,id))}</option>`).join("")}</select></div>
+    ${fixa?`<p class="hint">Está fixa em todas as listas de clientes do ClickUp.</p>`:""}
+    ${l.length?`<div class="eq-cl">${l.map(x=>`<button data-cli="${x.c.id}"><b>${esc(x.c.name)}</b><small>${esc(x.papeis.join(" · "))}${stOf(x.c)==="onboarding"?" · em iniciação":""}</small></button>`).join("")}</div>`
+      :ids.length&&!fixa?`<p class="hint">Nenhum cliente com essa pessoa na equipe. A equipe de cada cliente é definida na ficha, em ClickUp e equipe.</p>`
+      :!ids.length?`<p class="hint">Ligue a conta do ClickUp desta pessoa para ver os clientes dela.</p>`:""}
+  </section>`;
+}
+function eqBindClientes(c,salvar){
+  const m=$("#main"),{ids}=eqContas(c);
+  const grava=novo=>{c.dados={...c.dados,clickup_ids:novo};salvar();renderColab()};
+  const add=$("#eqCuAdd",m);if(add)add.onchange=e=>{const v=+e.target.value;if(v)grava([...ids,v])};
+  m.querySelectorAll("[data-cudel]").forEach(b=>b.onclick=()=>grava(ids.filter(id=>id!==+b.dataset.cudel)));
+  m.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>openFicha(b.dataset.cli));
+}
+
 async function renderEquipe(){
   flushTimers();S.view="equipe";S.fichaId=null;CT.colabId=null;renderTop();$("#layer").innerHTML="";
   const m=$("#main");
   if(!CT.docs){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await carregarDocs()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar a equipe</strong>${esc(e.message||"")}</div>`;return}}
+  await eqCarregarCU();
   if(S.view!=="equipe")return;
   const all=CT.colabs,q=norm(CT.eq),grupo=c=>c.status==="desligado"?"desligado":"ativo";
   const counts={ativo:0,desligado:0,todos:all.length};all.forEach(c=>counts[grupo(c)]++);
-  const list=all.filter(c=>(CT.efiltro==="todos"||grupo(c)===CT.efiltro)&&(!q||norm(c.nome).includes(q)||norm(c.cargo).includes(q)));
+  const list=all.filter(c=>(CT.efiltro==="todos"||grupo(c)===CT.efiltro)&&(!q||norm(`${c.nome} ${c.cargo} ${eqClientes(c).map(x=>x.c.name).join(" ")}`).includes(q)));
   const seg=[["ativo","Ativos"],["desligado","Desligados"],["todos","Todos"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.efiltro===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const semContrato=all.filter(c=>grupo(c)==="ativo"&&!docsDoColab(c.id).some(d=>d.tipo==="prestador"&&d.status!=="cancelado")).length;
   m.innerHTML=`
@@ -73,10 +134,10 @@ async function renderEquipe(){
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
       <button class="btn ghost" id="eqInv">Inventário</button><button class="btn primary" id="eqNovo">Novo prestador</button></div>
-    ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome ou cargo" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
+    ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome, cargo ou cliente" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum prestador cadastrado</strong>Clique em Novo prestador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
       :list.map(c=>`<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.nome)}</div>
-        <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div></div>
+        <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div>${(r=>r?`<div class="pkg" style="margin-top:2px">${esc(r[0].toUpperCase()+r.slice(1))}</div>`:"")(eqResumo(c))}</div>
         <div class="rowr"><span class="pill ${c.status==="desligado"?"encerrado":"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
   $("#eqInv").onclick=renderInventario;
   $("#eqNovo").onclick=async()=>{const nome=upName(prompt("Nome completo do prestador:")||"");if(!nome)return;
@@ -85,7 +146,7 @@ async function renderEquipe(){
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.efiltro=b.dataset.f;renderEquipe()});
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>abrirColab(b.dataset.id));
 }
-async function abrirColab(id){if(!CT.docs)await carregarDocs();if(CT.colabId!==id)S.unlocked.clear();CT.colabId=id;window.scrollTo(0,0);renderColab()}
+async function abrirColab(id){if(!CT.docs)await carregarDocs();await eqCarregarCU();if(CT.colabId!==id)S.unlocked.clear();CT.colabId=id;window.scrollTo(0,0);renderColab()}
 function renderColab(){
   flushTimers();S.view="colab";renderTop();$("#layer").innerHTML="";
   const c=CT.colabs.find(x=>x.id===CT.colabId);if(!c){renderEquipe();return}
@@ -95,6 +156,7 @@ function renderColab(){
     <button class="back" id="back">‹ Toda a equipe</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.nome)}</h1>
       <p class="sub">${esc(c.cargo||"sem cargo")} · ${COL_ST[c.status]||c.status}${c.admissao?` · desde ${brDate(c.admissao)}`:""}</p></div></div>
+    ${eqClientesHTML(c)}
     <section class="sec" data-lock="cad">
       <div class="sechead"><h2>Cadastro e contrato</h2><span class="lock">Só administrador</span></div>
       <div class="grid2">
@@ -125,6 +187,7 @@ function renderColab(){
   const salvar=()=>saveSoon("colab:"+c.id,async()=>{const n=await DOCS.salvarColab({...c});c.atualizado_em=n.atualizado_em});
   $("#back").onclick=renderEquipe;
   if(typeof bindLinkColab==="function")bindLinkColab(c);
+  eqBindClientes(c,salvar);
   lockSecs(m,"col:"+c.id);
   $("#cNome").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.nome=v;$("h1",m).textContent=v;salvar()};
   $("#cCargo").oninput=e=>{c.cargo=e.target.value.trim().toLocaleUpperCase("pt-BR");salvar()};

@@ -210,9 +210,11 @@ async function renderContratos(){
   const all=CT.docs,q=norm(CT.q);
   const grupo=d=>d.status==="concluido"?"concluidos":d.status==="cancelado"?"cancelados":"andamento";
   const counts={andamento:0,concluidos:0,cancelados:0,todos:all.length};all.forEach(d=>counts[grupo(d)]++);
-  const list=all.filter(d=>(CT.filtro==="todos"||grupo(d)===CT.filtro)&&(!q||norm(d.parte).includes(q)||norm(DOC_TIPOS[d.tipo]?.nome).includes(q)));
+  const list=all.filter(d=>(CT.filtro==="todos"||grupo(d)===CT.filtro)&&(!q||norm(`${d.parte} ${vinculoDoc(d)} ${DOC_TIPOS[d.tipo]?.nome||""}`).includes(q)));
+  const ord=CT_ORDENS[CT.ordem]||CT_ORDENS.recentes;list.sort(ord.f);
   const seg=[["andamento","Em andamento"],["concluidos","Concluídos"],["cancelados","Cancelados"],["todos","Todos"]]
     .map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
+  const ordSel=`<select class="in ct-ord" id="ctOrd" aria-label="Ordenar">${Object.entries(CT_ORDENS).map(([k,o])=>`<option value="${k}" ${(CT.ordem||"recentes")===k?"selected":""}>${o.t}</option>`).join("")}</select>`;
   const parados=all.filter(parado).length;
   m.innerHTML=`
     ${DOCS.demo?`<div class="banner">Modo demonstração: os contratos ficam só neste navegador.</div>`:""}
@@ -220,15 +222,17 @@ async function renderContratos(){
       <p class="sub">${counts.andamento} em andamento${parados?` · ${parados} parado${parados>1?"s":""} há 5 dias ou mais`:""}</p></div>
       <button class="btn ghost" id="ctModelos">Modelos</button><button class="btn ghost" id="ctAnexar">Anexar contrato</button><button class="btn ghost" id="ctNovo">Novo documento</button>
       <button class="btn primary" id="ctForm">Enviar formulário${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button></div>
-    ${aFazerContratos()}
-    ${all.length?`<div class="tools"><input class="search" id="ctq" type="search" placeholder="Buscar por nome" value="${esc(CT.q)}"><div class="seg">${seg}</div></div>`:""}
+    <style>.ct-ord{width:auto;min-width:190px;height:40px}</style>
+    ${all.length?`<div class="tools"><input class="search" id="ctq" type="search" placeholder="Buscar por nome, empresa ou tipo" value="${esc(CT.q)}">${ordSel}<div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
       !all.length?`<div class="empty"><strong>Nenhum documento ainda</strong>${CT.modelos.length?"Clique em Novo documento.":"Comece em <b>Modelos</b>: suba os arquivos .docx dos contratos uma vez só."}</div>`
       :!list.length?`<div class="empty">Nenhum documento nesse filtro.</div>`
-      :list.map(d=>`<button class="row" data-id="${d.id}"><div><div class="name">${esc(d.parte||"(sem nome)")}</div>
-          <div class="pkg">${esc(DOC_TIPOS[d.tipo]?.nome||d.tipo)} · atualizado ${quando(d.atualizado_em)}${parado(d)?" · ⚠ parado":""}</div></div>
-          <div class="rowr">${pillDoc(d)}</div></button>`).join("")
-    }</div>`;
+      :list.map(d=>{const v=vinculoDoc(d),mostra=v&&norm(v)!==norm(d.parte);
+        return`<button class="row" data-id="${d.id}"><div><div class="name">${esc(d.parte||"(sem nome)")}</div>
+          <div class="pkg">${mostra?`<b>${esc(v)}</b> · `:""}${esc(DOC_TIPOS[d.tipo]?.nome||d.tipo)} · ${(CT.ordem==="criados"?"criado ":"atualizado ")+quando(CT.ordem==="criados"?d.criado_em:d.atualizado_em)}${parado(d)?" · ⚠ parado":""}</div></div>
+          <div class="rowr">${pillDoc(d)}</div></button>`}).join("")
+    }</div>
+    ${aFazerContratos()}`;
   bindAFazer(m);
   if(!FR.lista)atualizarAvisos().then(()=>{if(S.view==="contratos")renderContratos()});
   $("#ctNovo").onclick=()=>novoDocModal();
@@ -237,8 +241,24 @@ async function renderContratos(){
   $("#ctModelos").onclick=modelosModal;
   const qi=$("#ctq");if(qi)qi.oninput=e=>{CT.q=e.target.value;const pos=e.target.selectionStart;renderContratos();const n=$("#ctq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.filtro=b.dataset.f;renderContratos()});
+  const os=$("#ctOrd");if(os)os.onchange=e=>{CT.ordem=e.target.value;try{localStorage.setItem("ct-ordem",CT.ordem)}catch(_){}renderContratos()};
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(d=>d.id===b.dataset.id)));
 }
+// cliente ou pessoa da equipe a que o documento está ligado
+function vinculoDoc(d){
+  if(d.client_id)return S.clients.find(c=>c.id===d.client_id)?.name||"";
+  if(d.colaborador_id)return(CT.colabs||[]).find(c=>c.id===d.colaborador_id)?.nome||"";
+  return"";
+}
+const ST_ORDEM={gerado:0,testemunha:1,enviado:2,parte:3,l2:4,concluido:8,cancelado:9};
+const CT_ORDENS={
+  recentes:{t:"Mais recentes",f:(a,b)=>String(b.atualizado_em).localeCompare(String(a.atualizado_em))},
+  antigos:{t:"Mais antigos",f:(a,b)=>String(a.atualizado_em).localeCompare(String(b.atualizado_em))},
+  criados:{t:"Criados por último",f:(a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))},
+  nome:{t:"Nome (A a Z)",f:(a,b)=>String(a.parte||"").localeCompare(String(b.parte||""),"pt-BR")},
+  etapa:{t:"Etapa da assinatura",f:(a,b)=>((ST_ORDEM[a.status]??5)-(ST_ORDEM[b.status]??5))||String(b.atualizado_em).localeCompare(String(a.atualizado_em))}
+};
+try{CT.ordem=localStorage.getItem("ct-ordem")||"recentes"}catch(_){CT.ordem="recentes"}
 // clientes em iniciação ou ativos sem contrato em andamento, e respostas do formulário que ainda não foram ligadas a ninguém
 function aFazerContratos(){
   const soltas=(FR.lista||[]).filter(r=>r.tipo!=="colaborador"&&!r.client_id&&!r.colaborador_id);

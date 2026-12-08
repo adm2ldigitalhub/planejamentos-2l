@@ -118,7 +118,7 @@ Ali também dá para trocar a senha de alguém ou excluir o acesso. Cada pessoa 
 
 ## Contratos (assinatura pelo gov.br)
 
-A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign. No topo, **A fazer**: respostas do formulário para ligar e clientes sem contrato, com *Gerar contrato* ou o que falta.
+A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign. No topo fica a lista de documentos: cada um mostra o nome no contrato e, em negrito, o cliente ou a pessoa da equipe a que está ligado (quando o nome é diferente, ex.: razão social ou contrato no CPF). A busca procura pelo nome, pela empresa ligada e pelo tipo, e dá para **ordenar** por mais recentes, mais antigos, criados por último, nome ou etapa da assinatura (a escolha fica guardada). Embaixo, **A fazer**: respostas do formulário para ligar e clientes sem contrato, com *Gerar contrato* ou o que falta.
 - **Modelos:** suba uma vez o .docx de cada documento (contrato de cliente, de colaborador, termo de encerramento e comodato), com os campos no formato `${"nome do campo"}`. Para mudar o texto, edite o Word e suba de novo; os documentos antigos ficam com a versão em que foram gerados.
 - **Novo documento:** escolha o tipo e o cliente (ou preencha os dados do colaborador). O Core gera o Word já preenchido e, com o script do Google configurado, o PDF.
 - **Assinatura:** mande o arquivo com a mensagem pronta (botão *Copiar mensagem do WhatsApp*). A pessoa assina em assinador.iti.br com a conta gov.br (prata ou ouro) e devolve o PDF. Suba cada PDF assinado no documento, na ordem: testemunha → (marcar como enviado) → cliente ou prestador → 2L. Quando a 2L assina, o documento fica concluído. A situação muda sozinha e os parados há 5 dias ou mais ficam marcados.
@@ -137,6 +137,8 @@ A aba **Contratos** (só para quem tem "Valores e contratos") substitui o D4Sign
 ## Equipe (colaboradores)
 
 A aba **Equipe** (mesmo acesso de contratos, porque tem dados pessoais) guarda o cadastro de cada colaborador: CPF, CNPJ, endereço, telefone, nascimento, contato de emergência e valor mensal. Na ficha de cada pessoa dá para gerar o contrato de prestador, o termo de comodato e o termo de encerramento (os dados já vêm preenchidos) e **anexar o contrato já assinado** de quem foi contratado antes do sistema.
+
+**Clientes de cada pessoa:** a ficha mostra a conta da pessoa no ClickUp e os clientes (ativos e em iniciação) em que ela está na equipe, com o papel (social media, designer, filmmaker, editor); clicar abre a ficha do cliente. A conta é achada pelo primeiro nome e pelo cargo (ex.: Eduardo designer, e não o Eduardo do tráfego); se não achar ou achar errado, use *Ligar conta do ClickUp* (dá para ligar mais de uma, ex.: quem tem duas contas). Na lista da Equipe aparece o resumo ("Social media de 18 clientes") e a busca acha a pessoa pelo nome do cliente. A equipe de cada cliente continua sendo definida na ficha do cliente, em ClickUp e equipe.
 
 **MEI ou ME:** no cadastro escolha o *Tipo de empresa*. Em MEI no próprio nome, razão social e representante ficam em branco. Em ME (ou empresa com outro nome), preencha a razão social e o representante (quem assina); o CPF do cadastro é o do representante. Os modelos de prestador, encerramento e comodato usam os campos `${"enquadramento"}`, `${"nome do responsável"}` e `${"CPF do responsável"}`.
 
