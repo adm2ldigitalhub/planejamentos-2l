@@ -1,7 +1,8 @@
 // Função do Supabase: conversa com o ClickUp para a aba Postagens e para o onboarding de cliente.
 // Leitura (Postagens): listas e tarefas. Escrita (só administrador, só quando ele aperta "Criar no ClickUp"):
-// cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações do modelo e cria as tarefas do pacote.
-// Nunca apaga nem altera tarefas existentes.
+// cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações escolhidas do modelo e cria as tarefas do pacote;
+// e, quando o administrador troca alguém da equipe do cliente, troca o responsável nas tarefas em RAIZ daquela lista.
+// Nunca apaga nada no ClickUp.
 // Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
 // o resultado fica guardado 5 minutos na tabela clickup_cache (vale para todo mundo) e, se o ClickUp pedir pausa, a função espera e tenta de novo.
 // Segredo necessário: CLICKUP_TOKEN (token pessoal do ClickUp, começa com "pk_"). Quem cadastra é o administrador.
@@ -16,6 +17,7 @@ const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const API = "https://api.clickup.com/api/v2";
 const idOk = (x: unknown) => typeof x === "string" && /^\w+$/.test(x);
+const idsUsuarios = (x: unknown) => (Array.isArray(x) ? x : []).map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, 20);
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -132,7 +134,7 @@ Deno.serve(async (req) => {
     }
 
     // ---------- onboarding: daqui para baixo só administrador ----------
-    if (b.acao === "modelo" || b.acao === "criar") {
+    if (b.acao === "modelo" || b.acao === "criar" || b.acao === "trocar") {
       if (!escreve) return json({ erro: "Só o administrador cria listas no ClickUp." }, 403);
     }
     if (b.acao === "modelo") {
@@ -169,7 +171,8 @@ Deno.serve(async (req) => {
       if (!idOk(b.modelo)) return json({ erro: "Escolha a lista modelo nos ajustes do onboarding." }, 400);
       const artes = Math.max(0, Math.min(60, Math.floor(+b.artes || 0))), videos = Math.max(0, Math.min(60, Math.floor(+b.videos || 0)));
       const c = b.cfg || {};
-      const ids = (x: unknown) => (Array.isArray(x) ? x : []).map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, 20);
+      const ids = idsUsuarios;
+      const soViews: string[] | null = Array.isArray(c.views) && c.views.length ? c.views.map(String) : null;   // só as visualizações escolhidas
       const avisos: string[] = [];
 
       const [{ teams }, modelo] = await Promise.all([get("/team"), get(`/list/${b.modelo}`)]);
@@ -196,7 +199,7 @@ Deno.serve(async (req) => {
       try {
         const [vm, vn] = await Promise.all([get(`/list/${b.modelo}/view`), get(`/list/${nova.id}/view`)]);
         const livres = viewsDe(vn);
-        for (const v of viewsDe(vm)) {
+        for (const v of viewsDe(vm).filter((x: any) => !soViews || soViews.includes(x.name))) {
           try {
             const iA = livres.findIndex((x: any) => x.type === v.type && x.name === v.name), iT = iA >= 0 ? iA : livres.findIndex((x: any) => x.type === v.type);
             if (iT >= 0) { const x = livres.splice(iT, 1)[0]; await call("PUT", `/view/${x.id}`, campos(v)); }
@@ -225,6 +228,40 @@ Deno.serve(async (req) => {
         catch (e) { avisos.push(`Tarefa ${t.name} não foi criada: ${(e as Error).message}`); }
       }
       return json({ lista: { id: nova.id, nome: nova.name, url: urlDe(nova.id) }, pasta: modelo.folder.name, views, criadas, total: tarefas.length, avisos });
+    }
+    if (b.acao === "trocar") {
+      // troca responsáveis só nas tarefas do status escolhido (RAIZ) de uma lista: ex. social media Bruna -> Vitória
+      if (!idOk(b.lista)) return json({ erro: "Cliente sem lista do ClickUp." }, 400);
+      const alvo = String(b.status || "raiz").toLowerCase();
+      const trocas = (Array.isArray(b.trocas) ? b.trocas : []).slice(0, 10)
+        .map((t: any) => ({ tipo: String(t.tipo || "todos"), add: idsUsuarios(t.add), rem: idsUsuarios(t.rem) }))
+        .filter((t: any) => t.add.length || t.rem.length);
+      if (!trocas.length) return json({ alteradas: 0 });
+      const tasks: any[] = [];
+      for (let page = 0; page < 10; page++) {
+        const r = await get(`/list/${b.lista}/task?archived=false&subtasks=true&page=${page}`);
+        tasks.push(...(r.tasks || []));
+        if (r.last_page === true || (r.tasks || []).length < 100) break;
+      }
+      let alteradas = 0;
+      const avisos: string[] = [];
+      for (const t of tasks) {
+        if (String(t.status?.status || "").toLowerCase() !== alvo) continue;
+        const tipo = tipoDaTag((t.tags || []).map((x: any) => x.name));
+        const tem = new Set((t.assignees || []).map((a: any) => Number(a.id)));
+        const add = new Set<number>(), rem = new Set<number>();
+        for (const tr of trocas) {
+          if (tr.tipo !== "todos" && tr.tipo !== tipo) continue;
+          for (const x of tr.rem) if (tem.has(x)) rem.add(x);
+          for (const x of tr.add) if (!tem.has(x)) add.add(x);
+        }
+        for (const x of add) rem.delete(x);
+        if (!add.size && !rem.size) continue;
+        try { await call("PUT", `/task/${t.id}`, { assignees: { add: [...add], rem: [...rem] } }); alteradas++; }
+        catch (e) { avisos.push(`${t.name}: ${(e as Error).message}`); }
+      }
+      await sb.from("clickup_cache").delete().eq("chave", "tarefas");
+      return json({ alteradas, avisos });
     }
     return json({ erro: "Ação desconhecida." }, 400);
   } catch (e) {

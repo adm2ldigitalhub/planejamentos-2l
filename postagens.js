@@ -79,13 +79,15 @@ const PDB=(()=>{
     async ligar(rows){const x=db();for(const r of rows)x.c[r.client_id]={...(x.c[r.client_id]||{configurado:false}),...r};put(x);return rows.map(r=>x.c[r.client_id])},
     async clickup(body){   // demonstração: listas e tarefas de mentira
       if(body.acao==="modelo")return{lista:{id:body.lista,nome:"JOCA MULTIMARCAS"},pasta:{id:"F1",nome:"POSTS"},espaco:{id:"E1",nome:"PRODUÇÃO"},
-        status:["raiz","pendente","para revisão","postado"],views:[{nome:"Lista",tipo:"list"},{nome:"Quadro",tipo:"board"},{nome:"Calendário",tipo:"calendar"},{nome:"Artes",tipo:"board"},{nome:"Vídeos",tipo:"board"}],
-        tags:["arte","vídeo","dezembro"],membros:[{id:11,nome:"Bruna"},{id:12,nome:"Vitória"},{id:13,nome:"Gabriel (filmmaker)"},{id:14,nome:"Lucas"}],sugestao:{arte:[11,12],video:[12,13]}};
+        status:["raiz","pendente","para revisão","postado"],views:[{nome:"Lista",tipo:"list"},{nome:"Quadro",tipo:"board"},{nome:"Calendário",tipo:"calendar"},{nome:"Gantt",tipo:"gantt"},{nome:"🎨 Artes",tipo:"board"},{nome:"🎬 Vídeos",tipo:"board"},{nome:"Tabela",tipo:"table"}],
+        tags:["• arte","• vídeo","dezembro"],membros:[{id:10,nome:"Camila Souza"},{id:11,nome:"Bruna"},{id:12,nome:"Vitória"},{id:13,nome:"Gabriel"},{id:14,nome:"Lucas"}],sugestao:{arte:[10,11],video:[10,13]}};
+      if(body.acao==="trocar"){window.__cuoTroca=body;return{alteradas:6,avisos:[]}}
       if(body.acao==="criar"){await new Promise(r=>setTimeout(r,500));if(/existe/i.test(body.nome)&&!body.mesmoAssim)return{existe:{id:"Lold",nome:body.nome,url:"#"}};
         window.__cuoUltimo=body;return{lista:{id:"Lnovo"+Date.now(),nome:body.nome,url:"#"},pasta:"POSTS",views:["Lista","Quadro","Calendário","Artes","Vídeos"],criadas:body.artes+body.videos,total:body.artes+body.videos,avisos:[]}}
       if(body.acao==="listas")return{listas:S.clients.map((c,i)=>({id:"L"+i,nome:c.name,pasta:"Clientes",espaco:"Social media",equipe:"2L"})).concat([{id:"Lx",nome:"Interno",pasta:"",espaco:"Geral",equipe:"2L"}])};
       const ag=Date.now(),d=864e5;return{tarefas:(body.listas||[]).flatMap(l=>[
-        {id:l+"a",lista:l,nome:"Arte: promoção da semana",url:"#",status:"em produção",cor:"#f9d900",tipo:"custom",prazo:ag-d,feito:null,responsaveis:["Vitória"],tags:["arte"]},
+        {id:l+"a",lista:l,nome:"Arte: promoção da semana",url:"#",status:"em produção",cor:"#f9d900",tipo:"custom",prazo:ag-d,feito:null,responsaveis:["Camila Souza","Lucas","Vitória"],tags:["• arte"]},
+        {id:l+"v",lista:l,nome:"VIDEO 01",url:"#",status:"raiz",cor:"#ccc",tipo:"open",prazo:null,feito:null,responsaveis:["Camila Souza","Gabriel","Vitória"],tags:["• vídeo"]},
         {id:l+"b",lista:l,nome:"Reels: bastidores",url:"#",status:"a fazer",cor:"#d3d3d3",tipo:"open",prazo:ag+2*d,feito:null,responsaveis:[],tags:["vídeo"]},
         {id:l+"c",lista:l,nome:"Carrossel: dicas",url:"#",status:"postado",cor:"#6bc950",tipo:"closed",prazo:ag-2*d,feito:ag-d,responsaveis:["Bruna"],tags:[]}])}}
   };
@@ -612,28 +614,118 @@ async function ptLigarModal(todos){
 }
 
 /* ---------- Onboarding no ClickUp (só administrador) ----------
-   Na ficha do cliente: cria a lista dele na mesma pasta da lista modelo, copia as visualizações do modelo
-   (Lista, Quadro, Calendário, Artes, Vídeos…) e cria as tarefas do pacote no status escolhido (RAIZ),
-   com tag e responsáveis padrão. Os ajustes ficam em settings.clickupOnb. */
-const cuoCfg=()=>({status:"raiz",nomeArte:"ARTE",nomeVideo:"VIDEO",tagArte:"arte",tagVideo:"vídeo",respArte:[],respVideo:[],nomes:{},...(S.settings.clickupOnb||{})});
-const cuoNomes=(ids,nomes)=>(ids||[]).map(i=>nomes?.[i]||"?").join(", ")||"ninguém";
-async function cuoLigacao(cid){
-  if(PT.ok)return PT.cfg[cid]||null;
-  try{const rows=await PDB.config();return rows.find(r=>r.client_id===cid)||null}catch(e){return null}
+   Ajustes (uma vez): lista modelo, quais visualizações copiar, status (RAIZ), nomes, tags (• arte / • vídeo)
+   e quem pode fazer cada papel: fixos em todas as tarefas (Camila), social media, designer, filmmaker, editor.
+   Ficha do cliente: equipe do cliente (sugere quem está com menos clientes), "Criar no ClickUp" e,
+   ao trocar alguém da equipe, troca também nas tarefas em RAIZ da lista dele.
+   Os ajustes ficam em settings.clickupOnb; a equipe de cada cliente em post_clientes.equipe. */
+const CUO_PAPEIS=[["social","Social media","posta"],["designer","Designer","faz as artes"],["filmmaker","Filmmaker","grava"],["editor","Editor","edita os vídeos"]];
+const CUO_TIPO={social:"todos",designer:"arte",filmmaker:"video",editor:"video"};
+function cuoCfg(){
+  const k={status:"raiz",nomeArte:"ARTE",nomeVideo:"VIDEO",tagArte:"• arte",tagVideo:"• vídeo",nomes:{},...(S.settings.clickupOnb||{})};
+  if(!k.v){if(k.tagArte==="arte")k.tagArte="• arte";if(k.tagVideo==="vídeo")k.tagVideo="• vídeo"}
+  k.papeis={fixos:[],social:[],designer:[],filmmaker:[],editor:[],...(k.papeis||{})};
+  return k;
 }
+const cuoNm=(k,id)=>k.nomes?.[id]||"?";
+const cuoPrim=s=>norm(String(s||"").trim().split(/\s+/)[0]||"");
+const cuoMesmo=(nome,resp)=>!!resp&&cuoPrim(nome)===cuoPrim(resp);
+const cuoUniq=a=>[...new Set(a.filter(Boolean).map(Number))];
+async function cuoRows(){
+  if(PT.ok)return Object.values(PT.cfg);
+  try{return await PDB.config()}catch(e){return[]}
+}
+function cuoGuardar(salvos){for(const s of salvos||[])if(PT.ok)PT.cfg[s.client_id]={...(PT.cfg[s.client_id]||{}),...s}}
+// quem é a pessoa de cada papel hoje (a social media também sai do "responsável" da aba Postagens)
+function cuoEquipe(cid,rows,k){
+  const r=rows.find(x=>x.client_id===cid),eq={...(r?.equipe||{})};
+  if(!eq.social&&r?.resp){const m=k.papeis.social.find(id=>cuoMesmo(cuoNm(k,id),r.resp));if(m)eq.social=m}
+  return eq;
+}
+// quantos clientes (ativos ou em iniciação) cada pessoa tem naquele papel
+function cuoCarga(papel,id,rows,k,exceto){
+  const vivos=new Set(S.clients.filter(live).map(c=>c.id));
+  return rows.filter(r=>vivos.has(r.client_id)&&!r.oculto&&r.client_id!==exceto&&+cuoEquipe(r.client_id,rows,k)[papel]===+id).length;
+}
+function cuoSugestao(papel,rows,k,exceto){
+  let m=null,mn=1e9;for(const id of k.papeis[papel]){const n=cuoCarga(papel,id,rows,k,exceto);if(n<mn){mn=n;m=id}}return m;
+}
+function cuoRespTexto(id,rows,k){   // nome que aparece como responsável na aba Postagens
+  const nome=cuoNm(k,id),ja=[...new Set(rows.map(r=>r.resp).filter(Boolean))].find(r=>cuoMesmo(nome,r));
+  if(ja)return ja;const p=String(nome).trim().split(/\s+/)[0]||nome;return p.charAt(0).toUpperCase()+p.slice(1);
+}
+function cuoRespTarefas(k,eq){
+  return{arte:cuoUniq([...k.papeis.fixos,eq.designer,eq.social]),video:cuoUniq([...k.papeis.fixos,eq.filmmaker,eq.editor,eq.social])};
+}
+
 async function ptFichaClickup(c){
   const box=$("#cuFicha");if(!box)return;
-  box.innerHTML=`<div class="sechead"><h2>ClickUp</h2><span class="lock">Só administrador</span></div><p class="hint">Carregando…</p>`;
-  const lig=await cuoLigacao(c.id),k=cuoCfg();
+  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2><span class="lock">Só administrador</span></div>`;
+  box.innerHTML=cab+`<p class="hint">Carregando…</p>`;
+  const rows=await cuoRows(),k=cuoCfg();
   if(!$("#cuFicha")||S.fichaId!==c.id)return;
-  box.innerHTML=`<div class="sechead"><h2>ClickUp</h2><span class="lock">Só administrador</span></div>
-    ${lig?.clickup_list?`<p class="hint" style="margin:-4px 0 12px">Ligado à lista <b>${esc(lig.clickup_nome||lig.clickup_list)}</b>. As tarefas aparecem na aba Postagens.</p>`
-    :`<p class="hint" style="margin:-4px 0 12px">${k.modelo?`Cria a lista <b>${esc(c.name)}</b> na pasta <b>${esc(k.pastaNome||"do modelo")}</b>, com as visualizações da lista modelo (${esc(k.modeloNome||"")}) e as tarefas do pacote no status <b>${esc(String(k.status).toUpperCase())}</b>. Confira o pacote acima antes.`
-      :"Antes da primeira vez, escolha a lista modelo e os responsáveis padrão em Ajustes do onboarding."}</p>
-      <div class="rowbtns">${k.modelo?`<button class="btn primary small" id="cuCriar">Criar no ClickUp</button>`:""}<button class="btn ghost small" id="cuAj">Ajustes do onboarding</button></div>`}`;
-  const cr=$("#cuCriar");if(cr)cr.onclick=()=>cuoCriarModal(c);
-  const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
+  const row=rows.find(r=>r.client_id===c.id),lig=row?.clickup_list;
+  const temPapeis=CUO_PAPEIS.some(([p])=>k.papeis[p].length);
+  if(!k.modelo||!temPapeis){
+    box.innerHTML=cab+`<p class="hint" style="margin:-4px 0 12px">Antes da primeira vez, defina a lista modelo e quem faz cada papel em Ajustes do onboarding. Isso é feito uma vez só.</p>
+      <button class="btn primary small" id="cuAj">Ajustes do onboarding</button>`;
+    $("#cuAj").onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));return;
+  }
+  const eq=cuoEquipe(c.id,rows,k);
+  const sel=CUO_PAPEIS.map(([p,rot,faz])=>{
+    const pool=k.papeis[p];if(!pool.length)return"";
+    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig?"":sug);
+    return`<label class="field"><span>${rot} <small style="color:var(--muted)">(${faz})</small></span><select class="in" data-pp="${p}">
+      <option value="">Ninguém</option>${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
+        return`<option value="${id}" ${+val===+id?"selected":""}>${esc(cuoNm(k,id))} · ${ptPlural(n,"cliente","clientes")}${+id===+sug?" · menos clientes":""}</option>`}).join("")}</select></label>`}).join("");
+  const fixos=k.papeis.fixos.map(id=>cuoNm(k,id)).join(", ");
+  box.innerHTML=cab+`
+    <div class="grid2">${sel}</div>
+    <p class="hint" style="margin:8px 0 12px">${fixos?`${esc(fixos)} entra em todas as tarefas. `:""}Artes: ${fixos?"briefing, ":""}designer e quem posta. Vídeos: ${fixos?esc(fixos)+", ":""}quem grava, quem edita e quem posta.${lig?"":" Para cliente novo, já vem marcado quem está com menos clientes."}</p>
+    ${lig?`<p class="hint" style="margin:0 0 12px">Ligado à lista <b>${esc(row.clickup_nome||lig)}</b> no ClickUp. Ao trocar alguém aqui, dá para trocar também nas tarefas em ${esc(String(k.status).toUpperCase())}.</p>`
+      :`<p class="hint" style="margin:0 0 12px">Ainda sem lista no ClickUp. "Criar no ClickUp" cria a lista ${esc(c.name)} na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
+    <div class="rowbtns">${lig?"":`<button class="btn primary small" id="cuCriar">Criar no ClickUp</button>`}
+      <button class="btn ${lig?"primary":"ghost"} small" id="cuSalvar">Salvar equipe</button><button class="btn ghost small" id="cuAj">Ajustes do onboarding</button></div>`;
+  const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});return o};
+  const salvarEq=async novo=>{
+    const r={client_id:c.id,equipe:novo,...(novo.social?{resp:cuoRespTexto(novo.social,rows,k)}:{}),...(row?{}:{configurado:false})};
+    const salvos=await PDB.ligar([r]);cuoGuardar(salvos);return salvos[0];
+  };
+  $("#cuAj").onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
+  $("#cuSalvar").onclick=async e=>{
+    const novo=lerEq(),antes=cuoEquipe(c.id,rows,k);
+    const mud=CUO_PAPEIS.filter(([p])=>(+antes[p]||0)!==(+novo[p]||0));
+    if(!mud.length){toast("Nada mudou na equipe.");return}
+    if(!lig){try{await salvarEq(novo);toast("Equipe salva.");ptFichaClickup(c)}catch(err){toast("Não foi possível salvar: "+(err.message||err),7000)}return}
+    cuoTrocaModal(c,k,row,antes,novo,mud,salvarEq);
+  };
+  const cr=$("#cuCriar");if(cr)cr.onclick=async()=>{
+    const novo=lerEq();
+    try{await salvarEq(novo)}catch(err){toast("Não foi possível salvar a equipe: "+(err.message||err),7000);return}
+    cuoCriarModal(c,k,novo);
+  };
 }
+function cuoTrocaModal(c,k,row,antes,novo,mud,salvarEq){
+  const nm=id=>id?cuoNm(k,id):"ninguém";
+  const w=modal(`<h2>Trocar equipe de ${esc(c.name)}</h2>
+    <div class="d4">${mud.map(([p,rot])=>`<div class="d4row"><code>${rot}</code><span class="v">${esc(nm(antes[p]))} → <b>${esc(nm(novo[p]))}</b> · ${CUO_TIPO[p]==="todos"?"artes e vídeos":CUO_TIPO[p]==="arte"?"artes":"vídeos"}</span><span></span></div>`).join("")}</div>
+    <p class="hint" style="margin-top:12px">A troca vale para a aba Postagens e para as próximas tarefas. No ClickUp, muda só nas tarefas em ${esc(String(k.status).toUpperCase())} da lista ${esc(row.clickup_nome||"")}; as que já estão em andamento ficam como estão.</p>
+    <div id="cuTRes"></div>
+    <div class="foot"><button class="btn ghost" id="cuTNo">Cancelar</button><span class="spacer"></span><button class="btn ghost" id="cuTCore">Só no Core</button><button class="btn primary" id="cuTOk">Trocar também no ClickUp</button></div>`);
+  $("#cuTNo",w).onclick=()=>w.remove();
+  const fim=html=>{$("#cuTRes",w).innerHTML=html;w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuTFim">Fechar</button>`;$("#cuTFim",w).onclick=()=>{w.remove();ptFichaClickup(c)}};
+  $("#cuTCore",w).onclick=async()=>{try{await salvarEq(novo);w.remove();toast("Equipe salva no Core.");ptFichaClickup(c)}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}};
+  $("#cuTOk",w).onclick=async e=>{
+    e.target.disabled=true;e.target.textContent="Trocando…";
+    try{
+      await salvarEq(novo);
+      const trocas=mud.map(([p])=>({tipo:CUO_TIPO[p],rem:antes[p]?[+antes[p]]:[],add:novo[p]?[+novo[p]]:[]}));
+      const r=await PDB.clickup({acao:"trocar",lista:row.clickup_list,status:k.status,trocas});
+      fim(`<div class="pt-alert" style="margin-top:14px"><b>Pronto.</b> Equipe salva e ${ptPlural(r.alteradas||0,"tarefa trocada","tarefas trocadas")} no ClickUp.</div>${r.avisos?.length?`<div class="banner" style="margin-top:10px">${r.avisos.map(esc).join("<br>")}</div>`:""}`);
+    }catch(err){console.error(err);fim(`<div class="banner" style="margin-top:14px">Não foi possível trocar no ClickUp: ${esc(err.message||err)}</div>`)}
+  };
+}
+
 async function cuoAjustesModal(depois){
   const k=cuoCfg();
   const w=modal(`<h2>Ajustes do onboarding no ClickUp</h2><div id="cuoB"><div class="loading">Buscando as listas do ClickUp…</div></div>`);
@@ -641,29 +733,34 @@ async function cuoAjustesModal(depois){
   catch(e){$("#cuoB",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuoNo">Fechar</button></div>`;$("#cuoNo",w).onclick=()=>w.remove();return}
   listas.sort((a,b)=>(a.pasta+a.nome).localeCompare(b.pasta+b.nome,"pt-BR"));
   const rot=l=>[l.espaco,l.pasta,l.nome].filter(Boolean).join(" / ");
-  $("#cuoB",w).innerHTML=`<p class="sub" style="margin:-10px 0 14px">Escolha uma lista de cliente que já está do jeito certo. A lista nova entra na mesma pasta e copia as visualizações dela.</p>
-    <label class="field"><span>Lista modelo</span><select class="in" id="cuoMod"><option value="">Escolher…</option>${listas.map(l=>`<option value="${esc(l.id)}" ${l.id===k.modelo?"selected":""}>${esc(rot(l))}</option>`).join("")}</select></label>
+  const padrao=k.modelo||(listas.find(l=>/^modelo\b/i.test(norm(l.nome)))||listas.find(l=>/2l digital/i.test(norm(l.nome)))||{}).id||"";
+  $("#cuoB",w).innerHTML=`<p class="sub" style="margin:-10px 0 14px">Feito uma vez só. A lista nova entra na mesma pasta da lista modelo e copia as visualizações marcadas, com os mesmos filtros.</p>
+    <label class="field"><span>Lista modelo</span><select class="in" id="cuoMod"><option value="">Escolher…</option>${listas.map(l=>`<option value="${esc(l.id)}" ${l.id===padrao?"selected":""}>${esc(rot(l))}</option>`).join("")}</select></label>
     <div id="cuoInfo" style="margin-top:14px"></div>
     <div class="foot"><button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuoOk" disabled>Salvar ajustes</button></div>`;
   $("#cuoNo",w).onclick=()=>w.remove();
   let info=null;
-  const pinta=(trocouModelo)=>{
+  const pinta=trocouModelo=>{
     const box=$("#cuoInfo",w);if(!info){box.innerHTML="";$("#cuoOk",w).disabled=true;return}
-    const resp=(tipo)=>{const sel=(trocouModelo?info.sugestao[tipo]:(tipo==="arte"?k.respArte:k.respVideo)).map(String);
-      return info.membros.map(m=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-r="${tipo}" value="${m.id}" ${sel.includes(String(m.id))?"checked":""}>${esc(m.nome)}</label>`).join("")};
+    const vSel=v=>k.v&&k.views&&!trocouModelo?k.views.includes(v.nome):/^(lista|list|quadro|board|calend|arte|v[ií]deo)/i.test(norm(v.nome).replace(/[^a-z0-9 ]/g,"").trim());
+    const pessoas=p=>{let sel=k.papeis[p].map(String);if(p==="fixos"&&!k.v)sel=info.membros.filter(m=>/camila/i.test(m.nome)).map(m=>String(m.id));
+      return info.membros.map(m=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-pp="${p}" value="${m.id}" ${sel.includes(String(m.id))?"checked":""}>${esc(m.nome)}</label>`).join("")};
     const st=info.status.map(s=>`<option ${s.toLowerCase()===String(k.status).toLowerCase()?"selected":""}>${esc(s)}</option>`).join("");
-    box.innerHTML=`<p class="hint">Pasta: <b>${esc(info.pasta?.nome||"(a lista não está em pasta: escolha outra)")}</b> · Visualizações que serão copiadas: ${esc(info.views.map(v=>v.nome).join(", ")||"nenhuma")}</p>
-      <div class="grid2" style="margin-top:10px">
+    box.innerHTML=`<p class="hint">Pasta: <b>${esc(info.pasta?.nome||"(a lista não está em pasta: escolha outra)")}</b></p>
+      <h3 style="margin:14px 0 8px;font-size:15px">Visualizações para copiar</h3>
+      <div>${info.views.map(v=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-vw value="${esc(v.nome)}" ${vSel(v)?"checked":""}>${esc(v.nome)}</label>`).join("")}</div>
+      <p class="hint" style="margin-top:4px">Lista, Quadro e Calendário que o ClickUp cria sozinho na lista nova recebem o mesmo formato do modelo; as outras marcadas são criadas iguais.</p>
+      <div class="grid2" style="margin-top:12px">
         <label class="field"><span>Status das tarefas novas</span><select class="in" id="cuoSt">${st}</select></label><span></span>
         <label class="field"><span>Nome das tarefas de arte</span><input class="in" id="cuoNA" value="${esc(k.nomeArte)}"></label>
         <label class="field"><span>Tag das artes</span><input class="in" id="cuoTA" value="${esc(k.tagArte)}" list="cuoTags"></label>
         <label class="field"><span>Nome das tarefas de vídeo</span><input class="in" id="cuoNV" value="${esc(k.nomeVideo)}"></label>
         <label class="field"><span>Tag dos vídeos</span><input class="in" id="cuoTV" value="${esc(k.tagVideo)}" list="cuoTags"></label>
       </div><datalist id="cuoTags">${info.tags.map(t=>`<option value="${esc(t)}">`).join("")}</datalist>
-      <p class="hint" style="margin-top:8px">Ex.: 4 artes viram ARTE 01 a ARTE 04; 8 vídeos viram VIDEO 01 a VIDEO 08.</p>
-      <h3 style="margin:16px 0 8px;font-size:15px">Responsáveis padrão das artes</h3><div>${resp("arte")}</div>
-      <h3 style="margin:16px 0 8px;font-size:15px">Responsáveis padrão dos vídeos</h3><div>${resp("video")}</div>
-      ${trocouModelo?`<p class="hint" style="margin-top:8px">Marquei quem está nas tarefas em ${esc(String(k.status).toUpperCase())} da lista modelo. Ajuste se precisar.</p>`:""}`;
+      <p class="hint" style="margin-top:8px">A tag tem que ser escrita igual à do ClickUp (com o ponto: • arte, • vídeo), senão o ClickUp cria uma tag nova.</p>
+      <h3 style="margin:16px 0 6px;font-size:15px">Em todas as tarefas</h3><div>${pessoas("fixos")}</div>
+      ${CUO_PAPEIS.map(([p,r,f])=>`<h3 style="margin:14px 0 6px;font-size:15px">${r} <small style="color:var(--muted);font-weight:400">(${f})</small></h3><div>${pessoas(p)}</div>`).join("")}
+      <p class="hint" style="margin-top:8px">Marque quem pode fazer cada papel. Na ficha de cada cliente você escolhe a pessoa, e o Core sugere quem está com menos clientes.</p>`;
     $("#cuoOk",w).disabled=!info.pasta;
   };
   const carrega=async(id,trocou)=>{
@@ -672,51 +769,91 @@ async function cuoAjustesModal(depois){
     catch(e){$("#cuoInfo",w).innerHTML=`<div class="banner">Não foi possível ler a lista: ${esc(e.message||e)}</div>`}
   };
   $("#cuoMod",w).onchange=e=>carrega(e.target.value,true);
-  if(k.modelo)carrega(k.modelo,!k.respArte.length&&!k.respVideo.length);
+  if(padrao)carrega(padrao,padrao!==k.modelo);
   $("#cuoOk",w).onclick=async e=>{
-    const pega=t=>[...w.querySelectorAll(`[data-r="${t}"]:checked`)].map(x=>+x.value);
-    const nomes=Object.fromEntries(info.membros.map(m=>[m.id,m.nome]));
-    const novo={modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
+    const pega=p=>[...w.querySelectorAll(`[data-pp="${p}"]:checked`)].map(x=>+x.value);
+    const papeis=Object.fromEntries(["fixos",...CUO_PAPEIS.map(x=>x[0])].map(p=>[p,pega(p)]));
+    const novo={v:2,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
       nomeArte:$("#cuoNA",w).value.trim()||"ARTE",nomeVideo:$("#cuoNV",w).value.trim()||"VIDEO",tagArte:$("#cuoTA",w).value.trim(),tagVideo:$("#cuoTV",w).value.trim(),
-      respArte:pega("arte"),respVideo:pega("video"),nomes,views:info.views.map(v=>v.nome)};
+      views:[...w.querySelectorAll("[data-vw]:checked")].map(x=>x.value),papeis,nomes:Object.fromEntries(info.membros.map(m=>[m.id,m.nome]))};
     e.target.disabled=true;
-    try{const data={...S.settings,clickupOnb:novo};await store.saveSettings(data);S.settings=data;w.remove();toast("Ajustes do onboarding salvos.");depois&&depois()}
+    try{const data={...S.settings,clickupOnb:novo};await store.saveSettings(data);S.settings=data;w.remove();toast("Ajustes do onboarding salvos.");
+      const faltam=(await cuoRows()).filter(r=>r.clickup_list&&!r.equipe).length;
+      if(faltam&&confirm(`${ptPlural(faltam,"cliente já ligado ao ClickUp ainda não tem","clientes já ligados ao ClickUp ainda não têm")} a equipe definida no Core. Quer puxar a equipe de cada um pelas tarefas do ClickUp agora? (Você confere antes de salvar.)`))cuoPuxarModal(depois);
+      else depois&&depois()}
     catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false}
   };
 }
-function cuoCriarModal(c){
-  const k=cuoCfg(),a=+c.arts||0,v=+c.videos||0,n2=i=>String(i).padStart(2,"0");
+
+// lê quem está nas tarefas (em RAIZ, ou nas recentes) de cada cliente e preenche a equipe que ainda está vazia no Core
+async function cuoPuxarModal(depois){
+  const k=cuoCfg(),w=modal(`<h2>Puxar equipe pelo ClickUp</h2><div id="cuPB"><div class="loading">Lendo as tarefas do ClickUp…</div></div>`);
+  const rows=await cuoRows(),vivos=new Set(S.clients.filter(live).map(c=>c.id));
+  const lig=rows.filter(r=>r.clickup_list&&vivos.has(r.client_id));
+  let ts;try{const r=await PDB.clickup({acao:"tarefas",listas:[...new Set(lig.map(r=>r.clickup_list))]});ts=r.tarefas||[]}
+  catch(e){$("#cuPB",w).innerHTML=`<div class="banner">Não foi possível ler as tarefas: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuPNo">Fechar</button></div>`;$("#cuPNo",w).onclick=()=>w.remove();return}
+  const idDe=Object.fromEntries(Object.entries(k.nomes||{}).map(([id,n])=>[n,+id]));
+  const tipoT=t=>t.tags.some(x=>/v[ií]deo/i.test(x))?"video":t.tags.some(x=>/arte/i.test(x))?"arte":"";
+  const props=[];
+  for(const r of lig){
+    const daLista=ts.filter(t=>t.lista===r.clickup_list&&!t.pai),ehRaiz=t=>t.status.toLowerCase()===String(k.status).toLowerCase();
+    const doTipo=tipo=>{const xs=daLista.filter(t=>tipo==="todos"||tipoT(t)===tipo),rz=xs.filter(ehRaiz);return rz.length?rz:xs};   // prefere as tarefas em RAIZ
+    const eq=cuoEquipe(r.client_id,rows,k),novo={...eq};
+    const top=(tipo,pool,fora)=>{const n={};for(const t of doTipo(tipo))for(const nm of t.responsaveis){const id=idDe[nm];if(id&&pool.includes(id)&&!fora.includes(id)&&!k.papeis.fixos.includes(id))n[id]=(n[id]||0)+1}
+      return+Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]||null};
+    if(!novo.social)novo.social=top("todos",k.papeis.social,[]);
+    if(!novo.designer)novo.designer=top("arte",k.papeis.designer,[novo.social]);
+    if(!novo.filmmaker)novo.filmmaker=top("video",k.papeis.filmmaker,[novo.social]);
+    if(!novo.editor)novo.editor=top("video",k.papeis.editor,[novo.social,novo.filmmaker])||top("video",k.papeis.editor,[novo.social]);
+    for(const p in novo)if(!novo[p])delete novo[p];
+    if(CUO_PAPEIS.some(([p])=>(+eq[p]||0)!==(+novo[p]||0))||!r.equipe)props.push({r,novo,nome:S.clients.find(c=>c.id===r.client_id)?.name||r.client_id});
+  }
+  props.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
+  const nm=id=>id?esc(cuoNm(k,id)):`<span style="color:var(--muted)">—</span>`;
+  $("#cuPB",w).innerHTML=!props.length?`<p class="hint">Nada para preencher: todos os clientes ligados já têm equipe.</p><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuPNo">Fechar</button></div>`
+    :`<p class="sub" style="margin:-10px 0 12px">Só preenche o que está vazio no Core. Confira e desmarque o que estiver errado; dá para corrigir depois na ficha de cada cliente.</p>
+    <div class="pt-tw"><table><thead><tr><th></th><th style="text-align:left">Cliente</th>${CUO_PAPEIS.map(([,r])=>`<th>${r}</th>`).join("")}</tr></thead><tbody>
+    ${props.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" checked></td><td style="text-align:left">${esc(x.nome)}</td>${CUO_PAPEIS.map(([p])=>`<td>${nm(x.novo[p])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="foot"><button class="btn ghost" id="cuPNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuPOk">Salvar equipe dos marcados</button></div>`;
+  $("#cuPNo",w).onclick=()=>{w.remove();depois&&depois()};
+  const ok=$("#cuPOk",w);if(ok)ok.onclick=async e=>{
+    const sel=[...w.querySelectorAll("[data-i]:checked")].map(x=>props[+x.dataset.i]);if(!sel.length){toast("Nenhum marcado.");return}
+    e.target.disabled=true;
+    try{const salvos=await PDB.ligar(sel.map(x=>({client_id:x.r.client_id,equipe:x.novo})));cuoGuardar(salvos);w.remove();toast(`Equipe salva em ${ptPlural(sel.length,"cliente","clientes")}.`);depois&&depois()}
+    catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false}
+  };
+}
+
+function cuoCriarModal(c,k,eq){
+  const a=+c.arts||0,v=+c.videos||0,n2=i=>String(i).padStart(2,"0"),rs=cuoRespTarefas(k,eq);
   const faixa=(nm,q)=>q?`${nm} 01${q>1?` a ${nm} ${n2(q)}`:""}`:"nenhuma";
+  const nomes=ids=>ids.map(id=>cuoNm(k,id)).join(", ")||"ninguém";
   const w=modal(`<h2>Criar ${esc(c.name)} no ClickUp</h2>
     <p class="sub" style="margin:-10px 0 14px">Confira o que vai ser criado. Nada que já existe no ClickUp é alterado.</p>
     <div class="d4">
       <div class="d4row"><code>Lista</code><span class="v">${esc(c.name)} · pasta ${esc(k.pastaNome||"do modelo")}</span><span></span></div>
       <div class="d4row"><code>Visualizações</code><span class="v">${esc((k.views||[]).join(", ")||"as da lista "+(k.modeloNome||"modelo"))}</span><span></span></div>
-      <div class="d4row"><code>Artes (${a})</code><span class="v">${esc(faixa(k.nomeArte,a))}${a?` · tag ${esc(k.tagArte||"—")} · ${esc(cuoNomes(k.respArte,k.nomes))}`:""}</span><span></span></div>
-      <div class="d4row"><code>Vídeos (${v})</code><span class="v">${esc(faixa(k.nomeVideo,v))}${v?` · tag ${esc(k.tagVideo||"—")} · ${esc(cuoNomes(k.respVideo,k.nomes))}`:""}</span><span></span></div>
+      <div class="d4row"><code>Artes (${a})</code><span class="v">${esc(faixa(k.nomeArte,a))}${a?` · ${esc(k.tagArte||"sem tag")} · ${esc(nomes(rs.arte))}`:""}</span><span></span></div>
+      <div class="d4row"><code>Vídeos (${v})</code><span class="v">${esc(faixa(k.nomeVideo,v))}${v?` · ${esc(k.tagVideo||"sem tag")} · ${esc(nomes(rs.video))}`:""}</span><span></span></div>
       <div class="d4row"><code>Status</code><span class="v">${esc(String(k.status).toUpperCase())}</span><span></span></div>
     </div>
     ${!a&&!v?`<p class="hint" style="margin-top:12px">O pacote está sem artes e sem vídeos: só a lista e as visualizações serão criadas.</p>`:""}
     <div id="cuoRes"></div>
     <div class="foot"><button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuoGo">Criar no ClickUp</button></div>`);
-  $("#cuoNo",w).onclick=()=>w.remove();
-  const ligar=async l=>{
-    const antes=await cuoLigacao(c.id);
-    const [row]=await PDB.ligar([{client_id:c.id,clickup_list:l.id,clickup_nome:l.nome,...(antes?{}:{configurado:false})}]);
-    if(PT.ok)PT.cfg[c.id]={...(PT.cfg[c.id]||{}),...row};
-  };
+  $("#cuoNo",w).onclick=()=>{w.remove();ptFichaClickup(c)};
+  const ligar=async l=>{const salvos=await PDB.ligar([{client_id:c.id,clickup_list:l.id,clickup_nome:l.nome}]);cuoGuardar(salvos)};
   const fim=html=>{$("#cuoRes",w).innerHTML=html;w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuoFim">Fechar</button>`;
     $("#cuoFim",w).onclick=()=>{w.remove();ptFichaClickup(c)}};
   const vai=async mesmoAssim=>{
     const bt=$("#cuoGo",w);if(bt){bt.disabled=true;bt.textContent="Criando… (leva alguns segundos)"}
     try{
       const r=await PDB.clickup({acao:"criar",modelo:k.modelo,nome:c.name,artes:a,videos:v,mesmoAssim:!!mesmoAssim,
-        cfg:{status:k.status,nomeArte:k.nomeArte,nomeVideo:k.nomeVideo,tagArte:k.tagArte,tagVideo:k.tagVideo,respArte:k.respArte,respVideo:k.respVideo}});
+        cfg:{status:k.status,nomeArte:k.nomeArte,nomeVideo:k.nomeVideo,tagArte:k.tagArte,tagVideo:k.tagVideo,respArte:rs.arte,respVideo:rs.video,views:k.views||[]}});
       if(r.semToken)throw new Error("o token do ClickUp ainda não foi cadastrado");
       if(r.existe){
         $("#cuoRes",w).innerHTML=`<div class="banner" style="margin-top:14px">Já existe a lista <b>${esc(r.existe.nome)}</b> nessa pasta. Quer só ligar o cliente a ela, ou criar outra mesmo assim?</div>`;
         w.querySelector(".foot").innerHTML=`<button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn ghost" id="cuoDup">Criar outra</button><button class="btn primary" id="cuoLig">Ligar à que existe</button>`;
-        $("#cuoNo",w).onclick=()=>w.remove();
+        $("#cuoNo",w).onclick=()=>{w.remove();ptFichaClickup(c)};
         $("#cuoDup",w).onclick=()=>{w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuoGo" disabled>Criando…</button>`;vai(true)};
         $("#cuoLig",w).onclick=async()=>{try{await ligar(r.existe);toast("Cliente ligado à lista do ClickUp.");w.remove();ptFichaClickup(c)}catch(e){toast("Não foi possível ligar: "+(e.message||e),7000)}};
         return;
