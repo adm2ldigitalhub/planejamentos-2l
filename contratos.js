@@ -61,6 +61,7 @@ const DOC_TIPOS={
 // ordem das assinaturas: testemunha -> envio -> cliente (ou prestador) -> 2L, que fecha o documento
 const DOC_ST={gerado:"Gerado",testemunha:"Assinado pela testemunha",enviado:"Enviado para assinar",parte:"Assinado pela outra parte",l2:"Assinado pela 2L",concluido:"Concluído",cancelado:"Cancelado"};
 const DOC_ORDEM=["gerado","testemunha","enviado","parte","concluido"];
+const ASSINADOS=new Set(["testemunha","parte","l2","concluido"]);   // arquivos com assinatura: fica só o mais recente
 const stDoc=d=>d.status==="parte"?`Assinado ${DOC_TIPOS[d.tipo]?.parte==="cliente"?"pelo cliente":"pelo prestador"}`:d.status==="concluido"?"Concluído":DOC_ST[d.status]||d.status;
 const ASSINADOR="https://assinador.iti.br",VALIDADOR="https://validar.iti.gov.br";
 
@@ -77,6 +78,7 @@ const DOCS=(()=>{
       async lista(){return ok(await sb.from("documentos").select("*").order("atualizado_em",{ascending:false}))},
       async salvar(d){const{id,...row}=d;row.atualizado_em=new Date().toISOString();
         return ok(await(id?sb.from("documentos").update(row).eq("id",id):sb.from("documentos").insert(row)).select().single())},
+      async removerArquivos(paths){if(paths.length)ok(await B().remove(paths))},
       async excluir(d){const paths=(d.arquivos||[]).map(a=>a.path);if(paths.length)ok(await B().remove(paths));ok(await sb.from("documentos").delete().eq("id",d.id))},
       async subir(docId,nome,blob){const path=`docs/${docId}/${Date.now()}-${nome.replace(/[^\w.\-]+/g,"_")}`;
         ok(await B().upload(path,blob,{contentType:blob.type||"application/octet-stream"}));return path},
@@ -117,6 +119,7 @@ const DOCS=(()=>{
     async lista(){return db().d.slice().sort((a,b)=>b.atualizado_em.localeCompare(a.atualizado_em))},
     async salvar(d){const x=db();d={...d,atualizado_em:new Date().toISOString()};if(!d.id){d.id=rid("d");d.criado_em=d.atualizado_em;x.d.push(d)}else x.d=x.d.map(o=>o.id===d.id?d:o);put(x);return d},
     async excluir(d){const x=db();x.d=x.d.filter(o=>o.id!==d.id);put(x)},
+    async removerArquivos(paths){for(const p of paths){delete files[p];try{localStorage.removeItem("cf:"+p)}catch(e){}}},
     async subir(docId,nome,blob){const path=`docs/${docId}/${Date.now()}-${nome}`;await keep(path,blob);return path},
     async link(path){const b=await get(path);return b?URL.createObjectURL(b):""},
     async colabs(){return(db().c||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"))},
@@ -355,8 +358,7 @@ function novoDocModal(pre={},doc=null){
       historicoAdd(d,"gerado",doc?"Dados editados e documento gerado de novo":"Documento gerado");
       d=await DOCS.salvar(d);
       CT.docs=[d,...(CT.docs||[]).filter(x=>x.id!==d.id)];
-      baixarBlob(blob,nome);
-      w.remove();toast("Documento gerado. O arquivo foi baixado.");docModal(d);
+      w.remove();toast("Documento gerado. Baixe o Word ou gere o PDF quando precisar.");docModal(d);
     }catch(e){console.error(e);toast("Não foi possível gerar: "+(e.message||e),8000);b.disabled=false;b.textContent="Gerar documento"}
   };
 }
@@ -400,41 +402,53 @@ function baixarBlob(blob,nome){const a=document.createElement("a");a.href=URL.cr
 function docModal(d){
   if(!d)return;
   const t=DOC_TIPOS[d.tipo]||{nome:d.tipo,parte:"outra parte",campos:[]};
-  const quem=t.parte==="cliente"?"pelo cliente":"pelo prestador";
-  const etapas=[["gerado","Documento gerado"],["testemunha","Assinado pela testemunha"],["enviado",`Enviado ${t.parte==="cliente"?"ao cliente":"ao prestador"}`],["parte",`Assinado ${quem}`],["concluido","Assinado pela 2L (concluído)"]];
-  const idx=DOC_ORDEM.indexOf(d.status==="l2"?"parte":d.status);
-  const dataDe=k=>{const h=[...(d.historico||[])].reverse().find(x=>x.status===k);return h?new Date(h.em).toLocaleDateString("pt-BR"):""};
+  const cli=t.parte==="cliente",quem=cli?"pelo cliente":"pelo prestador",ele=cli?"o cliente":"o prestador";
+  const etapas=[["gerado","Gerado"],["testemunha","Testemunha"],["enviado","Enviado"],["parte",cli?"Cliente":"Prestador"],["concluido","2L"]];
+  const nomesEtapa={gerado:"Documento gerado",testemunha:"Assinado pela testemunha",enviado:`Enviado ${cli?"ao cliente":"ao prestador"}`,parte:`Assinado ${quem}`,concluido:"Assinado pela 2L (concluído)"};
+  const cancel=d.status==="cancelado",idx=DOC_ORDEM.indexOf(d.status==="l2"?"parte":d.status);
+  const dataDe=k=>{const h=[...(d.historico||[])].reverse().find(x=>x.status===k);return h?new Date(h.em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):""};
   const arq=(d.arquivos||[]).slice().reverse();
   const ultimo=e=>arq.find(a=>a.etapa===e);
-  const docx=ultimo("gerado"),pdf=ultimo("pdf");
+  const docx=ultimo("gerado"),pdf=ultimo("pdf"),assinado=arq.find(a=>ASSINADOS.has(a.etapa));
   const proxima=d.status==="gerado"?"testemunha":d.status==="testemunha"||d.status==="enviado"?"parte":d.status==="parte"||d.status==="l2"?"concluido":null;
-  const rotulo={testemunha:"Subir PDF assinado pela testemunha",parte:`Subir PDF assinado ${quem}`,concluido:"Subir PDF assinado pela 2L"};
-  const w=modal(`<h2>${esc(t.nome)}</h2>
-    <p class="sub" style="margin:-10px 0 14px">${esc(d.parte)} · ${pillDoc(d)}</p>
-    <ol class="steps">${etapas.map(([k,l],i)=>{const feito=d.status!=="cancelado"&&i<=idx;return`<li class="${feito?"done":""}">${feito?"✓":"○"} ${l}${feito&&dataDe(k)?` <span class="hint">${dataDe(k)}</span>`:""}</li>`}).join("")}</ol>
-    ${d.status!=="cancelado"?`<label class="field" style="max-width:340px;margin-top:10px"><span>Corrigir a etapa (se marcou errado ou anexou fora do sistema)</span><select class="in" id="dEtapa">${etapas.map(([k,l])=>`<option value="${k}" ${k===d.status?"selected":""}>${esc(l)}</option>`).join("")}</select></label>`:""}
-    ${d.status==="cancelado"?`<div class="banner">Documento cancelado.</div>`:`
-    <div class="rowbtns" style="margin:14px 0">
-      ${docx?`<button class="btn ghost small" data-dl="${esc(docx.path)}" data-nm="${esc(docx.nome)}">Baixar Word</button>`:""}
-      ${pdf?`<button class="btn ghost small" data-dl="${esc(pdf.path)}" data-nm="${esc(pdf.nome)}">Baixar PDF</button>`:docx?`<button class="btn ghost small" id="dPdf">Gerar PDF</button>`:""}
-      <button class="btn ghost small" id="dMsg">Copiar mensagem do WhatsApp</button>
-      <a class="btn ghost small" href="${ASSINADOR}" target="_blank" rel="noopener">Abrir assinador gov.br</a>
-      ${d.status==="testemunha"?`<button class="btn primary small" id="dEnv">Marcar como enviado ${t.parte==="cliente"?"ao cliente":"ao prestador"}</button>`:""}
+  const agora={
+    testemunha:["A testemunha assina primeiro","Mande o PDF para a testemunha assinar no gov.br e suba aqui o arquivo que ela devolver.","Subir PDF assinado pela testemunha"],
+    parte:[d.status==="testemunha"?`Agora é a vez ${cli?"do cliente":"do prestador"}`:`Aguardando ${ele} assinar`,`Mande o PDF já assinado pela testemunha para ${ele}, com a mensagem pronta. Quando voltar assinado, suba aqui.`,`Subir PDF assinado ${quem}`],
+    concluido:["Falta só a 2L","A 2L assina por cima desse mesmo arquivo no gov.br. Suba o PDF final aqui e o contrato fica concluído.","Subir PDF assinado pela 2L"]}[proxima];
+  const fin=d.status==="concluido"?arq.find(a=>a.etapa==="concluido"):null;
+  const w=modal(`<div class="dochead"><div><h2>${esc(t.nome)}</h2><p class="sub">${esc(d.parte)}</p></div>${pillDoc(d)}</div>
+    ${cancel?`<div class="banner">Documento cancelado.</div>`:`
+    <ol class="docflow">${etapas.map(([k,l],i)=>`<li class="${i<=idx?"ok":i===idx+1?"now":""}"><span class="dot">${i<=idx?"✓":i+1}</span><b>${l}</b><small>${i<=idx?dataDe(k)||"":""}</small></li>`).join("")}</ol>
+    ${agora?`<div class="docnext"><div><b>${esc(agora[0])}</b><p>${esc(agora[1])}</p></div>
+      <div class="rowbtns">${d.status==="testemunha"?`<button class="btn ghost small" id="dEnv">Já enviei ${cli?"ao cliente":"ao prestador"}</button>`:""}
+        <label class="btn primary small" style="cursor:pointer">${esc(agora[2])}<input type="file" accept=".pdf,application/pdf" id="dUp" hidden></label></div></div>`
+      :`<div class="docnext ok"><div><b>Contrato concluído</b><p>Todas as assinaturas feitas.${fin?.drive?` Guardado no <a href="${esc(fin.drive)}" target="_blank" rel="noopener">Drive do adm</a>.`:""}</p></div>
+        ${fin&&!fin.drive?`<button class="btn ghost small" id="dArq">Guardar no Drive do adm</button>`:""}</div>`}`}
+    <div class="docfiles">
+      ${assinado?`<div class="docfile"><span class="ic">PDF</span><div><b>${d.status==="concluido"?"Contrato assinado":"Última versão assinada"}</b><small>${esc(nomesEtapa[assinado.etapa]||DOC_ST[assinado.etapa]||"")} · ${new Date(assinado.em).toLocaleDateString("pt-BR")}</small></div>
+        <button class="btn ghost small" data-dl="${esc(assinado.path)}" data-nm="${esc(assinado.nome)}">Baixar</button></div>`:""}
+      ${docx||pdf?`<div class="docfile"><span class="ic">${pdf?"PDF":"DOC"}</span><div><b>Documento para assinar</b><small>${d.campos?.anexado?"Anexado (feito fora do sistema)":"Gerado pelo Core"}${docx?` · ${new Date(docx.em).toLocaleDateString("pt-BR")}`:""}</small></div>
+        <div class="rowbtns">${pdf?`<button class="btn ghost small" data-dl="${esc(pdf.path)}" data-nm="${esc(pdf.nome)}">Baixar PDF</button>`:docx?`<button class="btn ghost small" id="dPdf">Gerar PDF</button>`:""}
+        ${docx?`<button class="btn ghost small" data-dl="${esc(docx.path)}" data-nm="${esc(docx.nome)}">Word</button>`:""}</div></div>`:""}
+      ${cancel?"":`<div class="rowbtns" style="margin-top:4px"><button class="btn ghost small" id="dMsg">Copiar mensagem do WhatsApp</button>
+        <a class="btn ghost small" href="${ASSINADOR}" target="_blank" rel="noopener">Abrir assinador gov.br</a>
+        ${assinado?`<a class="btn ghost small" href="${VALIDADOR}" target="_blank" rel="noopener">Validar assinaturas</a>`:""}</div>`}
     </div>
-    ${proxima?`<label class="btn primary" style="cursor:pointer;width:100%;justify-content:center">${rotulo[proxima]}<input type="file" accept=".pdf,application/pdf" id="dUp" hidden></label>
-      <p class="hint" style="margin-top:6px">${proxima==="testemunha"?"Primeiro a testemunha assina no gov.br; suba aqui o PDF que ela devolver. Depois ele vai para o "+t.parte+".":proxima==="parte"?"Quando "+(t.parte==="cliente"?"o cliente":"o prestador")+" devolver o PDF assinado, suba aqui.":"Por último a 2L assina por cima desse mesmo arquivo no gov.br. Suba o PDF final aqui."}</p>`:""}`}
-    ${arq.filter(a=>a.etapa!=="gerado"&&a.etapa!=="pdf").length?`<h3 style="margin-top:18px">Arquivos assinados</h3><ul class="arqs">${arq.filter(a=>a.etapa!=="gerado"&&a.etapa!=="pdf").map(a=>`<li><button class="arqbtn" data-dl="${esc(a.path)}" data-nm="${esc(a.nome)}">${esc(a.nome)}</button> <span class="hint">${DOC_ST[a.etapa]||a.etapa} · ${new Date(a.em).toLocaleDateString("pt-BR")}</span></li>`).join("")}</ul>
-      <p class="hint"><a href="${VALIDADOR}" target="_blank" rel="noopener">Validar as assinaturas no site do governo</a> (suba o PDF lá).</p>
-      ${d.status==="concluido"?(()=>{const fin=arq.find(a=>a.etapa==="concluido");return fin?.drive?`<p class="hint">✓ Guardado no Drive do adm: <a href="${esc(fin.drive)}" target="_blank" rel="noopener">abrir</a></p>`:fin?`<button class="btn ghost small" id="dArq" style="margin-top:6px">Guardar no Drive do adm</button>`:""})():""}`:""}
-    <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">Dados usados no documento</summary>
-      <div class="d4" style="margin-top:8px">${t.campos.filter(([k])=>d.campos[k]).map(([k,,o])=>`<div class="d4row"><code>${esc(k)}</code><span class="v">${esc(textoCampo(o,d.campos[k]))}</span><span></span></div>`).join("")}</div></details>
-    <label class="field" style="margin-top:14px"><span>Observações</span><textarea class="in" id="dObs" rows="2">${esc(d.obs||"")}</textarea></label>
+    <details class="docmore"><summary>Mais opções</summary>
+      ${cancel?"":`<label class="field" style="max-width:360px"><span>Corrigir a etapa (se marcou errado)</span><select class="in" id="dEtapa">${DOC_ORDEM.map(k=>`<option value="${k}" ${k===(d.status==="l2"?"parte":d.status)?"selected":""}>${esc(nomesEtapa[k])}</option>`).join("")}</select></label>`}
+      <p class="hint" style="margin:12px 0 4px">Dados usados no documento</p>
+      <div class="d4">${t.campos.filter(([k])=>d.campos[k]).map(([k,,o])=>`<div class="d4row"><code>${esc(k)}</code><span class="v">${esc(textoCampo(o,d.campos[k]))}</span><span></span></div>`).join("")||`<p class="hint">Nenhum dado guardado.</p>`}</div>
+      <label class="field" style="margin-top:12px"><span>Observações</span><textarea class="in" id="dObs" rows="2">${esc(d.obs||"")}</textarea></label>
+      <div class="rowbtns" style="margin-top:12px">
+        ${["gerado","testemunha","enviado"].includes(d.status)?`<button class="btn ghost small" id="dEdit">Editar dados e gerar de novo</button>`:""}
+        ${!["gerado","cancelado","concluido"].includes(d.status)?`<button class="btn ghost small" id="dCan">Cancelar documento</button>`:""}
+        <button class="btn danger small" id="dDel">Excluir</button></div>
+    </details>
     <div class="foot">
-      <button class="btn danger small" id="dDel">Excluir</button>${!["gerado","cancelado","concluido"].includes(d.status)?`<button class="btn ghost small" id="dCan">Cancelar documento</button>`:""}
-      ${["gerado","testemunha","enviado"].includes(d.status)?`<button class="btn ghost small" id="dEdit">Editar dados</button>`:""}
       ${d.client_id&&S.view!=="ficha"?`<button class="btn ghost small" id="dFicha">Abrir ficha do cliente</button>`:""}
       ${d.colaborador_id&&S.view!=="colab"?`<button class="btn ghost small" id="dColab">Abrir cadastro do prestador</button>`:""}
       <span class="spacer"></span><button class="btn primary" id="dOk">Fechar</button></div>`);
+  $(".sheet",w).style.maxWidth="720px";
   const fechar=()=>{w.remove();voltarDeDoc()};
   const salvar=async(msg)=>{try{const n=await DOCS.salvar(d);Object.assign(d,n);CT.docs=[d,...CT.docs.filter(x=>x.id!==d.id)];if(msg)toast(msg)}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000);throw e}};
   $("#dOk",w).onclick=async()=>{const o=$("#dObs",w).value;if(o!==(d.obs||"")){d.obs=o;await salvar().catch(()=>{})}fechar()};
@@ -446,23 +460,27 @@ function docModal(d){
     const b=e.target;b.disabled=true;b.textContent="Gerando PDF…";
     try{const blob=await DOCS.baixar(docx.path);const b64=await DOCS.pdf(docx.nome,await blobToB64(blob));
       const pdfBlob=b64ToBlob(b64,"application/pdf"),nome=nomeArquivo(d,"pdf"),path=await DOCS.subir(d.id,nome,pdfBlob);
-      d.arquivos=[...d.arquivos,{etapa:"pdf",nome,path,em:new Date().toISOString()}];await salvar();baixarBlob(pdfBlob,nome);w.remove();docModal(d)}
+      d.arquivos=[...d.arquivos,{etapa:"pdf",nome,path,em:new Date().toISOString()}];await salvar("PDF pronto. Baixe quando precisar.");w.remove();docModal(d)}
     catch(err){console.error(err);toast("Não foi possível gerar o PDF: "+(err.message||err),9000);b.disabled=false;b.textContent="Gerar PDF"}});
   $("#dUp",w)&&($("#dUp",w).onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
     if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){toast("Suba o arquivo em PDF que voltou do gov.br.");return}
     try{const nome=nomeArquivo(d,"pdf").replace(/\.pdf$/,` - ${proxima==="testemunha"?"assinado testemunha":proxima==="parte"?"assinado "+t.parte:"final"}.pdf`);
       const path=await DOCS.subir(d.id,nome,file),entrada={etapa:proxima,nome,path,em:new Date().toISOString()};
-      d.arquivos=[...d.arquivos,entrada];
+      // é o mesmo documento com mais uma assinatura: o PDF novo substitui o assinado anterior
+      const velhos=(d.arquivos||[]).filter(a=>ASSINADOS.has(a.etapa));
+      d.arquivos=[...(d.arquivos||[]).filter(a=>!ASSINADOS.has(a.etapa)),entrada];
       if(proxima==="parte"&&d.status==="testemunha")historicoAdd(d,"enviado");
       historicoAdd(d,proxima);
       let msg="PDF salvo.";
       if(d.status==="concluido")try{await arquivarNoDrive(d,entrada,file);msg="Contrato concluído e guardado no Drive do adm."}catch(e){console.warn(e);msg="Contrato concluído. Não deu para guardar no Drive agora ("+(e.message||e)+"); use o botão Guardar no Drive."}
-      await salvar(msg);w.remove();docModal(d)}
+      await salvar(msg);
+      if(velhos.length)DOCS.removerArquivos(velhos.map(a=>a.path)).catch(err=>console.warn("PDF antigo ficou no armazenamento:",err));
+      w.remove();docModal(d)}
     catch(err){console.error(err);toast("Não foi possível subir o PDF: "+(err.message||err),8000)}});
   $("#dEdit",w)&&($("#dEdit",w).onclick=()=>{w.remove();novoDocModal({},d)});
   $("#dArq",w)&&($("#dArq",w).onclick=async e=>{const b=e.target;b.disabled=true;b.textContent="Guardando…";
-    try{const fin=d.arquivos.slice().reverse().find(a=>a.etapa==="concluido");await arquivarNoDrive(d,fin,await DOCS.baixar(fin.path));await salvar("Guardado no Drive do adm.");w.remove();docModal(d)}
+    try{const f2=d.arquivos.slice().reverse().find(a=>a.etapa==="concluido");await arquivarNoDrive(d,f2,await DOCS.baixar(f2.path));await salvar("Guardado no Drive do adm.");w.remove();docModal(d)}
     catch(err){console.error(err);toast("Não foi possível guardar no Drive: "+(err.message||err),9000);b.disabled=false;b.textContent="Guardar no Drive do adm"}});
   $("#dFicha",w)&&($("#dFicha",w).onclick=()=>{w.remove();openFicha(d.client_id)});
   $("#dColab",w)&&($("#dColab",w).onclick=()=>{w.remove();abrirColab(d.colaborador_id)});

@@ -663,7 +663,7 @@ function cuoRespTarefas(k,eq){
 async function ptFichaClickup(c){
   const box=$("#cuFicha");if(!box)return;
   const adm=S.admin||can("acessos");
-  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2><span class="lock">Administrador e coordenação</span></div>`;
+  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2><span class="lock">Administrador e coordenação</span></div>`;   // enquanto carrega
   box.innerHTML=cab+`<p class="hint">Carregando…</p>`;
   const rows=await cuoRows(),k=cuoCfg();
   if(!$("#cuFicha")||S.fichaId!==c.id)return;
@@ -675,26 +675,30 @@ async function ptFichaClickup(c){
     const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));return;
   }
   const eq=cuoEquipe(c.id,rows,k);
-  const sel=CUO_PAPEIS.map(([p,rot,faz])=>{
+  // cada papel vira um cartão com as pessoas lado a lado (nome + quantos clientes já tem); a sugestão é quem tem menos
+  const curto=id=>{const n=String(cuoNm(k,id)).trim().split(/\s+/)[0]||"?";return n.charAt(0).toUpperCase()+n.slice(1)};
+  const cards=CUO_PAPEIS.map(([p,rot,faz])=>{
     const pool=k.papeis[p];if(!pool.length)return"";
-    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig?"":sug);
-    return`<label class="field"><span>${rot} <small style="color:var(--muted)">(${faz})</small></span><select class="in" data-pp="${p}">
-      <option value="">Ninguém</option>${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
-        return`<option value="${id}" ${+val===+id?"selected":""}>${esc(cuoNm(k,id))} · ${rot} · ${ptPlural(n,"cliente","clientes")}</option>`}).join("")}</select></label>`}).join("");
-  const fixos=k.papeis.fixos.map(id=>cuoNm(k,id)).join(", ");
-  box.innerHTML=cab+`
-    <div class="grid2">${sel}</div>
-    <p class="hint" style="margin:8px 0 14px">${fixos?`${esc(fixos)} entra em todas as tarefas. `:""}Artes: ${fixos?"briefing, ":""}designer e quem posta. Vídeos: ${fixos?esc(fixos)+", ":""}quem grava, quem edita e quem posta.${lig?"":" Para cliente novo, já vem marcado quem está com menos clientes."}</p>
-    ${lig?`<div class="d4" style="margin-bottom:14px"><div class="d4row"><code>Lista conectada</code><span class="v"><b>${esc(row.clickup_nome||lig)}</b></span><span></span></div></div><div id="cuSumiu"></div>`
-      :`<p class="hint" style="margin:0 0 14px">Ainda sem lista no ClickUp. "Criar no ClickUp" cria a lista ${esc(c.name)} na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
-    <div class="rowbtns">
-      ${lig?`<button class="btn primary small" id="cuSalvar">Salvar equipe</button>
-        <button class="btn ghost small" id="cuDesl" title="Tira a ligação com a lista. Não apaga nada no ClickUp.">Desvincular lista</button>
-        ${adm?`<button class="btn danger small" id="cuApagar">Apagar lista no ClickUp</button>`:""}`
+    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig?"":sug),cargas=pool.map(id=>cuoCarga(p,id,rows,k,c.id)),menos=Math.min(...cargas)<Math.max(...cargas);
+    return`<div class="cuRole"><div class="cuRh"><b>${rot}</b><small>${faz}</small></div><div class="cuPs">
+      ${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
+        return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ptPlural(n,"cliente","clientes")}${+id===+sug&&menos?" · sugerido":""}</small></span></label>`}).join("")}
+      <label class="cuP nada"><input type="radio" name="pp-${p}" data-pp="${p}" value="" ${val?"":"checked"}><span><b>Ninguém</b></span></label></div></div>`}).join("");
+  const fixos=k.papeis.fixos.map(id=>curto(id)).join(", ");
+  const head=`<div class="sechead"><h2>ClickUp e equipe</h2>${lig?`<span class="pill ativo">Lista conectada</span>`:`<span class="pill semct">Sem lista no ClickUp</span>`}<span class="lock">Administrador e coordenação</span></div>`;
+  box.innerHTML=head+`
+    <div class="cuGrid">${cards}</div>
+    <p class="hint" style="margin:10px 0 16px">${fixos?`<b>${esc(fixos)}</b> entra em todas as tarefas. `:""}Artes vão para o designer e quem posta; vídeos para quem grava, quem edita e quem posta.${lig?" Ao salvar, a troca vale só para as tarefas em "+esc(String(k.status).toUpperCase())+".":" Para cliente novo já vem marcado quem tem menos clientes."}</p>
+    ${lig?`<div class="cuLista"><span class="ic">✓</span><div><small>Lista conectada</small><b>${esc(row.clickup_nome||lig)}</b></div>
+        <button class="btn ghost small" id="cuDesl" title="Tira a ligação com a lista. Não apaga nada no ClickUp.">Desvincular</button>
+        ${adm?`<button class="btn ghost small cuDanger" id="cuApagar">Apagar no ClickUp</button>`:""}</div><div id="cuSumiu"></div>`
+      :`<p class="hint" style="margin:0 0 12px">"Criar no ClickUp" cria a lista <b>${esc(c.name)}</b> na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
+    <div class="rowbtns" style="margin-top:14px">
+      ${lig?`<button class="btn primary small" id="cuSalvar">Salvar equipe</button>`
       :`<button class="btn primary small" id="cuCriar">Salvar equipe e criar no ClickUp</button><button class="btn ghost small" id="cuSalvar">Só salvar equipe</button>`}
-    </div>
-    ${adm?`<p style="margin:14px 0 0"><button class="linkbtn" id="cuAj" style="background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px">Configurar padrões do ClickUp</button></p>`:""}`;
-  const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});return o};
+      ${adm?`<button class="linkbtn" id="cuAj" style="margin-left:auto;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px">Configurar padrões do ClickUp</button>`:""}
+    </div>`;
+  const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]:checked").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});return o};
   const salvarEq=async novo=>{
     const r={client_id:c.id,equipe:novo,...(novo.social?{resp:cuoRespTexto(novo.social,rows,k)}:{}),...(row?{}:{configurado:false})};
     const salvos=await PDB.ligar([r]);cuoGuardar(salvos);return salvos[0];

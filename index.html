@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261208g"></script>
+<script src="config.js?v=20261208h"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -164,6 +164,55 @@ details.fold[open]>summary{margin-bottom:14px}
 .ini-bar small{text-align:right;font-weight:600}
 .ini-chips{display:flex;flex-wrap:wrap;gap:6px}
 .ini-chip{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:4px 10px}
+/* pacote e entregáveis */
+.fgrp{padding:14px 0;border-top:1px solid var(--line)}.fgrp:first-of-type{border-top:0;padding-top:0}
+.fgrp h4{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 10px;font-weight:600}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:700px){.grid3{grid-template-columns:1fr 1fr}}@media(max-width:480px){.grid3{grid-template-columns:1fr}}
+.chks{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chk{cursor:pointer}.chk input{position:absolute;opacity:0;pointer-events:none}
+.chk span{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-size:13px;color:var(--muted)}
+.chk span::before{content:"";width:14px;height:14px;border-radius:4px;border:1.5px solid var(--line)}
+.chk input:checked+span{border-color:var(--accent);color:var(--text);background:var(--accent-soft)}
+.chk input:checked+span::before{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent-soft)}
+.chk input:disabled+span{cursor:default}.chk input:focus-visible+span{outline:2px solid var(--accent)}
+/* clickup e equipe */
+.cuGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.cuRole{border:1px solid var(--line);border-radius:12px;padding:12px}
+.cuRh{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}.cuRh small{color:var(--muted);font-size:12px}
+.cuPs{display:flex;flex-wrap:wrap;gap:6px}
+.cuP{cursor:pointer}.cuP input{position:absolute;opacity:0;pointer-events:none}
+.cuP span{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-width:84px}
+.cuP span b{font-size:13px;font-weight:600}.cuP span small{font-size:11px;color:var(--muted)}
+.cuP.nada span{justify-content:center;color:var(--muted)}.cuP.nada span b{font-weight:500}
+.cuP input:checked+span{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.cuP input:focus-visible+span{outline:2px solid var(--accent)}
+.cuLista{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface2);border-radius:12px;padding:10px 12px}
+.cuLista>div{flex:1;min-width:160px;display:flex;flex-direction:column}.cuLista small{font-size:12px;color:var(--muted)}
+.cuLista .ic{width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
+.cuDanger{color:#d33;border-color:#d3333355}
+/* janela do contrato */
+.dochead{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}.dochead>div{flex:1}.dochead h2{margin:0}.dochead .sub{margin-top:2px}
+.docflow{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);margin:0 0 18px;padding:0;position:relative}
+.docflow li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;position:relative;font-size:12px;color:var(--muted)}
+.docflow li::before{content:"";position:absolute;top:15px;left:-50%;width:100%;height:2px;background:var(--line);z-index:0}
+.docflow li:first-child::before{display:none}
+.docflow li.ok::before,.docflow li.now::before{background:var(--accent)}
+.docflow .dot{position:relative;z-index:1;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--surface);border:2px solid var(--line);color:var(--muted)}
+.docflow li.ok .dot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.docflow li.now .dot{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.docflow li b{font-weight:600;color:var(--text);font-size:12px}.docflow li:not(.ok):not(.now) b{color:var(--muted);font-weight:500}
+.docflow small{min-height:14px;font-size:11px}
+.docnext{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.docnext>div:first-child{flex:1;min-width:220px}.docnext b{font-size:15px}.docnext p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.docnext.ok{background:var(--surface2);border-color:var(--line)}
+.docfiles{display:grid;gap:8px}
+.docfile .rowbtns{flex-wrap:nowrap;margin:0}
+.docfile{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.docfile>div{flex:1;min-width:0;display:flex;flex-direction:column}.docfile small{color:var(--muted);font-size:12px}
+.docfile .ic{flex:none;width:40px;height:40px;border-radius:9px;background:var(--surface2);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--accent)}
+.docmore{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.docmore>summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
+@media(max-width:560px){.docflow li b{font-size:10px}.docflow .dot{width:26px;height:26px}.docflow li::before{top:12px}}
 
 .drop{display:block;border:1.5px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--muted);cursor:pointer;margin-bottom:16px;transition:border-color .15s,background .15s}
 .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
@@ -1169,22 +1218,27 @@ function renderFicha(){
 
     <section class="sec" id="pkgSec" data-lock="pkg">
       <div class="sechead"><h2>Pacote e entregáveis</h2><span class="count">Toda a equipe vê esta parte</span></div>
-      <div class="grid2">
-        <label class="field"><span>Nome do cliente</span><input class="in" id="kName" value="${esc(c.name)}" style="text-transform:uppercase"></label>
+      <div class="fgrp"><h4>Cliente</h4><div class="grid3">
+        <label class="field"><span>Nome</span><input class="in" id="kName" value="${esc(c.name)}" style="text-transform:uppercase"></label>
         <label class="field"><span>Situação</span><select class="in" id="kStatus">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Segmento</span><select class="in" id="kSeg">${segOpts(c.segmento)}</select></label>
+      </div></div>
+      <div class="fgrp"><h4>Plano e entregas</h4><div class="grid3">
         <label class="field"><span>Plano</span><select class="in" id="kPlan">${opts}</select></label>
         <label class="field"><span>Vídeos por mês</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
         <label class="field"><span>Artes por mês</span><input class="in" id="kArt" type="number" min="0" value="${+c.arts||0}"></label>
-        <label class="toggle"><span>Tráfego pago</span><input type="checkbox" id="kTraf" ${c.traffic?"checked":""}></label>
-        <label class="toggle"><span>Social media</span><input type="checkbox" id="kSoc" ${c.social?"checked":""}></label>
+      </div><div class="chks">
+        <label class="chk"><input type="checkbox" id="kTraf" ${c.traffic?"checked":""}><span>Tráfego pago</span></label>
+        <label class="chk"><input type="checkbox" id="kSoc" ${c.social?"checked":""}><span>Social media</span></label>
+        ${S.admin?`<label class="chk"><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}><span>Não pagante</span></label>`:""}
+      </div></div>
+      <div class="fgrp"><h4>Datas</h4><div class="grid3">
         <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Início do contrato</span><input class="in" id="kStart" type="date" value="${esc(c.start_date||"")}"></label>
-        ${S.admin?`<label class="toggle"><span>Não pagante (sem cobrança)</span><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}></label>`:""}
-        ${gEnabled()?`<label class="field"><span>Outros nomes na agenda (opcional)</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
-        <label class="field wide"><span>Observações do pacote</span><textarea class="in" id="kNotes" rows="2" placeholder="Ex.: artes só de datas comemorativas, vídeos só edição…">${esc(c.pkg_notes||"")}</textarea></label>
-      </div>
-      <p class="hint" style="margin-top:12px">O planejamento do mês usa esse pacote. O dia de vencimento é o dia de mandar o planejamento ou o relatório.</p>
+        ${gEnabled()?`<label class="field"><span>Outros nomes na agenda</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
+      </div></div>
+      <div class="fgrp"><label class="field"><span>Observações do pacote</span><textarea class="in" id="kNotes" rows="2" placeholder="Ex.: artes só de datas comemorativas, vídeos só edição…">${esc(c.pkg_notes||"")}</textarea></label></div>
+      <p class="hint" style="margin-top:4px">O planejamento do mês usa esse pacote. O dia de vencimento é o dia de mandar o planejamento ou o relatório.</p>
     </section>
     ${co?`<section class="sec" id="cuFicha"></section>`:""}
 
@@ -1762,11 +1816,11 @@ document.addEventListener("DOMContentLoaded",async()=>{
   if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261208g"></script>
-<script src="equipe.js?v=20261208g"></script>
-<script src="formularios.js?v=20261208g"></script>
-<script src="cs.js?v=20261208g"></script>
-<script src="postagens.js?v=20261208g"></script>
-<script src="inicio.js?v=20261208g"></script>
+<script src="contratos.js?v=20261208h"></script>
+<script src="equipe.js?v=20261208h"></script>
+<script src="formularios.js?v=20261208h"></script>
+<script src="cs.js?v=20261208h"></script>
+<script src="postagens.js?v=20261208h"></script>
+<script src="inicio.js?v=20261208h"></script>
 </body>
 </html>
