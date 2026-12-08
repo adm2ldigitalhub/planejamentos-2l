@@ -80,7 +80,7 @@ const PDB=(()=>{
     async clickup(body){   // demonstração: listas e tarefas de mentira
       if(body.acao==="modelo")return{lista:{id:body.lista,nome:"JOCA MULTIMARCAS"},pasta:{id:"F1",nome:"POSTS"},espaco:{id:"E1",nome:"PRODUÇÃO"},
         status:["raiz","pendente","para revisão","postado"],views:[{nome:"Lista",tipo:"list"},{nome:"Quadro",tipo:"board"},{nome:"Calendário",tipo:"calendar"},{nome:"Gantt",tipo:"gantt"},{nome:"🎨 Artes",tipo:"board"},{nome:"🎬 Vídeos",tipo:"board"},{nome:"Tabela",tipo:"table"}],
-        tags:["• arte","• vídeo","dezembro"],membros:[{id:10,nome:"Camila Souza"},{id:11,nome:"Bruna"},{id:12,nome:"Vitória"},{id:13,nome:"Gabriel"},{id:14,nome:"Lucas"}],sugestao:{arte:[10,11],video:[10,13]}};
+        tags:["• arte","• vídeo","dezembro"],membros:[{id:10,nome:"Camila Souza"},{id:11,nome:"Bruna"},{id:12,nome:"Vitória"},{id:13,nome:"Gabriel"},{id:14,nome:"Lucas"}],modelos:[{id:"t-123",nome:"MODELO POSTS"}],sugestao:{arte:[10,11],video:[10,13]}};
       if(body.acao==="trocar"){window.__cuoTroca=body;return{alteradas:6,avisos:[]}}
       if(body.acao==="criar"){await new Promise(r=>setTimeout(r,500));if(/existe/i.test(body.nome)&&!body.mesmoAssim)return{existe:{id:"Lold",nome:body.nome,url:"#"}};
         window.__cuoUltimo=body;return{lista:{id:"Lnovo"+Date.now(),nome:body.nome,url:"#"},pasta:"POSTS",views:["Lista","Quadro","Calendário","Artes","Vídeos"],criadas:body.artes+body.videos,total:body.artes+body.videos,avisos:[]}}
@@ -746,10 +746,14 @@ async function cuoAjustesModal(depois){
     const pessoas=p=>{let sel=k.papeis[p].map(String);if(p==="fixos"&&!k.v)sel=info.membros.filter(m=>/camila/i.test(m.nome)).map(m=>String(m.id));
       return info.membros.map(m=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-pp="${p}" value="${m.id}" ${sel.includes(String(m.id))?"checked":""}>${esc(m.nome)}</label>`).join("")};
     const st=info.status.map(s=>`<option ${s.toLowerCase()===String(k.status).toLowerCase()?"selected":""}>${esc(s)}</option>`).join("");
+    const mods=info.modelos||[],tplAtual=k.template&&mods.some(m=>m.id===k.template)?k.template:(mods.find(m=>/modelo|padr[aã]o|post/i.test(m.nome))||{}).id||"";
     box.innerHTML=`<p class="hint">Pasta: <b>${esc(info.pasta?.nome||"(a lista não está em pasta: escolha outra)")}</b></p>
-      <h3 style="margin:14px 0 8px;font-size:15px">Visualizações para copiar</h3>
+      <label class="field" style="margin-top:10px"><span>Modelo de lista salvo no ClickUp (recomendado)</span><select class="in" id="cuoTpl">
+        <option value="">Não usar: copiar as visualizações da lista modelo</option>${mods.map(m=>`<option value="${esc(m.id)}" ${m.id===tplAtual?"selected":""}>${esc(m.nome)}</option>`).join("")}</select></label>
+      <p class="hint" style="margin-top:4px">${mods.length?"Com um modelo salvo, a lista nova já nasce com Lista, Quadro, Calendário, Artes e Vídeos na ordem e com os ícones certos, sem visualizações repetidas.":"Nenhum modelo de lista salvo no ClickUp ainda."} Para criar: monte uma lista sem tarefas com as visualizações do jeito certo e, no menu da lista, use Modelos › Salvar como modelo.</p>
+      <div id="cuoVw"><h3 style="margin:14px 0 8px;font-size:15px">Visualizações para copiar (só sem modelo salvo)</h3>
       <div>${info.views.map(v=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-vw value="${esc(v.nome)}" ${vSel(v)?"checked":""}>${esc(v.nome)}</label>`).join("")}</div>
-      <p class="hint" style="margin-top:4px">Lista, Quadro e Calendário que o ClickUp cria sozinho na lista nova recebem o mesmo formato do modelo; as outras marcadas são criadas iguais.</p>
+      <p class="hint" style="margin-top:4px">Sem modelo salvo, o ClickUp não deixa mexer nas visualizações que ele cria sozinho, nem nos ícones: elas podem ficar repetidas.</p></div>
       <div class="grid2" style="margin-top:12px">
         <label class="field"><span>Status das tarefas novas</span><select class="in" id="cuoSt">${st}</select></label><span></span>
         <label class="field"><span>Nome das tarefas de arte</span><input class="in" id="cuoNA" value="${esc(k.nomeArte)}"></label>
@@ -762,6 +766,7 @@ async function cuoAjustesModal(depois){
       ${CUO_PAPEIS.map(([p,r,f])=>`<h3 style="margin:14px 0 6px;font-size:15px">${r} <small style="color:var(--muted);font-weight:400">(${f})</small></h3><div>${pessoas(p)}</div>`).join("")}
       <p class="hint" style="margin-top:8px">Marque quem pode fazer cada papel. Na ficha de cada cliente você escolhe a pessoa, e o Core sugere quem está com menos clientes.</p>`;
     $("#cuoOk",w).disabled=!info.pasta;
+    const tv=()=>{$("#cuoVw",w).style.display=$("#cuoTpl",w).value?"none":""};$("#cuoTpl",w).onchange=tv;tv();
   };
   const carrega=async(id,trocou)=>{
     info=null;pinta();if(!id)return;$("#cuoInfo",w).innerHTML=`<div class="loading">Lendo a lista modelo…</div>`;
@@ -773,7 +778,8 @@ async function cuoAjustesModal(depois){
   $("#cuoOk",w).onclick=async e=>{
     const pega=p=>[...w.querySelectorAll(`[data-pp="${p}"]:checked`)].map(x=>+x.value);
     const papeis=Object.fromEntries(["fixos",...CUO_PAPEIS.map(x=>x[0])].map(p=>[p,pega(p)]));
-    const novo={v:2,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
+    const tpl=$("#cuoTpl",w).value,tplNome=(info.modelos||[]).find(m=>m.id===tpl)?.nome||"";
+    const novo={v:2,template:tpl,templateNome:tplNome,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
       nomeArte:$("#cuoNA",w).value.trim()||"ARTE",nomeVideo:$("#cuoNV",w).value.trim()||"VIDEO",tagArte:$("#cuoTA",w).value.trim(),tagVideo:$("#cuoTV",w).value.trim(),
       views:[...w.querySelectorAll("[data-vw]:checked")].map(x=>x.value),papeis,nomes:Object.fromEntries(info.membros.map(m=>[m.id,m.nome]))};
     e.target.disabled=true;
@@ -832,7 +838,7 @@ function cuoCriarModal(c,k,eq){
     <p class="sub" style="margin:-10px 0 14px">Confira o que vai ser criado. Nada que já existe no ClickUp é alterado.</p>
     <div class="d4">
       <div class="d4row"><code>Lista</code><span class="v">${esc(c.name)} · pasta ${esc(k.pastaNome||"do modelo")}</span><span></span></div>
-      <div class="d4row"><code>Visualizações</code><span class="v">${esc((k.views||[]).join(", ")||"as da lista "+(k.modeloNome||"modelo"))}</span><span></span></div>
+      <div class="d4row"><code>Visualizações</code><span class="v">${esc(k.template?"as do modelo salvo "+(k.templateNome||""):(k.views||[]).join(", ")||"as da lista "+(k.modeloNome||"modelo"))}</span><span></span></div>
       <div class="d4row"><code>Artes (${a})</code><span class="v">${esc(faixa(k.nomeArte,a))}${a?` · ${esc(k.tagArte||"sem tag")} · ${esc(nomes(rs.arte))}`:""}</span><span></span></div>
       <div class="d4row"><code>Vídeos (${v})</code><span class="v">${esc(faixa(k.nomeVideo,v))}${v?` · ${esc(k.tagVideo||"sem tag")} · ${esc(nomes(rs.video))}`:""}</span><span></span></div>
       <div class="d4row"><code>Status</code><span class="v">${esc(String(k.status).toUpperCase())}</span><span></span></div>
@@ -848,7 +854,7 @@ function cuoCriarModal(c,k,eq){
     const bt=$("#cuoGo",w);if(bt){bt.disabled=true;bt.textContent="Criando… (leva alguns segundos)"}
     try{
       const r=await PDB.clickup({acao:"criar",modelo:k.modelo,nome:c.name,artes:a,videos:v,mesmoAssim:!!mesmoAssim,
-        cfg:{status:k.status,nomeArte:k.nomeArte,nomeVideo:k.nomeVideo,tagArte:k.tagArte,tagVideo:k.tagVideo,respArte:rs.arte,respVideo:rs.video,views:k.views||[]}});
+        cfg:{status:k.status,nomeArte:k.nomeArte,nomeVideo:k.nomeVideo,tagArte:k.tagArte,tagVideo:k.tagVideo,respArte:rs.arte,respVideo:rs.video,views:k.views||[],template:k.template||""}});
       if(r.semToken)throw new Error("o token do ClickUp ainda não foi cadastrado");
       if(r.existe){
         $("#cuoRes",w).innerHTML=`<div class="banner" style="margin-top:14px">Já existe a lista <b>${esc(r.existe.nome)}</b> nessa pasta. Quer só ligar o cliente a ela, ou criar outra mesmo assim?</div>`;

@@ -154,6 +154,11 @@ Deno.serve(async (req) => {
       }
       const tags = new Set<string>();
       for (const t of tr.tasks || []) for (const x of t.tags || []) tags.add(x.name);
+      // modelos de lista salvos no ClickUp (Templates): com eles a lista nova já nasce com as visualizações na ordem e com os ícones certos
+      const modelos: { id: string; nome: string }[] = [];
+      for (const t of teams || []) {
+        try { const r = await get(`/team/${t.id}/list_template`); for (const x of r.templates || []) modelos.push({ id: x.id, nome: x.name }); } catch (_) { /* sem acesso a modelos */ }
+      }
       return json({
         lista: { id: lista.id, nome: lista.name },
         pasta: lista.folder && !lista.folder.hidden ? { id: lista.folder.id, nome: lista.folder.name } : null,
@@ -162,6 +167,7 @@ Deno.serve(async (req) => {
         views: viewsDe(vr).map((v: any) => ({ nome: v.name, tipo: v.type })),
         tags: [...tags],
         membros: membrosDe(teams),
+        modelos,
         sugestao: { arte: Object.keys(sug.arte).map(Number), video: Object.keys(sug.video).map(Number) },
       });
     }
@@ -186,7 +192,22 @@ Deno.serve(async (req) => {
       const urlDe = (id: string) => equipe ? `https://app.clickup.com/${equipe}/v/li/${id}` : "";
       if (igual && !b.mesmoAssim) return json({ existe: { id: igual.id, nome: igual.name, url: urlDe(igual.id) } });
 
-      const nova = await call("POST", `/folder/${pasta}/list`, { name: nome });
+      const tpl = typeof c.template === "string" && /^t-\w+$/.test(c.template) ? c.template : null;
+      let nova: any;
+      const views: string[] = [];
+      if (tpl) {
+        // lista criada pelo modelo salvo no ClickUp: visualizações (ordem, ícones, filtros) e status vêm prontos
+        const r = await call("POST", `/folder/${pasta}/list_template/${tpl}`, { name: nome, options: { return_immediately: true, include_views: true } });
+        const id = String(r.id || r.list?.id || "");
+        if (!id) return json({ erro: "O ClickUp não devolveu a lista criada pelo modelo." }, 500);
+        for (let i = 0; i < 12; i++) {   // o ClickUp termina de montar a lista em segundo plano
+          try { nova = await get(`/list/${id}`); if ((nova.statuses || []).length) break; } catch (_) { /* ainda não existe */ }
+          await espera(1500);
+        }
+        if (!nova) return json({ erro: "O ClickUp ainda está montando a lista pelo modelo. Espere 1 minuto e clique de novo (ele vai achar a lista e perguntar se liga)." }, 500);
+        views.push("as do modelo");
+        try { const ex = await get(`/list/${id}/task?archived=false&page=0`); if ((ex.tasks || []).length) avisos.push(`O modelo trouxe ${ex.tasks.length} tarefa(s) junto. Salve o modelo a partir de uma lista sem tarefas.`); } catch (_) { /* segue */ }
+      } else nova = await call("POST", `/folder/${pasta}/list`, { name: nome });
       await sb.from("clickup_cache").delete().eq("chave", "listas");   // a lista nova tem que aparecer na hora
 
       // visualizações: copia as do modelo (Lista, Quadro, Calendário, Artes, Vídeos…). As que o ClickUp já criou sozinho são ajustadas.
@@ -195,11 +216,11 @@ Deno.serve(async (req) => {
         for (const k of ["grouping", "divide", "sorting", "filters", "columns", "team_sidebar", "settings"]) if (v[k] !== undefined) o[k] = v[k];
         return o;
       };
-      const views: string[] = [];
-      try {
+      if (!tpl) try {
         const [vm, vn] = await Promise.all([get(`/list/${b.modelo}/view`), get(`/list/${nova.id}/view`)]);
         const livres = viewsDe(vn);
-        for (const v of viewsDe(vm).filter((x: any) => !soViews || soViews.includes(x.name))) {
+        const ord = (x: any) => Number(x.orderindex ?? 999);
+        for (const v of viewsDe(vm).filter((x: any) => !soViews || soViews.includes(x.name)).sort((a: any, b: any) => ord(a) - ord(b))) {
           try {
             const iA = livres.findIndex((x: any) => x.type === v.type && x.name === v.name), iT = iA >= 0 ? iA : livres.findIndex((x: any) => x.type === v.type);
             if (iT >= 0) { const x = livres.splice(iT, 1)[0]; await call("PUT", `/view/${x.id}`, campos(v)); }
