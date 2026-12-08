@@ -82,6 +82,7 @@ const PDB=(()=>{
         status:["raiz","pendente","para revisão","postado"],views:[{nome:"Lista",tipo:"list"},{nome:"Quadro",tipo:"board"},{nome:"Calendário",tipo:"calendar"},{nome:"Gantt",tipo:"gantt"},{nome:"🎨 Artes",tipo:"board"},{nome:"🎬 Vídeos",tipo:"board"},{nome:"Tabela",tipo:"table"}],
         tags:["• arte","• vídeo","dezembro"],membros:[{id:10,nome:"Camila Souza"},{id:11,nome:"Bruna"},{id:12,nome:"Vitória"},{id:13,nome:"Gabriel"},{id:14,nome:"Lucas"}],modelos:[{id:"t-123",nome:"MODELO POSTS"}],sugestao:{arte:[10,11],video:[10,13]}};
       if(body.acao==="trocar"){window.__cuoTroca=body;return{alteradas:6,avisos:[]}}
+      if(body.acao==="apagar"){window.__cuoApagar=body;return body.confirmar?{ok:true}:{nome:"LISTA DEMO",tarefas:16}}
       if(body.acao==="criar"){await new Promise(r=>setTimeout(r,500));if(/existe/i.test(body.nome)&&!body.mesmoAssim)return{existe:{id:"Lold",nome:body.nome,url:"#"}};
         window.__cuoUltimo=body;return{lista:{id:"Lnovo"+Date.now(),nome:body.nome,url:"#"},pasta:"POSTS",views:["Lista","Quadro","Calendário","Artes","Vídeos"],criadas:body.artes+body.videos,total:body.artes+body.videos,avisos:[]}}
       if(body.acao==="listas")return{listas:S.clients.map((c,i)=>({id:"L"+i,nome:c.name,pasta:"Clientes",espaco:"Social media",equipe:"2L"})).concat([{id:"Lx",nome:"Interno",pasta:"",espaco:"Geral",equipe:"2L"}])};
@@ -614,6 +615,7 @@ async function ptLigarModal(todos){
 }
 
 /* ---------- Onboarding no ClickUp (só administrador) ----------
+   Quem usa: administrador e quem tem a permissão Coordenação (apagar lista e os padrões: só administrador).
    Ajustes (uma vez): lista modelo, quais visualizações copiar, status (RAIZ), nomes, tags (• arte / • vídeo)
    e quem pode fazer cada papel: fixos em todas as tarefas (Camila), social media, designer, filmmaker, editor.
    Ficha do cliente: equipe do cliente (sugere quem está com menos clientes), "Criar no ClickUp" e,
@@ -660,16 +662,17 @@ function cuoRespTarefas(k,eq){
 
 async function ptFichaClickup(c){
   const box=$("#cuFicha");if(!box)return;
-  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2><span class="lock">Só administrador</span></div>`;
+  const adm=S.admin||can("acessos");
+  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2><span class="lock">Administrador e coordenação</span></div>`;
   box.innerHTML=cab+`<p class="hint">Carregando…</p>`;
   const rows=await cuoRows(),k=cuoCfg();
   if(!$("#cuFicha")||S.fichaId!==c.id)return;
   const row=rows.find(r=>r.client_id===c.id),lig=row?.clickup_list;
   const temPapeis=CUO_PAPEIS.some(([p])=>k.papeis[p].length);
   if(!k.modelo||!temPapeis){
-    box.innerHTML=cab+`<p class="hint" style="margin:-4px 0 12px">Antes da primeira vez, defina a lista modelo e quem faz cada papel em Ajustes do onboarding. Isso é feito uma vez só.</p>
-      <button class="btn primary small" id="cuAj">Ajustes do onboarding</button>`;
-    $("#cuAj").onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));return;
+    box.innerHTML=cab+`<p class="hint" style="margin:-4px 0 12px">${adm?"Antes da primeira vez, defina a lista modelo e quem faz cada papel em Configurar padrões do ClickUp. Isso é feito uma vez só.":"O administrador ainda precisa configurar os padrões do ClickUp."}</p>
+      ${adm?`<button class="btn primary small" id="cuAj">Configurar padrões do ClickUp</button>`:""}`;
+    const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));return;
   }
   const eq=cuoEquipe(c.id,rows,k);
   const sel=CUO_PAPEIS.map(([p,rot,faz])=>{
@@ -677,66 +680,77 @@ async function ptFichaClickup(c){
     const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig?"":sug);
     return`<label class="field"><span>${rot} <small style="color:var(--muted)">(${faz})</small></span><select class="in" data-pp="${p}">
       <option value="">Ninguém</option>${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
-        return`<option value="${id}" ${+val===+id?"selected":""}>${esc(cuoNm(k,id))} · ${ptPlural(n,"cliente","clientes")}${+id===+sug?" · menos clientes":""}</option>`}).join("")}</select></label>`}).join("");
+        return`<option value="${id}" ${+val===+id?"selected":""}>${esc(cuoNm(k,id))} · ${rot} · ${ptPlural(n,"cliente","clientes")}</option>`}).join("")}</select></label>`}).join("");
   const fixos=k.papeis.fixos.map(id=>cuoNm(k,id)).join(", ");
   box.innerHTML=cab+`
     <div class="grid2">${sel}</div>
-    <p class="hint" style="margin:8px 0 12px">${fixos?`${esc(fixos)} entra em todas as tarefas. `:""}Artes: ${fixos?"briefing, ":""}designer e quem posta. Vídeos: ${fixos?esc(fixos)+", ":""}quem grava, quem edita e quem posta.${lig?"":" Para cliente novo, já vem marcado quem está com menos clientes."}</p>
-    ${lig?`<p class="hint" style="margin:0 0 12px">Ligado à lista <b>${esc(row.clickup_nome||lig)}</b> no ClickUp. Ao trocar alguém aqui, dá para trocar também nas tarefas em ${esc(String(k.status).toUpperCase())}.</p><div id="cuSumiu"></div>`
-      :`<p class="hint" style="margin:0 0 12px">Ainda sem lista no ClickUp. "Criar no ClickUp" cria a lista ${esc(c.name)} na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
-    <div class="rowbtns">${lig?"":`<button class="btn primary small" id="cuCriar">Criar no ClickUp</button>`}
-      <button class="btn ${lig?"primary":"ghost"} small" id="cuSalvar">Salvar equipe</button><button class="btn ghost small" id="cuAj">Ajustes do onboarding</button>
-      ${lig?`<button class="btn ghost small" id="cuDesl" title="Use se a lista foi apagada no ClickUp ou se o cliente foi ligado à lista errada">Desligar do ClickUp</button>`:""}</div>`;
+    <p class="hint" style="margin:8px 0 14px">${fixos?`${esc(fixos)} entra em todas as tarefas. `:""}Artes: ${fixos?"briefing, ":""}designer e quem posta. Vídeos: ${fixos?esc(fixos)+", ":""}quem grava, quem edita e quem posta.${lig?"":" Para cliente novo, já vem marcado quem está com menos clientes."}</p>
+    ${lig?`<div class="d4" style="margin-bottom:14px"><div class="d4row"><code>Lista conectada</code><span class="v"><b>${esc(row.clickup_nome||lig)}</b></span><span></span></div></div><div id="cuSumiu"></div>`
+      :`<p class="hint" style="margin:0 0 14px">Ainda sem lista no ClickUp. "Criar no ClickUp" cria a lista ${esc(c.name)} na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
+    <div class="rowbtns">
+      ${lig?`<button class="btn primary small" id="cuSalvar">Salvar equipe</button>
+        <button class="btn ghost small" id="cuDesl" title="Tira a ligação com a lista. Não apaga nada no ClickUp.">Desvincular lista</button>
+        ${adm?`<button class="btn danger small" id="cuApagar">Apagar lista no ClickUp</button>`:""}`
+      :`<button class="btn primary small" id="cuCriar">Salvar equipe e criar no ClickUp</button><button class="btn ghost small" id="cuSalvar">Só salvar equipe</button>`}
+    </div>
+    ${adm?`<p style="margin:14px 0 0"><button class="linkbtn" id="cuAj" style="background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px">Configurar padrões do ClickUp</button></p>`:""}`;
   const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});return o};
   const salvarEq=async novo=>{
     const r={client_id:c.id,equipe:novo,...(novo.social?{resp:cuoRespTexto(novo.social,rows,k)}:{}),...(row?{}:{configurado:false})};
     const salvos=await PDB.ligar([r]);cuoGuardar(salvos);return salvos[0];
   };
-  $("#cuAj").onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
-  const ds=$("#cuDesl");if(ds){
-    ds.onclick=async()=>{
-      if(!confirm(`Desligar ${c.name} da lista "${row.clickup_nome||lig}"?
-
-Nada é apagado no ClickUp. Depois aparece de novo o botão "Criar no ClickUp" (ou ligue a outra lista em Postagens › ClickUp).`))return;
-      try{const salvos=await PDB.ligar([{client_id:c.id,clickup_list:null,clickup_nome:null}]);cuoGuardar(salvos);toast("Cliente desligado do ClickUp.");ptFichaClickup(c)}
-      catch(e){toast("Não foi possível desligar: "+(e.message||e),7000)}
-    };
-    // confere se a lista ainda existe no ClickUp (ex.: foi apagada lá)
-    PDB.clickup({acao:"listas"}).then(r=>{const box2=$("#cuSumiu");if(!box2||S.fichaId!==c.id||!r.listas)return;
-      if(!r.listas.some(l=>String(l.id)===String(lig)))box2.innerHTML=`<div class="banner" style="margin:0 0 12px">A lista <b>${esc(row.clickup_nome||lig)}</b> não existe mais no ClickUp (foi apagada ou arquivada). Clique em <b>Desligar do ClickUp</b> para poder criar de novo.</div>`;
-    }).catch(()=>{});
-  }
+  const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
   $("#cuSalvar").onclick=async e=>{
     const novo=lerEq(),antes=cuoEquipe(c.id,rows,k);
     const mud=CUO_PAPEIS.filter(([p])=>(+antes[p]||0)!==(+novo[p]||0));
-    if(!mud.length){toast("Nada mudou na equipe.");return}
-    if(!lig){try{await salvarEq(novo);toast("Equipe salva.");ptFichaClickup(c)}catch(err){toast("Não foi possível salvar: "+(err.message||err),7000)}return}
-    cuoTrocaModal(c,k,row,antes,novo,mud,salvarEq);
+    if(!mud.length&&row?.equipe){toast("Nada mudou na equipe.");return}
+    e.target.disabled=true;e.target.textContent="Salvando…";
+    try{
+      await salvarEq(novo);
+      if(lig&&mud.length){   // já ligado: troca também nas tarefas em RAIZ
+        const trocas=mud.map(([p])=>({tipo:CUO_TIPO[p],rem:antes[p]?[+antes[p]]:[],add:novo[p]?[+novo[p]]:[]}));
+        const r=await PDB.clickup({acao:"trocar",lista:lig,status:k.status,trocas});
+        toast(`Equipe salva. ${ptPlural(r.alteradas||0,"tarefa atualizada","tarefas atualizadas")} em ${String(k.status).toUpperCase()} no ClickUp.${r.avisos?.length?" Algumas não deram certo: "+r.avisos.slice(0,2).join("; "):""}`,7000);
+      }else toast("Equipe salva.");
+    }catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000)}
+    ptFichaClickup(c);
   };
   const cr=$("#cuCriar");if(cr)cr.onclick=async()=>{
     const novo=lerEq();
     try{await salvarEq(novo)}catch(err){toast("Não foi possível salvar a equipe: "+(err.message||err),7000);return}
     cuoCriarModal(c,k,novo);
   };
+  const desligar=async()=>{const salvos=await PDB.ligar([{client_id:c.id,clickup_list:null,clickup_nome:null}]);cuoGuardar(salvos)};
+  const ds=$("#cuDesl");if(ds){
+    ds.onclick=async()=>{
+      if(!confirm(`Desvincular ${c.name} da lista "${row.clickup_nome||lig}"?\n\nNada é apagado no ClickUp. Depois aparece de novo o botão para criar a lista.`))return;
+      try{await desligar();toast("Lista desvinculada.");ptFichaClickup(c)}catch(e){toast("Não foi possível desvincular: "+(e.message||e),7000)}
+    };
+    // confere se a lista ainda existe no ClickUp (ex.: foi apagada lá)
+    PDB.clickup({acao:"listas"}).then(r=>{const b2=$("#cuSumiu");if(!b2||S.fichaId!==c.id||!r.listas)return;
+      if(!r.listas.some(l=>String(l.id)===String(lig)))b2.innerHTML=`<div class="banner" style="margin:0 0 14px">Essa lista não existe mais no ClickUp (foi apagada ou arquivada). Clique em <b>Desvincular lista</b> para poder criar de novo.</div>`;
+    }).catch(()=>{});
+  }
+  const ap=$("#cuApagar");if(ap)ap.onclick=()=>cuoApagarModal(c,row,desligar);
 }
-function cuoTrocaModal(c,k,row,antes,novo,mud,salvarEq){
-  const nm=id=>id?cuoNm(k,id):"ninguém";
-  const w=modal(`<h2>Trocar equipe de ${esc(c.name)}</h2>
-    <div class="d4">${mud.map(([p,rot])=>`<div class="d4row"><code>${rot}</code><span class="v">${esc(nm(antes[p]))} → <b>${esc(nm(novo[p]))}</b> · ${CUO_TIPO[p]==="todos"?"artes e vídeos":CUO_TIPO[p]==="arte"?"artes":"vídeos"}</span><span></span></div>`).join("")}</div>
-    <p class="hint" style="margin-top:12px">A troca vale para a aba Postagens e para as próximas tarefas. No ClickUp, muda só nas tarefas em ${esc(String(k.status).toUpperCase())} da lista ${esc(row.clickup_nome||"")}; as que já estão em andamento ficam como estão.</p>
-    <div id="cuTRes"></div>
-    <div class="foot"><button class="btn ghost" id="cuTNo">Cancelar</button><span class="spacer"></span><button class="btn ghost" id="cuTCore">Só no Core</button><button class="btn primary" id="cuTOk">Trocar também no ClickUp</button></div>`);
-  $("#cuTNo",w).onclick=()=>w.remove();
-  const fim=html=>{$("#cuTRes",w).innerHTML=html;w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuTFim">Fechar</button>`;$("#cuTFim",w).onclick=()=>{w.remove();ptFichaClickup(c)}};
-  $("#cuTCore",w).onclick=async()=>{try{await salvarEq(novo);w.remove();toast("Equipe salva no Core.");ptFichaClickup(c)}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}};
-  $("#cuTOk",w).onclick=async e=>{
-    e.target.disabled=true;e.target.textContent="Trocando…";
-    try{
-      await salvarEq(novo);
-      const trocas=mud.map(([p])=>({tipo:CUO_TIPO[p],rem:antes[p]?[+antes[p]]:[],add:novo[p]?[+novo[p]]:[]}));
-      const r=await PDB.clickup({acao:"trocar",lista:row.clickup_list,status:k.status,trocas});
-      fim(`<div class="pt-alert" style="margin-top:14px"><b>Pronto.</b> Equipe salva e ${ptPlural(r.alteradas||0,"tarefa trocada","tarefas trocadas")} no ClickUp.</div>${r.avisos?.length?`<div class="banner" style="margin-top:10px">${r.avisos.map(esc).join("<br>")}</div>`:""}`);
-    }catch(err){console.error(err);fim(`<div class="banner" style="margin-top:14px">Não foi possível trocar no ClickUp: ${esc(err.message||err)}</div>`)}
+async function cuoApagarModal(c,row,desligar){
+  const w=modal(`<h2>Apagar a lista de ${esc(c.name)} no ClickUp</h2><div id="cuAB"><div class="loading">Conferindo a lista…</div></div>`);
+  let info;try{info=await PDB.clickup({acao:"apagar",lista:row.clickup_list})}
+  catch(e){$("#cuAB",w).innerHTML=`<div class="banner">Não foi possível conferir: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuANo">Fechar</button></div>`;$("#cuANo",w).onclick=()=>w.remove();return}
+  if(info.naoExiste){
+    $("#cuAB",w).innerHTML=`<p class="hint">Essa lista já não existe no ClickUp. Vou só desvincular aqui no Core.</p><div class="foot"><button class="btn ghost" id="cuANo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuAOk">Desvincular</button></div>`;
+    $("#cuANo",w).onclick=()=>w.remove();
+    $("#cuAOk",w).onclick=async()=>{try{await desligar();w.remove();toast("Lista desvinculada.");ptFichaClickup(c)}catch(e){toast("Não foi possível: "+(e.message||e),7000)}};return;
+  }
+  $("#cuAB",w).innerHTML=`<div class="banner">Isso apaga no ClickUp a lista <b>${esc(info.nome)}</b> com <b>${ptPlural(info.tarefas,"tarefa","tarefas")}</b>${info.mais?" (ou mais)":""}, incluindo comentários e anexos delas. Use só se a lista foi criada errada.</div>
+    <label class="field" style="margin-top:14px"><span>Para confirmar, digite APAGAR</span><input class="in" id="cuATx" autocomplete="off"></label>
+    <div class="foot"><button class="btn ghost" id="cuANo">Cancelar</button><span class="spacer"></span><button class="btn danger" id="cuAOk" disabled>Apagar lista</button></div>`;
+  $("#cuANo",w).onclick=()=>w.remove();
+  $("#cuATx",w).oninput=e=>{$("#cuAOk",w).disabled=e.target.value.trim().toUpperCase()!=="APAGAR"};
+  $("#cuAOk",w).onclick=async e=>{
+    e.target.disabled=true;e.target.textContent="Apagando…";
+    try{await PDB.clickup({acao:"apagar",lista:row.clickup_list,confirmar:true});await desligar();w.remove();toast("Lista apagada no ClickUp e desvinculada.");ptFichaClickup(c)}
+    catch(err){console.error(err);toast("Não foi possível apagar: "+(err.message||err),7000);e.target.disabled=false;e.target.textContent="Apagar lista"}
   };
 }
 

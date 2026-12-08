@@ -1,8 +1,8 @@
 // Função do Supabase: conversa com o ClickUp para a aba Postagens e para o onboarding de cliente.
-// Leitura (Postagens): listas e tarefas. Escrita (só administrador, só quando ele aperta "Criar no ClickUp"):
+// Leitura (Postagens): listas e tarefas. Escrita (administrador ou coordenação, só quando aperta "Criar no ClickUp"):
 // cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações escolhidas do modelo e cria as tarefas do pacote;
 // e, quando o administrador troca alguém da equipe do cliente, troca o responsável nas tarefas em RAIZ daquela lista.
-// Nunca apaga nada no ClickUp.
+// Só apaga uma lista quando o administrador pede na ficha e digita APAGAR para confirmar.
 // Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
 // o resultado fica guardado 5 minutos na tabela clickup_cache (vale para todo mundo) e, se o ClickUp pedir pausa, a função espera e tenta de novo.
 // Segredo necessário: CLICKUP_TOKEN (token pessoal do ClickUp, começa com "pk_"). Quem cadastra é o administrador.
@@ -44,8 +44,9 @@ async function permissoes(req: Request): Promise<string[]> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const perms = await permissoes(req);
-  const le = perms.some((p) => p === "postagens" || p === "acessos" || p === "contratos");
-  const escreve = perms.some((p) => p === "acessos" || p === "contratos");
+  const le = perms.some((p) => p === "postagens" || p === "acessos" || p === "contratos" || p === "coordenacao");
+  const admin = perms.some((p) => p === "acessos" || p === "contratos");
+  const escreve = admin || perms.includes("coordenacao");   // coordenação cria lista e troca equipe
   if (!le) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
   const token = Deno.env.get("CLICKUP_TOKEN");
   if (!token) return json({ semToken: true });
@@ -64,7 +65,8 @@ Deno.serve(async (req) => {
     if (r.status === 401) throw new Error("O token do ClickUp não foi aceito. Gere outro e atualize o segredo CLICKUP_TOKEN.");
     if (r.status === 429) throw new Error("O ClickUp pediu para esperar um pouco (muitas consultas). Tente de novo em 1 minuto.");
     if (!r.ok) throw new Error(`ClickUp respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
-    return r.json();
+    const txt = await r.text();
+    return txt ? JSON.parse(txt) : {};
   };
   const get = (path: string) => call("GET", path);
   const membrosDe = (teams: any[]) => {
@@ -133,9 +135,23 @@ Deno.serve(async (req) => {
       return filtra(tarefas, em);
     }
 
-    // ---------- onboarding: daqui para baixo só administrador ----------
-    if (b.acao === "modelo" || b.acao === "criar" || b.acao === "trocar") {
-      if (!escreve) return json({ erro: "Só o administrador cria listas no ClickUp." }, 403);
+    // ---------- onboarding: criar e trocar = administrador ou coordenação; modelo e apagar = só administrador ----------
+    if ((b.acao === "criar" || b.acao === "trocar") && !escreve) return json({ erro: "Só administrador ou coordenação mexe no ClickUp." }, 403);
+    if ((b.acao === "modelo" || b.acao === "apagar") && !admin) return json({ erro: "Só o administrador pode fazer isso." }, 403);
+    if (b.acao === "apagar") {
+      // primeiro mostra o que vai ser apagado; só apaga com confirmar=true (o administrador digitou APAGAR)
+      if (!idOk(b.lista)) return json({ erro: "Lista inválida." }, 400);
+      const r = await fetch(`${API}/list/${b.lista}`, { headers: { Authorization: token } });
+      if (r.status === 429) return json({ erro: "O ClickUp pediu para esperar um pouco. Tente de novo em 1 minuto." }, 429);
+      if (!r.ok) return json({ naoExiste: true });
+      const lista = await r.json();
+      if (!b.confirmar) {
+        const t = await get(`/list/${b.lista}/task?archived=false&include_closed=true&subtasks=true&page=0`);
+        return json({ nome: lista.name, tarefas: (t.tasks || []).length, mais: (t.tasks || []).length >= 100 });
+      }
+      await call("DELETE", `/list/${b.lista}`);
+      await sb.from("clickup_cache").delete().in("chave", ["listas", "tarefas"]);
+      return json({ ok: true });
     }
     if (b.acao === "modelo") {
       // lê a lista modelo: pasta, status, visualizações e quem costuma ficar nas tarefas de arte e de vídeo

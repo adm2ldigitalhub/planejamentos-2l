@@ -2,7 +2,7 @@
 // Publique no Supabase com o nome "usuarios" (Edge Functions > Deploy a new function > Via Editor).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const PERMS = ["planejamentos", "clientes", "contratos", "esteira", "cs", "postagens", "acessos"];   // igual ao PERMS do index.html
+const PERMS = ["planejamentos", "clientes", "contratos", "esteira", "cs", "postagens", "coordenacao", "acessos"];   // igual ao PERMS do index.html
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
