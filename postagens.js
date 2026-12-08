@@ -682,16 +682,30 @@ async function ptFichaClickup(c){
   box.innerHTML=cab+`
     <div class="grid2">${sel}</div>
     <p class="hint" style="margin:8px 0 12px">${fixos?`${esc(fixos)} entra em todas as tarefas. `:""}Artes: ${fixos?"briefing, ":""}designer e quem posta. Vídeos: ${fixos?esc(fixos)+", ":""}quem grava, quem edita e quem posta.${lig?"":" Para cliente novo, já vem marcado quem está com menos clientes."}</p>
-    ${lig?`<p class="hint" style="margin:0 0 12px">Ligado à lista <b>${esc(row.clickup_nome||lig)}</b> no ClickUp. Ao trocar alguém aqui, dá para trocar também nas tarefas em ${esc(String(k.status).toUpperCase())}.</p>`
+    ${lig?`<p class="hint" style="margin:0 0 12px">Ligado à lista <b>${esc(row.clickup_nome||lig)}</b> no ClickUp. Ao trocar alguém aqui, dá para trocar também nas tarefas em ${esc(String(k.status).toUpperCase())}.</p><div id="cuSumiu"></div>`
       :`<p class="hint" style="margin:0 0 12px">Ainda sem lista no ClickUp. "Criar no ClickUp" cria a lista ${esc(c.name)} na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
     <div class="rowbtns">${lig?"":`<button class="btn primary small" id="cuCriar">Criar no ClickUp</button>`}
-      <button class="btn ${lig?"primary":"ghost"} small" id="cuSalvar">Salvar equipe</button><button class="btn ghost small" id="cuAj">Ajustes do onboarding</button></div>`;
+      <button class="btn ${lig?"primary":"ghost"} small" id="cuSalvar">Salvar equipe</button><button class="btn ghost small" id="cuAj">Ajustes do onboarding</button>
+      ${lig?`<button class="btn ghost small" id="cuDesl" title="Use se a lista foi apagada no ClickUp ou se o cliente foi ligado à lista errada">Desligar do ClickUp</button>`:""}</div>`;
   const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});return o};
   const salvarEq=async novo=>{
     const r={client_id:c.id,equipe:novo,...(novo.social?{resp:cuoRespTexto(novo.social,rows,k)}:{}),...(row?{}:{configurado:false})};
     const salvos=await PDB.ligar([r]);cuoGuardar(salvos);return salvos[0];
   };
   $("#cuAj").onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
+  const ds=$("#cuDesl");if(ds){
+    ds.onclick=async()=>{
+      if(!confirm(`Desligar ${c.name} da lista "${row.clickup_nome||lig}"?
+
+Nada é apagado no ClickUp. Depois aparece de novo o botão "Criar no ClickUp" (ou ligue a outra lista em Postagens › ClickUp).`))return;
+      try{const salvos=await PDB.ligar([{client_id:c.id,clickup_list:null,clickup_nome:null}]);cuoGuardar(salvos);toast("Cliente desligado do ClickUp.");ptFichaClickup(c)}
+      catch(e){toast("Não foi possível desligar: "+(e.message||e),7000)}
+    };
+    // confere se a lista ainda existe no ClickUp (ex.: foi apagada lá)
+    PDB.clickup({acao:"listas"}).then(r=>{const box2=$("#cuSumiu");if(!box2||S.fichaId!==c.id||!r.listas)return;
+      if(!r.listas.some(l=>String(l.id)===String(lig)))box2.innerHTML=`<div class="banner" style="margin:0 0 12px">A lista <b>${esc(row.clickup_nome||lig)}</b> não existe mais no ClickUp (foi apagada ou arquivada). Clique em <b>Desligar do ClickUp</b> para poder criar de novo.</div>`;
+    }).catch(()=>{});
+  }
   $("#cuSalvar").onclick=async e=>{
     const novo=lerEq(),antes=cuoEquipe(c.id,rows,k);
     const mud=CUO_PAPEIS.filter(([p])=>(+antes[p]||0)!==(+novo[p]||0));
