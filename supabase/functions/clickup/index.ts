@@ -206,6 +206,26 @@ Deno.serve(async (req) => {
         }
         if (!nova) return json({ erro: "O ClickUp ainda está montando a lista pelo modelo. Espere 1 minuto e clique de novo (ele vai achar a lista e perguntar se liga)." }, 500);
         views.push("as do modelo");
+        // o ClickUp põe as visualizações criadas no modelo (Artes, Vídeos) antes das padrão; arruma na ordem da lista modelo
+        try {
+          const ord = (x: any) => Number(x.orderindex ?? 999);
+          const alvo = viewsDe(await get(`/list/${b.modelo}/view`)).sort((x: any, y: any) => ord(x) - ord(y)).map((x: any) => `${x.type}|${x.name}`);
+          let vn: any[] = [];
+          for (let i = 0; i < 6; i++) { vn = viewsDe(await get(`/list/${id}/view`)); if (vn.length >= Math.min(alvo.length, 2)) break; await espera(1500); }
+          const pos = (v: any) => { const k = alvo.indexOf(`${v.type}|${v.name}`); return k < 0 ? 900 + ord(v) : k; };
+          const quer = [...vn].sort((x: any, y: any) => pos(x) - pos(y));
+          const atual = [...vn].sort((x: any, y: any) => ord(x) - ord(y));
+          if (quer.map((v: any) => v.id).join() !== atual.map((v: any) => v.id).join()) {
+            const corpo = (v: any, i: number) => {
+              const o: Record<string, unknown> = { name: v.name, type: v.type, orderindex: i };
+              for (const k of ["grouping", "divide", "sorting", "filters", "columns", "team_sidebar", "settings"]) if (v[k] !== undefined) o[k] = v[k];
+              return o;
+            };
+            for (let i = 0; i < quer.length; i++) await call("PUT", `/view/${quer[i].id}`, corpo(quer[i], i));
+            const depois = viewsDe(await get(`/list/${id}/view`)).sort((x: any, y: any) => ord(x) - ord(y)).map((v: any) => v.id).join();
+            if (depois !== quer.map((v: any) => v.id).join()) avisos.push("O ClickUp não aceitou arrumar a ordem das visualizações. Arraste Artes e Vídeos para depois do Calendário.");
+          }
+        } catch (e) { avisos.push("Não deu para arrumar a ordem das visualizações: " + (e as Error).message); }
         try { const ex = await get(`/list/${id}/task?archived=false&page=0`); if ((ex.tasks || []).length) avisos.push(`O modelo trouxe ${ex.tasks.length} tarefa(s) junto. Salve o modelo a partir de uma lista sem tarefas.`); } catch (_) { /* segue */ }
       } else nova = await call("POST", `/folder/${pasta}/list`, { name: nome });
       await sb.from("clickup_cache").delete().eq("chave", "listas");   // a lista nova tem que aparecer na hora
