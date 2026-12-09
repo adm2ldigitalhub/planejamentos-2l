@@ -561,3 +561,18 @@ create or replace function contratos_resumo() returns table(client_id uuid, situ
   from clients c left join documentos d on d.client_id = c.id and d.tipo = 'cliente'
   where has_perm('coordenacao') or has_perm('contratos') group by c.id $$;
 grant execute on function contratos_resumo() to authenticated;
+
+
+-- ===== 2L COMO CONTEÚDO PRÓPRIO, MAPA E AGENDA DE GRAVAÇÕES =====
+alter table clients add column if not exists interno boolean not null default false;
+alter table clients add column if not exists geo jsonb;
+insert into clients (name, status, interno, plan)
+select '2L DIGITAL HUB', 'ativo', true, 'Conteúdo próprio' where not exists (select 1 from clients where interno);
+create table if not exists agenda_fontes (
+  id uuid primary key default gen_random_uuid(), nome text not null, cor text not null default '#257de0',
+  ical_url text not null default '', ordem int not null default 0);
+alter table agenda_fontes enable row level security;
+drop policy if exists "admin" on agenda_fontes;
+create policy "admin" on agenda_fontes for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
+insert into agenda_fontes (nome, cor, ordem)
+select * from (values ('Jhow','#257de0',1),('João','#00b894',2),('Lucas','#f47230',3)) v(nome,cor,ordem) where not exists (select 1 from agenda_fontes);

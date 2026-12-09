@@ -97,6 +97,15 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - **Notificações:** sino no topo e "Novidades" no Início. O banco grava sozinho (tabela `notificacoes`, gatilhos): cliente novo e troca de situação (todos), formulário respondido (administrador), contrato assinado (administrador e coordenação). O "lido" fica no navegador, por login.
 - Nomes do ClickUp aparecem sem o "2L" do fim ("Matheus Editor 2L" vira "Matheus Editor").
 
+## Intro, 2L, mapa, agenda e equipe do ClickUp
+
+- **Intro:** na primeira entrada de cada sessão do navegador aparece o logo da 2L com um anel, "Bom dia, fulano" e o Início surge por baixo. Clique ou Esc pula.
+- **2L Digital Hub (conteúdo próprio):** a 2L é um cliente marcado como interno (`clients.interno`). Aparece num cartão fixo em cima da lista de Clientes, com ficha (metas no pacote), planejamento e postagens. Fica fora das contagens, dos contratos, do CS e do Início.
+- **Dados da agência:** botão *Dados da agência* no cartão da 2L (ou em Ajustes). Todos veem e copiam; só o administrador edita. O endereço vira o ponto da 2L no mapa.
+- **Mapa:** *Clientes > Mapa* (administrador e coordenação). Usa o endereço dos Dados da empresa de cada cliente; o ponto é achado no OpenStreetMap (um por segundo) e guardado em `clients.geo`. Lista ao lado em ordem de distância da 2L.
+- **Agenda de gravações:** cartão no Início de administrador e coordenação, próximos 7 dias, uma cor por filmmaker. Os endereços secretos iCal ficam em *Ajustes > Agendas de gravação* (tabela `agenda_fontes`, só administrador) e quem lê é a função `agenda` no Supabase.
+- **Conferir equipe com o ClickUp:** botão no cartão *Carga da equipe* do Início. A função `clickup-equipe` lê quem está nas tarefas em RAIZ de cada lista e mostra: (1) o que está diferente da equipe salva no sistema, com botão para atualizar; (2) só administrador: prévia de quem sai e quem entra nas tarefas (fica a pessoa fixa, a Camila, + a equipe do cliente; sai quem não é da equipe) e botão para aplicar no ClickUp.
+
 ## Postagens: resumo da semana
 
 Na visão Semana, **Copiar resumo da semana** copia em texto para o WhatsApp o que está filtrado na tela (responsável, situação, busca): atrasados, o que falta postar na semana, o que falta produzir no pacote e o que já está pronto. Serve para cobrar o time criativo.

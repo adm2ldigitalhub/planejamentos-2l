@@ -49,7 +49,7 @@ async function fichaOnb(c){
   if(!INI.pc)await iniPc();
   if(!$("#onbBox")||S.fichaId!==c.id)return;
   const ps=onbPassos(c),feitos=ps.filter(x=>x.ok).length,tudo=feitos===ps.length,onb=stOf(c)==="onboarding";
-  if(tudo&&!onb){box.hidden=true;return}
+  if((tudo&&!onb)||c.interno){box.hidden=true;return}
   box.hidden=false;
   const prox=ps.find(x=>!x.ok);
   box.innerHTML=`<div class="sechead"><h2>${tudo?"Onboarding completo":"Próximos passos"}</h2><span class="count">${feitos} de ${ps.length} feitos</span>
@@ -83,6 +83,7 @@ async function fichaOnb(c){
    - coordenação: o mesmo, mas contrato só como situação (assinado / em andamento / sem), sem abrir nem ver valores;
    - equipe (social media e outros): resumo geral e os clientes dela (pela equipe do ClickUp).
    As pendências ficam recolhidas na lateral, junto das novidades (notificações). */
+const CLI=()=>S.clients.filter(c=>!c.interno);   // a 2L (conteúdo próprio) não entra nas contagens
 const INI_COR=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
 async function iniRpc(fn){if(!store.sb)return null;const{data,error}=await store.sb.rpc(fn);if(error){console.warn(fn,error);return null}return data}
 async function iniPerfil(){
@@ -98,15 +99,15 @@ function iniMeus(){
   return S.clients.filter(c=>{const eq=pc[c.id]?.equipe||{};return Object.values(eq).some(v=>ids.includes(String(v)))});
 }
 function iniPendencias(meus){
-  const vivos=S.clients.filter(live),pend=[];
-  if(coord())S.clients.filter(c=>stOf(c)==="onboarding").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).forEach(c=>{
+  const vivos=CLI().filter(live),pend=[];
+  if(coord())CLI().filter(c=>stOf(c)==="onboarding").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).forEach(c=>{
     const ps=onbPassos(c),f=ps.filter(x=>x.ok).length,px=ps.find(x=>!x.ok);
     pend.push({g:"Iniciação",t:c.name,sub:px?`${f} de ${ps.length} · próximo: ${px.t}`:"Tudo pronto: mude para Ativo",go:()=>openFicha(c.id),tom:px?"":"ok"})});
-  if(coord())S.clients.filter(c=>stOf(c)==="aviso").forEach(c=>{const f=c.end_date,acabou=f&&f<isoDe(new Date());
+  if(coord())CLI().filter(c=>stOf(c)==="aviso").forEach(c=>{const f=c.end_date,acabou=f&&f<isoDe(new Date());
     pend.push({g:"Aviso prévio",t:c.name,sub:!f?"Sem data final":acabou?`Acabou em ${brDate(f)}: mude para Inativo`:`Atende até ${brDate(f)}`,go:()=>openFicha(c.id),tom:acabou||!f?"alerta":""})});
   if(S.admin){
     respostasSoltas().forEach(r=>pend.push({g:"Contratos",t:`${nomeResposta(r)} preencheu o formulário`,sub:`${quando(r.criado_em)} · ligar ao cliente`,go:()=>respostaModal(r),tom:"alerta"}));
-    S.clients.filter(c=>live(c)&&!c.parceiro&&!docCliente(c.id)&&!faltaContrato(c).length).forEach(c=>pend.push({g:"Contratos",t:`Contrato de ${c.name} pronto para gerar`,sub:"Todos os dados preenchidos",go:()=>gerarContrato(c)}));
+    CLI().filter(c=>live(c)&&!c.parceiro&&!docCliente(c.id)&&!faltaContrato(c).length).forEach(c=>pend.push({g:"Contratos",t:`Contrato de ${c.name} pronto para gerar`,sub:"Todos os dados preenchidos",go:()=>gerarContrato(c)}));
     (CT.docs||[]).filter(parado).forEach(d=>pend.push({g:"Contratos",t:`${d.parte||"(sem nome)"}: ${stDoc(d).toLowerCase()}`,sub:`Parado ${quando(d.atualizado_em)}`,go:()=>docModal(d),tom:"alerta"}));
   }
   if(can("cs")&&typeof CSX!=="undefined"&&CSX.ok){const agora=Date.now();
@@ -173,8 +174,8 @@ async function renderInicio(){
   if(typeof implAuto==="function")implAuto();
 
   const adm=S.admin,co=coord(),eq=!co,meus=eq?iniMeus():[],meusV=meus.filter(live);
-  const vivos=S.clients.filter(live),cont={onboarding:0,ativo:0,aviso:0,pausado:0,encerrado:0};
-  S.clients.forEach(c=>{const s=stOf(c);if(s in cont)cont[s]++});
+  const vivos=CLI().filter(live),cont={onboarding:0,ativo:0,aviso:0,pausado:0,encerrado:0};
+  CLI().forEach(c=>{const s=stOf(c);if(s in cont)cont[s]++});
   const pend=iniPendencias(meus),grupos=[...new Set(pend.map(x=>x.g))];
   const perfil=INI.perfil||{},nome=String(perfil.nome||"").trim().split(/\s+/)[0]||"";
   const h=new Date().getHours(),sauda=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
@@ -186,15 +187,15 @@ async function renderInicio(){
     {t:"Aviso prévio",n:cont.aviso,cor:INI_COR[2],k:"aviso"},{t:"Em pausa",n:cont.pausado,cor:INI_COR[3],k:"pausado"}],totC||1,"clientes");
   // entradas por mês (início do contrato, ou cadastro)
   const meses=[...Array(6)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return d});
-  const entradas=iniColunas(meses.map(d=>{const k=`${d.getFullYear()}-${pad(d.getMonth()+1)}`,n=S.clients.filter(c=>String(c.start_date||c.created_at||"").slice(0,7)===k).length,
+  const entradas=iniColunas(meses.map(d=>{const k=`${d.getFullYear()}-${pad(d.getMonth()+1)}`,n=CLI().filter(c=>String(c.start_date||c.created_at||"").slice(0,7)===k).length,
     nm=d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","");return{t:cap(nm),n,tip:`${cap(monthName(k))}: ${n} ${n===1?"cliente novo":"clientes novos"}`}}));
   // planejamentos do mês
   const basePl=co?vivos:meusV,plOk=basePl.filter(c=>S.plans[c.id]?.sent).length;
   const plan=can("planejamentos")&&basePl.length?iniRing(plOk,basePl.length,`Planejamentos de ${monthName(S.month)} enviados`):"";
   // contratos: administrador vê pelos documentos; coordenação só a situação
   let ctSit=null;
-  if(adm&&typeof docCliente==="function"){ctSit={assinado:0,andamento:0,sem:0};S.clients.filter(c=>!c.parceiro&&stOf(c)!=="encerrado").forEach(c=>{ctSit[contratoAssinado(c.id)?"assinado":docCliente(c.id)?"andamento":"sem"]++})}
-  else if(co&&INI.ct){ctSit={assinado:0,andamento:0,sem:0};const vv=new Set(S.clients.filter(c=>!c.parceiro&&stOf(c)!=="encerrado").map(c=>c.id));INI.ct.forEach(r=>{if(vv.has(r.client_id)&&r.situacao in ctSit)ctSit[r.situacao]++})}
+  if(adm&&typeof docCliente==="function"){ctSit={assinado:0,andamento:0,sem:0};CLI().filter(c=>!c.parceiro&&stOf(c)!=="encerrado").forEach(c=>{ctSit[contratoAssinado(c.id)?"assinado":docCliente(c.id)?"andamento":"sem"]++})}
+  else if(co&&INI.ct){ctSit={assinado:0,andamento:0,sem:0};const vv=new Set(CLI().filter(c=>!c.parceiro&&stOf(c)!=="encerrado").map(c=>c.id));INI.ct.forEach(r=>{if(vv.has(r.client_id)&&r.situacao in ctSit)ctSit[r.situacao]++})}
   const contratos=ctSit?iniPilha([{t:"Assinados",n:ctSit.assinado,cor:"var(--ok)"},{t:"Em andamento",n:ctSit.andamento,cor:"var(--warn)"},{t:"Sem contrato",n:ctSit.sem,cor:"var(--none)"}]):"";
   // segmentos
   const segs=Object.entries(SEGMENTOS).map(([k,t])=>({t,n:vivos.filter(c=>(c.segmento||"outros")===k).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);

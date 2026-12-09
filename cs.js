@@ -63,7 +63,7 @@ async function csCarregar(){
   if(!CSX.rodadas.length){const n=new Date(),nome=`Rodada de ${n.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}`;CSX.rodadas=[await CSDB.novaRodada(nome)]}
 }
 const csRodada=()=>CSX.rodadas[0];
-const csClientes=()=>S.clients.filter(c=>stOf(c)!=="encerrado").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+const csClientes=()=>S.clients.filter(c=>!c.interno&&stOf(c)!=="encerrado").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
 const csDoCliente=cid=>CSX.contatos.filter(x=>x.client_id===cid);
 const csSaudeAtual=cid=>csDoCliente(cid).find(x=>x.resultado==="atendeu"&&x.saude);
 function csSituacao(cid){

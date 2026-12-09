@@ -1,0 +1,125 @@
+// Função do Supabase: lê as agendas de gravação (Google Agenda, endereço secreto no formato iCal) e devolve os próximos dias.
+// Os endereços ficam na tabela agenda_fontes (só o administrador vê). Quem chama precisa estar na equipe; o endereço nunca volta para o site.
+// O resultado fica guardado 10 minutos na memória da função.
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+type Ev = { ini: string; fim: string; dia: boolean; titulo: string; local: string };
+const cache = new Map<string, { em: number; evs: Ev[]; erro?: string }>();
+
+// "linhas dobradas" do iCal: linha que começa com espaço continua a anterior
+const desdobra = (t: string) => t.replace(/\r?\n[ \t]/g, "");
+const texto = (v: string) => v.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1").trim();
+// data do iCal -> ISO. Sem fuso ("flutuante") ou com TZID: horário de Brasília (-03:00)
+function data(v: string, params: string): { iso: string; dia: boolean } | null {
+  const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/);
+  if (!m) return null;
+  if (!m[4] || /VALUE=DATE(?!-)/.test(params)) return { iso: `${m[1]}-${m[2]}-${m[3]}`, dia: true };
+  const base = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+  return { iso: new Date(base + (m[7] ? "Z" : "-03:00")).toISOString(), dia: false };
+}
+const somaDias = (iso: string, n: number, dia: boolean) => {
+  if (dia) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  const d = new Date(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString();
+};
+const DIAS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+function eventos(ics: string, de: Date, ate: Date): Ev[] {
+  const out: Ev[] = [];
+  const blocos = desdobra(ics).split("BEGIN:VEVENT").slice(1);
+  const canc = new Set<string>();
+  for (const b of blocos) {
+    const corpo = b.split("END:VEVENT")[0];
+    const campo = (k: string) => { const m = corpo.match(new RegExp(`^${k}((?:;[^:\\n]*)?):(.*)$`, "m")); return m ? { p: m[1] || "", v: m[2].trim() } : null; };
+    const st = campo("STATUS")?.v;
+    const ini = campo("DTSTART"), fim = campo("DTEND");
+    if (!ini) continue;
+    const a = data(ini.v, ini.p); if (!a) continue;
+    const z = fim ? data(fim.v, fim.p) : null;
+    const uid = campo("UID")?.v || "";
+    const rid = campo("RECURRENCE-ID");
+    if (rid) canc.add(uid + "|" + (data(rid.v, rid.p)?.iso || ""));
+    if (st === "CANCELLED") continue;
+    const titulo = texto(campo("SUMMARY")?.v || "(sem título)"), local = texto(campo("LOCATION")?.v || "");
+    const dur = z ? (a.dia ? 0 : new Date(z.iso).getTime() - new Date(a.iso).getTime()) : 0;
+    const diasDur = z && a.dia ? Math.max(1, Math.round((new Date(z.iso).getTime() - new Date(a.iso).getTime()) / 864e5)) : 1;
+    const fimDe = (iso: string) => a.dia ? somaDias(iso, diasDur, true) : new Date(new Date(iso).getTime() + dur).toISOString();
+    const dentro = (iso: string) => { const t = new Date(a.dia ? iso + "T12:00:00-03:00" : iso).getTime(); return t >= de.getTime() - 864e5 && t <= ate.getTime(); };
+    const ex = new Set((corpo.match(/^EXDATE[^:]*:(.*)$/gm) || []).flatMap((l) => l.split(":")[1].split(",")).map((v) => data(v.trim(), a.dia ? "VALUE=DATE" : "")?.iso || ""));
+    const rr = campo("RRULE")?.v;
+    const add = (iso: string) => { if (!ex.has(iso) && !canc.has(uid + "|" + iso) && dentro(iso)) out.push({ ini: iso, fim: fimDe(iso), dia: a.dia, titulo, local }); };
+    if (!rr || rid) { if (dentro(a.iso) || (z && new Date(z.iso) >= de && new Date(a.iso) <= ate)) out.push({ ini: a.iso, fim: z ? z.iso : fimDe(a.iso), dia: a.dia, titulo, local }); continue; }
+    // repetição simples: diária, semanal (com dias da semana) ou mensal
+    const r = Object.fromEntries(rr.split(";").map((x) => x.split("=")));
+    const passo = Math.max(1, +(r.INTERVAL || 1));
+    const ateR = r.UNTIL ? data(r.UNTIL, "")?.iso : null;
+    let n = 0; const max = +(r.COUNT || 0) || 1e9;
+    let cur = a.iso;
+    for (let i = 0; i < 800 && n < max; i++) {
+      const t = new Date(a.dia ? cur + "T12:00:00-03:00" : cur);
+      if (t > ate || (ateR && cur > ateR)) break;
+      if (r.FREQ === "WEEKLY" && r.BYDAY) {
+        for (let k = 0; k < 7 && n < max; k++) {
+          const d = somaDias(cur, k, a.dia), w = new Date(a.dia ? d + "T12:00:00-03:00" : d);
+          const dow = DIAS[new Date(w.getTime() - 3 * 36e5).getUTCDay()];
+          if (r.BYDAY.split(",").some((x: string) => x.endsWith(dow)) && d >= a.iso) { n++; if (!(ateR && d > ateR)) add(d); }
+        }
+        cur = somaDias(cur, 7 * passo, a.dia);
+      } else {
+        n++; add(cur);
+        if (r.FREQ === "DAILY") cur = somaDias(cur, passo, a.dia);
+        else if (r.FREQ === "WEEKLY") cur = somaDias(cur, 7 * passo, a.dia);
+        else if (r.FREQ === "MONTHLY") { const d = new Date(a.dia ? cur + "T12:00:00Z" : cur); d.setUTCMonth(d.getUTCMonth() + passo); cur = a.dia ? d.toISOString().slice(0, 10) : d.toISOString(); }
+        else break;
+      }
+    }
+  }
+  return out.sort((x, y) => x.ini.localeCompare(y.ini));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: u } = await sb.auth.getUser(jwt);
+    const email = (u?.user?.email || "").toLowerCase();
+    if (!email) return json({ erro: "Faça login." }, 401);
+    const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
+    if (!t) return json({ erro: "Sem acesso." }, 403);
+    const body = await req.json().catch(() => ({}));
+    const dias = Math.min(31, Math.max(1, +(body?.dias || 14)));
+    const de = new Date(); de.setHours(0, 0, 0, 0);
+    const ate = new Date(de.getTime() + dias * 864e5);
+    const { data: fontes, error } = await sb.from("agenda_fontes").select("id,nome,cor,ical_url,ordem").order("ordem");
+    if (error) throw error;
+    const pessoas = await Promise.all((fontes || []).map(async (f) => {
+      if (!f.ical_url) return { nome: f.nome, cor: f.cor, ligada: false, eventos: [] };
+      const c = cache.get(f.id);
+      if (c && Date.now() - c.em < 10 * 60000) return { nome: f.nome, cor: f.cor, ligada: true, eventos: c.evs, erro: c.erro };
+      try {
+        const url = f.ical_url.replace(/^webcal:/i, "https:");
+        if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(url)) throw new Error("Endereço precisa ser o iCal do Google Agenda.");
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`Google respondeu ${r.status}`);
+        const evs = eventos(await r.text(), new Date(de.getTime() - 864e5), new Date(de.getTime() + 31 * 864e5));
+        cache.set(f.id, { em: Date.now(), evs });
+        return { nome: f.nome, cor: f.cor, ligada: true, eventos: evs };
+      } catch (e) {
+        cache.set(f.id, { em: Date.now(), evs: [], erro: String((e as Error).message || e) });
+        return { nome: f.nome, cor: f.cor, ligada: true, eventos: [], erro: String((e as Error).message || e) };
+      }
+    }));
+    const lim = ate.toISOString();
+    return json({ de: de.toISOString(), ate: lim, pessoas: pessoas.map((p) => ({ ...p, eventos: p.eventos.filter((e: Ev) => (e.dia ? e.ini + "T23:59:59-03:00" : e.fim) >= de.toISOString() && e.ini <= lim) })) });
+  } catch (e) {
+    return json({ erro: String((e as Error).message || e) }, 500);
+  }
+});
