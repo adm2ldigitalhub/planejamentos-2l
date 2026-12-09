@@ -288,9 +288,14 @@ function gvMarcar(pre){
     const bt=$w("#mkOk");bt.disabled=true;bt.textContent="Marcando…";
     try{
       if(store.demo){for(const x of gvOcorrencias(d,rep,vezes)){const i=new Date(`${x}T${h}:00`);f.eventos.push({ini:i.toISOString(),fim:new Date(i.getTime()+dur*60000).toISOString(),dia:false,titulo,local:o.local})}}
-      else{const{data,error}=await store.sb.functions.invoke("agenda",{body:{acao:"marcar",...o}});
-        let j=data;if(error){try{j=await error.context.json()}catch(_){j={erro:error.message}}}
-        if(!j?.ok){const e=new Error(j?.erro||"Não foi possível marcar.");e.semScript=j?.semScript;e.email=j?.agenda||f.email;throw e}}
+      else{   // cria pelo Google do criativo (o mesmo login dos lembretes do CS); a agenda do filmmaker está compartilhada com ele
+        if(!f.email)throw new Error("Não achei o e-mail da agenda de "+f.nome+".");
+        let t;try{t=await csGToken()}catch(e){throw new Error("O Google não liberou o acesso (entre com "+CS_AGENDA+").")}
+        const ev={summary:titulo,location:o.local||undefined,description:[o.obs,"Marcado pelo 2L Core"].filter(Boolean).join("\n\n"),
+          start:{dateTime:o.ini,timeZone:"America/Sao_Paulo"},end:{dateTime:o.fim,timeZone:"America/Sao_Paulo"}};
+        if(rep)ev.recurrence=[`RRULE:FREQ=${rep==="mes"?"MONTHLY":"WEEKLY"}${rep==="mes"?"":";INTERVAL="+Math.round(+rep/7)};COUNT=${vezes}`];
+        try{await csGcal(t,"POST",`calendars/${encodeURIComponent(f.email)}/events`,ev)}
+        catch(e){const er=new Error(e.status===403||e.status===404?`A conta que entrou no Google não pode criar eventos na agenda de ${f.nome}.`:e.message);er.semAcesso=e.status===403||e.status===404;er.email=f.email;throw er}}
       if(c&&!outro){const g={...(c.gravacao||{}),filmmaker:f.nome,agendado:true,agendadoEm:isoDe(new Date())};
         if(rep){g.tipo="fixa";g.freq=rep==="7"?"semanal":rep==="14"?"quinzenal":"mensal";g.dia=String(ini.getDay());g.hora=h}c.gravacao=g;saveClientSoon(c)}
       w.remove();toast(`Gravação marcada na agenda de ${f.nome}${vezes>1?` (${vezes} vezes)`:""}.`);
@@ -299,7 +304,7 @@ function gvMarcar(pre){
     }catch(e){bt.disabled=false;bt.textContent="Marcar na agenda";
       const link=gvLinkGoogle({...o,ini:o.ini,fim:o.fim,rep,vezes,email:e.email||f.email});
       $w("#mkConf").insertAdjacentHTML("afterbegin",`<div class="gv-erro"><b>Não foi direto para a agenda:</b> ${esc(e.message)}
-        ${e.semScript?`<br>Falta compartilhar a agenda de ${esc(f.nome)} com a conta adm ("Fazer alterações nos eventos") e atualizar o script do Google. Enquanto isso:`:"<br>Dá para marcar pelo Google:"}
+        ${e.semAcesso?`<br>Confira se entrou com ${esc(CS_AGENDA)} e se a agenda de ${esc(f.nome)} está compartilhada com ele como "Fazer alterações nos eventos". Enquanto isso:`:"<br>Dá para marcar pelo Google:"}
         <a class="btn ghost small" href="${esc(link)}" target="_blank" rel="noopener" style="margin-top:6px">Abrir no Google Agenda já preenchido</a></div>`)}
   };
 }
