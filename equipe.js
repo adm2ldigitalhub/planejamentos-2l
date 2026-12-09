@@ -5,7 +5,8 @@ const CARGOS=["SOCIAL MEDIA","COORDENADORA CRIATIVA","DESIGNER JÚNIOR","DESIGNE
   "GESTOR DE TRÁFEGO JÚNIOR","GESTOR DE TRÁFEGO PLENO","COORDENADOR DE TRÁFEGO PAGO","DIRETOR DE TRÁFEGO PAGO","FILMMAKER PLENO","COORDENADOR AUDIOVISUAL","DIRETOR DE OPERAÇÕES"];
 const TAMANHOS=["PP","P","M","G","GG","XG"];
 const TIPOS_CONTRATO=["PJ","Estágio","CLT","Freelancer"];
-const COL_ST={ativo:"Ativo",desligado:"Desligado"};
+const COL_ST={experiencia:"Em experiência",ativo:"Ativo",aviso:"Em aviso prévio",desligado:"Desligado"};
+const COL_PILL={experiencia:"onboarding",ativo:"ativo",aviso:"aviso",desligado:"encerrado"};
 // campos guardados em "dados"
 const COL_CAMPOS=[
   ["cpf","CPF",{mask:"cpf"}],
@@ -125,20 +126,20 @@ async function renderEquipe(){
   await eqCarregarCU();
   if(S.view!=="equipe")return;
   const all=CT.colabs,q=norm(CT.eq),grupo=c=>c.status==="desligado"?"desligado":"ativo";
-  const counts={ativo:0,desligado:0,todos:all.length};all.forEach(c=>counts[grupo(c)]++);
-  const list=all.filter(c=>(CT.efiltro==="todos"||grupo(c)===CT.efiltro)&&(!q||norm(`${c.nome} ${c.cargo} ${eqClientes(c).map(x=>x.c.name).join(" ")}`).includes(q)));
-  const seg=[["ativo","Ativos"],["desligado","Desligados"],["todos","Todos"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.efiltro===k}">${t}<b>${counts[k]}</b></button>`).join("");
+  const counts={ativo:0,desligado:0,experiencia:0,aviso:0,todos:all.length};all.forEach(c=>{counts[grupo(c)]++;if(c.status==="experiencia"||c.status==="aviso")counts[c.status]++});
+  const list=all.filter(c=>(CT.efiltro==="todos"||(CT.efiltro==="experiencia"||CT.efiltro==="aviso"?c.status===CT.efiltro:grupo(c)===CT.efiltro))&&(!q||norm(`${c.nome} ${c.cargo} ${eqClientes(c).map(x=>x.c.name).join(" ")}`).includes(q)));
+  const seg=[["ativo","Ativos"],["experiencia","Em experiência"],["aviso","Em aviso prévio"],["desligado","Desligados"],["todos","Todos"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.efiltro===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const semContrato=all.filter(c=>grupo(c)==="ativo"&&!docsDoColab(c.id).some(d=>d.tipo==="prestador"&&d.status!=="cancelado")).length;
   m.innerHTML=`
     ${DOCS.demo?`<div class="banner">Modo demonstração: a equipe fica só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
-      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
+      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.experiencia?` · ${counts.experiencia} em experiência`:""}${counts.aviso?` · ${counts.aviso} em aviso prévio`:""}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
       <button class="btn ghost" id="eqInv">Inventário</button><button class="btn primary" id="eqNovo">Novo prestador</button></div>
     ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome, cargo ou cliente" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum prestador cadastrado</strong>Clique em Novo prestador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
       :list.map(c=>`<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.nome)}</div>
         <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div>${(r=>r?`<div class="pkg" style="margin-top:2px">${esc(r[0].toUpperCase()+r.slice(1))}</div>`:"")(eqResumo(c))}</div>
-        <div class="rowr"><span class="pill ${c.status==="desligado"?"encerrado":"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
+        <div class="rowr"><span class="pill ${COL_PILL[c.status]||"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
   $("#eqInv").onclick=renderInventario;
   $("#eqNovo").onclick=async()=>{const nome=upName(prompt("Nome completo do prestador:")||"");if(!nome)return;
     try{const c=await DOCS.salvarColab({nome,status:"ativo",tipo_contrato:"PJ",admissao:hojeISO(),dados:{}});CT.colabs.push(c);abrirColab(c.id)}catch(e){toast("Não foi possível cadastrar: "+(e.message||e),7000)}};

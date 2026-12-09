@@ -576,3 +576,6 @@ drop policy if exists "admin" on agenda_fontes;
 create policy "admin" on agenda_fontes for all to authenticated using (has_perm('contratos')) with check (has_perm('contratos'));
 insert into agenda_fontes (nome, cor, ordem)
 select * from (values ('Jhow','#257de0',1),('João','#00b894',2),('Lucas','#f47230',3)) v(nome,cor,ordem) where not exists (select 1 from agenda_fontes);
+
+-- inadimplente: o cliente fica "Em pausa" com a marca de inadimplência (só administrador e coordenação veem a palavra)
+alter table clients add column if not exists inadimplente boolean not null default false;

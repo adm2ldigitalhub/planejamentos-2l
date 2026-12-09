@@ -135,7 +135,7 @@ function iniRing(feito,total,rot){
     <div class="hx-dc"><b><span data-n="${Math.round(pc*100)}">0</span>%</b><span>${feito} de ${total}</span></div></div><p class="hx-cap">${esc(rot)}</p></div>`}
 function iniBarras(linhas,max){   // [{t,n,tip,cor}]
   max=Math.max(1,max??Math.max(...linhas.map(l=>l.n)));
-  return linhas.map(l=>`<div class="hx-hb" data-tip="${esc(l.tip||l.t+": "+l.n)}"><span>${esc(l.t)}</span><i><em style="--w:${(l.n*100/max).toFixed(1)}%;${l.cor?`background:${l.cor}`:""}"></em></i><b>${l.n}</b></div>`).join("")}
+  return linhas.map(l=>`<div class="hx-hb" data-tip="${esc(l.tip||l.t+": "+l.n)}"${l.id?` data-pid="${esc(l.id)}" role="button" tabindex="0"`:""}><span>${esc(l.t)}</span><i><em style="--w:${(l.n*100/max).toFixed(1)}%;${l.cor?`background:${l.cor}`:""}"></em></i><b>${l.n}</b></div>`).join("")}
 function iniColunas(cols){   // [{t,n,tip}]
   const max=Math.max(1,...cols.map(c=>c.n)),ult=cols.length-1;
   return`<div class="hx-cols">${cols.map((c,i)=>`<div class="hx-col" data-tip="${esc(c.tip)}"><div class="hx-cv">${i===ult||c.n===max&&c.n?c.n:""}</div><i style="--h:${(c.n*100/max).toFixed(1)}%"></i><small>${esc(c.t)}</small></div>`).join("")}</div>`}
@@ -210,13 +210,13 @@ async function renderInicio(){
     carga=CUO_PAPEIS.map(([papel,rot])=>{const ids=k.papeis[papel]||[];if(!ids.length)return"";
       const n=Object.fromEntries(ids.map(id=>[id,0]));let sem=0;
       vivos.forEach(c=>{const id=pc[c.id]?.equipe?.[papel];if(id&&id in n)n[id]++;else if(!id)sem++});
-      return`<div class="hx-grp"><h4>${rot}</h4>${iniBarras(ids.map(id=>({t:cuoNm(k,id),n:n[id],tip:`${cuoNm(k,id)}: ${n[id]} ${n[id]===1?"cliente":"clientes"}`})))}
+      return`<div class="hx-grp"><h4>${rot}</h4>${iniBarras(ids.map(id=>({id,t:cuoNm(k,id),n:n[id],tip:`${cuoNm(k,id)}: ${n[id]} ${n[id]===1?"cliente":"clientes"}`})))}
         ${sem?`<p class="hint">${sem} sem ${rot.toLowerCase()}</p>`:""}</div>`}).join("")}
 
   // números de cima
   const kpi=(k,n,rot,extra="",cls="")=>`<button class="hx-kpi ${cls}" data-k="${k}"><b><span data-n="${n}">0</span>${extra}</b><span>${rot}</span></button>`;
   let kpis="";
-  if(co)kpis=kpi("ativo",cont.ativo,"Ativos")+kpi("onboarding",cont.onboarding,"Em iniciação","",cont.onboarding?"hot":"")+(cont.aviso?kpi("aviso",cont.aviso,"Em aviso prévio"):"")+kpi("pausado",cont.pausado,"Em pausa")
+  if(co)kpis=kpi("ativo",cont.ativo,"Ativos")+kpi("onboarding",cont.onboarding,"Em iniciação","",cont.onboarding?"hot":"")+kpi("aviso",cont.aviso,"Em aviso prévio")+kpi("pausado",cont.pausado,"Em pausa")
     +(ctSit?kpi("ct",ctSit.assinado,"Contratos assinados",`<small>/${ctSit.assinado+ctSit.andamento+ctSit.sem}</small>`):"")+(csPct!=null?kpi("cs",csPct,"CS da rodada","%"):"");
   else kpis=kpi("meus",meusV.length,"Seus clientes")+(can("planejamentos")&&basePl.length?kpi("plan",plOk,"Planejamentos enviados",`<small>/${basePl.length}</small>`):"")
     +kpi("ativo",cont.ativo,"Ativos na 2L")+kpi("onboarding",cont.onboarding,"Chegando (iniciação)","",cont.onboarding?"hot":"");

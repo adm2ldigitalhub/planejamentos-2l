@@ -30,7 +30,7 @@ function agDadosModal(){
   const sv=$("#agSalvar",w);if(sv)sv.onclick=async()=>{
     const novo={...agDados()};w.querySelectorAll("[data-ag]").forEach(i=>novo[i.dataset.ag]=i.value.trim());
     const q=[novo.endereco,novo.cidade&&novo.uf?`${novo.cidade} - ${novo.uf}`:novo.cidade,novo.cep].filter(Boolean).join(", ");
-    if(q&&q!==novo.geo?.q){sv.disabled=true;sv.textContent="Localizando…";const g=await mpGeocode(q,novo.cep,novo.cidade,novo.uf);novo.geo=g?{...g,q}:null}
+    if(q&&(q!==novo.geo?.q||novo.geo?.v!==2)){sv.disabled=true;sv.textContent="Localizando…";const g=await mpGeocode(q,novo.cep,novo.cidade,novo.uf,novo.endereco);novo.geo=g?{...g,q}:null}
     sv.disabled=true;sv.textContent="Salvando…";
     try{const s={...S.settings,agencia:novo};await store.saveSettings(s);S.settings=s;w.remove();toast("Dados da 2L salvos.");if(S.view==="clients")renderClients();if(S.view==="mapa")renderMapa()}
     catch(e){sv.disabled=false;sv.textContent="Salvar";toast("Não foi possível salvar: "+(e.message||e),7000)}};
@@ -53,19 +53,47 @@ function agLeaflet(){
   AG.leaflet=new Promise((ok,erro)=>{const l=document.createElement("link");l.rel="stylesheet";l.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(l);
     const s=document.createElement("script");s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";s.onload=ok;s.onerror=()=>{AG.leaflet=null;erro(new Error("Não foi possível carregar o mapa."))};document.head.appendChild(s)});
   return AG.leaflet}
-// endereço -> ponto (OpenStreetMap). Uma busca por segundo (regra do serviço). Sem achar a rua, tenta o CEP e depois a cidade.
+// endereço -> ponto. Busca no Photon (OpenStreetMap) perto da cidade do cliente e só aceita resultado da mesma cidade
+// (antes, sem achar a rua, buscava só o CEP e o número do CEP caía em outro estado). Sem achar: CEP pelos Correios (ViaCEP) -> rua; senão, centro da cidade.
+const semAc=x=>String(x||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
+const UF_NOME={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
+const ufDeNome=n=>Object.keys(UF_NOME).find(k=>semAc(UF_NOME[k])===semAc(n))||"";
+const END_PERTO={lat:-23.3045,lng:-51.1696};   // Londrina: as buscas dão preferência ao que está por perto
 let mpUltima=0;
-async function mpBusca(q){const falta=1100-(Date.now()-mpUltima);if(falta>0)await new Promise(r=>setTimeout(r,falta));mpUltima=Date.now();
-  const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q="+encodeURIComponent(q),{headers:{"Accept-Language":"pt-BR"}});
-  if(!r.ok)throw new Error("Busca de endereço respondeu "+r.status);const j=await r.json();return j[0]?{lat:+j[0].lat,lng:+j[0].lon}:null}
-async function mpGeocode(q,cep,cidade,uf){
-  try{let g=await mpBusca(q+", Brasil");if(g)return g;
-    if(cep){g=await mpBusca(String(cep).replace(/\D/g,"").replace(/^(\d{5})(\d{3})$/,"$1-$2")+", Brasil");if(g)return{...g,aprox:"CEP"}}
-    if(cidade){g=await mpBusca(`${cidade}${uf?" - "+uf:""}, Brasil`);if(g)return{...g,aprox:"cidade"}}
+// OpenStreetMap (Nominatim): no máximo uma busca por segundo (regra do serviço)
+async function nomBusca(params){
+  const falta=1100-(Date.now()-mpUltima);if(falta>0)await new Promise(r=>setTimeout(r,falta));mpUltima=Date.now();
+  const u=new URLSearchParams({format:"json",limit:"5",addressdetails:"1",countrycodes:"br",...params});
+  let r;for(let t=0;t<3;t++){try{r=await fetch("https://nominatim.openstreetmap.org/search?"+u,{headers:{"Accept-Language":"pt-BR"}});if(r.ok)break}catch(e){r=null}
+    await new Promise(ok=>setTimeout(ok,2000*(t+1)));mpUltima=Date.now()}   // falhou: espera e tenta de novo
+  if(!r||!r.ok)throw new Error("Busca de endereço respondeu "+(r?r.status:"sem conexão"));
+  return(await r.json()).map(x=>({lat:+x.lat,lng:+x.lon,city:x.address?.city||x.address?.town||x.address?.municipality||x.address?.village||"",road:x.address?.road||"",num:x.address?.house_number||""}))}
+async function viaCep(cep){const d=String(cep||"").replace(/\D/g,"");if(d.length!==8)return null;
+  try{const r=await fetch(`https://viacep.com.br/ws/${d}/json/`);const j=await r.json();return j.erro?null:j}catch(e){return null}}
+async function viaCepRua(uf,cidade,termo){if(!uf||!cidade||String(termo||"").trim().length<3)return[];
+  try{const r=await fetch(`https://viacep.com.br/ws/${encodeURIComponent(uf)}/${encodeURIComponent(cidade)}/${encodeURIComponent(termo.trim())}/json/`);const j=await r.json();return Array.isArray(j)?j:[]}catch(e){return[]}}
+const mpCidadeCache={};
+async function mpCidade(cidade,uf){const k=semAc(cidade)+"|"+uf;if(k in mpCidadeCache)return mpCidadeCache[k];
+  const rs=await nomBusca({city:cidade,state:UF_NOME[uf]||uf||"",country:"Brasil",limit:"1"});return mpCidadeCache[k]=rs[0]||null}
+async function mpGeocode(q,cep,cidade,uf,end){
+  try{
+    uf=String(uf||"").toUpperCase();
+    if(!cidade){const v=await viaCep(cep);if(v){cidade=v.localidade;uf=v.uf}}
+    if(!cidade)return null;
+    const centro=await mpCidade(cidade,uf);
+    const daCidade=x=>semAc(x.city)===semAc(cidade)||(centro&&mpKm(centro,x)<25);
+    const partes=String(end||"").split(",").map(s=>s.trim()).filter(Boolean);
+    const rua=partes[0]||"",num=(partes.find((p,i)=>i&&/^\d+[a-z]?$/i.test(p))||(rua.match(/\s(\d+)\s*$/)||[])[1]||"");
+    const base={city:cidade,state:UF_NOME[uf]||uf,country:"Brasil"};
+    if(rua){const rs=await nomBusca({...base,street:`${num} ${rua.replace(/\s\d+\s*$/,"")}`.trim()});const ok=rs.find(daCidade);
+      if(ok)return{lat:ok.lat,lng:ok.lng,v:2,...(ok.num?{}:{aprox:"rua"})}}
+    const v=await viaCep(cep);
+    if(v?.logradouro){const rs=await nomBusca({...base,street:v.logradouro});const ok=rs.find(daCidade);if(ok)return{lat:ok.lat,lng:ok.lng,v:2,aprox:"rua"}}
+    if(centro)return{lat:centro.lat,lng:centro.lng,v:2,aprox:"cidade"};
   }catch(e){console.warn("geocode:",e)}
   return null}
 function mpEndereco(c){const p=S.priv[c.id]||{};const end=p["endereço"]||p["endereço completo contratante"]||"";
-  return{q:[end,p.cidade&&p.estado?`${p.cidade} - ${p.estado}`:p.cidade,p.CEP].filter(x=>String(x||"").trim()).join(", "),cep:p.CEP,cidade:p.cidade,uf:p.estado}}
+  return{q:[end,p.cidade&&p.estado?`${p.cidade} - ${p.estado}`:p.cidade,p.CEP].filter(x=>String(x||"").trim()).join(", "),end,cep:p.CEP,cidade:p.cidade,uf:p.estado}}
 const mpKm=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dg=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const MP_COR={ativo:"var(--s1)",onboarding:"var(--s2)",aviso:"var(--s3)",pausado:"var(--s4)",encerrado:"var(--none)"};
 const MP_HEX=()=>{const cs=getComputedStyle(document.documentElement);return Object.fromEntries(Object.entries(MP_COR).map(([k,v])=>[k,cs.getPropertyValue(v.slice(4,-1)).trim()||"#888"]))};
@@ -94,8 +122,8 @@ async function renderMapa(){
     mk.bindPopup(`<b>${esc(c.name)}</b><br>${esc(STATUS[st])}${sede?` · ${mpKm(sede,g).toFixed(1).replace(".",",")} km da 2L`:""}${g.aprox?`<br><small>posição aproximada (${g.aprox})</small>`:""}<br><a href="#" data-mpf="${c.id}">Abrir ficha</a>`);
     marcas[c.id]=mk;pts.push([g.lat,g.lng])};
   const semEnd=[],buscar=[];
-  for(const c of lista){const e=mpEndereco(c);if(!e.q){semEnd.push(c);continue}if(c.geo&&c.geo.q===e.q){poe(c);continue}buscar.push([c,e])}
-  const lado=()=>{const com=lista.filter(c=>c.geo&&c.geo.lat&&c.geo.q===mpEndereco(c).q).map(c=>({c,km:sede?mpKm(sede,c.geo):null})).sort((a,b)=>(a.km??0)-(b.km??0)||a.c.name.localeCompare(b.c.name,"pt-BR"));
+  for(const c of lista){const e=mpEndereco(c);if(!e.q){semEnd.push(c);continue}if(c.geo&&c.geo.q===e.q&&c.geo.v===2){poe(c);continue}buscar.push([c,e])}
+  const lado=()=>{const com=lista.filter(c=>c.geo&&c.geo.lat&&c.geo.v===2&&c.geo.q===mpEndereco(c).q).map(c=>({c,km:sede?mpKm(sede,c.geo):null})).sort((a,b)=>(a.km??0)-(b.km??0)||a.c.name.localeCompare(b.c.name,"pt-BR"));
     $("#mpLado").innerHTML=`<ul class="hx-leg lin mp-leg">${Object.entries({ativo:"Ativo",onboarding:"Em iniciação",aviso:"Aviso prévio",pausado:"Em pausa"}).map(([k,t])=>`<li><i style="background:${MP_COR[k]}"></i>${t}</li>`).join("")}<li><i class="mp-leg2l"></i>2L</li></ul>
       ${!sede?`<p class="hint">${S.admin?`A 2L ainda não está no mapa. <a href="#" id="mpSede">Preencha o endereço da agência</a>.`:"A 2L ainda não está no mapa (falta o endereço da agência)."}</p>`:""}
       <div class="mp-lista">${com.map(({c,km})=>`<button class="mp-it" data-mpc="${c.id}"><i style="background:${MP_COR[stOf(c)]}"></i><span><b>${esc(c.name)}</b><small>${esc(S.priv[c.id]?.cidade||"")}${km!=null?` · ${km.toFixed(1).replace(".",",")} km`:""}${c.geo.aprox?" · aproximado":""}</small></span></button>`).join("")}</div>
@@ -110,7 +138,7 @@ async function renderMapa(){
   // endereços novos: procura um por segundo, mostra o progresso e guarda o ponto no cliente
   if(buscar.length){const pr=$("#mpProg");pr.classList.add("on");let i=0;
     for(const[c,e]of buscar){if(S.view!=="mapa")return;i++;$("#mpSub").textContent=`Localizando endereços: ${i} de ${buscar.length}…`;pr.firstElementChild.style.width=Math.round(i*100/buscar.length)+"%";
-      const g=await mpGeocode(e.q,e.cep,e.cidade,e.uf);c.geo=g?{...g,q:e.q}:{q:e.q,lat:null};saveClientSoon(c);if(g)poe(c)}
+      const g=await mpGeocode(e.q,e.cep,e.cidade,e.uf,e.end);c.geo=g?{...g,q:e.q}:{q:e.q,lat:null};saveClientSoon(c);if(g)poe(c)}
     pr.classList.remove("on");sub();lado();enquadra()}
 }
 
@@ -298,3 +326,105 @@ renderInicio=async function(){
   const h=[...document.querySelectorAll("#main .hx-card>header")].find(x=>/Carga da equipe/.test(x.textContent));
   if(h&&!h.querySelector("#eqConf")){const b=document.createElement("button");b.className="btn ghost small";b.id="eqConf";b.textContent="Conferir com o ClickUp";b.onclick=eqConferir;h.appendChild(b)}
 };
+
+/* ---------- endereço com sugestão automática (formulário do cliente, do colaborador e ficha) ----------
+   Digita "rua quênia 304" e aparecem as opções (perto de Londrina primeiro). Escolheu: preenche rua, número e bairro,
+   cidade, estado e CEP (CEP pelos Correios, via ViaCEP). Digitou o CEP antes: preenche cidade, estado, rua e bairro. */
+function endPreencher(root,k,v){const i=root.querySelector(`input[data-k="${k}"]`);if(!i||!v)return;
+  i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));i.classList.remove("bad")}
+async function endCepDaRua(rua,cidade,uf,bairro,num,pc){
+  try{if(rua&&cidade&&uf&&rua.length>=3){const r=await fetch(`https://viacep.com.br/ws/${uf}/${encodeURIComponent(cidade)}/${encodeURIComponent(rua)}/json/`);const l=await r.json();
+    if(Array.isArray(l)&&l.length){const n=+num||0;
+      // ruas grandes têm um CEP por faixa de número ("de 1 a 299 - lado ímpar")
+      const naFaixa=x=>{const c=semAc(x.complemento);if(!c||!n)return false;const m=c.match(/(\d+)\s*a\s*(\d+)/),de=c.match(/de\s*(\d+)/),ate=c.match(/ate\s*(\d+)/),lado=/impar/.test(c)?1:/\bpar\b/.test(c)?0:-1;
+        if(lado>=0&&n%2!==lado)return false;if(m)return n>=+m[1]&&n<=+m[2];if(de&&/ao fim/.test(c))return n>=+de[1];if(ate)return n<=+ate[1];return false};
+      const doBairro=l.filter(x=>!bairro||semAc(x.bairro)===semAc(bairro));const base=doBairro.length?doBairro:l;
+      return(base.find(naFaixa)||base.find(x=>x.cep===pc)||base.find(x=>!x.complemento)||base[0]).cep}}}catch(e){}
+  return pc||""}
+function endSugestoes(el,root){
+  if(el.dataset.auto)return;el.dataset.auto="1";el.setAttribute("autocomplete","off");el.placeholder=el.placeholder||"Comece a digitar: rua e número";
+  const wrap=el.parentNode;wrap.classList.add("end-wrap");
+  const box=document.createElement("div");box.className="end-sug";box.hidden=true;box.setAttribute("role","listbox");wrap.appendChild(box);
+  let t=0,seq=0,itens=[],sel=-1,escolhido="";
+  const fecha=()=>{box.hidden=true;sel=-1};
+  const marca=()=>box.querySelectorAll("button").forEach((b,i)=>b.classList.toggle("on",i===sel));
+  el.addEventListener("input",()=>{clearTimeout(t);const q=el.value.trim();if(q.length<4||q===escolhido){fecha();return}t=setTimeout(()=>busca(q),320)});
+  el.addEventListener("keydown",e=>{if(box.hidden||!itens.length)return;
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sel=(sel+(e.key==="ArrowDown"?1:-1)+itens.length)%itens.length;marca()}
+    else if(e.key==="Enter"&&sel>=0){e.preventDefault();escolhe(itens[sel])}else if(e.key==="Escape")fecha()});
+  el.addEventListener("blur",()=>setTimeout(fecha,180));
+  // "rua quênia 304" ou "rua quênia 304, cambé": acha a rua nos Correios (ViaCEP); a cidade padrão é a que já está no formulário, senão Londrina - PR
+  async function busca(q){const n=++seq;
+    const cidIn=root.querySelector('input[data-k="cidade"]'),ufIn=root.querySelector('input[data-k="estado"]');
+    let[txt,cid]=q.split(",").map(x=>x.trim());let uf=(ufIn?.value.trim()||"PR").toUpperCase();
+    if(/^\d{1,6}$/.test(cid||"")){txt+=" "+cid;cid=""}
+    const mu=(cid||"").match(/^(.*?)\s*[-/]\s*([a-z]{2})$/i);if(mu){cid=mu[1];uf=mu[2].toUpperCase()}
+    cid=cid||cidIn?.value.trim()||"Londrina";
+    const num=(txt.match(/\s(\d{1,6})\s*$/)||[])[1]||"";
+    const termo=semAc(txt.replace(/\s\d{1,6}\s*$/,"")).replace(/^(r|rua|av|avenida|al|alameda|rod|rodovia|tv|travessa|pc|praca|estrada|est)\.?\s+/,"");
+    const rs=await viaCepRua(uf,cid,termo);
+    if(n!==seq)return;
+    const vistos=new Set();itens=[];
+    for(const x of rs){const k=semAc(x.logradouro+"|"+x.bairro);if(vistos.has(k))continue;vistos.add(k);
+      itens.push({rua:x.logradouro,num,bairro:x.bairro,cidade:x.localidade,uf:x.uf,pc:x.cep});if(itens.length>=7)break}
+    if(!itens.length){fecha();return}
+    sel=-1;box.innerHTML=itens.map((x,i)=>`<button type="button" role="option" data-i="${i}"><b>${esc(x.rua)}${x.num?", "+esc(x.num):""}</b><small>${esc([x.bairro,x.cidade+" - "+x.uf].filter(Boolean).join(", "))}</small></button>`).join("")+`<p class="end-osm">Endereços dos Correios em ${esc(cid)} - ${esc(uf)}. Outra cidade? Digite depois de uma vírgula: "rua tal 100, Cambé".</p>`;
+    box.hidden=false;box.querySelectorAll("button").forEach(b=>b.onmousedown=e=>{e.preventDefault();escolhe(itens[+b.dataset.i])})}
+  async function escolhe(x){fecha();
+    const linha=[x.rua,x.num,x.bairro].filter(Boolean).join(", ");escolhido=linha;
+    endPreencher(root,"endereço",linha);endPreencher(root,"cidade",x.cidade);endPreencher(root,"estado",x.uf);
+    if(!x.num){el.focus();const p=x.rua.length+2;el.value=`${x.rua}, , ${x.bairro}`.replace(/, , $/,", ");el.setSelectionRange(p,p);toast("Coloque o número da casa/prédio.")}
+    const cep=await endCepDaRua(x.rua,x.cidade,x.uf,x.bairro,x.num,x.pc);if(cep)endPreencher(root,"CEP",cep)}
+}
+// CEP digitado primeiro: completa cidade, estado e (se estiver vazio) rua e bairro
+function endPeloCep(el,root){if(el.dataset.auto)return;el.dataset.auto="1";
+  el.addEventListener("input",async()=>{const d=el.value.replace(/\D/g,"");if(d.length!==8||el.dataset.ultimo===d)return;el.dataset.ultimo=d;
+    const v=await viaCep(d);if(!v)return;
+    const c=root.querySelector('input[data-k="cidade"]'),u=root.querySelector('input[data-k="estado"]'),e=root.querySelector('input[data-k="endereço"]');
+    if(c&&!c.value.trim())endPreencher(root,"cidade",v.localidade);if(u&&!u.value.trim())endPreencher(root,"estado",v.uf);
+    if(e&&!e.value.trim()&&v.logradouro){e.value=`${v.logradouro}, , ${v.bairro}`;e.dispatchEvent(new Event("input",{bubbles:true}));e.focus();const p=v.logradouro.length+2;e.setSelectionRange(p,p);toast("Coloque o número.")}})}
+const endBindOrig=bindMasks;
+bindMasks=function(root,fields,onVal){endBindOrig(root,fields,onVal);
+  root.querySelectorAll('input[data-k="endereço"]').forEach(el=>endSugestoes(el,root));
+  root.querySelectorAll('input[data-k="CEP"]').forEach(el=>endPeloCep(el,root))};
+
+/* ---------- inadimplente: escolhe na situação e o cliente vai para "Em pausa" com a marca de inadimplente ----------
+   Não é uma situação nova (conta como pausa em tudo); a palavra "Inadimplente" só aparece para administrador e coordenação. */
+const inad=c=>!!c.inadimplente&&stOf(c)==="pausado";
+const inadMudarOrig=mudarStatus;
+mudarStatus=function(c,novo,depois){
+  if(novo==="inadimplente"){const era=stOf(c);if(era==="aviso"){c.aviso_em=null;c.end_date=null}
+    c.status="pausado";c.inadimplente=true;saveClientSoon(c);toast(`${c.name}: inadimplente, foi para Em pausa.`);depois&&depois();return}
+  if(c.inadimplente){c.inadimplente=false;saveClientSoon(c);if(novo==="pausado"){toast(`${c.name}: Em pausa (sem inadimplência).`);depois&&depois();return}}
+  return inadMudarOrig(c,novo,depois)};
+// coloca a opção "Inadimplente" logo depois de "Em pausa" nos seletores de situação (lista e ficha)
+function inadOpcoes(root){if(!coord())return;
+  root.querySelectorAll('select#kStatus:not([data-inad]),select[data-q="st"]:not([data-inad])').forEach(sel=>{sel.dataset.inad="1";
+    const id=sel.id==="kStatus"?S.fichaId:S.cOpen,c=S.clients.find(x=>x.id===id);if(!c)return;
+    const o=document.createElement("option");o.value="inadimplente";o.textContent="Inadimplente (vai para Em pausa)";
+    const p=sel.querySelector('option[value="pausado"]');p?p.after(o):sel.appendChild(o);if(inad(c))sel.value="inadimplente"})}
+new MutationObserver(()=>{const m=$("#main");if(m)inadOpcoes(m)}).observe(document.getElementById("main"),{childList:true,subtree:true});
+const inadLinhaOrig=clLinha;
+clLinha=function(c,pend){const h=inadLinhaOrig(c,pend);return inad(c)&&coord()?h.replace(`<span class="pill pausado">${STATUS.pausado}</span>`,`<span class="pill pausado inad" title="Em pausa por inadimplência">Inadimplente</span>`):h};
+
+/* ---------- resumo da pessoa: clica no nome na Carga da equipe ---------- */
+function eqPessoaModal(pid){
+  const k=cuoCfg(),pc=INI.pc||{},id=+pid,nome=cuoNm(k,id);
+  const vivos=S.clients.filter(c=>!c.interno&&live(c));
+  const papeis=CUO_PAPEIS.filter(([p])=>(k.papeis[p]||[]).map(Number).includes(id));
+  const blocos=papeis.map(([p,rot])=>{const cs=vivos.filter(c=>+pc[c.id]?.equipe?.[p]===id).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+    return{rot,cs}}).filter(b=>b.cs.length);
+  const tot=new Set(blocos.flatMap(b=>b.cs.map(c=>c.id))).size;
+  const col=(typeof CT!=="undefined"&&CT.colabs||[]).find(c=>{const a=semAc(c.nome).split(" ")[0];return a&&semAc(nome).split(" ")[0]===a});
+  const w=modal(`<h2>${esc(nome)}</h2>
+    <p class="sub" style="margin:-8px 0 14px">${papeis.map(([,r])=>r).join(" · ")||"Sem papel no ClickUp"}${col?` · ${esc(COL_ST[col.status]||col.status)}${col.admissao?` desde ${brDate(col.admissao)}`:""}`:""}</p>
+    <div class="hx-kpis" style="margin-bottom:14px"><div class="hx-kpi"><b>${tot}</b><span>${tot===1?"cliente":"clientes"} ativos e em iniciação</span></div>
+      ${blocos.map(b=>`<div class="hx-kpi"><b>${b.cs.length}</b><span>como ${esc(b.rot.toLowerCase())}</span></div>`).join("")}</div>
+    ${blocos.map(b=>`<h3 style="margin:12px 0 6px">${esc(b.rot)}</h3><div class="eq-pcs">${b.cs.map(c=>`<button class="eq-pc" data-c="${c.id}"><i style="background:${MP_COR[stOf(c)]}"></i>${esc(c.name)}<small>${esc(STATUS[stOf(c)])}</small></button>`).join("")}</div>`).join("")||`<p class="hint">Nenhum cliente ativo com essa pessoa.</p>`}
+    <div class="foot">${col&&can("contratos")?`<button class="btn ghost" id="eqpFicha">Abrir na Equipe</button>`:""}<button class="btn primary" id="eqpOk">Fechar</button></div>`);
+  $("#eqpOk",w).onclick=()=>w.remove();
+  const f=$("#eqpFicha",w);if(f)f.onclick=()=>{w.remove();S.view="colab";renderTop();abrirColab(col.id)};
+  w.querySelectorAll(".eq-pc").forEach(b=>b.onclick=()=>{w.remove();window.scrollTo(0,0);if(canClients())openFicha(b.dataset.c);else if(can("planejamentos"))openClient(b.dataset.c)});
+}
+document.addEventListener("click",e=>{const b=e.target.closest?.(".hx-carga [data-pid]");if(b)eqPessoaModal(b.dataset.pid)});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const b=e.target.closest?.(".hx-carga [data-pid]");if(b)eqPessoaModal(b.dataset.pid)});

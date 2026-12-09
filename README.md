@@ -106,6 +106,14 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - **Agenda de gravações:** cartão no Início de administrador e coordenação, próximos 7 dias, uma cor por filmmaker. Os endereços secretos iCal ficam em *Ajustes > Agendas de gravação* (tabela `agenda_fontes`, só administrador) e quem lê é a função `agenda` no Supabase.
 - **Conferir equipe com o ClickUp:** botão no cartão *Carga da equipe* do Início. A função `clickup-equipe` lê quem está nas tarefas em RAIZ de cada lista e mostra: (1) o que está diferente da equipe salva no sistema, com botão para atualizar; (2) só administrador: prévia de quem sai e quem entra nas tarefas (fica a pessoa fixa, a Camila, + a equipe do cliente; sai quem não é da equipe) e botão para aplicar no ClickUp.
 
+## Endereço automático, inadimplente e situação da equipe
+
+- **Endereço com sugestão:** nos formulários (cliente, colaborador) e na ficha, ao digitar "rua quênia 304" aparecem as ruas dos Correios (ViaCEP) na cidade do formulário (padrão Londrina - PR; outra cidade: "rua tal 100, Cambé"). Escolheu: preenche rua, número, bairro, cidade, estado e CEP. Digitou o CEP primeiro: preenche cidade, estado, rua e bairro.
+- **Mapa:** monocromático. O ponto é buscado no OpenStreetMap dentro da cidade do cliente (não aceita resultado de outra cidade); sem achar a rua, usa a rua do CEP e, por último, o centro da cidade ("aproximado").
+- **Inadimplente:** opção na situação do cliente. Ele vai para *Em pausa* (conta como pausa em tudo) com a marca "Inadimplente", que só administrador e coordenação veem (`clients.inadimplente`).
+- **Em aviso prévio** aparece sempre nos números do Início e nos filtros de Clientes.
+- **Equipe:** situação Em experiência, Ativo, Em aviso prévio ou Desligado, com filtros. No Início, clicar no nome na *Carga da equipe* abre o resumo da pessoa (clientes por papel).
+
 ## Postagens: resumo da semana
 
 Na visão Semana, **Copiar resumo da semana** copia em texto para o WhatsApp o que está filtrado na tela (responsável, situação, busca): atrasados, o que falta postar na semana, o que falta produzir no pacote e o que já está pronto. Serve para cobrar o time criativo.
