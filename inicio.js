@@ -77,88 +77,242 @@ async function fichaOnb(c){
   });
 }
 
-/* ---------- a página ---------- */
+/* ---------- a página ----------
+   Cada pessoa vê o Início do seu jeito:
+   - administrador: carteira, contratos (com acesso), planejamentos, CS, equipe;
+   - coordenação: o mesmo, mas contrato só como situação (assinado / em andamento / sem), sem abrir nem ver valores;
+   - equipe (social media e outros): resumo geral e os clientes dela (pela equipe do ClickUp).
+   As pendências ficam recolhidas na lateral, junto das novidades (notificações). */
+const INI_COR=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
+async function iniRpc(fn){if(!store.sb)return null;const{data,error}=await store.sb.rpc(fn);if(error){console.warn(fn,error);return null}return data}
+async function iniPerfil(){
+  if(INI.perfil)return INI.perfil;
+  INI.perfil=store.demo?{nome:"Demonstração",email:"demo"}:(await iniRpc("meu_perfil"))||{nome:"",email:""};
+  return INI.perfil}
+// os clientes da pessoa logada: pela equipe salva em cada cliente (ClickUp)
+function iniMeus(){
+  const p=INI.perfil||{},nome=norm(String(p.nome||"").trim());if(!nome)return[];
+  const k=typeof cuoCfg==="function"?cuoCfg():{nomes:{},papeis:{}},prim=nome.split(/\s+/)[0];
+  const ids=Object.keys(k.nomes||{}).filter(id=>{const n=norm(cuoNm(k,id));return n===nome||n.split(/\s+/)[0]===prim&&Object.values(k.papeis||{}).some(a=>(a||[]).map(String).includes(String(id)))});
+  const pc=INI.pc||{};
+  return S.clients.filter(c=>{const eq=pc[c.id]?.equipe||{};return Object.values(eq).some(v=>ids.includes(String(v)))});
+}
+function iniPendencias(meus){
+  const vivos=S.clients.filter(live),pend=[];
+  if(coord())S.clients.filter(c=>stOf(c)==="onboarding").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).forEach(c=>{
+    const ps=onbPassos(c),f=ps.filter(x=>x.ok).length,px=ps.find(x=>!x.ok);
+    pend.push({g:"Iniciação",t:c.name,sub:px?`${f} de ${ps.length} · próximo: ${px.t}`:"Tudo pronto: mude para Ativo",go:()=>openFicha(c.id),tom:px?"":"ok"})});
+  if(coord())S.clients.filter(c=>stOf(c)==="aviso").forEach(c=>{const f=c.end_date,acabou=f&&f<isoDe(new Date());
+    pend.push({g:"Aviso prévio",t:c.name,sub:!f?"Sem data final":acabou?`Acabou em ${brDate(f)}: mude para Inativo`:`Atende até ${brDate(f)}`,go:()=>openFicha(c.id),tom:acabou||!f?"alerta":""})});
+  if(S.admin){
+    respostasSoltas().forEach(r=>pend.push({g:"Contratos",t:`${nomeResposta(r)} preencheu o formulário`,sub:`${quando(r.criado_em)} · ligar ao cliente`,go:()=>respostaModal(r),tom:"alerta"}));
+    S.clients.filter(c=>live(c)&&!c.parceiro&&!docCliente(c.id)&&!faltaContrato(c).length).forEach(c=>pend.push({g:"Contratos",t:`Contrato de ${c.name} pronto para gerar`,sub:"Todos os dados preenchidos",go:()=>gerarContrato(c)}));
+    (CT.docs||[]).filter(parado).forEach(d=>pend.push({g:"Contratos",t:`${d.parte||"(sem nome)"}: ${stDoc(d).toLowerCase()}`,sub:`Parado ${quando(d.atualizado_em)}`,go:()=>docModal(d),tom:"alerta"}));
+  }
+  if(can("cs")&&typeof CSX!=="undefined"&&CSX.ok){const agora=Date.now();
+    csClientes().forEach(c=>{const s=csSituacao(c.id);
+      if(s.col==="retornar"&&s.ult?.retorno_em&&new Date(s.ult.retorno_em).getTime()<=agora)pend.push({g:"CS",t:`Ligar de novo para ${c.name}`,sub:`Retorno era ${csQuando(s.ult.retorno_em)}`,go:()=>renderCSCliente(c.id),tom:"alerta"});
+      const sa=csSaudeAtual(c.id)?.saude;if(sa==="ruim"||sa==="critico")pend.push({g:"CS",t:`${c.name}: ${CS_SAUDE[sa].t.toLowerCase()} ${CS_SAUDE[sa].e}`,sub:`Conversa de ${csDia(csSaudeAtual(c.id).criado_em)}`,go:()=>renderCSCliente(c.id),tom:"alerta"})});
+  }
+  if(can("planejamentos")){const base=coord()?vivos:(meus||[]).filter(live);
+    base.filter(c=>!S.plans[c.id]?.sent).forEach(c=>pend.push({g:"Planejamentos",t:c.name,sub:S.plans[c.id]?`${cap(monthName(S.month))} em rascunho`:`${cap(monthName(S.month))} não começou`,go:()=>openClient(c.id)}))}
+  return pend;
+}
+
+/* ---------- gráficos (SVG e barras simples, sem biblioteca) ---------- */
+function iniDonut(parts,total,rot){   // parts: [{t,n,cor,k}]
+  const R=52,C=2*Math.PI*R,gap=parts.filter(p=>p.n).length>1?3:0;let off=0;
+  const arcs=parts.filter(p=>p.n).map(p=>{const len=Math.max(0,p.n/total*C-gap),a=`<circle class="hx-arc" r="${R}" cx="70" cy="70" stroke="${p.cor}" data-len="${len.toFixed(1)}" data-c="${C.toFixed(1)}"
+      stroke-dasharray="0 ${C.toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" data-tip="${esc(p.t)}: ${p.n} (${Math.round(p.n*100/total)}%)" ${p.k?`data-k="${p.k}"`:""}/>`;off+=p.n/total*C;return a}).join("");
+  return`<div class="hx-dwrap"><div class="hx-donut"><svg viewBox="0 0 140 140" role="img" aria-label="${esc(rot)}"><circle r="${R}" cx="70" cy="70" class="hx-track"/>${arcs}</svg>
+    <div class="hx-dc"><b data-n="${total}">0</b><span>${esc(rot)}</span></div></div>
+    <ul class="hx-leg">${parts.map(p=>`<li ${p.k?`data-k="${p.k}" class="lk"`:""}><i style="background:${p.cor}"></i>${esc(p.t)}<b>${p.n}</b></li>`).join("")}</ul></div>`}
+function iniRing(feito,total,rot){
+  const R=44,C=2*Math.PI*R,pc=total?feito/total:0;
+  return`<div class="hx-dwrap"><div class="hx-donut sm"><svg viewBox="0 0 110 110" aria-hidden="true"><circle r="${R}" cx="55" cy="55" class="hx-track"/>
+    ${feito?"":"<!--"}<circle class="hx-arc" r="${R}" cx="55" cy="55" stroke="var(--accent)" data-len="${(pc*C).toFixed(1)}" data-c="${C.toFixed(1)}" stroke-dasharray="0 ${C.toFixed(1)}" data-tip="${feito} de ${total} enviados"/>${feito?"":"-->"}</svg>
+    <div class="hx-dc"><b><span data-n="${Math.round(pc*100)}">0</span>%</b><span>${feito} de ${total}</span></div></div><p class="hx-cap">${esc(rot)}</p></div>`}
+function iniBarras(linhas,max){   // [{t,n,tip,cor}]
+  max=Math.max(1,max??Math.max(...linhas.map(l=>l.n)));
+  return linhas.map(l=>`<div class="hx-hb" data-tip="${esc(l.tip||l.t+": "+l.n)}"><span>${esc(l.t)}</span><i><em style="--w:${(l.n*100/max).toFixed(1)}%;${l.cor?`background:${l.cor}`:""}"></em></i><b>${l.n}</b></div>`).join("")}
+function iniColunas(cols){   // [{t,n,tip}]
+  const max=Math.max(1,...cols.map(c=>c.n)),ult=cols.length-1;
+  return`<div class="hx-cols">${cols.map((c,i)=>`<div class="hx-col" data-tip="${esc(c.tip)}"><div class="hx-cv">${i===ult||c.n===max&&c.n?c.n:""}</div><i style="--h:${(c.n*100/max).toFixed(1)}%"></i><small>${esc(c.t)}</small></div>`).join("")}</div>`}
+function iniPilha(parts){   // barra 100% com legenda
+  const tot=parts.reduce((t,p)=>t+p.n,0)||1;
+  return`<div class="hx-stack">${parts.filter(p=>p.n).map(p=>`<i style="--w:${(p.n*100/tot).toFixed(2)}%;background:${p.cor}" data-tip="${esc(p.t)}: ${p.n}"></i>`).join("")}</div>
+    <ul class="hx-leg lin">${parts.map(p=>`<li><i style="background:${p.cor}"></i>${esc(p.t)}<b>${p.n}</b></li>`).join("")}</ul>`}
+// liga as animações: números contando, arcos e barras crescendo
+function iniAnima(root){
+  const red=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  root.querySelectorAll("[data-n]").forEach(el=>{const fim=+el.dataset.n||0;if(red||!fim){el.textContent=fim;return}
+    const t0=performance.now(),d=900+Math.min(600,fim*8);const f=t=>{const p=Math.min(1,(t-t0)/d),e=1-Math.pow(1-p,3);el.textContent=Math.round(fim*e);if(p<1&&el.isConnected)requestAnimationFrame(f)};requestAnimationFrame(f)});
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    root.querySelectorAll(".hx-arc").forEach(a=>a.setAttribute("stroke-dasharray",`${a.dataset.len} ${a.dataset.c}`));
+    root.classList.add("hx-on")}));
+}
+// dica ao passar o mouse em qualquer [data-tip]
+(function(){let tip=null;
+  document.addEventListener("pointerover",e=>{const t=e.target.closest?.("[data-tip]");if(!t){if(tip)tip.hidden=true;return}
+    if(!tip){tip=document.createElement("div");tip.className="hx-tip";document.body.appendChild(tip)}
+    tip.textContent=t.dataset.tip;tip.hidden=false});
+  document.addEventListener("pointermove",e=>{if(tip&&!tip.hidden){tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,e.clientX+14))+"px";tip.style.top=(e.clientY+16)+"px"}});
+  document.addEventListener("pointerout",e=>{if(tip&&!e.relatedTarget?.closest?.("[data-tip]"))tip.hidden=true});
+})();
+
 async function renderInicio(){
   flushTimers();S.view="inicio";S.fichaId=null;renderTop();$("#layer").innerHTML="";
-  const m=$("#main");m.innerHTML=`<div class="loading">Carregando…</div>`;
-  const t=[];
+  const m=$("#main");
+  m.innerHTML=`<div class="hx-skel"><i></i><i></i><i></i><i></i></div>`;
+  const t=[iniPerfil(),iniPc(true).catch(()=>{}),typeof ntCarregar==="function"?ntCarregar():null];
   if(S.admin){if(!CT.docs)t.push(carregarDocs().catch(e=>console.warn(e)));t.push(atualizarAvisos())}
-  if(coord())t.push(iniPc(true));
+  if(coord()&&!S.admin)t.push(iniRpc("contratos_resumo").then(r=>{INI.ct=r||[]}));
   if(can("cs")&&typeof CSX!=="undefined"&&!CSX.ok)t.push(csCarregar().catch(e=>console.warn(e)));
   await Promise.all(t);
   if(S.view!=="inicio")return;
-
   if(typeof implAuto==="function")implAuto();
-  const vivos=S.clients.filter(live),cont={onboarding:0,ativo:0,aviso:0,pausado:0};
-  S.clients.forEach(c=>{const s=stOf(c);if(s in cont)cont[s]++});
-  const pend=[];   // {g:grupo, t, sub, go, tom}
-  // 1) clientes em iniciação: o próximo passo de cada um
-  if(coord())S.clients.filter(c=>stOf(c)==="onboarding").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).forEach(c=>{
-    const ps=onbPassos(c),f=ps.filter(x=>x.ok).length,px=ps.find(x=>!x.ok);
-    pend.push({g:"Iniciação",t:c.name,sub:px?`${f} de ${ps.length} · próximo: ${px.t}${px.info?` (${px.info})`:""}`:"Tudo pronto: mude para Ativo",go:()=>openFicha(c.id),tom:px?"":"ok"})});
-  // aviso prévio: quem está saindo e até quando
-  S.clients.filter(c=>stOf(c)==="aviso").forEach(c=>{const f=c.end_date,acabou=f&&f<isoDe(new Date());
-    pend.push({g:"Aviso prévio",t:c.name,sub:!f?"Sem data final: defina até quando atende":acabou?`Atendimento acabou em ${brDate(f)}: mude para Inativo`:`Atende até ${brDate(f)}`,go:()=>openFicha(c.id),tom:acabou||!f?"alerta":""})});
-  // 2) contratos
-  if(S.admin){
-    respostasSoltas().forEach(r=>pend.push({g:"Contratos",t:`${nomeResposta(r)} preencheu o formulário`,sub:`${quando(r.criado_em)} · ligar ao cliente para liberar o contrato`,go:()=>respostaModal(r),tom:"alerta"}));
-    S.clients.filter(c=>live(c)&&!c.parceiro&&!docCliente(c.id)&&!faltaContrato(c).length).forEach(c=>pend.push({g:"Contratos",t:`Contrato de ${c.name} pronto para gerar`,sub:"Todos os dados preenchidos",go:()=>gerarContrato(c)}));
-    (CT.docs||[]).filter(parado).forEach(d=>pend.push({g:"Contratos",t:`${d.parte||"(sem nome)"}: ${stDoc(d).toLowerCase()}`,sub:`${DOC_TIPOS[d.tipo]?.nome||d.tipo} parado ${quando(d.atualizado_em)}`,go:()=>docModal(d),tom:"alerta"}));
-    const sem=S.clients.filter(c=>!c.parceiro&&stOf(c)!=="encerrado"&&!contratoAssinado(c.id)).length;
-    if(sem)pend.push({g:"Contratos",t:`${sem} ${sem>1?"clientes":"cliente"} sem contrato assinado no sistema`,sub:"Gere ou anexe o PDF na ficha de cada um",go:()=>{S.cfilter="semct";renderClients()}});
-  }
-  // 3) CS: retornos que já passaram da hora e clientes insatisfeitos
-  if(can("cs")&&CSX.ok){const agora=Date.now();
-    csClientes().forEach(c=>{const s=csSituacao(c.id);
-      if(s.col==="retornar"&&s.ult?.retorno_em&&new Date(s.ult.retorno_em).getTime()<=agora)pend.push({g:"CS",t:`Ligar de novo para ${c.name}`,sub:`Retorno era ${csQuando(s.ult.retorno_em)}`,go:()=>renderCSCliente(c.id),tom:"alerta"});
-      const sa=csSaudeAtual(c.id)?.saude;if(sa==="ruim"||sa==="critico")pend.push({g:"CS",t:`${c.name} está ${CS_SAUDE[sa].t.toLowerCase()} ${CS_SAUDE[sa].e}`,sub:`Na conversa de ${csDia(csSaudeAtual(c.id).criado_em)}`,go:()=>renderCSCliente(c.id),tom:"alerta"})});
-  }
-  // 4) planejamentos do mês
-  let planTxt="";
-  if(can("planejamentos")){const ok=vivos.filter(c=>S.plans[c.id]?.sent).length,falta=vivos.length-ok;planTxt=`${ok}/${vivos.length}`;
-    if(falta)pend.push({g:"Planejamentos",t:`${falta} planejamento${falta>1?"s":""} de ${monthName(S.month)} para enviar`,sub:`${ok} de ${vivos.length} já enviados`,go:()=>{renderClients();if(can("planejamentos"))plGerarModal()}})}
 
-  // balanço: carga da equipe (pela equipe salva em cada cliente)
+  const adm=S.admin,co=coord(),eq=!co,meus=eq?iniMeus():[],meusV=meus.filter(live);
+  const vivos=S.clients.filter(live),cont={onboarding:0,ativo:0,aviso:0,pausado:0,encerrado:0};
+  S.clients.forEach(c=>{const s=stOf(c);if(s in cont)cont[s]++});
+  const pend=iniPendencias(meus),grupos=[...new Set(pend.map(x=>x.g))];
+  const perfil=INI.perfil||{},nome=String(perfil.nome||"").trim().split(/\s+/)[0]||"";
+  const h=new Date().getHours(),sauda=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
+  const hoje=cap(new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"}));
+
+  // carteira
+  const totC=cont.ativo+cont.onboarding+cont.aviso+cont.pausado;
+  const carteira=iniDonut([{t:"Ativos",n:cont.ativo,cor:INI_COR[0],k:"ativo"},{t:"Em iniciação",n:cont.onboarding,cor:INI_COR[1],k:"onboarding"},
+    {t:"Aviso prévio",n:cont.aviso,cor:INI_COR[2],k:"aviso"},{t:"Em pausa",n:cont.pausado,cor:INI_COR[3],k:"pausado"}],totC||1,"clientes");
+  // entradas por mês (início do contrato, ou cadastro)
+  const meses=[...Array(6)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return d});
+  const entradas=iniColunas(meses.map(d=>{const k=`${d.getFullYear()}-${pad(d.getMonth()+1)}`,n=S.clients.filter(c=>String(c.start_date||c.created_at||"").slice(0,7)===k).length,
+    nm=d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","");return{t:cap(nm),n,tip:`${cap(monthName(k))}: ${n} ${n===1?"cliente novo":"clientes novos"}`}}));
+  // planejamentos do mês
+  const basePl=co?vivos:meusV,plOk=basePl.filter(c=>S.plans[c.id]?.sent).length;
+  const plan=can("planejamentos")&&basePl.length?iniRing(plOk,basePl.length,`Planejamentos de ${monthName(S.month)} enviados`):"";
+  // contratos: administrador vê pelos documentos; coordenação só a situação
+  let ctSit=null;
+  if(adm&&typeof docCliente==="function"){ctSit={assinado:0,andamento:0,sem:0};S.clients.filter(c=>!c.parceiro&&stOf(c)!=="encerrado").forEach(c=>{ctSit[contratoAssinado(c.id)?"assinado":docCliente(c.id)?"andamento":"sem"]++})}
+  else if(co&&INI.ct){ctSit={assinado:0,andamento:0,sem:0};const vv=new Set(S.clients.filter(c=>!c.parceiro&&stOf(c)!=="encerrado").map(c=>c.id));INI.ct.forEach(r=>{if(vv.has(r.client_id)&&r.situacao in ctSit)ctSit[r.situacao]++})}
+  const contratos=ctSit?iniPilha([{t:"Assinados",n:ctSit.assinado,cor:"var(--ok)"},{t:"Em andamento",n:ctSit.andamento,cor:"var(--warn)"},{t:"Sem contrato",n:ctSit.sem,cor:"var(--none)"}]):"";
+  // segmentos
+  const segs=Object.entries(SEGMENTOS).map(([k,t])=>({t,n:vivos.filter(c=>(c.segmento||"outros")===k).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);
+  // CS
+  let saude="",csPct=null;
+  if(can("cs")&&typeof CSX!=="undefined"&&CSX.ok){const n={};vivos.forEach(c=>{const s=csSaudeAtual(c.id)?.saude||"sem";n[s]=(n[s]||0)+1});
+    saude=iniPilha([...CS_ORDEM_SAUDE.slice().reverse().map(s=>({t:CS_SAUDE[s].e+" "+CS_SAUDE[s].t,n:n[s]||0,cor:CS_SAUDE[s].c})),{t:"Sem conversa",n:n.sem||0,cor:"var(--none)"}].filter(p=>p.n));
+    const tt=csClientes();csPct=tt.length?Math.round(tt.filter(c=>csSituacao(c.id).col==="feito").length*100/tt.length):0}
+  // carga da equipe
   let carga="";
-  if(coord()&&typeof cuoCfg==="function"){const k=cuoCfg(),pc=INI.pc||{};
+  if(co&&typeof cuoCfg==="function"){const k=cuoCfg(),pc=INI.pc||{};
     carga=CUO_PAPEIS.map(([papel,rot])=>{const ids=k.papeis[papel]||[];if(!ids.length)return"";
       const n=Object.fromEntries(ids.map(id=>[id,0]));let sem=0;
       vivos.forEach(c=>{const id=pc[c.id]?.equipe?.[papel];if(id&&id in n)n[id]++;else if(!id)sem++});
-      const max=Math.max(1,...Object.values(n));
-      return`<div class="ini-grp"><b>${rot}</b>${ids.map(id=>`<div class="ini-bar"><span>${esc(cuoNm(k,id))}</span><i><em style="width:${Math.round(n[id]*100/max)}%"></em></i><small>${n[id]}</small></div>`).join("")}
-        ${sem?`<p class="hint">${sem} cliente${sem>1?"s":""} sem ${rot.toLowerCase()} definido</p>`:""}</div>`}).join("")}
-  const segs=Object.entries(SEGMENTOS).map(([k,t])=>[t,vivos.filter(c=>(c.segmento||"outros")===k).length]).filter(([,n])=>n);
-  const smax=Math.max(1,...segs.map(x=>x[1]));
-  let saude="";
-  if(can("cs")&&CSX.ok){const n={};vivos.forEach(c=>{const s=csSaudeAtual(c.id)?.saude||"sem";n[s]=(n[s]||0)+1});
-    saude=[...CS_ORDEM_SAUDE.slice().reverse(),"sem"].filter(s=>n[s]).map(s=>`<span class="ini-chip">${s==="sem"?"Sem conversa":CS_SAUDE[s].e+" "+CS_SAUDE[s].t} <b>${n[s]}</b></span>`).join("")}
+      return`<div class="hx-grp"><h4>${rot}</h4>${iniBarras(ids.map(id=>({t:cuoNm(k,id),n:n[id],tip:`${cuoNm(k,id)}: ${n[id]} ${n[id]===1?"cliente":"clientes"}`})))}
+        ${sem?`<p class="hint">${sem} sem ${rot.toLowerCase()}</p>`:""}</div>`}).join("")}
 
-  const grupos=[...new Set(pend.map(x=>x.g))];
-  const hoje=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+  // números de cima
+  const kpi=(k,n,rot,extra="",cls="")=>`<button class="hx-kpi ${cls}" data-k="${k}"><b><span data-n="${n}">0</span>${extra}</b><span>${rot}</span></button>`;
+  let kpis="";
+  if(co)kpis=kpi("ativo",cont.ativo,"Ativos")+kpi("onboarding",cont.onboarding,"Em iniciação","",cont.onboarding?"hot":"")+(cont.aviso?kpi("aviso",cont.aviso,"Em aviso prévio"):"")+kpi("pausado",cont.pausado,"Em pausa")
+    +(ctSit?kpi("ct",ctSit.assinado,"Contratos assinados",`<small>/${ctSit.assinado+ctSit.andamento+ctSit.sem}</small>`):"")+(csPct!=null?kpi("cs",csPct,"CS da rodada","%"):"");
+  else kpis=kpi("meus",meusV.length,"Seus clientes")+(can("planejamentos")&&basePl.length?kpi("plan",plOk,"Planejamentos enviados",`<small>/${basePl.length}</small>`):"")
+    +kpi("ativo",cont.ativo,"Ativos na 2L")+kpi("onboarding",cont.onboarding,"Chegando (iniciação)","",cont.onboarding?"hot":"");
+
+  const card=(tit,corpo,extra="",cls="")=>corpo?`<section class="hx-card ${cls}"><header><h3>${tit}</h3>${extra}</header>${corpo}</section>`:"";
+  const stNome={onboarding:"Em iniciação",ativo:"Ativo",aviso:"Em aviso prévio",pausado:"Em pausa",encerrado:"Inativo"};
+  const meusHTML=!eq?"":meus.length?`<div class="hx-meus">${meus.filter(c=>stOf(c)!=="encerrado").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>{const p=S.plans[c.id],st=stOf(c);
+      return`<button class="hx-cli" data-c="${c.id}"><b>${esc(c.name)}</b><span>${stNome[st]||st}${c.due_day?` · vence dia ${c.due_day}`:""}</span>
+        ${can("planejamentos")?`<em class="${p?.sent?"ok":p?"rasc":""}">${p?.sent?"Planejamento enviado":p?"Planejamento em rascunho":"Planejamento não começou"}</em>`:""}</button>`}).join("")}</div>`
+    :`<p class="hint">Seus clientes aparecem aqui quando a sua pessoa do ClickUp estiver na equipe do cliente (ficha do cliente, ClickUp e equipe).</p>`;
+
+  const pendHTML=`<details class="hx-side-card" id="hxPend" ${INI.pendAberto?"open":""}><summary><h3>Pendências</h3><span class="hx-badge ${pend.length?"":"zero"}">${pend.length||"✓"}</span><span class="hx-chev">›</span></summary>
+      <div class="hx-pend">${pend.length?grupos.map(g=>{const its=pend.map((x,i)=>[x,i]).filter(([x])=>x.g===g);return`<details class="hx-pg"><summary>${g}<span>${its.length}</span></summary>
+        ${its.map(([x,i])=>`<button class="hx-pi ${x.tom||""}" data-i="${i}"><b>${esc(x.t)}</b><small>${esc(x.sub)}</small></button>`).join("")}</details>`}).join("")
+        :`<p class="hint">Tudo em dia.</p>`}</div></details>`;
+  const novHTML=typeof ntListaHTML==="function"?`<section class="hx-side-card"><header><h3>Novidades</h3>${NT.lista.length?`<button class="btn ghost small" id="hxNtTudo">Ver todas</button>`:""}</header>${ntListaHTML(6)}</section>`:"";
+
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
-    <div class="listhead"><div class="grow"><h1>Início</h1><p class="sub">${cap(hoje)}</p></div>
-      ${canClients()?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}</div>
-    <div class="ini-kpis">
-      <button class="ini-kpi" data-k="ativo"><b>${cont.ativo}</b><span>Ativos</span></button>
-      <button class="ini-kpi ${cont.onboarding?"hot":""}" data-k="onboarding"><b>${cont.onboarding}</b><span>Em iniciação</span></button>
-      ${cont.aviso?`<button class="ini-kpi" data-k="aviso"><b>${cont.aviso}</b><span>Em aviso prévio</span></button>`:""}
-      <button class="ini-kpi" data-k="pausado"><b>${cont.pausado}</b><span>Em pausa</span></button>
-      ${planTxt?`<button class="ini-kpi" data-k="plan"><b>${planTxt}</b><span>Planejamentos de ${monthName(S.month)}</span></button>`:""}
-      ${can("cs")&&CSX.ok?(()=>{const tt=csClientes(),f=tt.filter(c=>csSituacao(c.id).col==="feito").length;return`<button class="ini-kpi" data-k="cs"><b>${tt.length?Math.round(f*100/tt.length):0}%</b><span>CS da rodada</span></button>`})():""}
+    <section class="hx-hero"><div><p class="hx-hoje">${hoje}</p><h1>${sauda}${nome?`, <span>${esc(nome)}</span>`:""}</h1>
+      <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo ao 2L Core"}</p></div>
+      <div class="hx-acts">${canClients()&&co?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}${can("planejamentos")?`<button class="btn ghost" id="iniPlan">Gerar planejamentos</button>`:""}</div></section>
+    <div class="hx-kpis">${kpis}</div>
+    <div class="hx-grid"><div class="hx-main">
+      ${eq?card("Seus clientes",meusHTML,`<span class="count">${meusV.length}</span>`):""}
+      <div class="hx-duo">${card("Carteira de clientes",carteira)}${plan?card("Planejamentos",plan):card("Entradas por mês",entradas,`<span class="count">últimos 6 meses</span>`)}</div>
+      ${plan?card("Entradas por mês",entradas,`<span class="count">últimos 6 meses</span>`):""}
+      ${co&&(contratos||saude)?`<div class="hx-duo">${card("Contratos",contratos,adm?`<button class="btn ghost small" id="hxCt">Abrir</button>`:`<span class="count">só a situação</span>`)}${card("Saúde no CS",saude,`<button class="btn ghost small" id="hxCs">Abrir CS</button>`)}</div>`:""}
+      ${carga?card("Carga da equipe",`<div class="hx-carga">${carga}</div>`,`<span class="count">ativos e em iniciação</span>`):""}
+      ${card("Clientes por segmento",segs.length?iniBarras(segs):"")}
     </div>
-    <section class="sec"><div class="sechead"><h2>Pendências</h2><span class="count">${pend.length?`${pend.length} ${pend.length>1?"itens":"item"}`:"Nada pendente"}</span></div>
-      ${pend.length?grupos.map(g=>`<h3 class="ini-g">${g}</h3><div class="ini-list">${pend.map((x,i)=>x.g!==g?"":`<button class="ini-item ${x.tom||""}" data-i="${i}"><div><div class="name">${esc(x.t)}</div><div class="pkg">${esc(x.sub)}</div></div><span class="seta">›</span></button>`).join("")}</div>`).join("")
-        :`<div class="empty" style="padding:24px"><strong>Tudo em dia</strong>Nenhuma pendência agora.</div>`}
-    </section>
-    <div class="ini-cols">
-      ${carga?`<section class="sec"><div class="sechead"><h2>Carga da equipe</h2><span class="count">clientes ativos e em iniciação</span></div>${carga}</section>`:""}
-      <section class="sec"><div class="sechead"><h2>Clientes por segmento</h2></div>
-        ${segs.map(([t,n])=>`<div class="ini-bar"><span>${esc(t)}</span><i><em style="width:${Math.round(n*100/smax)}%"></em></i><small>${n}</small></div>`).join("")||`<p class="hint">Nenhum cliente ativo.</p>`}
-        ${saude?`<h3 class="ini-g" style="margin-top:18px">Saúde no CS</h3><div class="ini-chips">${saude}</div>`:""}</section>
-    </div>`;
-  m.querySelectorAll(".ini-item").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);pend[+b.dataset.i].go()});
-  m.querySelectorAll(".ini-kpi").forEach(b=>b.onclick=()=>{const k=b.dataset.k;
-    if(k==="plan"){renderClients();if(can("planejamentos"))plGerarModal()}else if(k==="cs")renderCS();else{S.cfilter=k;renderClients()}});
-  const nv=$("#iniNovo");if(nv)nv.onclick=()=>clientModal();
+    <aside class="hx-side">${pendHTML}${novHTML}</aside></div>`;
+
+  const go=k=>{window.scrollTo(0,0);
+    if(k==="plan"){renderClients();if(can("planejamentos"))plGerarModal()}else if(k==="cs")renderCS();else if(k==="ct")renderContratos();else if(k!=="meus"&&canClients()){S.cfilter=k;renderClients()}};
+  m.querySelectorAll(".hx-kpi").forEach(b=>b.onclick=()=>go(b.dataset.k));
+  m.querySelectorAll(".hx-leg [data-k],.hx-arc[data-k]").forEach(b=>b.onclick=()=>{if(canClients())go(b.dataset.k)});
+  m.querySelectorAll(".hx-pi").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);pend[+b.dataset.i].go()});
+  m.querySelectorAll(".hx-cli").forEach(b=>b.onclick=()=>{const id=b.dataset.c;if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)});
+  $("#hxPend").ontoggle=e=>{INI.pendAberto=e.target.open};
+  $("#iniNovo")&&($("#iniNovo").onclick=()=>clientModal());
+  $("#iniPlan")&&($("#iniPlan").onclick=()=>{renderClients();plGerarModal()});
+  $("#hxCt")&&($("#hxCt").onclick=()=>renderContratos());$("#hxCs")&&($("#hxCs").onclick=()=>renderCS());
+  $("#hxNtTudo")&&($("#hxNtTudo").onclick=()=>ntAbrir());
+  if(typeof ntBind==="function")ntBind(m);
+  // "tchan" na primeira entrada da sessão; depois, só a animação leve
+  m.classList.toggle("hx-first",!INI.jaEntrou);INI.jaEntrou=true;
+  iniAnima(m);
 }
+
+/* ---------- notificações (sino no topo e "Novidades" no Início) ----------
+   O banco grava sozinho (gatilhos na tabela notificacoes): cliente novo, troca de situação,
+   formulário respondido (só administrador) e contrato assinado (administrador e coordenação).
+   "Lido até" fica no navegador, por login. */
+const NT={lista:[],ok:false,lidoAte:"",timer:null};
+const ntChave=()=>"nt:"+((typeof glEmail==="function"&&glEmail())||INI.perfil?.email||"demo");
+const NT_TIPO={novo:["+","Novo cliente"],status:["⇄","Situação"],form:["✎","Formulário"],contrato:["✓","Contrato"]};
+async function ntCarregar(){
+  try{
+    if(store.demo){if(!NT.ok){const agora=Date.now(),cs=S.clients.slice(0,5);
+        NT.lista=cs.map((c,i)=>i%2?{id:"d"+i,tipo:"status",titulo:c.name,texto:"Em iniciação → Ativo",client_id:c.id,por:"Matheus",criado_em:new Date(agora-i*5.3e6).toISOString()}
+          :{id:"d"+i,tipo:"novo",titulo:"Novo cliente",texto:c.name+" · Em iniciação",client_id:c.id,por:"",criado_em:new Date(agora-i*5.3e6).toISOString()})}}
+    else{const{data,error}=await store.sb.from("notificacoes").select("*").order("criado_em",{ascending:false}).limit(40);if(error)throw error;NT.lista=data||[]}
+    NT.ok=true;NT.lidoAte=localStorage.getItem(ntChave())||"";ntSino();
+  }catch(e){console.warn("notificações:",e)}
+}
+const ntNovas=()=>NT.lista.filter(n=>n.criado_em>NT.lidoAte).length;
+function ntQuando(iso){const d=new Date(iso),min=Math.round((Date.now()-d)/6e4);
+  if(min<1)return"agora";if(min<60)return`há ${min} min`;const h=Math.round(min/60);if(h<24)return`há ${h} h`;const dd=Math.round(h/24);if(dd<7)return`há ${dd} ${dd>1?"dias":"dia"}`;
+  return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}
+function ntListaHTML(max){
+  const ls=NT.lista.slice(0,max||40);
+  if(!ls.length)return`<p class="hint nt-vazio">Nada novo por aqui. Quando um cliente chegar ou mudar de situação, aparece aqui.</p>`;
+  return`<ul class="nt-lista">${ls.map(n=>{const[ic]=NT_TIPO[n.tipo]||["•"];return`<li><button class="nt-it ${n.criado_em>NT.lidoAte?"nova":""}" data-nt="${esc(n.client_id||"")}">
+    <i class="nt-ic ${esc(n.tipo)}">${ic}</i><span><b>${esc(n.titulo)}</b><small>${esc(n.texto)}</small><em>${ntQuando(n.criado_em)}${n.por?` · ${esc(n.por)}`:""}</em></span></button></li>`}).join("")}</ul>`}
+function ntBind(root){root.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>{const id=b.dataset.nt;ntFechaPop();if(id&&S.clients.some(c=>c.id===id)){if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)}})}
+function ntMarcaLidas(){if(!NT.lista.length)return;NT.lidoAte=NT.lista[0].criado_em;try{localStorage.setItem(ntChave(),NT.lidoAte)}catch(e){}ntSino()}
+function ntSino(){
+  let b=document.getElementById("ntBtn");
+  if(!b){const th=document.getElementById("themeBtn");if(!th)return;b=document.createElement("button");b.id="ntBtn";b.className="iconbtn round nt-btn";b.setAttribute("aria-label","Notificações");
+    b.innerHTML=`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nt-n" hidden></span>`;
+    th.parentNode.insertBefore(b,th);b.onclick=e=>{e.stopPropagation();document.querySelector(".nt-pop")?ntFechaPop():ntAbrir()}}
+  b.classList.toggle("hidden",!S.loaded);
+  const n=ntNovas(),c=b.querySelector(".nt-n");c.hidden=!n;c.textContent=n>9?"9+":n;b.classList.toggle("tem",!!n);
+}
+function ntFechaPop(){const p=document.querySelector(".nt-pop");if(p){p.classList.add("out");setTimeout(()=>p.remove(),150)}}
+function ntAbrir(){
+  ntFechaPop();const b=document.getElementById("ntBtn");if(!b)return;
+  const p=document.createElement("div");p.className="nt-pop";
+  p.innerHTML=`<header><h3>Notificações</h3>${ntNovas()?`<span class="hx-badge">${ntNovas()} nova${ntNovas()>1?"s":""}</span>`:""}</header>${ntListaHTML(40)}`;
+  document.body.appendChild(p);const r=b.getBoundingClientRect();
+  p.style.top=(r.bottom+8)+"px";p.style.left=Math.max(8,Math.min(r.right-p.offsetWidth,innerWidth-p.offsetWidth-8))+"px";
+  ntBind(p);
+  const fora=e=>{if(!p.contains(e.target)&&e.target!==b&&!b.contains(e.target)){ntFechaPop();document.removeEventListener("pointerdown",fora,true)}};
+  setTimeout(()=>document.addEventListener("pointerdown",fora,true),0);
+  document.addEventListener("keydown",function k(e){if(e.key==="Escape"){ntFechaPop();document.removeEventListener("keydown",k)}});
+  setTimeout(ntMarcaLidas,1200);   // marcou como visto ao abrir
+}
+// busca de novo a cada 2 minutos com a aba aberta
+function ntIniciar(){if(NT.timer)return;ntCarregar();NT.timer=setInterval(()=>{if(S.loaded&&!document.hidden)ntCarregar()},120000)}

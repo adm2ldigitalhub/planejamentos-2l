@@ -504,3 +504,60 @@ alter table clients add column if not exists first_due date;
 alter table clients add column if not exists end_date date;
 alter table clients add column if not exists aviso_em date;
 alter table clients add column if not exists impl_task text;
+
+
+-- ===== NOTIFICAÇÕES E INÍCIO POR PESSOA =====
+create table if not exists notificacoes (
+  id bigserial primary key, tipo text not null, titulo text not null, texto text not null default '',
+  client_id uuid references clients(id) on delete cascade, publico text not null default 'todos', por text not null default '',
+  criado_em timestamptz not null default now());
+create index if not exists notificacoes_criado_idx on notificacoes(criado_em desc);
+alter table notificacoes enable row level security;
+drop policy if exists "ler" on notificacoes;
+create policy "ler" on notificacoes for select to authenticated using (
+  (publico = 'todos' and (select count(*) from team t where lower(t.email) = lower(auth.jwt()->>'email')) > 0)
+  or (publico = 'coord' and (has_perm('coordenacao') or has_perm('contratos')))
+  or (publico = 'admin' and has_perm('contratos')));
+create or replace function notif_quem() returns text language sql stable security definer set search_path = public as $$
+  select coalesce(nullif((select split_part(t.nome,' ',1) from team t where lower(t.email) = lower(auth.jwt()->>'email')),''), '') $$;
+create or replace function notif_status_nome(s text) returns text language sql immutable as $$
+  select case coalesce(s,'') when 'onboarding' then 'Em iniciação' when 'ativo' then 'Ativo' when 'aviso' then 'Em aviso prévio'
+    when 'pausado' then 'Em pausa' when 'encerrado' then 'Inativo' else coalesce(nullif(s,''),'sem situação') end $$;
+create or replace function notif_clients() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into notificacoes(tipo,titulo,texto,client_id,por) values ('novo','Novo cliente', new.name || ' · ' || notif_status_nome(new.status), new.id, notif_quem());
+  elsif coalesce(new.status,'') is distinct from coalesce(old.status,'') then
+    insert into notificacoes(tipo,titulo,texto,client_id,por) values ('status', new.name, notif_status_nome(old.status) || ' → ' || notif_status_nome(new.status), new.id, notif_quem());
+  end if;
+  return new;
+end $$;
+drop trigger if exists notif_clients on clients;
+create trigger notif_clients after insert or update of status on clients for each row execute function notif_clients();
+create or replace function notif_form() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into notificacoes(tipo,titulo,texto,client_id,publico) values ('form','Formulário respondido', coalesce(nullif(new.dados->>'razão social',''), nullif(new.dados->>'nome',''), 'Nova resposta'), new.client_id, 'admin');
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists notif_form on form_respostas;
+create trigger notif_form after insert on form_respostas for each row execute function notif_form();
+create or replace function notif_doc() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'concluido' and coalesce(old.status,'') <> 'concluido' and new.tipo = 'cliente' then
+    insert into notificacoes(tipo,titulo,texto,client_id,publico,por) values ('contrato','Contrato assinado', coalesce(nullif(new.parte,''),'Contrato'), new.client_id, 'coord', notif_quem());
+  end if;
+  return new;
+exception when others then return new;
+end $$;
+drop trigger if exists notif_doc on documentos;
+create trigger notif_doc after update of status on documentos for each row execute function notif_doc();
+create or replace function meu_perfil() returns json language sql stable security definer set search_path = public as $$
+  select json_build_object('email', lower(auth.jwt()->>'email'), 'nome', coalesce(t.nome,''), 'perms', coalesce(t.perms,'{}'))
+  from team t where lower(t.email) = lower(auth.jwt()->>'email') $$;
+grant execute on function meu_perfil() to authenticated;
+create or replace function contratos_resumo() returns table(client_id uuid, situacao text) language sql stable security definer set search_path = public as $$
+  select c.id, case when bool_or(d.status = 'concluido') then 'assinado' when count(d.id) > 0 then 'andamento' else 'sem' end
+  from clients c left join documentos d on d.client_id = c.id and d.tipo = 'cliente'
+  where has_perm('coordenacao') or has_perm('contratos') group by c.id $$;
+grant execute on function contratos_resumo() to authenticated;

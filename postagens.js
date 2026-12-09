@@ -481,7 +481,7 @@ async function renderPostagens(){
       <div class="pt-nav"><button class="btn ghost small" id="ptPrev" aria-label="${isM?"Mês anterior":"Semana anterior"}">‹</button><b>${titulo}</b><button class="btn ghost small" id="ptNext" aria-label="${isM?"Próximo mês":"Próxima semana"}">›</button>
         ${naHoje?"":`<button class="btn ghost small" id="ptHoje">Hoje</button>`}</div>
       <span class="grow"></span>
-      ${isM?`<button class="btn ghost small" id="ptCopiar" title="Resumo do mês em texto, para colar no WhatsApp">Copiar resumo de ${PT_MESN[PT.mes.getMonth()]}</button>`:""}
+      ${isM?`<button class="btn ghost small" id="ptCopiar" title="Resumo do mês em texto, para colar no WhatsApp">Copiar resumo de ${PT_MESN[PT.mes.getMonth()]}</button>`:`<button class="btn ghost small" id="ptCopiarSem" title="Resumo da semana do que está filtrado, para cobrar o time criativo no WhatsApp">Copiar resumo da semana</button>`}
     </div>
     <div class="pt-kpis">
       <div class="pt-k"><div class="n">${fa+fv}</div><div class="l">faltam postar ${quando} · ${ptPlural(fa,"arte","artes")} e ${ptPlural(fv,"vídeo","vídeos")}</div></div>
@@ -513,6 +513,7 @@ async function renderPostagens(){
     PT.modo=md;renderPostagens()});
   m.querySelectorAll("[data-wk]").forEach(b=>b.onclick=()=>{PT.wk=ptParse(b.dataset.wk);PT.modo="sem";renderPostagens().then(()=>window.scrollTo(0,0))});
   $("#ptCopiar")&&($("#ptCopiar").onclick=async()=>{const t=ptResumoTexto(byR);try{await navigator.clipboard.writeText(t);toast("Resumo copiado. É só colar no WhatsApp.")}catch(e){toast("Não consegui copiar. Tente de novo.")}});
+  $("#ptCopiarSem")&&($("#ptCopiarSem").onclick=async()=>{const t=ptResumoSemana(vis,wk);try{await navigator.clipboard.writeText(t);toast("Resumo da semana copiado. É só colar no WhatsApp.")}catch(e){msgModal(t)}});
   $("#ptOcultos")&&($("#ptOcultos").onclick=()=>{PT.ocultos=!PT.ocultos;renderPostagens()});
   const bi=$("#ptBusca");bi.oninput=e=>{PT.busca=e.target.value;const pos=e.target.selectionStart;renderPostagens().then(()=>{const n=$("#ptBusca");if(n){n.focus();n.setSelectionRange(pos,pos)}})};
   $("#ptResp").onchange=e=>{PT.fResp=e.target.value;renderPostagens()};
@@ -546,6 +547,27 @@ function ptMesHTML(vis,byR){
         <td class="pt-tot"><div class="hint">pacote ${ptCicloTxt(x.ciclo)}</div>${tot(x.ma,"Artes")}${tot(x.mv,"Vídeos")}</td></tr>`}).join("")}</tbody></table></div>
     <div class="pt-legend"><span><i style="background:color-mix(in srgb,#2e9e5b 16%,transparent);border:0"></i>em dia</span><span><i style="background:color-mix(in srgb,#ffb400 22%,transparent);border:0"></i>falta (semana em andamento)</span>
       <span><i style="background:#d93025;border:0"></i>atrasado / não cumprido</span><span><i style="background:var(--surface2);border:0"></i>semana que ainda não chegou</span><span>Clique numa semana para abrir e ticar.</span></div>`;
+}
+// resumo da semana do que está na tela (segue os filtros), para cobrar o time criativo
+function ptResumoSemana(vis,wk){
+  const e=ptAdd(wk,6),L=[];
+  const FS={late:"atrasados",pend:"falta postar",ok:"em dia"};
+  const filtros=[PT.fResp!=="todos"?PT.fResp:"",PT.fSt!=="todos"?FS[PT.fSt]||"":"",PT.busca?`busca "${PT.busca}"`:""].filter(Boolean);
+  L.push(`*RESUMO DA SEMANA ${pad(wk.getDate())}/${pad(wk.getMonth()+1)} a ${pad(e.getDate())}/${pad(e.getMonth()+1)}*`+(filtros.length?` – ${filtros.join(" · ")}`:""));
+  const qt=(a,v)=>[a?ptPlural(a,"arte","artes"):"",v?ptPlural(v,"vídeo","vídeos"):""].filter(Boolean).join(" e ");
+  const late=vis.filter(x=>(x.a?.atras||0)+(x.v?.atras||0)>0);
+  L.push("",`*Atrasados (${late.length})*`);
+  if(late.length)for(const x of late)L.push(`- ${x.c.nome}: ${qt(x.a?.atras||0,x.v?.atras||0)} atrasad${(x.a?.atras||0)+(x.v?.atras||0)>1?"os":"o"}`);else L.push("Nenhum atraso.");
+  const falta=vis.filter(x=>(x.a?.faltam||0)+(x.v?.faltam||0)>0);
+  L.push("",`*Falta postar nesta semana (${falta.length})*`);
+  if(falta.length)for(const x of falta)L.push(`- ${x.c.nome}: ${qt(x.a?.faltam||0,x.v?.faltam||0)}`);else L.push("Tudo postado ou programado.");
+  const prod=vis.map(x=>({x,a:x.ma&&x.ma.aMais<0?-x.ma.aMais:0,v:x.mv&&x.mv.aMais<0?-x.mv.aMais:0})).filter(o=>o.a||o.v).sort((p,q)=>p.x.ciclo.E.localeCompare(q.x.ciclo.E));
+  L.push("",`*Falta produzir para o pacote (${prod.length})*`);
+  if(prod.length)for(const o of prod)L.push(`- ${o.x.c.nome} (fecha ${ptDM(o.x.ciclo.E)}): ${qt(o.a,o.v)}`);else L.push("Toda a produção dos pacotes está feita.");
+  const pr=vis.map(x=>({x,a:x.ma?x.ma.estoque:0,v:x.mv?x.mv.estoque:0})).filter(o=>o.a||o.v);
+  if(pr.length){L.push("","*Prontos para postar*");for(const o of pr)L.push(`- ${o.x.c.nome}: ${qt(o.a,o.v)}`)}
+  const n=new Date();L.push("",`_Atualizado em ${pad(n.getDate())}/${pad(n.getMonth()+1)} às ${pad(n.getHours())}:${pad(n.getMinutes())}_`);
+  return L.join("\n");
 }
 function ptResumoTexto(byR){
   const nm=ptCap(PT_MESN[PT.mes.getMonth()])+" "+PT.mes.getFullYear();
@@ -761,7 +783,7 @@ function cuoCfg(){
   k.papeis={fixos:[],social:[],designer:[],filmmaker:[],editor:[],...(k.papeis||{})};
   return k;
 }
-const cuoNm=(k,id)=>k.nomes?.[id]||"?";
+const cuoNm=(k,id)=>String(k.nomes?.[id]||"?").replace(/\s+2L(\s+Digital\s+Hub)?\s*$/i,"").trim()||"?";   // "Matheus Editor 2L" vira "Matheus Editor"
 const cuoPrim=s=>norm(String(s||"").trim().split(/\s+/)[0]||"");
 const cuoMesmo=(nome,resp)=>!!resp&&cuoPrim(nome)===cuoPrim(resp);
 const cuoUniq=a=>[...new Set(a.filter(Boolean).map(Number))];

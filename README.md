@@ -87,6 +87,20 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - Se você mudar uma gravação na agenda depois de confirmar, ao puxar de novo aparece “A agenda agora diz…” com um botão para atualizar.
 - Se o nome na agenda for bem diferente do cadastro, coloque em **Editar pacote > Outros nomes na agenda**.
 
+## Início (cada pessoa vê do seu jeito)
+
+- **Todos têm Início.** No topo: saudação com o nome, números que contam ao entrar, gráficos com animação curta (rosca da carteira, anel dos planejamentos do mês, entradas por mês, segmentos). Na primeira entrada da sessão a abertura tem um brilho a mais.
+- **Administrador:** carteira, contratos (assinados / em andamento / sem, com acesso), CS, carga da equipe e segmentos.
+- **Coordenação:** o mesmo, mas contrato aparece só como situação (função `contratos_resumo` no banco). Não abre o contrato nem vê valores.
+- **Equipe (social media e outros):** os clientes dela (achados pela pessoa do ClickUp na equipe de cada cliente; o nome do login precisa bater com o nome no ClickUp, sem o "2L"), com a situação do planejamento do mês, e um resumo geral da casa.
+- **Pendências** ficam na lateral, recolhidas, separadas por grupo.
+- **Notificações:** sino no topo e "Novidades" no Início. O banco grava sozinho (tabela `notificacoes`, gatilhos): cliente novo e troca de situação (todos), formulário respondido (administrador), contrato assinado (administrador e coordenação). O "lido" fica no navegador, por login.
+- Nomes do ClickUp aparecem sem o "2L" do fim ("Matheus Editor 2L" vira "Matheus Editor").
+
+## Postagens: resumo da semana
+
+Na visão Semana, **Copiar resumo da semana** copia em texto para o WhatsApp o que está filtrado na tela (responsável, situação, busca): atrasados, o que falta postar na semana, o que falta produzir no pacote e o que já está pronto. Serve para cobrar o time criativo.
+
 ## Visual e navegação
 
 - **Abas juntas:** *Clientes* tem as sub-abas **Clientes | CS**. *Postagens* tem **Postagens | Esteira**, e a Esteira abre dentro do Core, com o mesmo login. Quem só tem acesso ao CS ou à Esteira continua vendo a aba própria.
