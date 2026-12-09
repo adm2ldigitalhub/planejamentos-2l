@@ -35,7 +35,7 @@ async function renderFormularios(origem){
   const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo);
   const linkBox=(tipo,label)=>{const g=geral(tipo);return`<div class="sec" style="padding:14px;margin:0">
     <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Para quem ainda não está cadastrado. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
-    ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn primary small" data-cp="${esc(urlForm(g.token))}">Copiar</button></div>`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
+    ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn ghost small" data-cp="${esc(urlForm(g.token))}">Copiar</button>${tipo==="cliente"?`<button class="btn primary small" data-bv="${esc(urlForm(g.token))}">Copiar com mensagem</button>`:""}</div>`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
   const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
   m.innerHTML=`
     <button class="back" id="back">‹ ${FR.voltar==="contratos"?"Contratos":FR.voltar==="inicio"?"Início":"Clientes"}</button>
@@ -51,6 +51,7 @@ async function renderFormularios(origem){
   $("#back").onclick=()=>FR.voltar==="contratos"?renderContratos():FR.voltar==="inicio"?renderInicio():renderClients();
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{FR.filtro=b.dataset.f;renderFormularios()});
   m.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast("Link copiado.")));
+  m.querySelectorAll("[data-bv]").forEach(b=>b.onclick=()=>boasVindasModal(null,b.dataset.bv));
   m.querySelectorAll("[data-novo]").forEach(b=>b.onclick=async()=>{try{const f=await store.createLink({tipo:b.dataset.novo,geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),f];renderFormularios()}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}});
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>respostaModal(all.find(r=>r.id===b.dataset.id)));
 }
@@ -132,4 +133,50 @@ async function bindLinkColab(c){
   const cp=$("#cfCopy");if(cp)cp.onclick=()=>{const f=FR.links.filter(x=>x.colaborador_id===c.id).pop();
     navigator.clipboard.writeText(`Olá, ${c.nome.split(" ")[0].charAt(0)+c.nome.split(" ")[0].slice(1).toLowerCase()}! Para prepararmos o seu contrato, preencha seus dados neste link (leva uns 3 minutos):\n${urlForm(f.token)}`).then(()=>toast("Mensagem com o link copiada."))};
   const nv=$("#cfNovo");if(nv)nv.onclick=async()=>{try{const f=await store.createLink({tipo:"colaborador",colaborador_id:c.id});FR.links=[...(FR.links||[]),f];bindLinkColab(c)}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}};
+}
+
+/* ---------- mensagem de boas-vindas para o grupo do cliente ----------
+   Abre depois de cadastrar um cliente (com o link do formulário DAQUELE cliente: a resposta já chega ligada a ele)
+   e em Formulários > Link geral de cliente ("Copiar com mensagem": o link geral, só trocar o nome).
+   A marcação (@) fica sozinha: no WhatsApp, coloque o cursor depois do @ e escolha o contato. */
+const BV_CHAVE="bv-apresentacao";
+function bvTexto(o){
+  return`Olá, pessoal! Tudo bem? ${o.apres} da 2L Digital Hub, e quero dar as boas-vindas à ${o.cliente||"[NOME DO CLIENTE]"}.🎉
+
+Esse grupo vai facilitar nossa comunicação durante nossa jornada juntos. ${o.marca||"@"}, gostaria de adicionar mais alguém ao grupo?
+
+Nesse primeiro momento, precisamos de algumas informações para a elaboração do contrato. Segue o link do formulário — peço que preencham assim que possível. Qualquer dúvida, é só chamar!
+
+${o.link||"[link do formulário]"}`}
+async function bvLink(c){   // link do cliente (não respondido) > cria um > link geral
+  try{if(c){const fs=await store.listForms();const f=fs.find(x=>x.client_id===c.id&&!x.submitted_at&&!x.geral);return urlForm((f||await store.createForm(c.id)).token)}}catch(e){console.warn(e)}
+  try{if(!FR.links)FR.links=await store.listLinks();let g=linkGeralCliente();
+    if(!g&&S.admin){g=await store.createLink({tipo:"cliente",geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),g]}
+    return g?urlForm(g.token):""}catch(e){return""}}
+async function boasVindasModal(c,linkPronto){
+  let ap="";try{ap=localStorage.getItem(BV_CHAVE)||""}catch(e){}
+  if(!ap){let n="";try{n=String((await iniPerfil())?.nome||"").trim().split(/\s+/)[0]}catch(e){}ap=`Meu nome é ${n||"[seu nome]"}, sou Social Media`}
+  const w=modal(`<h2>Mensagem de boas-vindas</h2>
+    <p class="sub" style="margin:-8px 0 14px">Para mandar no grupo do WhatsApp do cliente. Ajuste o que precisar e copie.</p>
+    <div class="grid2">
+      <label class="field"><span>Nome do cliente</span><input class="in" id="bvC" value="${esc(c?.name||"")}" placeholder="Ex.: TROPÉ VEÍCULOS"></label>
+      <label class="field"><span>Marcação (quem criou o grupo)</span><input class="in" id="bvM" value="@" placeholder="@"></label>
+      <label class="field wide"><span>Como você se apresenta (fica salvo para as próximas)</span><input class="in" id="bvA" value="${esc(ap)}" placeholder="Ex.: Sou a Camila, Social Media"></label>
+    </div>
+    <label class="field" style="margin-top:10px"><span>Mensagem</span><textarea class="in" id="bvT" rows="11"></textarea></label>
+    <p class="hint" id="bvH" style="margin-top:6px">Deixe a marcação só com <b>@</b>: depois de colar no WhatsApp, clique logo depois do @ e escolha o contato. Marcação colada como texto não vira marcação.</p>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="bvX">Fechar</button><button class="btn primary" id="bvOk">Copiar mensagem</button></div>`);
+  const $w=s=>w.querySelector(s);let link=linkPronto||"",mexeu=false;
+  const monta=()=>{if(!mexeu)$w("#bvT").value=bvTexto({cliente:$w("#bvC").value.trim().toUpperCase(),marca:$w("#bvM").value.trim(),apres:$w("#bvA").value.trim(),link})};
+  ["#bvC","#bvM","#bvA"].forEach(s=>$w(s).addEventListener("input",()=>{mexeu=false;monta()}));
+  $w("#bvT").addEventListener("input",()=>mexeu=true);
+  monta();
+  if(!link){$w("#bvH").insertAdjacentHTML("afterbegin","<span id='bvL'>Gerando o link do formulário… </span>");
+    link=await bvLink(c);if(!w.isConnected)return;$w("#bvL")?.remove();
+    if(!link)$w("#bvH").insertAdjacentHTML("afterbegin","<b class='pt-red'>Não consegui o link do formulário: cole no lugar de [link do formulário]. </b>");
+    if(!mexeu)monta();else $w("#bvT").value=$w("#bvT").value.replace("[link do formulário]",link||"[link do formulário]")}
+  $w("#bvX").onclick=()=>w.remove();
+  $w("#bvOk").onclick=async()=>{try{localStorage.setItem(BV_CHAVE,$w("#bvA").value.trim())}catch(e){}
+    if(await copyText($w("#bvT").value)){toast("Mensagem copiada. No WhatsApp, clique depois do @ para marcar o contato.",6000);w.remove()}
+    else{$w("#bvT").select();toast("Selecionei o texto, use Ctrl+C.")}};
 }

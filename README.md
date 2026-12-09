@@ -97,6 +97,12 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - **Notificações:** sino no topo e "Novidades" no Início. O banco grava sozinho (tabela `notificacoes`, gatilhos): cliente novo e troca de situação (todos), formulário respondido (administrador), contrato assinado (administrador e coordenação). O "lido" fica no navegador, por login.
 - Nomes do ClickUp aparecem sem o "2L" do fim ("Matheus Editor 2L" vira "Matheus Editor").
 
+## Mensagem de boas-vindas
+
+- Ao **cadastrar um cliente**, abre a mensagem de boas-vindas para o grupo do WhatsApp, já com o nome do cliente e o link do formulário **daquele cliente** (a resposta chega ligada a ele).
+- Em **Contratos > Formulários**, o link geral de cliente tem **Copiar com mensagem**: a mesma mensagem com o link geral, só escrever o nome.
+- A apresentação ("Sou a Camila, Social Media") é editável e fica salva para as próximas. A marcação fica só **@**: depois de colar no WhatsApp, clique logo depois do @ e escolha o contato (texto colado não vira marcação).
+
 ## Intro, 2L, mapa, agenda e equipe do ClickUp
 
 - **Intro:** quando abre o Core numa aba nova (atualizar a página não repete), quando a pessoa volta depois de 2 horas sem usar, ou quando muda o período do dia, o símbolo da 2L se desenha (borda e as duas peças encaixando), aparece "Bom dia / Boa tarde / Boa noite, fulano" e o Início surge por baixo. Clique ou Esc pula.
