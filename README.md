@@ -106,6 +106,13 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - **Agenda de gravações:** cartão no Início de administrador e coordenação, próximos 7 dias, uma cor por filmmaker. Os endereços secretos iCal ficam em *Ajustes > Agendas de gravação* (tabela `agenda_fontes`, só administrador) e quem lê é a função `agenda` no Supabase.
 - **Conferir equipe com o ClickUp:** botão no cartão *Carga da equipe* do Início. A função `clickup-equipe` lê quem está nas tarefas em RAIZ de cada lista e mostra: (1) o que está diferente da equipe salva no sistema, com botão para atualizar; (2) só administrador: prévia de quem sai e quem entra nas tarefas (fica a pessoa fixa, a Camila, + a equipe do cliente; sai quem não é da equipe) e botão para aplicar no ClickUp.
 
+## Agenda de gravações (agenda.js)
+
+- **Postagens > Agenda:** semana ou mês, um filtro por filmmaker (cor de cada um), botão Atualizar (lê o Google Agenda na hora). Clicar no evento mostra o cliente, o combinado e abre a ficha. Embaixo, *Para agendar*: clientes com vídeo em iniciação que ainda não têm gravação marcada.
+- **Ficha > Gravações:** o *combinado* (data fixa ou esporádico, frequência, dia/horário, dia que o cliente prefere, observação, quem coloca na agenda: Guilherme na reunião de onboarding ou Jhow, e o filmmaker) e o que a *agenda* mostra: frequência descoberta nos últimos 4 meses (ex.: "a cada 15 dias, terça às 9h") e as próximas gravações. O cliente é reconhecido pelo nome no título do evento; se o título usar outro nome, preencha "nome na agenda".
+- **Iniciação:** passo *Agenda de gravação*, feito quando o cliente já tem gravação marcada na agenda (ou quando marca "já está na agenda").
+- A função `agenda` lê de 120 dias atrás até 62 dias à frente e guarda 3 minutos. Os endereços iCal ficam em *Ajustes > Agendas de gravação*.
+
 ## Endereço automático, inadimplente e situação da equipe
 
 - **Endereço com sugestão:** nos formulários (cliente, colaborador) e na ficha, ao digitar "rua quênia 304" aparecem as ruas dos Correios (ViaCEP) na cidade do formulário (padrão Londrina - PR; outra cidade: "rua tal 100, Cambé"). Escolheu: preenche rua, número, bairro, cidade, estado e CEP. Digitou o CEP primeiro: preenche cidade, estado, rua e bairro.

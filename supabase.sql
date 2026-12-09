@@ -579,3 +579,6 @@ select * from (values ('Jhow','#257de0',1),('João','#00b894',2),('Lucas','#f472
 
 -- inadimplente: o cliente fica "Em pausa" com a marca de inadimplência (só administrador e coordenação veem a palavra)
 alter table clients add column if not exists inadimplente boolean not null default false;
+
+-- gravação combinada com o cliente (data fixa ou frequência, dia preferido, observação, quem agenda, filmmaker)
+alter table clients add column if not exists gravacao jsonb;

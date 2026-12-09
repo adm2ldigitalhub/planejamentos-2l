@@ -446,3 +446,42 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 .eq-pc{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:99px;padding:5px 11px;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
 .eq-pc i{width:8px;height:8px;border-radius:50%}.eq-pc small{color:var(--muted);font-size:11px}
 .eq-pc:hover{border-color:var(--accent)}
+/* agenda de gravações */
+.gv-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.gv-nav h3{margin:0 10px 0 6px;font-size:18px}
+.gv-chips{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.gv-chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:6px 12px;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.gv-chip i{width:9px;height:9px;border-radius:50%}
+.gv-chip.off{opacity:.45}.gv-chip.off i{background:var(--none)!important}
+.gv-sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.gv-dia{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;min-height:180px;display:flex;flex-direction:column;gap:6px}
+.gv-dia h4{margin:0 0 2px;font-size:13px;display:flex;justify-content:space-between;color:var(--text)}
+.gv-dia h4 span{color:var(--muted);font-weight:500}
+.gv-dia.hoje{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.gv-dia.passado{opacity:.62}
+.gv-livre{margin:auto 0;text-align:center;color:var(--muted);font-size:12px}
+.gv-ev{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;width:100%;background:color-mix(in srgb,var(--c) 12%,var(--surface));border:0;border-left:3px solid var(--c);border-radius:8px;padding:6px 8px;color:var(--text);font:inherit;cursor:pointer}
+.gv-ev:hover{background:color-mix(in srgb,var(--c) 22%,var(--surface))}
+.gv-ev small{font-size:11px;color:var(--muted)}.gv-ev b{font-size:12.5px;font-weight:600;line-height:1.25}.gv-ev span{font-size:11px;color:var(--muted)}
+.gv-mes{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.gv-mcab,.gv-mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.gv-mcab span{padding:8px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.gv-mcel{min-height:104px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;min-width:0}
+.gv-mcel:nth-child(7n){border-right:0}
+.gv-mcel>b{font-size:12px;font-weight:600;color:var(--muted)}
+.gv-mcel.hoje>b{color:var(--accent-ink);background:var(--accent);border-radius:99px;width:22px;height:22px;display:grid;place-items:center}
+.gv-mcel.fora{opacity:.4}
+.gv-mcel .gv-ev{padding:3px 6px}.gv-mcel .gv-ev b{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gv-mais{background:none;border:0;color:var(--accent);font:inherit;font-size:12px;cursor:pointer;text-align:left;padding:0 4px}
+.gv-fila{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.gv-fi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--text);font:inherit;cursor:pointer}
+.gv-fi:hover{border-color:var(--accent)}.gv-fi small{color:var(--muted);font-size:12px}
+.gv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.gv-ficha{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.gv-bloco{background:var(--surface2);border-radius:12px;padding:12px 14px}
+.gv-bloco h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.gv-bloco .hint{margin:4px 0 0}
+.gv-big{margin:0;font-size:16px;font-weight:600}
+.gv-prox{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.gv-prox i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+@media (max-width:900px){.gv-sem{grid-template-columns:1fr}.gv-dia{min-height:0}.gv-dia.passado{display:none}.gv-ficha{grid-template-columns:1fr}.gv-mcel{min-height:70px}.gv-mcel .gv-ev small{display:none}.gv-chips{margin-left:0}}

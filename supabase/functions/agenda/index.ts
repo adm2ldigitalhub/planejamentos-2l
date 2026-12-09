@@ -1,6 +1,6 @@
 // Função do Supabase: lê as agendas de gravação (Google Agenda, endereço secreto no formato iCal) e devolve os próximos dias.
 // Os endereços ficam na tabela agenda_fontes (só o administrador vê). Quem chama precisa estar na equipe; o endereço nunca volta para o site.
-// O resultado fica guardado 10 minutos na memória da função.
+// O resultado fica guardado 3 minutos na memória da função ("force" lê de novo na hora). Lê de 120 dias atrás até 62 dias à frente.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const cors = {
@@ -95,21 +95,25 @@ Deno.serve(async (req) => {
     const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
     if (!t) return json({ erro: "Sem acesso." }, 403);
     const body = await req.json().catch(() => ({}));
-    const dias = Math.min(31, Math.max(1, +(body?.dias || 14)));
-    const de = new Date(); de.setHours(0, 0, 0, 0);
-    const ate = new Date(de.getTime() + dias * 864e5);
+    // dias: quantos dias para frente (até 62); antes: quantos dias para trás (até 120, para saber a frequência de cada cliente)
+    const dias = Math.min(62, Math.max(1, +(body?.dias || 14)));
+    const antes = Math.min(120, Math.max(0, +(body?.antes || 0)));
+    const hoje = new Date(Date.now() - 3 * 36e5); hoje.setUTCHours(0, 0, 0, 0);   // meia-noite em Brasília
+    const de0 = new Date(hoje.getTime() + 3 * 36e5);
+    const de = new Date(de0.getTime() - antes * 864e5);
+    const ate = new Date(de0.getTime() + dias * 864e5);
     const { data: fontes, error } = await sb.from("agenda_fontes").select("id,nome,cor,ical_url,ordem").order("ordem");
     if (error) throw error;
     const pessoas = await Promise.all((fontes || []).map(async (f) => {
       if (!f.ical_url) return { nome: f.nome, cor: f.cor, ligada: false, eventos: [] };
       const c = cache.get(f.id);
-      if (c && Date.now() - c.em < 10 * 60000) return { nome: f.nome, cor: f.cor, ligada: true, eventos: c.evs, erro: c.erro };
+      if (c && !body?.force && Date.now() - c.em < 3 * 60000) return { nome: f.nome, cor: f.cor, ligada: true, eventos: c.evs, erro: c.erro };
       try {
         const url = f.ical_url.replace(/^webcal:/i, "https:");
         if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(url)) throw new Error("Endereço precisa ser o iCal do Google Agenda.");
         const r = await fetch(url);
         if (!r.ok) throw new Error(`Google respondeu ${r.status}`);
-        const evs = eventos(await r.text(), new Date(de.getTime() - 864e5), new Date(de.getTime() + 31 * 864e5));
+        const evs = eventos(await r.text(), new Date(de0.getTime() - 121 * 864e5), new Date(de0.getTime() + 63 * 864e5));
         cache.set(f.id, { em: Date.now(), evs });
         return { nome: f.nome, cor: f.cor, ligada: true, eventos: evs };
       } catch (e) {
