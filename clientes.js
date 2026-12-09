@@ -130,7 +130,7 @@ function clPainel(c){
       ${co&&IMPL.d?`<select class="in cl-ligar" data-q="task"><option value="">${i?.t?"Trocar a tarefa…":"Ligar a uma tarefa…"}</option>${c.impl_task?`<option value="-">Voltar ao automático (pelo nome)</option>`:""}${ts.map(t=>`<option value="${t.id}">${esc(t.nome)} · ${esc(t.status)}</option>`).join("")}</select>`:""}
       <span class="spacer"></span><button class="btn ghost small" data-q="atu" ${IMPL.busy?"disabled":""}>${IMPL.busy?"Atualizando…":"Atualizar"}</button>${quando?`<span class="hint">lido às ${quando}</span>`:""}
     </div>`:""}
-    <div class="rowbtns" style="margin-top:14px"><button class="btn primary small" data-q="ficha">Abrir ficha</button>${live(c)&&can("planejamentos")?`<button class="btn ghost small" data-q="plan">Abrir planejamento</button>`:""}</div>
+    <div class="rowbtns" style="margin-top:14px"><button class="btn primary small" data-q="ficha">Abrir ficha</button>${live(c)&&can("planejamentos")?`<button class="btn ghost small" data-q="plan">Abrir planejamento</button>`:""}${live(c)&&(can("planejamentos")||coord())?`<button class="btn ghost small" data-q="link" title="Link fixo do cliente, sem login, com o planejamento de cada mês">Copiar link do cliente</button>`:""}</div>
   </div>`;
 }
 function clEstilo(){if($("#cl-style"))return;const st=document.createElement("style");st.id="cl-style";st.textContent=`
@@ -172,6 +172,7 @@ function clBindPainel(box,c){
   const at=q("atu");if(at)at.onclick=()=>implLer(true);
   q("ficha").onclick=()=>openFicha(c.id);
   const pl=q("plan");if(pl)pl.onclick=()=>{flushTimers();openClient(c.id)};
+  const lk=q("link");if(lk)lk.onclick=()=>plCopiarLink(c);
 }
 // redesenha sem atrapalhar quem está digitando
 function clRepinta(force){

@@ -2,6 +2,7 @@
 // Leitura (Postagens): listas e tarefas. Escrita (administrador ou coordenação, só quando aperta "Criar no ClickUp"):
 // cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações escolhidas do modelo e cria as tarefas do pacote;
 // e, quando o administrador troca alguém da equipe do cliente, troca o responsável nas tarefas em RAIZ daquela lista.
+// Planejamento: lê as tarefas de arte do mês com o link do Drive (quem tem Planejamentos também pode).
 // Implementação: lê a lista IMPLEMENTAÇÃO (pasta PROJETOS), guardada 1 hora; o administrador põe/tira a etiqueta "pago" de uma tarefa.
 // Só apaga uma lista quando o administrador pede na ficha e digita APAGAR para confirmar.
 // Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
@@ -48,7 +49,8 @@ Deno.serve(async (req) => {
   const le = perms.some((p) => p === "postagens" || p === "acessos" || p === "contratos" || p === "coordenacao");
   const admin = perms.some((p) => p === "acessos" || p === "contratos");
   const escreve = admin || perms.includes("coordenacao");   // coordenação cria lista e troca equipe
-  if (!le) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
+  const planeja = perms.includes("planejamentos");   // social media: só lê as artes do mês (acao "artes")
+  if (!le && !planeja) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
   const token = Deno.env.get("CLICKUP_TOKEN");
   if (!token) return json({ semToken: true });
   const call = async (method: string, path: string, body?: unknown, tentativa = 0): Promise<any> => {
@@ -91,6 +93,58 @@ Deno.serve(async (req) => {
 
   try {
     const b = await req.json().catch(() => ({}));
+    if (!le && b.acao !== "artes") return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
+
+    // ---------- artes do mês para o planejamento: tarefas de arte da lista do cliente + link do Drive (comentários, descrição ou anexos) ----------
+    // O nome da tarefa é o nome da arte. Conta para o mês pela etiqueta do mês (ex.: "janeiro") ou, sem etiqueta, pelo prazo.
+    if (b.acao === "artes") {
+      const lista = idOk(b.lista) ? String(b.lista) : "";
+      const mes = /^\d{4}-\d{2}$/.test(String(b.mes || "")) ? String(b.mes) : "";
+      if (!lista || !mes) return json({ erro: "Faltou a lista do ClickUp ou o mês." }, 400);
+      const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+      const sem = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+      const nomeMes = MESES[+mes.slice(5) - 1];
+      const ehArte = (k: any) => {
+        const tg = (k.tags || []).map((x: any) => sem(x.name || ""));
+        if (tg.some((x: string) => /video/.test(x))) return false;
+        if (tg.some((x: string) => /arte/.test(x))) return true;
+        return /^arte\b/.test(sem(k.name || ""));
+      };
+      const doMes = (k: any) => {
+        const tg = (k.tags || []).map((x: any) => sem(x.name || ""));
+        const algumMes = tg.filter((x: string) => MESES.includes(x));
+        if (algumMes.length) return algumMes.includes(nomeMes);
+        if (!k.due_date) return false;
+        const d = new Date(+k.due_date - 3 * 3600e3);   // horário de Brasília
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}` === mes;
+      };
+      const tarefas: any[] = [];
+      for (let page = 0; page < 10; page++) {
+        const { tasks, last_page } = await get(`/list/${lista}/task?archived=false&include_closed=true&subtasks=false&page=${page}`);
+        for (const k of tasks || []) if (ehArte(k) && doMes(k)) tarefas.push(k);
+        if (last_page === true || (tasks || []).length < 100) break;
+      }
+      const RX = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([\w-]{20,})/g;
+      const idsDe = (t: string) => [...String(t || "").matchAll(RX)].map((m) => m[1]);
+      const out: Record<string, unknown>[] = [];
+      for (const k of tarefas.slice(0, 60)) {
+        let ids = [...idsDe(k.text_content || k.description || "")];
+        for (const a of k.attachments || []) ids.push(...idsDe(a.url || ""));
+        try {
+          const { comments } = await get(`/task/${k.id}/comment`);
+          // comentários vêm do mais novo para o mais velho; vale o mais novo que tiver link
+          for (const c of comments || []) {
+            const t = (c.comment_text || "") + " " + (c.comment || []).map((x: any) => x?.attributes?.link || x?.text || "").join(" ");
+            const achou = idsDe(t);
+            if (achou.length) { ids = [...achou, ...ids]; break; }
+          }
+        } catch (_) { /* sem comentários */ }
+        ids = [...new Set(ids)];
+        out.push({ id: k.id, nome: k.name, url: k.url, status: k.status?.status || "", prazo: k.due_date ? +k.due_date : null, drive: ids });
+      }
+      out.sort((a: any, b: any) => (a.prazo || 9e15) - (b.prazo || 9e15));
+      return json({ artes: out, total: tarefas.length });
+    }
     if (b.acao === "listas") {
       if (!b.novo) { const c = await lerCache("listas", 10); if (c) return json({ listas: c.dados, em: c.em }); }
       const out: Record<string, string>[] = [];

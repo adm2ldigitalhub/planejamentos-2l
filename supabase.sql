@@ -479,3 +479,28 @@ revoke all on function empresa_listar() from public, anon;
 revoke all on function empresa_salvar(uuid, jsonb) from public, anon;
 grant execute on function empresa_listar() to authenticated;
 grant execute on function empresa_salvar(uuid, jsonb) to authenticated;
+
+-- ===== Link do cliente (planejamento sem login, só leitura, a partir de janeiro de 2027) =====
+alter table clients add column if not exists link_token uuid not null default gen_random_uuid();
+create unique index if not exists clients_link_token_idx on clients(link_token);
+alter table plans add column if not exists pub_html text;
+alter table plans add column if not exists pub_em timestamptz;
+create or replace function cliente_link(t uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'nome', c.name,
+    'wa', coalesce((select s.data->>'wa_correcoes' from settings s where s.id = 1), '554391282063'),
+    'meses', coalesce((select json_agg(json_build_object('mes', p.month, 'html', p.pub_html, 'em', p.pub_em) order by p.month)
+                       from plans p where p.client_id = c.id and p.month >= '2027-01' and p.pub_html is not null), '[]'::json))
+  from clients c where c.link_token = t and coalesce(c.status,'') <> 'inativo'
+$$;
+revoke all on function cliente_link(uuid) from public;
+grant execute on function cliente_link(uuid) to anon, authenticated;
+
+-- ===== Clientes: ilimitados, primeiro vencimento, aviso prévio e tarefa de implementação =====
+alter table clients add column if not exists arts_unl boolean default false;
+alter table clients add column if not exists videos_unl boolean default false;
+alter table clients add column if not exists first_due date;
+alter table clients add column if not exists end_date date;
+alter table clients add column if not exists aviso_em date;
+alter table clients add column if not exists impl_task text;

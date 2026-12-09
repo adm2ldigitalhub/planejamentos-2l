@@ -1,0 +1,113 @@
+/* =================== LINK DO CLIENTE E GERAR PLANEJAMENTOS ===================
+   Cada cliente tem um link fixo (core.2ldigitalhub.com/p/#código, sem login, só leitura) com o planejamento de cada mês.
+   Publicar guarda uma cópia pronta da página em plans.pub_html; depois de publicado, cada alteração salva atualiza o link sozinha.
+   O link mostra a partir de janeiro de 2027; mês ainda não publicado aparece "a definir".
+   Artes: vêm das tarefas de arte da lista do cliente no ClickUp (o nome da tarefa é o nome da arte);
+   a imagem é o link do Drive que fica nos comentários da tarefa (pastas de artes abertas para quem tem o link). */
+const PL_INICIO="2027-01";
+const plDriveImg=id=>`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w1600`;
+const plLink=c=>{if(!c.link_token){c.link_token=crypto.randomUUID?crypto.randomUUID():rid("t");if(store.demo)saveClientSoon(c,0)}
+  return`${location.origin}${location.pathname.replace(/[^/]*$/,"")}p/#${c.link_token}`};
+async function plCopiarLink(c){const u=plLink(c);if(await copyText(u))toast("Link do cliente copiado.");else msgModal(u,"Link do cliente","Copie e mande para o cliente. O link é sempre o mesmo, todo mês.")}
+const plPublicado=d=>!!(d&&d.pub_em);
+
+// chamado ao salvar o planejamento: se já está publicado, a cópia do link acompanha
+function plComPublicacao(p,d){
+  if(!plPublicado(d)||p.month<PL_INICIO)return p;
+  const c=S.clients.find(x=>x.id===p.client_id);if(!c)return p;
+  return{...p,pub_em:d.pub_em,pub_html:docHTML(c,p,settings(),a=>a.url)};
+}
+async function plPublicar(ligar){
+  const d=S.draft,c=client();if(!d||!c)return;
+  if(S.uploads>0){toast("Espere as artes terminarem de enviar.");return}
+  if(d.month<PL_INICIO){toast("O link do cliente começa no planejamento de janeiro de 2027.");return}
+  flushTimers();
+  try{
+    const p=serializePlan(d);
+    if(ligar){d.pub_em=new Date().toISOString();d.sent=true;await store.savePlan(plComPublicacao({...p,sent:true},d))}
+    else{d.pub_em=null;await store.savePlan({...p,pub_html:null,pub_em:null})}
+    S.plans[d.client_id]={...serializePlan(d),pub_em:d.pub_em};
+    toast(ligar?"Publicado no link do cliente.":"Tirado do link. Para o cliente, o mês volta a aparecer “a definir”.",4500);
+    return true;
+  }catch(e){console.error(e);toast("Não foi possível publicar. Confira a internet.")}
+}
+
+// artes do mês pelo ClickUp
+async function plListaCU(cid){
+  try{const rows=typeof PDB!=="undefined"?await PDB.config():[];const r=(rows||[]).find(x=>x.client_id===cid);return r?.clickup_list||""}
+  catch(e){console.warn(e);return""}
+}
+async function plPuxarArtes(btn){
+  const d=S.draft,c=client();if(!d||!c)return;
+  const label=btn?btn.textContent:"";if(btn){btn.disabled=true;btn.textContent="Buscando no ClickUp…"}
+  try{
+    const lista=await plListaCU(c.id);
+    if(!lista){toast("Este cliente ainda não está ligado a uma lista do ClickUp (Clientes > ficha > ClickUp e equipe).",6000);return}
+    const r=await PDB.clickup({acao:"artes",lista,mes:d.month});
+    if(r.semToken){toast("O ClickUp ainda não foi conectado.");return}
+    if(r.erro)throw new Error(r.erro);
+    const artes=r.artes||[],ja=new Set(d.arts.map(a=>a.cu).filter(Boolean));
+    let novas=0,semLink=[];
+    for(const t of artes){
+      if(ja.has(t.id))continue;
+      if(!t.drive||!t.drive.length){semLink.push(t.nome);continue}
+      const dia=t.prazo?new Date(t.prazo):null,noMes=dia&&`${dia.getFullYear()}-${pad(dia.getMonth()+1)}`===d.month;
+      const week=noMes?Math.min(weeks(d.month).length,Math.ceil(dia.getDate()/7)):0;
+      const[capa,...resto]=t.drive;
+      d.arts.push({id:rid("a"),url:plDriveImg(capa),path:"",week,caption:"",w:0,h:0,cu:t.id,nome:t.nome,
+        cards:resto.map(x=>({id:rid("k"),url:plDriveImg(x),path:"",w:0,h:0}))});
+      novas++;
+    }
+    savePlanDraft(d,0);renderEditor();
+    const partes=[novas?`${novas} ${novas===1?"arte nova":"artes novas"} do ClickUp`:"Nenhuma arte nova no ClickUp"];
+    if(semLink.length)partes.push(`${semLink.length} sem link do Drive nos comentários: ${semLink.slice(0,4).join(", ")}${semLink.length>4?"…":""}`);
+    toast(partes.join(". ")+".",semLink.length?9000:4000);
+  }catch(e){console.error(e);toast("Não foi possível buscar as artes: "+(e.message||e),6000)}
+  finally{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=label}}
+}
+
+/* ---------- Gerar planejamentos: um cliente atrás do outro ---------- */
+const plElegiveis=()=>S.clients.filter(c=>live(c)&&(c.social||+c.arts>0||+c.videos>0||c.arts_unl||c.videos_unl)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+function plGerarModal(){
+  const cs=plElegiveis();
+  const st=c=>{const p=S.plans[c.id];return p&&p.pub_em?"publicado":p&&((p.arts||[]).length||(p.recordings||[]).length)?"começado":"a fazer"};
+  const w=modal(`<h2>Gerar planejamentos</h2>
+    <p class="hint" style="margin-top:-6px">Planejamento de <b>${monthName(S.month)} de ${S.month.split("-")[0]}</b> (troque o mês no topo da aba Planejamentos). Abre um cliente por vez: puxe as artes do ClickUp, confira as datas de gravação e publique no link.</p>
+    <div class="form" style="max-height:52vh;overflow:auto">${cs.map(c=>`<label class="sent" style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" value="${c.id}" ${st(c)!=="publicado"?"checked":""}><span style="flex:1">${esc(c.name)}</span><span class="hint">${st(c)}</span></label>`).join("")||`<p class="hint">Nenhum cliente ativo com entregáveis.</p>`}</div>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="gX">Cancelar</button><button class="btn primary" id="gGo">Começar</button></div>`);
+  $("#gX",w).onclick=()=>w.remove();
+  $("#gGo",w).onclick=()=>{const ids=[...w.querySelectorAll("input:checked")].map(i=>i.value);if(!ids.length){toast("Marque pelo menos um cliente.");return}
+    w.remove();S.gera={ids,i:0};plAbrirAtual()};
+}
+function plAbrirAtual(){const g=S.gera;if(!g)return;
+  if(g.i>=g.ids.length){S.gera=null;toast("Pronto! Todos os planejamentos da lista passaram.",5000);renderClients();return}
+  openClient(g.ids[g.i]);
+}
+function plSair(){S.gera=null;flushTimers();S.draft=null;S.clientId=null;renderClients()}
+// barra no topo do editor durante a sequência
+function plBarra(){const g=S.gera;if(!g||S.view!=="client")return"";
+  return`<div class="banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Gerar planejamentos</b><span>Cliente ${g.i+1} de ${g.ids.length}</span><span class="spacer" style="flex:1"></span>
+    <button class="btn ghost small" id="gSair">Sair</button>${g.i>0?`<button class="btn ghost small" id="gAnt">‹ Anterior</button>`:""}<button class="btn ghost small" id="gPular">Pular</button><button class="btn primary small" id="gPub">Publicar e próximo ›</button></div>`}
+function plBindBarra(){
+  const g=S.gera;if(!g)return;
+  const vai=n=>{flushTimers();g.i+=n;plAbrirAtual()};
+  const x=$("#gSair");if(x)x.onclick=plSair;
+  const a=$("#gAnt");if(a)a.onclick=()=>vai(-1);
+  const p=$("#gPular");if(p)p.onclick=()=>vai(1);
+  const b=$("#gPub");if(b)b.onclick=async()=>{b.disabled=true;if(await plPublicar(true))vai(1);else b.disabled=false};
+  const back=$("#back");if(back){back.textContent="‹ Sair da sequência";back.onclick=plSair}
+}
+// botões do rodapé do editor
+function plBotoes(d){
+  if(d.month<PL_INICIO)return"";
+  return plPublicado(d)?`<button class="btn ghost" id="plLink">Copiar link</button><button class="btn ghost" id="plDes" title="Tirar este mês do link do cliente">Publicado ✓</button>`
+    :`<button class="btn ghost" id="plLink">Copiar link</button><button class="btn primary" id="plPub">Publicar no link</button>`;
+}
+function plBindBotoes(){
+  const c=client();
+  const l=$("#plLink");if(l)l.onclick=()=>plCopiarLink(c);
+  const p=$("#plPub");if(p)p.onclick=async()=>{if(await plPublicar(true))renderEditor()};
+  const u=$("#plDes");if(u)u.onclick=async()=>{if(confirm("Tirar este mês do link do cliente? Ele volta a ver “a definir”."))if(await plPublicar(false))renderEditor()};
+  const a=$("#plArtes");if(a)a.onclick=()=>plPuxarArtes(a);
+  plBindBarra();
+}

@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261209b"></script>
+<script src="config.js?v=20261209c"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -554,13 +554,13 @@ const client=()=>S.clients.find(c=>c.id===S.clientId);
 const settings=()=>({...DEFAULT_SETTINGS,...S.settings});
 const emptyPlan=(cid,m=S.month)=>({client_id:cid,month:m,arts:[],recordings:[],notes:"",sent:false});
 function serializePlan(d){return{client_id:d.client_id,month:d.month,notes:d.notes||"",sent:!!d.sent,
-  arts:d.arts.filter(a=>!a.uploading).map(a=>({id:a.id,url:a.url||"",path:a.path||"",week:+a.week||0,caption:a.caption||"",w:a.w||0,h:a.h||0,gone:!!a.gone,
+  arts:d.arts.filter(a=>!a.uploading).map(a=>({id:a.id,url:a.url||"",path:a.path||"",cu:a.cu||"",nome:a.nome||"",week:+a.week||0,caption:a.caption||"",w:a.w||0,h:a.h||0,gone:!!a.gone,
     cards:(a.cards||[]).filter(k=>!k.uploading).map(k=>({id:k.id,url:k.url||"",path:k.path||"",w:k.w||0,h:k.h||0}))})),
   recordings:d.recordings.map(r=>({id:r.id,date:r.date||"",time:r.time||"",note:r.note||"",status:r.status||"confirmada",gcal:!!r.gcal,gkey:r.gkey||"",title:r.title||"",match:r.match||"",calDate:r.calDate||"",calTime:r.calTime||""})),
   dismissed:(d.dismissed||[]).slice(-200)}}
 function savePlanDraft(d,delay){
   const key="plan:"+d.client_id+"_"+d.month;
-  saveSoon(key,async()=>{const p=serializePlan(d);await store.savePlan(p);if(p.month===S.month)S.plans[p.client_id]=p},delay);
+  saveSoon(key,async()=>{const p=plComPublicacao(serializePlan(d),d);await store.savePlan(p);if(p.month===S.month)S.plans[p.client_id]=p},delay);
 }
 
 function status(c){
@@ -765,7 +765,7 @@ function renderEditor(){
   const groups=[];
   wk.forEach((r,i)=>{const items=d.arts.filter(a=>+a.week===i+1);if(items.length)groups.push({t:`Semana ${i+1}`,s:weekRange(d.month,i+1),items})});
   const loose=d.arts.filter(a=>!(+a.week>=1&&+a.week<=wk.length));if(loose.length)groups.push({t:"Sem semana",s:"Escolha a semana de cada uma",items:loose});
-  m.innerHTML=`
+  m.innerHTML=`${plBarra()}
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <button class="back" id="back">‹ Todos os clientes</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
@@ -775,7 +775,7 @@ function renderEditor(){
 
     <section class="sec">
       <div class="sechead"><h2>Artes</h2><span class="count ${target&&n>=target?"ok":""}">${n}${target?` de ${target} do pacote`:""}</span>
-        ${n>1?`<div class="right"><button class="btn ghost small" id="spread">Distribuir nas semanas</button></div>`:""}</div>
+        <div class="right"><button class="btn ghost small" id="plArtes" title="Tarefas de arte do mês na lista do cliente, com o link do Drive nos comentários">Puxar artes do ClickUp</button>${n>1?`<button class="btn ghost small" id="spread">Distribuir nas semanas</button>`:""}</div></div>
       <label class="drop" id="drop"><input type="file" id="file" accept="image/*" multiple><strong>Arraste as artes aqui</strong> ou toque para escolher. Dá para mandar várias de uma vez, na ordem das semanas.</label>
       <div id="arts">${groups.map(g=>`<div class="wkgroup"><div class="wkh"><b>${g.t}</b><span>${esc(g.s)}</span></div><div class="arts">${g.items.map(a=>artCard(a,d.arts.indexOf(a),wk.length)).join("")}</div></div>`).join("")}</div>
     </section>
@@ -799,10 +799,11 @@ function renderEditor(){
   const canShare=mobile&&(()=>{try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"x.html",{type:"text/html"})]}))}catch(e){return false}})();
   $("#layer").innerHTML=`<div class="actions"><div class="actions-in">
     <label class="sent"><input type="checkbox" id="sent" ${d.sent?"checked":""}> Enviado ao cliente</label>
+    ${plBotoes(d)}
     <button class="btn ghost" id="preview">Visualizar</button>
     ${canShare?`<button class="btn ghost" id="share">Compartilhar</button>`:mobile?"":`<button class="btn ghost" id="wa">Enviar no WhatsApp Web</button>`}
-    <button class="btn primary" id="download">Baixar arquivo</button></div></div>`;
-  bindEditor();
+    <button class="btn ${d.month>=PL_INICIO?"ghost":"primary"}" id="download">Baixar arquivo</button></div></div>`;
+  bindEditor();plBindBotoes();
 }
 function artCard(a,i,nw){
   const opts=`<option value="0">Sem semana</option>`+Array.from({length:nw},(_,k)=>`<option value="${k+1}" ${+a.week===k+1?"selected":""}>Semana ${k+1}</option>`).join("");
@@ -815,6 +816,7 @@ function artCard(a,i,nw){
   return `<div class="art ${a.uploading?"uploading":""} ${a.gone?"gone":""}" data-id="${a.id}">
     <div class="imgw">${a.gone?"":`<img src="${esc(a.url||a.preview||"")}" alt="Arte ${i+1}" loading="lazy">`}<span class="num">${i+1}</span>${cs.length&&!a.gone?`<span class="badge">Carrossel · ${nc}</span>`:""}<div class="up">${a.gone?"Imagem apagada para liberar espaço":"Enviando…"}</div></div>
     <div class="body">
+      ${a.nome?`<p class="hint" style="margin:0 0 8px" title="Tarefa do ClickUp">${esc(a.nome)}</p>`:""}
       ${cardsUI}
       <label class="field"><span>Semana</span><select class="in" data-k="week">${opts}</select></label>
       <label class="field"><span>Legenda (opcional)</span><textarea class="in" data-k="caption" rows="3">${esc(a.caption||"")}</textarea></label>
@@ -1189,6 +1191,7 @@ function renderClients(){
     <div class="listhead"><div class="grow"><h1>Clientes</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.aviso?`, ${counts.aviso} em aviso prévio`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${counts.parc?` · ${pagantes} ${pagantes===1?"pagante":"pagantes"} e ${counts.parc} ${counts.parc===1?"não pagante":"não pagantes"}`:""}</p></div>
       ${S.admin?`<button class="btn ghost" id="frBtn">Respostas recebidas${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button>`:""}
+      ${can("planejamentos")?`<button class="btn ghost" id="geraPlan">Gerar planejamentos</button>`:""}
       <button class="btn primary" id="newClient">Novo cliente</button></div>
     ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}">${clOrdemSel()}<div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
@@ -1197,6 +1200,7 @@ function renderClients(){
       :list.map(c=>clLinha(c,pend(c))).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
+  {const g=$("#geraPlan");if(g)g.onclick=plGerarModal}
   const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios("clients");
   // contratos ainda não carregados: busca uma vez e redesenha com o aviso de contrato pendente
   if(S.admin&&typeof CT!=="undefined"&&!CT.docs&&!S.ctLoading){S.ctLoading=true;carregarDocs().then(()=>{if(S.view==="clients")renderClients()}).catch(e=>console.error(e)).finally(()=>{S.ctLoading=false})}
@@ -1724,6 +1728,7 @@ figcaption{white-space:pre-wrap;font-size:14px;color:#c9c9c4;margin-top:10px;lin
   <div class="tiles">${tile(+c.videos||0,"vídeos no mês",+c.videos>0)}${tile(+c.arts||0,"artes no mês",+c.arts>0)}${tile(c.traffic?"Sim":"Não","tráfego pago",c.traffic)}${tile(c.social?"Sim":"Não","social media",c.social)}</div>
   ${c.plan&&c.plan!=="Personalizado"?`<p class="plan">Plano <b>${esc(c.plan)}</b></p>`:""}
 </section>
+${!recs.length&&(+c.videos>0||c.videos_unl)?`<section class="pg"><h2>Datas de gravação</h2><p class="lead">Nesses dias nossa equipe vai até a loja captar vídeos e fotos.</p><div class="recs"><div class="rec pend"><div class="day"><b>–</b><span>${MON3[+p.month.slice(5)-1]}</span></div><div><div class="t">Datas <span class="ad">A definir</span></div><div class="n">Assim que combinarmos, as datas aparecem aqui.</div></div></div></div></section>`:""}
 ${recs.length?`<section class="pg"><h2>Datas de gravação</h2><p class="lead">Nesses dias nossa equipe vai até a loja captar vídeos e fotos.</p>
 <div class="recs">${recs.map(r=>{const d=pdate(r.date),pend=r.status==="adefinir",h=holidayOf(r.date);return `<div class="rec ${pend?"pend":""}"><div class="day"><b>${pad(d.getDate())}</b><span>${MON3[d.getMonth()]}</span></div><div><div class="t">${cap(WEEK[d.getDay()])}${r.time?`, às ${time(r.time)}`:""}${pend?` <span class="ad">A definir</span>`:""}</div>${r.note?`<div class="n">${esc(r.note)}</div>`:(pend&&h?`<div class="n">Feriado (${esc(h)}). Vamos combinar a nova data com vocês.</div>`:(pend?`<div class="n">Vamos confirmar a data com vocês.</div>`:""))}</div></div>`}).join("")}</div></section>`:""}
 ${arts.length?`<section class="pg"><h2>Artes do mês</h2><p class="lead">${arts.length} ${arts.length===1?"arte planejada":"artes planejadas"} para ${mn}, organizadas por semana.</p>${artBlocks}</section>`:""}
@@ -1838,12 +1843,13 @@ document.addEventListener("DOMContentLoaded",async()=>{
   if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261209b"></script>
-<script src="equipe.js?v=20261209b"></script>
-<script src="formularios.js?v=20261209b"></script>
-<script src="cs.js?v=20261209b"></script>
-<script src="postagens.js?v=20261209b"></script>
-<script src="inicio.js?v=20261209b"></script>
-<script src="clientes.js?v=20261209b"></script>
+<script src="contratos.js?v=20261209c"></script>
+<script src="equipe.js?v=20261209c"></script>
+<script src="formularios.js?v=20261209c"></script>
+<script src="cs.js?v=20261209c"></script>
+<script src="postagens.js?v=20261209c"></script>
+<script src="inicio.js?v=20261209c"></script>
+<script src="clientes.js?v=20261209c"></script>
+<script src="planejar.js?v=20261209c"></script>
 </body>
 </html>

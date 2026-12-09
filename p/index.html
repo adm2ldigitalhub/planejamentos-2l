@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Planejamento · 2L Digital Hub</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="2L Digital Hub">
+<meta property="og:title" content="Seu planejamento · 2L Digital Hub">
+<meta property="og:description" content="O planejamento do mês: datas de gravação e artes.">
+<meta property="og:image" content="https://core.2ldigitalhub.com/integracao/preview.png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--o:#ff6b1a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0a0a0a;color:#f3f3f1;font:15px/1.5 Poppins,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.top{position:sticky;top:0;z-index:2;background:rgba(10,10,10,.94);backdrop-filter:blur(8px);border-bottom:1px solid #222;padding:12px clamp(14px,4vw,40px) 10px;padding-top:calc(12px + env(safe-area-inset-top,0px))}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1080px;margin:0 auto}
+.brand{font-weight:800;letter-spacing:-.02em;font-size:15px}
+.brand b{color:var(--o)}
+.cli{color:#9a9a94;font-size:13px;margin-left:auto;text-align:right}
+.cli strong{display:block;color:#f3f3f1;font-size:15px}
+.meses{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;max-width:1080px;margin:10px auto 0;padding-bottom:2px}
+.meses::-webkit-scrollbar{display:none}
+.mes{flex:0 0 auto;border:1px solid #2e2e2e;background:#151515;color:#f3f3f1;border-radius:999px;padding:7px 14px;font:600 13px Poppins,system-ui,sans-serif;cursor:pointer}
+.mes small{font-weight:400;color:#8f8f89;margin-left:6px}
+.mes.on{background:var(--o);border-color:var(--o);color:#0a0a0a}
+.mes.on small{color:#0a0a0a}
+iframe{display:block;width:100%;border:0;background:#0a0a0a}
+.vazio{max-width:640px;margin:16vh auto;padding:0 24px;text-align:center}
+.vazio h1{font-size:clamp(30px,6vw,48px);letter-spacing:-.03em;margin:0 0 10px}
+.vazio p{color:#9a9a94;margin:0}
+.tag{display:inline-block;border:1px solid var(--o);color:var(--o);border-radius:999px;padding:2px 12px;font-weight:600;font-size:13px;margin-bottom:16px}
+.wa{position:fixed;right:clamp(14px,4vw,32px);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:3;display:flex;align-items:center;gap:8px;background:var(--o);color:#0a0a0a;font-weight:700;text-decoration:none;border-radius:999px;padding:12px 20px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.wa svg{width:20px;height:20px}
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli">Planejamento de<strong id="nome"></strong></div></div>
+  <nav class="meses" id="meses" aria-label="Meses"></nav>
+</header>
+<main id="main"><div class="vazio"><p>Carregando…</p></div></main>
+<a class="wa" id="wa" hidden target="_blank" rel="noopener">
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3 1 2.5c.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.2z"/></svg>
+  Pedir correções</a>
+<script src="../config.js"></script>
+<script>
+(function(){
+  var CFG=window.APP_CONFIG||{},MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  var INICIO="2027-01";   // o link mostra a partir do planejamento de janeiro de 2027
+  var $=function(s){return document.querySelector(s)};
+  var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
+  var nomeMes=function(k){var n=MESES[+k.slice(5)-1];return n.charAt(0).toUpperCase()+n.slice(1)+" "+k.slice(0,4)};
+  var soma=function(k,n){var y=+k.slice(0,4),m=+k.slice(5)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+"-"+String(m+1).padStart(2,"0")};
+  var hoje=new Date(),mesAtual=hoje.getFullYear()+"-"+String(hoje.getMonth()+1).padStart(2,"0");
+  var erro=function(t,s){$("#main").innerHTML='<div class="vazio"><h1>'+esc(t)+'</h1><p>'+esc(s||"")+'</p></div>'};
+  var token=(location.hash||"").replace(/^#\/?/,"").trim();
+  if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
+  fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/cliente_link",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})
+    .then(function(r){if(!r.ok)throw 0;return r.json()})
+    .then(function(d){
+      if(!d){erro("Link não encontrado","Fale com a 2L para receber o link certo.");return}
+      var pub={};(d.meses||[]).forEach(function(m){if(m.mes>=INICIO&&m.html)pub[m.mes]=m});
+      // de janeiro/2027 até o mês que vem (ou o último publicado); o que não está pronto aparece "a definir"
+      var fim=soma(mesAtual<INICIO?INICIO:mesAtual,mesAtual<INICIO?0:1),ks=Object.keys(pub).sort();
+      if(ks.length&&ks[ks.length-1]>fim)fim=ks[ks.length-1];
+      var lista=[];for(var k=INICIO;k<=fim;k=soma(k,1))lista.push(k);
+      $("#nome").textContent=d.nome;document.title="Planejamento · "+d.nome;$("#top").hidden=false;
+      var sel=pub[mesAtual]?mesAtual:pub[soma(mesAtual,1)]?soma(mesAtual,1):ks.length?ks[ks.length-1]:lista[0];
+      var wa=$("#wa");wa.hidden=false;
+      var mostra=function(k){sel=k;
+        $("#meses").innerHTML=lista.map(function(m){return'<button class="mes'+(m===k?" on":"")+'" data-m="'+m+'">'+esc(nomeMes(m))+(pub[m]?"":"<small>a definir</small>")+"</button>"}).join("");
+        [].forEach.call(document.querySelectorAll(".mes"),function(b){b.onclick=function(){mostra(b.dataset.m)}});
+        var on=document.querySelector(".mes.on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});
+        wa.href="https://wa.me/"+String(d.wa||"").replace(/\D/g,"")+"?text="+encodeURIComponent("Olá, Camila! Sobre o planejamento de "+nomeMes(k).toLowerCase()+" da "+d.nome+", gostaria de pedir uma correção: ");
+        if(!pub[k]){$("#main").innerHTML='<div class="vazio"><span class="tag">A definir</span><h1>'+esc(nomeMes(k).replace(/^./,function(c){return c.toUpperCase()}))+'</h1><p>O planejamento deste mês ainda está sendo preparado. Assim que ficar pronto, ele aparece aqui, neste mesmo link.</p></div>';return}
+        $("#main").innerHTML="";var f=document.createElement("iframe");f.title="Planejamento de "+nomeMes(k);
+        f.setAttribute("sandbox","allow-scripts allow-popups");f.srcdoc=pub[k].html;
+        var alto=function(){f.style.height=(window.innerHeight-$("#top").offsetHeight)+"px"};alto();window.onresize=alto;
+        $("#main").appendChild(f);
+      };
+      mostra(sel);
+    })
+    .catch(function(){erro("Não foi possível abrir","Confira a internet e tente de novo em instantes.")});
+})();
+</script>
+</body>
+</html>

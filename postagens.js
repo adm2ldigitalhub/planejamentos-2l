@@ -85,6 +85,9 @@ const PDB=(()=>{
       if(body.acao==="implantacao"){await new Promise(r=>setTimeout(r,400));const st=["em andamento","aguardando cliente","concluído"];
         window.__impl=window.__impl||S.clients.slice(0,6).map((c,i)=>({id:"imp"+i,nome:c.name,url:"#",status:st[i%3],tipo:i%3===2?"closed":"custom",tags:i===1?["pago"]:[],criado:Date.now()-i*864e5}));
         return{em:new Date().toISOString(),lista:{id:"Limp",nome:"IMPLEMENTAÇÃO"},status:st.map(n=>({nome:n})),tarefas:window.__impl}}
+      if(body.acao==="artes"){await new Promise(r=>setTimeout(r,300));const[y,m]=body.mes.split("-").map(Number);
+        return{artes:[3,9,16,24,30].map((dd,i)=>({id:"art"+i,nome:`ARTE 0${i+1} - ${["OFERTA","NOVIDADE","CARROSSEL","DICA","FIM DE MÊS"][i]}`,url:"#",status:"pronto",prazo:+new Date(y,m-1,dd,12),
+          drive:i===4?[]:i===2?["1AbCdEfGhIjKlMnOpQrStUvWxYz0"+i,"1AbCdEfGhIjKlMnOpQrStUvWxYz9"+i]:["1AbCdEfGhIjKlMnOpQrStUvWxYz0"+i]}))}}
       if(body.acao==="etiqueta"){const t=(window.__impl||[]).find(x=>x.id===body.tarefa);if(t)t.tags=body.ligar?["pago"]:[];return{ok:true}}
       if(body.acao==="apagar"){window.__cuoApagar=body;return body.confirmar?{ok:true}:{nome:"LISTA DEMO",tarefas:16}}
       if(body.acao==="criar"){await new Promise(r=>setTimeout(r,500));if(/existe/i.test(body.nome)&&!body.mesmoAssim)return{existe:{id:"Lold",nome:body.nome,url:"#"}};

@@ -127,6 +127,13 @@ Ali também dá para trocar a senha de alguém ou excluir o acesso. Cada pessoa 
 
 **Implementação (ClickUp):** o sistema lê a lista **IMPLEMENTAÇÃO** da pasta PROJETOS a cada 1 hora e liga cada tarefa ao cliente pelo nome. Se não achar, dá para escolher a tarefa no painel rápido. O status aparece no resumo. Quem não tem tarefa conta como concluída; só os clientes em iniciação sem tarefa aparecem como *Sem tarefa no ClickUp*. O administrador marca **Pago** no painel, e isso põe ou tira a etiqueta `pago` na tarefa do ClickUp.
 
+**Link do cliente (planejamento sem login):** cada cliente tem um link fixo, `core.2ldigitalhub.com/p/#código`. Ele fica no painel rápido (*Copiar link do cliente*) e no planejamento (*Copiar link*).
+- O cliente abre sem login e só vê. Ali ficam os planejamentos publicados, a partir de janeiro de 2027. Um mês ainda não publicado aparece **a definir**.
+- O botão **Pedir correções** abre o WhatsApp da social media (Camila, +55 43 9128-2063) com o mês e o cliente já escritos. Para trocar o número, use `settings.data.wa_correcoes`.
+- **Publicar no link** (no rodapé do planejamento) guarda a página pronta. Depois de publicado, cada alteração salva já atualiza o link. Clique em *Publicado ✓* para tirar o mês do link.
+- **Gerar planejamentos** (aba Clientes, para quem tem Planejamentos) abre um cliente por vez: puxar as artes, conferir as datas de gravação e **Publicar e próximo**. Cliente sem data de gravação mostra "a definir".
+- **Puxar artes do ClickUp** traz as tarefas de arte do mês da lista do cliente (pela etiqueta do mês ou pelo prazo). O nome da tarefa é o nome da arte, e a imagem é o link do Drive que fica nos comentários (o mais recente). Mais de um link vira carrossel. A semana sai do prazo da tarefa. Tarefas sem link do Drive aparecem no aviso, para corrigir no ClickUp.
+
 **Início:** primeira tela de administrador e coordenação. Números rápidos (ativos, em iniciação, em pausa, planejamentos enviados, CS da rodada), **pendências** que pedem ação (próximo passo de cada cliente em iniciação, respostas para ligar, contratos prontos para gerar ou parados há 5 dias, clientes sem contrato, retornos de CS atrasados, clientes insatisfeitos, planejamentos para enviar) e um balanço da **carga da equipe**, dos **segmentos** e da **saúde no CS**. Cada linha abre o lugar certo.
 
 ## Contratos (assinatura pelo gov.br)
