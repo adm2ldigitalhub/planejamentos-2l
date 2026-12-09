@@ -95,6 +95,26 @@ Deno.serve(async (req) => {
     const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
     if (!t) return json({ erro: "Sem acesso." }, 403);
     const body = await req.json().catch(() => ({}));
+    const perms: string[] = t.perms || [];
+    // e-mail da agenda (está no próprio endereço iCal: .../ical/<e-mail>/private-.../basic.ics). Não é segredo; o endereço é.
+    const emailDe = (u: string) => { try { return decodeURIComponent((u.match(/\/ical\/([^/]+)\//) || [])[1] || ""); } catch { return ""; } };
+    if (body?.acao === "marcar") {
+      // marca a gravação direto na agenda do filmmaker pelo script do Google da conta adm (precisa da agenda compartilhada com o adm)
+      if (!perms.includes("coordenacao") && !perms.includes("contratos")) return json({ erro: "Só administrador ou coordenação marcam gravações." }, 403);
+      const { data: f } = await sb.from("agenda_fontes").select("id,ical_url").eq("nome", String(body.filmmaker || "")).maybeSingle();
+      const agenda = emailDe(f?.ical_url || "");
+      if (!agenda) return json({ erro: "Essa agenda ainda não foi ligada." }, 400);
+      const { data: cfg } = await sb.from("esteira_config").select("data").eq("id", 1).maybeSingle();
+      const url = String(cfg?.data?.contratos_script_url || "");
+      if (!url) return json({ erro: "O script do Google da conta adm não está configurado.", semScript: true, agenda }, 400);
+      const r = await fetch(url, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ acao: "agenda_marcar", jwt, agenda, titulo: body.titulo, ini: body.ini, fim: body.fim, repetir: body.repetir, obs: body.obs, local: body.local }) });
+      let j: any; const txt = await r.text();
+      try { j = JSON.parse(txt); } catch { return json({ erro: "O script do Google não respondeu direito.", semScript: true, agenda }, 502); }
+      if (j.error) return json({ erro: j.error, semScript: /ação desconhecida|compartilhada/.test(j.error), agenda }, 400);
+      if (f) cache.delete(f.id);   // a próxima leitura já traz o evento novo
+      return json({ ok: true, ...j, agenda });
+    }
     // dias: quantos dias para frente (até 62); antes: quantos dias para trás (até 120, para saber a frequência de cada cliente)
     const dias = Math.min(62, Math.max(1, +(body?.dias || 14)));
     const antes = Math.min(120, Math.max(0, +(body?.antes || 0)));
@@ -106,8 +126,9 @@ Deno.serve(async (req) => {
     if (error) throw error;
     const pessoas = await Promise.all((fontes || []).map(async (f) => {
       if (!f.ical_url) return { nome: f.nome, cor: f.cor, ligada: false, eventos: [] };
+      const email = emailDe(f.ical_url);
       const c = cache.get(f.id);
-      if (c && !body?.force && Date.now() - c.em < 3 * 60000) return { nome: f.nome, cor: f.cor, ligada: true, eventos: c.evs, erro: c.erro };
+      if (c && !body?.force && Date.now() - c.em < 3 * 60000) return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: c.evs, erro: c.erro };
       try {
         const url = f.ical_url.replace(/^webcal:/i, "https:");
         if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(url)) throw new Error("Endereço precisa ser o iCal do Google Agenda.");
@@ -115,10 +136,10 @@ Deno.serve(async (req) => {
         if (!r.ok) throw new Error(`Google respondeu ${r.status}`);
         const evs = eventos(await r.text(), new Date(de0.getTime() - 121 * 864e5), new Date(de0.getTime() + 63 * 864e5));
         cache.set(f.id, { em: Date.now(), evs });
-        return { nome: f.nome, cor: f.cor, ligada: true, eventos: evs };
+        return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: evs };
       } catch (e) {
         cache.set(f.id, { em: Date.now(), evs: [], erro: String((e as Error).message || e) });
-        return { nome: f.nome, cor: f.cor, ligada: true, eventos: [], erro: String((e as Error).message || e) };
+        return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: [], erro: String((e as Error).message || e) };
       }
     }));
     const lim = ate.toISOString();

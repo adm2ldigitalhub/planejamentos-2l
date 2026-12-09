@@ -150,15 +150,19 @@ async function agAgenda(force){
       {nome:"João",cor:"#00b894",ligada:true,eventos:[ev(1,10,"Gravação RAPIDO MOTORS"),ev(3,8.5,"Gravação ALPHA IMÓVEIS")]},{nome:"Lucas",cor:"#f47230",ligada:false,eventos:[]}]}}
   else{const{data,error}=await store.sb.functions.invoke("agenda",{body:{dias:7}});if(error)throw error;if(data?.erro)throw new Error(data.erro);AG.ag=data}
   AG.agEm=Date.now();return AG.ag}
-function agAgendaHTML(a){
-  const ps=a.pessoas||[],evs=ps.flatMap(p=>(p.eventos||[]).map(e=>({...e,p})));
-  const dia=e=>e.dia?e.ini:isoDe(new Date(e.ini));
-  const hoje=isoDe(new Date()),dias=[...Array(7)].map((_,i)=>isoDe(new Date(Date.now()+i*864e5)));
-  const hora=e=>e.dia?"dia todo":new Date(e.ini).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-  const nomeDia=d=>{if(d===hoje)return"Hoje";if(d===dias[1])return"Amanhã";return cap(new Date(d+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".",""))};
-  const leg=`<ul class="hx-leg lin" style="margin:0 0 12px">${ps.map(p=>`<li><i style="background:${esc(p.cor)}"></i>${esc(p.nome)}<b>${(p.eventos||[]).length}</b>${!p.ligada?`<small class="hint" style="margin-left:4px">(não ligada)</small>`:p.erro?`<small class="pt-red" style="margin-left:4px" title="${esc(p.erro)}">(erro)</small>`:""}</li>`).join("")}</ul>`;
+function agAgendaHTML(a){   // Início: próximos 3 dias, quantas gravações cada um tem e o mesmo horário lado a lado
+  const ps=a.pessoas||[],dia=e=>e.dia?e.ini:isoDe(new Date(e.ini));
+  const hoje=isoDe(new Date()),dias=[...Array(3)].map((_,i)=>isoDe(new Date(Date.now()+i*864e5)));
+  const evs=ps.flatMap(p=>(p.eventos||[]).map(e=>({...e,p}))).filter(e=>dias.includes(dia(e)));
+  const hora=e=>e.dia?"Dia todo":new Date(e.ini).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  const nomeDia=d=>{const w=cap(new Date(d+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".",""));return d===hoje?"Hoje · "+w:d===dias[1]?"Amanhã · "+w:w};
+  const nome=e=>{const c=typeof gvClienteDo==="function"?gvClienteDo(e):null;return c?c.name:e.titulo};
+  const leg=`<ul class="hx-leg lin" style="margin:0 0 12px">${ps.map(p=>{const n=evs.filter(e=>e.p===p||e.p.nome===p.nome).length;
+    return`<li><i style="background:${esc(p.cor)}"></i>${esc(p.nome)}<b>${n}</b>${!p.ligada?`<small class="hint" style="margin-left:4px">(não ligada)</small>`:p.erro?`<small class="pt-red" style="margin-left:4px" title="${esc(p.erro)}">(erro)</small>`:""}</li>`}).join("")}<li class="ag-tot">${evs.length} ${evs.length===1?"gravação":"gravações"} em 3 dias</li></ul>`;
   const corpo=dias.map(d=>{const l=evs.filter(e=>dia(e)===d).sort((x,y)=>x.ini.localeCompare(y.ini));
-    return`<div class="ag-dia ${d===hoje?"hj":""} ${l.length?"":"vazio"}"><h5>${nomeDia(d)}</h5>${l.length?l.map(e=>`<div class="ag-ev" style="--c:${esc(e.p.cor)}" data-tip="${esc(e.p.nome+" · "+hora(e)+(e.local?" · "+e.local:""))}"><b>${hora(e)}</b><span>${esc(e.titulo)}</span><small>${esc(e.p.nome)}</small></div>`).join(""):`<p>livre</p>`}</div>`}).join("");
+    const hs=[...new Set(l.map(hora))];
+    return`<div class="ag-dia ${d===hoje?"hj":""} ${l.length?"":"vazio"}"><h5>${nomeDia(d)} <span>${l.length||""}</span></h5>${l.length?hs.map(h=>`<div class="ag-hr"><b>${h}</b><div>${l.filter(e=>hora(e)===h).map(e=>
+      `<span class="ag-ch" style="--c:${esc(e.p.cor)}" data-tip="${esc(e.p.nome+" · "+h+" · "+e.titulo+(e.local?" · "+e.local:""))}">${esc(nome(e))}</span>`).join("")}</div></div>`).join(""):`<p>livre</p>`}</div>`}).join("");
   const nenhuma=!ps.some(p=>p.ligada);
   return leg+(nenhuma?`<p class="hint">${S.admin?"Cole o endereço secreto iCal de cada agenda em Ajustes > Agendas de gravação.":"As agendas ainda não foram ligadas pelo administrador."}</p>`:`<div class="ag-sem">${corpo}</div>`)}
 // entra no Início de administrador e coordenação, depois dos primeiros gráficos
@@ -168,8 +172,9 @@ renderInicio=async function(){
   if(S.view!=="inicio"||!coord())return;
   const main=$("#main .hx-main");if(!main)return;
   const box=document.createElement("section");box.className="hx-card ag-card";
-  box.innerHTML=`<header><h3>Agenda de gravações</h3><span class="count">próximos 7 dias</span></header><div class="hx-skel"><i style="height:90px"></i></div>`;
+  box.innerHTML=`<header><h3>Agenda de gravações</h3><span class="count">próximos 3 dias</span>${typeof renderAgenda==="function"?`<button class="btn ghost small" data-abre-agenda>Abrir agenda</button>`:""}</header><div class="hx-skel"><i style="height:90px"></i></div>`;
   const ref=main.querySelector(":scope>.hx-duo");ref?ref.after(box):main.prepend(box);
+  box.querySelector("[data-abre-agenda]")?.addEventListener("click",()=>{window.scrollTo(0,0);renderAgenda()});
   try{const a=await agAgenda();if(!box.isConnected)return;box.querySelector(".hx-skel").outerHTML=agAgendaHTML(a)}
   catch(e){if(box.isConnected)box.querySelector(".hx-skel").outerHTML=`<p class="hint">Não foi possível ler as agendas: ${esc(e.message||e)}</p>`}
 };

@@ -133,53 +133,185 @@ document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="gra
 GL_GRUPOS.postagens.views.push("agenda");
 {const it=GL_GRUPOS.postagens.itens;GL_GRUPOS.postagens.itens=()=>{const l=it();return l.length?[...l,["agenda","Agenda",()=>renderAgenda()]]:l}}
 const gvSegunda=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+// horários de gravação (para mostrar o que está livre): Ajustes da agenda, botão "Horários" na aba
+const GV_CFG_PADRAO={horarios:"08:00, 09:00, 10:00, 11:00, 14:00, 15:00, 16:00, 17:00",duracao:60,sabado:"08:00, 09:00, 10:00, 11:00"};
+const gvCfg=()=>({...GV_CFG_PADRAO,...(S.settings?.agendaCfg||{})});
+const gvLista=t=>String(t||"").split(/[,\s]+/).map(x=>x.trim()).filter(x=>/^\d{1,2}:\d{2}$/.test(x)).map(x=>x.padStart(5,"0")).sort();
+const gvHorariosDo=d=>{const w=new Date(d+"T12:00").getDay(),k=gvCfg();return w===0?[]:w===6?gvLista(k.sabado):gvLista(k.horarios)};
+const gvMs=(d,h)=>new Date(`${d}T${h}:00`).getTime();
+// quem está livre num horário (sem evento que cruze o intervalo). Eventos de dia inteiro não bloqueiam.
+function gvLivres(a,d,h,dur,pessoas){const ini=gvMs(d,h),fim=ini+dur*60000;
+  return pessoas.filter(p=>!(p.eventos||[]).some(e=>!e.dia&&new Date(e.ini).getTime()<fim&&new Date(e.fim).getTime()>ini))}
+function gvConflito(p,ini,fim){return(p?.eventos||[]).find(e=>!e.dia&&new Date(e.ini).getTime()<fim&&new Date(e.fim).getTime()>ini)}
+
 async function renderAgenda(force){
   flushTimers();S.view="agenda";S.fichaId=null;renderTop();$("#layer").innerHTML="";
   const m=$("#main");if(!GV.ref)GV.ref=gvSegunda(new Date());
+  const pode=coord();
   m.innerHTML=`${store.demo?`<div class="banner">Modo demonstração: a agenda é de exemplo.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Agenda de gravações</h1><p class="sub" id="gvSub">Lendo as agendas…</p></div>
       <div class="seg"><button data-gm="semana" aria-pressed="${GV.modo==="semana"}">Semana</button><button data-gm="mes" aria-pressed="${GV.modo==="mes"}">Mês</button></div>
-      <button class="btn ghost" id="gvAtual">Atualizar</button></div>
-    <div id="gvCorpo"><div class="loading">Carregando…</div></div>`;
+      <button class="btn ghost" id="gvAtual">Atualizar</button>${S.admin?`<button class="btn ghost" id="gvHor">Horários</button>`:""}${pode?`<button class="btn primary" id="gvNovo">+ Marcar gravação</button>`:""}</div>
+    <div id="gvCorpo">${GV.dados&&!force?"":`<div class="gv-carga"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>`}</div>`;
   m.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>{GV.modo=b.dataset.gm;if(GV.modo==="mes"){const r=new Date(GV.ref);GV.ref=new Date(r.getFullYear(),r.getMonth(),1)}else GV.ref=gvSegunda(GV.ref.getMonth()===new Date().getMonth()?new Date():GV.ref);renderAgenda()});
   $("#gvAtual").onclick=()=>renderAgenda(true);
+  const nb=$("#gvNovo");if(nb)nb.onclick=()=>gvMarcar({});
+  const hb=$("#gvHor");if(hb)hb.onclick=gvHorariosModal;
+  if(GV.dados&&!force)gvPintar(GV.dados);   // mostra na hora o que já tem; se estiver velho, atualiza por trás
   let a;try{a=await gvCarregar(force)}catch(e){if(S.view==="agenda")$("#gvCorpo").innerHTML=`<div class="empty"><strong>Não foi possível ler a agenda</strong>${esc(e.message||e)}</div>`;return}
-  if(S.view!=="agenda")return;
-  const ps=a.pessoas||[],lig=ps.filter(p=>p.ligada);
-  $("#gvSub").textContent=lig.length?`${lig.map(p=>p.nome).join(", ")} · atualizado ${new Date(GV.em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${ps.some(p=>p.erro)?" · "+ps.filter(p=>p.erro).map(p=>p.nome+": "+p.erro).join("; "):""}`:"Nenhuma agenda ligada ainda";
-  if(!lig.length){$("#gvCorpo").innerHTML=`<div class="empty"><strong>As agendas ainda não foram ligadas</strong>${S.admin?`Em Ajustes > Agendas de gravação, cole o "Endereço secreto no formato iCal" de cada filmmaker.`:"Peça para o administrador ligar as agendas dos filmmakers."}</div>`;return}
-  const evs=gvTodos(a).filter(e=>!GV.off.has(e.p.nome));
-  const chips=`<div class="gv-chips">${lig.map(p=>`<button class="gv-chip ${GV.off.has(p.nome)?"off":""}" data-p="${esc(p.nome)}"><i style="background:${p.cor}"></i>${esc(p.nome)}</button>`).join("")}</div>`;
-  const hoje=isoDe(new Date());
-  const evBtn=(e,curto)=>{const c=gvClienteDo(e);return`<button class="gv-ev" data-ev="${esc(e.ini+"|"+e.p.nome+"|"+e.titulo)}" style="--c:${e.p.cor}"><small>${esc(gvHora(e))}${curto?"":" · "+esc(e.p.nome)}</small><b>${esc(c?c.name:e.titulo)}</b>${c&&!curto?`<span>${esc(e.titulo)}</span>`:""}</button>`};
-  let corpo="",titulo="";
+  if(S.view==="agenda")gvPintar(a);
+}
+function gvPintar(a){
+  const C=$("#gvCorpo");if(!C)return;
+  const ps=a.pessoas||[],lig=ps.filter(p=>p.ligada),pode=coord();
+  const sub=$("#gvSub");if(sub)sub.textContent=lig.length?`${lig.map(p=>p.nome).join(", ")} · atualizado às ${new Date(GV.em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${ps.some(p=>p.erro)?" · "+ps.filter(p=>p.erro).map(p=>p.nome+": "+p.erro).join("; "):""}`:"Nenhuma agenda ligada ainda";
+  if(!lig.length){C.innerHTML=`<div class="empty"><strong>As agendas ainda não foram ligadas</strong>${S.admin?`Em Ajustes > Agendas de gravação, cole o "Endereço secreto no formato iCal" de cada filmmaker.`:"Peça para o administrador ligar as agendas dos filmmakers."}</div>`;return}
+  const vis=lig.filter(p=>!GV.off.has(p.nome));
+  const todos=gvTodos(a),hoje=isoDe(new Date()),agora=Date.now(),dur=+gvCfg().duracao||60;
+  // período visível
+  let dias,titulo;
+  if(GV.modo==="semana"){dias=[...Array(7)].map((_,i)=>isoDe(new Date(GV.ref.getTime()+i*864e5+36e5)));
+    titulo=`${new Date(dias[0]+"T12:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})} a ${new Date(dias[6]+"T12:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})}`}
+  else{const r=GV.ref;titulo=cap(r.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}));const ini=gvSegunda(new Date(r.getFullYear(),r.getMonth(),1));dias=[...Array(42)].map((_,i)=>isoDe(new Date(ini.getTime()+i*864e5+36e5)))}
+  const noMes=d=>GV.modo==="semana"||+d.slice(5,7)===GV.ref.getMonth()+1;
+  const doPeriodo=todos.filter(e=>dias.includes(e.dataIso)&&noMes(e.dataIso));
+  const evs=doPeriodo.filter(e=>!GV.off.has(e.p.nome));
+  const chips=`<div class="gv-chips">${lig.map(p=>{const n=doPeriodo.filter(e=>e.p.nome===p.nome).length;return`<button class="gv-chip ${GV.off.has(p.nome)?"off":""}" data-p="${esc(p.nome)}" aria-pressed="${!GV.off.has(p.nome)}"><i style="background:${p.cor}"></i>${esc(p.nome)}<b>${n}</b></button>`}).join("")}<span class="gv-tot">${evs.length} ${evs.length===1?"gravação":"gravações"} ${GV.modo==="semana"?"na semana":"no mês"}</span></div>`;
+  const nomeEv=e=>{const c=gvClienteDo(e);return c?c.name:e.titulo};
+  // nome curto para caber lado a lado: primeira palavra; se outro cliente começa igual, primeira + última
+  const curto=e=>{const c=gvClienteDo(e),n=(c?c.name:e.titulo).trim(),w=n.split(/\s+/);if(w.length<2)return n;
+    const igual=S.clients.filter(x=>x!==c&&semAc(x.name).split(/\s+/)[0]===semAc(w[0])).length;return igual?w[0]+" "+w[w.length-1]:w[0]};
+  const chip=(e,comHora,abrev)=>`<button class="gv-ev" data-ev="${esc(e.ini+"|"+e.p.nome+"|"+e.titulo)}" style="--c:${e.p.cor}" data-tip="${esc(nomeEv(e)+" · "+e.p.nome+" · "+gvHora(e))}">${comHora?`<small>${esc(gvHora(e))}</small>`:""}<b>${esc(abrev?curto(e):nomeEv(e))}</b></button>`;
+  let corpo="";
   if(GV.modo==="semana"){
-    const dias=[...Array(7)].map((_,i)=>isoDe(new Date(GV.ref.getTime()+i*864e5+36e5)));
-    titulo=`${new Date(dias[0]+"T12:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})} a ${new Date(dias[6]+"T12:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})}`;
-    corpo=`<div class="gv-sem">${dias.map(d=>{const l=evs.filter(e=>e.dataIso===d).sort((x,y)=>x.ini.localeCompare(y.ini));
-      return`<div class="gv-dia ${d===hoje?"hoje":""} ${d<hoje?"passado":""}"><h4>${esc(cap(new Date(d+"T12:00").toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","")))} <span>${d.slice(8)}/${d.slice(5,7)}</span></h4>
-        ${l.map(e=>evBtn(e)).join("")||`<p class="gv-livre">livre</p>`}</div>`}).join("")}</div>`;
+    // linhas = horários de gravação + horários que têm evento; cada célula põe lado a lado o que começa naquele horário
+    const hEv=e=>e.dia?"dia":gvHora(e);
+    const linhas=[...new Set([...dias.flatMap(gvHorariosDo),...evs.map(hEv)])].sort((x,y)=>x==="dia"?-1:y==="dia"?1:x.localeCompare(y));
+    const cab=dias.map(d=>{const n=evs.filter(e=>e.dataIso===d).length;return`<div class="gv-gh ${d===hoje?"hoje":""}"><b>${esc(cap(new Date(d+"T12:00").toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","")))}</b> <span>${d.slice(8)}/${d.slice(5,7)}</span>${n?`<em>${n}</em>`:""}</div>`}).join("");
+    corpo=`<div class="gv-grade-wrap"><div class="gv-grade" style="--n:${dias.length}"><div class="gv-gh gv-canto"></div>${cab}
+      ${linhas.map(h=>`<div class="gv-gl">${h==="dia"?"Dia todo":h}</div>${dias.map(d=>{const l=evs.filter(e=>e.dataIso===d&&hEv(e)===h);
+        let livre="";
+        if(pode&&h!=="dia"&&gvHorariosDo(d).includes(h)&&gvMs(d,h)>agora){const lv=gvLivres(a,d,h,dur,vis);
+          if(lv.length)livre=`<button class="gv-livre-b" data-livre="${d}|${h}|${esc(lv[0].nome)}" title="Livre: ${esc(lv.map(p=>p.nome).join(", "))}. Clique para marcar.">+ <span>${lv.map(p=>`<i style="background:${p.cor}"></i>`).join("")}</span></button>`}
+        return`<div class="gv-gc ${d===hoje?"hoje":""} ${d<hoje?"passado":""}">${l.map(e=>chip(e,false,l.length>1)).join("")}${livre}</div>`}).join("")}`).join("")}
+    </div></div>
+    <p class="hint gv-leg">${pode?`<b>+</b> = horário livre (as bolinhas mostram quem está livre). Clique para marcar a gravação ali.`:"Cada cor é um filmmaker."}</p>`;
   }else{
-    const r=GV.ref,ini=gvSegunda(new Date(r.getFullYear(),r.getMonth(),1));titulo=cap(r.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}));
-    const cels=[...Array(42)].map((_,i)=>isoDe(new Date(ini.getTime()+i*864e5+36e5)));
-    corpo=`<div class="gv-mes"><div class="gv-mcab">${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map(x=>`<span>${x}</span>`).join("")}</div><div class="gv-mgrid">${cels.map(d=>{
-      const l=evs.filter(e=>e.dataIso===d).sort((x,y)=>x.ini.localeCompare(y.ini)),fora=+d.slice(5,7)!==r.getMonth()+1;
-      return`<div class="gv-mcel ${fora?"fora":""} ${d===hoje?"hoje":""}"><b>${+d.slice(8)}</b>${l.slice(0,3).map(e=>evBtn(e,true)).join("")}${l.length>3?`<button class="gv-mais" data-dia="${d}">+${l.length-3}</button>`:""}</div>`}).join("")}</div></div>`}
-  // para agendar: clientes com vídeo em iniciação (ou sem agenda) que ainda não estão na agenda
-  const fila=coord()?S.clients.filter(c=>!c.interno&&gvTemVideo(c)&&live(c)&&!gvAgendado(c)&&(stOf(c)==="onboarding"||c.gravacao?.resp)):[];
-  $("#gvCorpo").innerHTML=`<div class="gv-nav"><button class="btn ghost small" data-nav="-1" aria-label="Anterior">‹</button><button class="btn ghost small" data-nav="0">Hoje</button><button class="btn ghost small" data-nav="1" aria-label="Próximo">›</button><h3>${esc(titulo)}</h3>${chips}</div>
+    corpo=`<div class="gv-mes"><div class="gv-mcab">${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map(x=>`<span>${x}</span>`).join("")}</div><div class="gv-mgrid">${dias.map(d=>{
+      const l=evs.filter(e=>e.dataIso===d).sort((x,y)=>x.ini.localeCompare(y.ini)),fora=!noMes(d);
+      return`<div class="gv-mcel ${fora?"fora":""} ${d===hoje?"hoje":""}"><b>${+d.slice(8)}${l.length&&!fora?`<em>${l.length}</em>`:""}</b>${fora?"":l.slice(0,3).map(e=>chip(e,true)).join("")}${!fora&&l.length>3?`<button class="gv-mais" data-dia="${d}">+${l.length-3} (ver semana)</button>`:""}</div>`}).join("")}</div></div>`}
+  const fila=pode?S.clients.filter(c=>!c.interno&&gvTemVideo(c)&&live(c)&&!gvAgendado(c)&&(stOf(c)==="onboarding"||c.gravacao?.resp)):[];
+  C.innerHTML=`<div class="gv-nav"><button class="btn ghost small" data-nav="-1" aria-label="Anterior">‹</button><button class="btn ghost small" data-nav="0">Hoje</button><button class="btn ghost small" data-nav="1" aria-label="Próximo">›</button><h3>${esc(titulo)}</h3>${chips}</div>
     ${corpo}
     ${fila.length?`<section class="hx-card" style="margin-top:16px"><header><h3>Para agendar</h3><span class="count">${fila.length}</span></header><div class="gv-fila">${fila.map(c=>{const g=gvDe(c);
-      return`<button class="gv-fi" data-c="${c.id}"><b>${esc(c.name)}</b><small>${esc([g.resp==="jhow"?"Jhow agenda":g.resp==="guilherme"?"Guilherme agenda na reunião":"quem agenda: a definir",gvCombinadoTxt(g)||g.prefere||""].filter(Boolean).join(" · "))}</small></button>`}).join("")}</div></section>`:""}`;
-  const C=$("#gvCorpo");
+      return`<div class="gv-fi"><b>${esc(c.name)}</b><small>${esc([g.resp==="guilherme"?"Guilherme agenda na reunião":"Jhow agenda",gvCombinadoTxt(g)||g.prefere||""].filter(Boolean).join(" · "))}</small>
+        <div class="gv-fi-b"><button class="btn primary small" data-marcar="${c.id}">Marcar</button><button class="btn ghost small" data-comb="${c.id}">Combinado</button></div></div>`}).join("")}</div></section>`:""}`;
   C.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{const n=+b.dataset.nav;
     if(!n)GV.ref=GV.modo==="mes"?new Date(new Date().getFullYear(),new Date().getMonth(),1):gvSegunda(new Date());
-    else if(GV.modo==="mes")GV.ref=new Date(GV.ref.getFullYear(),GV.ref.getMonth()+n,1);else GV.ref=new Date(GV.ref.getTime()+n*7*864e5);renderAgenda()});
-  C.querySelectorAll(".gv-chip").forEach(b=>b.onclick=()=>{const n=b.dataset.p;GV.off.has(n)?GV.off.delete(n):GV.off.add(n);if(GV.off.size>=lig.length)GV.off.clear();renderAgenda()});
+    else if(GV.modo==="mes")GV.ref=new Date(GV.ref.getFullYear(),GV.ref.getMonth()+n,1);else GV.ref=new Date(GV.ref.getTime()+n*7*864e5);gvPintar(a);window.scrollTo({top:0})});
+  C.querySelectorAll(".gv-chip").forEach(b=>b.onclick=()=>{const n=b.dataset.p;
+    // primeiro clique: só esse filmmaker; clicar de novo nele: todos
+    if(!GV.off.size)lig.forEach(p=>{if(p.nome!==n)GV.off.add(p.nome)});else if(GV.off.has(n))GV.off.delete(n);else GV.off.add(n);
+    if(GV.off.size>=lig.length)GV.off.clear();gvPintar(a)});
   C.querySelectorAll(".gv-ev").forEach(b=>b.onclick=()=>{const e=evs.find(x=>x.ini+"|"+x.p.nome+"|"+x.titulo===b.dataset.ev);if(e)gvEvModal(e)});
   C.querySelectorAll(".gv-mais").forEach(b=>b.onclick=()=>{GV.modo="semana";GV.ref=gvSegunda(new Date(b.dataset.dia+"T12:00"));renderAgenda()});
-  C.querySelectorAll(".gv-fi").forEach(b=>b.onclick=()=>{const c=S.clients.find(x=>x.id===b.dataset.c);if(c)gvModal(c,()=>renderAgenda())});
+  C.querySelectorAll("[data-livre]").forEach(b=>b.onclick=()=>{const[d,h,f]=b.dataset.livre.split("|");gvMarcar({data:d,hora:h,filmmaker:f})});
+  C.querySelectorAll("[data-marcar]").forEach(b=>b.onclick=()=>gvMarcar({cliente:b.dataset.marcar}));
+  C.querySelectorAll("[data-comb]").forEach(b=>b.onclick=()=>{const c=S.clients.find(x=>x.id===b.dataset.comb);if(c)gvModal(c,()=>gvPintar(GV.dados))});
 }
+
+/* ---------- marcar gravação (vai direto para o Google Agenda do filmmaker) ---------- */
+function gvOcorrencias(d,rep,vezes){const out=[d];if(!rep)return out;
+  for(let i=1;i<vezes;i++){const x=new Date(d+"T12:00");if(rep==="mes")x.setMonth(x.getMonth()+i);else x.setDate(x.getDate()+i*(+rep));out.push(isoDe(x))}return out}
+function gvLinkGoogle(o){   // plano B: abre o Google Agenda já preenchido, com o filmmaker convidado
+  const f=x=>new Date(x).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
+  const rr=o.rep?`RRULE:FREQ=${o.rep==="mes"?"MONTHLY":"WEEKLY"}${o.rep==="mes"?"":`;INTERVAL=${Math.round(o.rep/7)}`};COUNT=${o.vezes}`:"";
+  const u=new URLSearchParams({action:"TEMPLATE",text:o.titulo,dates:`${f(o.ini)}/${f(o.fim)}`,details:(o.obs||"")+"\n\nMarcado pelo 2L Core",location:o.local||"",ctz:"America/Sao_Paulo"});
+  if(o.email)u.set("add",o.email);if(rr)u.set("recur",rr);return"https://calendar.google.com/calendar/render?"+u}
+function gvMarcar(pre){
+  const a=GV.dados||{pessoas:[]},lig=(a.pessoas||[]).filter(p=>p.ligada);
+  const cs=S.clients.filter(c=>!c.interno&&(live(c)||c.id===pre.cliente)).sort((x,y)=>(gvTemVideo(y)-gvTemVideo(x))||x.name.localeCompare(y.name,"pt-BR"));
+  const c0=S.clients.find(x=>x.id===pre.cliente),g0=c0?gvDe(c0):{};
+  const k=gvCfg(),hoje=isoDe(new Date());
+  const d0=pre.data||hoje,h0=pre.hora||g0.hora||gvLista(k.horarios)[0]||"09:00",f0=pre.filmmaker||g0.filmmaker||lig[0]?.nome||"";
+  const rep0=g0.freq==="semanal"?"7":g0.freq==="quinzenal"?"14":g0.freq==="mensal"?"mes":"";
+  const opt=(arr,v)=>arr.map(([kk,t])=>`<option value="${esc(kk)}" ${String(v)===String(kk)?"selected":""}>${esc(t)}</option>`).join("");
+  const w=modal(`<h2>Marcar gravação</h2>
+    <p class="sub" style="margin:-8px 0 14px">Vai direto para o Google Agenda do filmmaker. O título do evento é o nome do cliente.</p>
+    <div class="grid2">
+      <label class="field wide"><span>Cliente</span><select class="in" id="mkC"><option value="">Escolha o cliente</option>${cs.map(c=>`<option value="${c.id}" ${c.id===pre.cliente?"selected":""}>${esc(c.name)}${gvTemVideo(c)?"":" (sem vídeo no pacote)"}</option>`).join("")}<option value="_outro">Outro (escrever o título)</option></select></label>
+      <label class="field wide" id="mkTw" hidden><span>Título do evento</span><input class="in" id="mkT" placeholder="Ex.: Reunião, Gravação institucional"></label>
+      <label class="field"><span>Filmmaker</span><select class="in" id="mkF">${opt(lig.map(p=>[p.nome,p.nome]),f0)}</select></label>
+      <label class="field"><span>Duração</span><select class="in" id="mkD">${opt([[30,"30 min"],[60,"1 hora"],[90,"1h30"],[120,"2 horas"],[180,"3 horas"],[240,"4 horas"]],k.duracao||60)}</select></label>
+      <label class="field"><span>Dia</span><input class="in" id="mkDia" type="date" value="${d0}" min="${hoje}"></label>
+      <label class="field"><span>Horário</span><input class="in" id="mkH" type="time" value="${h0}"></label>
+      <label class="field"><span>Repetir</span><select class="in" id="mkR">${opt([["","Não repete"],["7","Toda semana"],["14","A cada 15 dias"],["mes","Todo mês"]],rep0)}</select></label>
+      <label class="field" id="mkVw"><span>Quantas vezes</span><input class="in" id="mkV" type="number" min="2" max="52" value="6"></label>
+      <label class="field wide"><span>Local</span><input class="in" id="mkL" placeholder="Endereço da gravação"></label>
+      <label class="field wide"><span>Observação (vai na descrição do evento)</span><textarea class="in" id="mkO" rows="2"></textarea></label>
+    </div>
+    <div id="mkConf" class="gv-conf"></div>
+    <div class="foot"><button class="btn ghost" id="mkX">Cancelar</button><button class="btn primary" id="mkOk">Marcar na agenda</button></div>`);
+  const $w=s=>w.querySelector(s);
+  const local=c=>{const p=S.priv[c?.id]||{};return[p["endereço"],p.cidade&&p.estado?`${p.cidade} - ${p.estado}`:p.cidade].filter(Boolean).join(", ")};
+  const cli=()=>S.clients.find(x=>x.id===$w("#mkC").value);
+  const prefill=()=>{const c=cli();$w("#mkTw").hidden=$w("#mkC").value!=="_outro";if(!c)return;const g=gvDe(c);
+    if(!$w("#mkL").value)$w("#mkL").value=local(c);if(!$w("#mkO").value&&g.obs)$w("#mkO").value=g.obs;
+    if(!pre.filmmaker&&g.filmmaker&&lig.some(p=>p.nome===g.filmmaker))$w("#mkF").value=g.filmmaker;
+    if(!pre.hora&&g.hora)$w("#mkH").value=g.hora;
+    const r=g.freq==="semanal"?"7":g.freq==="quinzenal"?"14":g.freq==="mensal"?"mes":"";if(r&&!$w("#mkR").dataset.mexeu)$w("#mkR").value=r};
+  // confere cada data: o filmmaker está livre? (e quem mais está livre, se não estiver)
+  const conferir=()=>{$w("#mkVw").hidden=!$w("#mkR").value;
+    const f=lig.find(p=>p.nome===$w("#mkF").value),d=$w("#mkDia").value,h=$w("#mkH").value,dur=+$w("#mkD").value||60;
+    if(!f||!d||!h){$w("#mkConf").innerHTML="";return}
+    const ocs=gvOcorrencias(d,$w("#mkR").value,Math.max(2,Math.min(52,+$w("#mkV").value||6)));
+    const linhas=ocs.map(o=>{const ini=gvMs(o,h),fim=ini+dur*60000,x=gvConflito(f,ini,fim),dom=new Date(o+"T12:00").getDay()===0;
+      const outros=x?lig.filter(p=>p!==f&&!gvConflito(p,ini,fim)).map(p=>p.nome):[];
+      const alem=o>isoDe(new Date(Date.now()+62*864e5));
+      return`<li class="${x?"ocupado":"livre"}"><b>${esc(cap(new Date(o+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".","")))}</b> ${h}
+        ${x?`<span>ocupado: ${esc(gvClienteDo(x)?.name||x.titulo)} (${gvHora(x)})${outros.length?` · livre: ${esc(outros.join(", "))}`:""}</span>`:`<span>${alem?"livre até onde a agenda mostra":"livre"}${dom?" · é domingo":""}</span>`}</li>`});
+    const nOc=ocs.filter(o=>{const ini=gvMs(o,h);return gvConflito(f,ini,ini+dur*60000)}).length;
+    $w("#mkConf").innerHTML=`<h4>${esc(f.nome)} ${nOc?`· <span class="pt-red">${nOc} ${nOc===1?"data ocupada":"datas ocupadas"}</span>`:"· tudo livre"}</h4><ul>${linhas.join("")}</ul>`};
+  ["#mkC","#mkF","#mkDia","#mkH","#mkD","#mkR","#mkV"].forEach(s=>$w(s).addEventListener("input",()=>{if(s==="#mkC")prefill();if(s==="#mkR")$w("#mkR").dataset.mexeu="1";conferir()}));
+  prefill();conferir();
+  $w("#mkX").onclick=()=>w.remove();
+  $w("#mkOk").onclick=async()=>{
+    const c=cli(),outro=$w("#mkC").value==="_outro",titulo=outro?$w("#mkT").value.trim():c?.name;
+    if(!titulo)return toast(outro?"Escreva o título do evento.":"Escolha o cliente.");
+    const f=lig.find(p=>p.nome===$w("#mkF").value),d=$w("#mkDia").value,h=$w("#mkH").value,dur=+$w("#mkD").value||60;
+    if(!f||!d||!h)return toast("Escolha filmmaker, dia e horário.");
+    const rep=$w("#mkR").value,vezes=rep?Math.max(2,Math.min(52,+$w("#mkV").value||6)):1;
+    const ini=new Date(`${d}T${h}:00`),fim=new Date(ini.getTime()+dur*60000);
+    const ocup=gvOcorrencias(d,rep,vezes).filter(o=>{const i=gvMs(o,h);return gvConflito(f,i,i+dur*60000)}).length;
+    if(ocup&&!confirm(`${f.nome} já tem compromisso em ${ocup} ${ocup===1?"dessas datas":"dessas datas"}. Marcar assim mesmo?`))return;
+    const o={filmmaker:f.nome,titulo,ini:ini.toISOString(),fim:fim.toISOString(),repetir:rep?{cada:rep==="mes"?"mes":+rep,vezes}:null,obs:$w("#mkO").value.trim(),local:$w("#mkL").value.trim()};
+    const bt=$w("#mkOk");bt.disabled=true;bt.textContent="Marcando…";
+    try{
+      if(store.demo){for(const x of gvOcorrencias(d,rep,vezes)){const i=new Date(`${x}T${h}:00`);f.eventos.push({ini:i.toISOString(),fim:new Date(i.getTime()+dur*60000).toISOString(),dia:false,titulo,local:o.local})}}
+      else{const{data,error}=await store.sb.functions.invoke("agenda",{body:{acao:"marcar",...o}});
+        let j=data;if(error){try{j=await error.context.json()}catch(_){j={erro:error.message}}}
+        if(!j?.ok){const e=new Error(j?.erro||"Não foi possível marcar.");e.semScript=j?.semScript;e.email=j?.agenda||f.email;throw e}}
+      if(c&&!outro){const g={...(c.gravacao||{}),filmmaker:f.nome,agendado:true,agendadoEm:isoDe(new Date())};
+        if(rep){g.tipo="fixa";g.freq=rep==="7"?"semanal":rep==="14"?"quinzenal":"mensal";g.dia=String(ini.getDay());g.hora=h}c.gravacao=g;saveClientSoon(c)}
+      w.remove();toast(`Gravação marcada na agenda de ${f.nome}${vezes>1?` (${vezes} vezes)`:""}.`);
+      if(!store.demo){try{await gvCarregar(true)}catch(_){}}
+      if(S.view==="agenda")gvPintar(GV.dados);else if(S.view==="ficha"&&c&&S.fichaId===c.id)renderFicha();
+    }catch(e){bt.disabled=false;bt.textContent="Marcar na agenda";
+      const link=gvLinkGoogle({...o,ini:o.ini,fim:o.fim,rep,vezes,email:e.email||f.email});
+      $w("#mkConf").insertAdjacentHTML("afterbegin",`<div class="gv-erro"><b>Não foi direto para a agenda:</b> ${esc(e.message)}
+        ${e.semScript?`<br>Falta compartilhar a agenda de ${esc(f.nome)} com a conta adm ("Fazer alterações nos eventos") e atualizar o script do Google. Enquanto isso:`:"<br>Dá para marcar pelo Google:"}
+        <a class="btn ghost small" href="${esc(link)}" target="_blank" rel="noopener" style="margin-top:6px">Abrir no Google Agenda já preenchido</a></div>`)}
+  };
+}
+function gvHorariosModal(){const k=gvCfg();
+  const w=modal(`<h2>Horários de gravação</h2><p class="sub" style="margin:-8px 0 14px">São os horários que aparecem como livres na agenda (quando o filmmaker não tem nada marcado).</p>
+    <label class="field"><span>Segunda a sexta</span><input class="in" id="hrS" value="${esc(k.horarios)}"></label>
+    <label class="field"><span>Sábado (vazio = não grava)</span><input class="in" id="hrB" value="${esc(k.sabado)}"></label>
+    <label class="field"><span>Duração padrão (minutos)</span><input class="in" id="hrD" type="number" min="30" step="30" value="${+k.duracao||60}"></label>
+    <div class="foot"><button class="btn ghost" id="hrX">Cancelar</button><button class="btn primary" id="hrOk">Salvar</button></div>`);
+  $("#hrX",w).onclick=()=>w.remove();
+  $("#hrOk",w).onclick=async()=>{const n={horarios:gvLista($("#hrS",w).value).join(", "),sabado:gvLista($("#hrB",w).value).join(", "),duracao:+$("#hrD",w).value||60};
+    try{const s={...S.settings,agendaCfg:n};await store.saveSettings(s);S.settings=s;w.remove();toast("Horários salvos.");if(S.view==="agenda"&&GV.dados)gvPintar(GV.dados)}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}}}
 function gvEvModal(e){const c=gvClienteDo(e),g=c?gvDe(c):{};
   const w=modal(`<h2>${esc(e.titulo)}</h2>
     <p class="sub" style="margin:-8px 0 12px"><i class="gv-dot" style="background:${e.p.cor}"></i>${esc(e.p.nome)} · ${esc(cap(new Date(e.dataIso+"T12:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})))} · ${esc(gvHora(e))}${e.dia?"":" às "+new Date(e.fim).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</p>
@@ -191,3 +323,20 @@ function gvEvModal(e){const c=gvClienteDo(e),g=c?gvDe(c):{};
 // a agenda do Início usa os mesmos dados (um carregamento só)
 if(typeof agAgenda==="function"){agAgenda=async function(force){const a=await gvCarregar(force);const hoje=isoDe(new Date());
   return{...a,pessoas:(a.pessoas||[]).map(p=>({...p,eventos:(p.eventos||[]).filter(e=>(e.dia?e.ini:isoDe(new Date(e.ini)))>=hoje)}))}}}
+
+/* ---------- resposta na hora ao trocar de tela ----------
+   Clicou numa aba: aparece na hora uma barrinha no topo e a tela atual esmaece com "carregando" até a nova chegar. */
+(function(){
+  const bar=document.createElement("div");bar.id="glBarra";document.body.appendChild(bar);
+  const av=document.createElement("div");av.id="glAviso";av.textContent="Carregando…";document.body.appendChild(av);let n=0;
+  const liga=on=>{n=Math.max(0,n+(on?1:-1));bar.classList.toggle("on",n>0)};
+  ["renderInicio","renderPostagens","renderEquipe","renderContratos","renderCS","renderAgenda","renderMapa","renderEsteira","renderFormularios"].forEach(nome=>{
+    const f=window[nome];if(typeof f!=="function")return;
+    window[nome]=function(...args){const m=$("#main"),antes=m&&m.innerHTML.length;liga(true);
+      const t=setTimeout(()=>{if(m&&m.innerHTML.length===antes){m.classList.add("gl-espera");av.classList.add("on")}},60);
+      const fim=()=>{clearTimeout(t);m&&m.classList.remove("gl-espera");av.classList.remove("on");liga(false)};
+      let r;try{r=f.apply(this,args)}catch(e){fim();throw e}
+      if(r&&typeof r.then==="function")r.then(fim,fim);else fim();return r}});
+})();
+// a agenda já vem carregada quando a pessoa abrir (lê por trás logo depois de entrar)
+{const la=loadAll;loadAll=async function(...x){const r=await la.apply(this,x);setTimeout(()=>{if(S.loaded&&(S.perms||[]).length)gvCarregar().catch(()=>{})},1200);return r}}
