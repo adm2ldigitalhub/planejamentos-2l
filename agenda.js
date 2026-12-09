@@ -11,7 +11,8 @@ const GV={dados:null,em:0,off:new Set(),modo:"semana",ref:null,carregando:null};
 const GV_FREQ={semanal:"Toda semana",quinzenal:"A cada 15 dias",mensal:"Uma vez por mês",esporadico:"Esporádico (sem data fixa)"};
 const GV_DIAS=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
 const gvTemVideo=c=>(+c.videos||0)>0||!!c.videos_unl;
-const gvDe=c=>c.gravacao||{};
+// quem coloca na agenda: o Jhow, a não ser que esteja marcado Guilherme (quando ele resolve na reunião de onboarding)
+const gvDe=c=>({resp:"jhow",...(c.gravacao||{})});
 // já tem gravação marcada daqui para frente na agenda (conta como agendado mesmo sem marcar na ficha)
 const gvNaAgenda=c=>{if(!GV.dados)return false;const h=isoDe(new Date());return gvDoCliente(c,GV.dados).some(e=>e.dataIso>=h)};
 const gvAgendado=c=>!!gvDe(c).agendado||gvNaAgenda(c);
@@ -76,7 +77,7 @@ function gvModal(c,depois){
   const w=modal(`<h2>Gravação · ${esc(c.name)}</h2>
     <p class="sub" style="margin:-8px 0 14px">O combinado com o cliente. O que já está no Google Agenda aparece sozinho na ficha.</p>
     <div class="grid2">
-      <label class="field"><span>Quem coloca na agenda</span><select class="in" data-g="resp">${opt([["","—"],["guilherme","Guilherme (na reunião de onboarding)"],["jhow","Jhow"]],g.resp)}</select></label>
+      <label class="field"><span>Quem coloca na agenda</span><select class="in" data-g="resp">${opt([["jhow","Jhow"],["guilherme","Guilherme (na reunião de onboarding)"]],g.resp)}</select></label>
       <label class="field"><span>Filmmaker</span><select class="in" data-g="filmmaker">${opt([["","—"],...fm.map(x=>[x,x])],g.filmmaker)}</select></label>
       <label class="field"><span>Tipo</span><select class="in" data-g="tipo">${opt([["","—"],["fixa","Data fixa"],["esporadica","Sem data fixa (esporádico)"]],g.tipo)}</select></label>
       <label class="field"><span>Frequência</span><select class="in" data-g="freq">${opt([["","—"],...Object.entries(GV_FREQ)],g.freq)}</select></label>
@@ -165,7 +166,7 @@ async function renderAgenda(force){
       const l=evs.filter(e=>e.dataIso===d).sort((x,y)=>x.ini.localeCompare(y.ini)),fora=+d.slice(5,7)!==r.getMonth()+1;
       return`<div class="gv-mcel ${fora?"fora":""} ${d===hoje?"hoje":""}"><b>${+d.slice(8)}</b>${l.slice(0,3).map(e=>evBtn(e,true)).join("")}${l.length>3?`<button class="gv-mais" data-dia="${d}">+${l.length-3}</button>`:""}</div>`}).join("")}</div></div>`}
   // para agendar: clientes com vídeo em iniciação (ou sem agenda) que ainda não estão na agenda
-  const fila=coord()?S.clients.filter(c=>!c.interno&&gvTemVideo(c)&&live(c)&&!gvAgendado(c)&&(stOf(c)==="onboarding"||gvDe(c).resp)):[];
+  const fila=coord()?S.clients.filter(c=>!c.interno&&gvTemVideo(c)&&live(c)&&!gvAgendado(c)&&(stOf(c)==="onboarding"||c.gravacao?.resp)):[];
   $("#gvCorpo").innerHTML=`<div class="gv-nav"><button class="btn ghost small" data-nav="-1" aria-label="Anterior">‹</button><button class="btn ghost small" data-nav="0">Hoje</button><button class="btn ghost small" data-nav="1" aria-label="Próximo">›</button><h3>${esc(titulo)}</h3>${chips}</div>
     ${corpo}
     ${fila.length?`<section class="hx-card" style="margin-top:16px"><header><h3>Para agendar</h3><span class="count">${fila.length}</span></header><div class="gv-fila">${fila.map(c=>{const g=gvDe(c);
