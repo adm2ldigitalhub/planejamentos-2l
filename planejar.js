@@ -72,10 +72,12 @@ function plGerarModal(){
   const cs=plElegiveis();
   const st=c=>{const p=S.plans[c.id];return p&&p.pub_em?"publicado":p&&((p.arts||[]).length||(p.recordings||[]).length)?"começado":"a fazer"};
   const w=modal(`<h2>Gerar planejamentos</h2>
-    <p class="hint" style="margin-top:-6px">Planejamento de <b>${monthName(S.month)} de ${S.month.split("-")[0]}</b> (troque o mês no topo da aba Planejamentos). Abre um cliente por vez: puxe as artes do ClickUp, confira as datas de gravação e publique no link.</p>
+    <label class="field" style="margin-top:-4px"><span>Mês do planejamento</span><select class="in" id="gMes">${[-1,0,1,2].map(n=>shiftMonth(nextMonthKey(),n)).map(k=>`<option value="${k}" ${k===S.month?"selected":""}>${cap(monthName(k))} de ${k.split("-")[0]}</option>`).join("")}</select></label>
+    <p class="hint">Abre um cliente por vez: puxe as artes do ClickUp, confira as datas de gravação e publique no link.</p>
     <div class="form" style="max-height:52vh;overflow:auto">${cs.map(c=>`<label class="sent" style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" value="${c.id}" ${st(c)!=="publicado"?"checked":""}><span style="flex:1">${esc(c.name)}</span><span class="hint">${st(c)}</span></label>`).join("")||`<p class="hint">Nenhum cliente ativo com entregáveis.</p>`}</div>
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="gX">Cancelar</button><button class="btn primary" id="gGo">Começar</button></div>`);
   $("#gX",w).onclick=()=>w.remove();
+  $("#gMes",w).onchange=async e=>{flushTimers();S.month=e.target.value;try{S.plans=await store.listPlans(S.month)}catch(_){toast("Não foi possível carregar este mês.")}w.remove();plGerarModal()};
   $("#gGo",w).onclick=()=>{const ids=[...w.querySelectorAll("input:checked")].map(i=>i.value);if(!ids.length){toast("Marque pelo menos um cliente.");return}
     w.remove();S.gera={ids,i:0};plAbrirAtual()};
 }
@@ -111,3 +113,6 @@ function plBindBotoes(){
   const a=$("#plArtes");if(a)a.onclick=()=>plPuxarArtes(a);
   plBindBarra();
 }
+
+// a aba Planejamentos saiu: a lista de planejamentos agora é a aba Clientes (botão Gerar planejamentos)
+renderList=function(){S.view="clients";S.clientId=null;S.draft=null;renderClients()};

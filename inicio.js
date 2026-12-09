@@ -116,7 +116,7 @@ async function renderInicio(){
   // 4) planejamentos do mês
   let planTxt="";
   if(can("planejamentos")){const ok=vivos.filter(c=>S.plans[c.id]?.sent).length,falta=vivos.length-ok;planTxt=`${ok}/${vivos.length}`;
-    if(falta)pend.push({g:"Planejamentos",t:`${falta} planejamento${falta>1?"s":""} de ${monthName(S.month)} para enviar`,sub:`${ok} de ${vivos.length} já enviados`,go:()=>{S.view="list";renderList()}})}
+    if(falta)pend.push({g:"Planejamentos",t:`${falta} planejamento${falta>1?"s":""} de ${monthName(S.month)} para enviar`,sub:`${ok} de ${vivos.length} já enviados`,go:()=>{renderClients();if(can("planejamentos"))plGerarModal()}})}
 
   // balanço: carga da equipe (pela equipe salva em cada cliente)
   let carga="";
@@ -159,6 +159,6 @@ async function renderInicio(){
     </div>`;
   m.querySelectorAll(".ini-item").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);pend[+b.dataset.i].go()});
   m.querySelectorAll(".ini-kpi").forEach(b=>b.onclick=()=>{const k=b.dataset.k;
-    if(k==="plan"){S.view="list";renderList()}else if(k==="cs")renderCS();else{S.cfilter=k;renderClients()}});
+    if(k==="plan"){renderClients();if(can("planejamentos"))plGerarModal()}else if(k==="cs")renderCS();else{S.cfilter=k;renderClients()}});
   const nv=$("#iniNovo");if(nv)nv.onclick=()=>clientModal();
 }

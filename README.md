@@ -97,7 +97,7 @@ A aba **Clientes** substitui o controle no ClickUp. Cada cliente tem uma ficha c
 - **Valores e condições** (só administrador) e **Dados da empresa** (administrador e coordenação) ficam fechados, com o que falta no título; clique para abrir. A coordenação vê e corrige só os dados da empresa (razão social, CNPJ, endereço, representante, financeiro), nunca os valores. Isso é bloqueado no próprio banco (funções `empresa_listar` e `empresa_salvar`), não só escondido na tela.
 
 **Acessos:** o administrador (`adm@2ldigitalhub.com`) gerencia tudo em **Ajustes > Gerenciar acessos**: cria o login de cada pessoa com nome, e-mail e senha, e marca o que ela pode usar.
-- **Planejamentos**: monta e envia o planejamento do mês, cadastra cliente e pacote.
+- **Planejamentos**: monta e publica o planejamento do mês (a aba Planejamentos saiu; tudo fica em **Clientes > Gerar planejamentos**). Quem tem essa permissão também vê a aba Clientes, sem valores.
 - **Clientes**: aba Clientes, sem valores.
 - **Valores e contratos**: valores, dados do contrato e formulário do cliente.
 - **Coordenação**: página Início, próximos passos, dados da empresa e ClickUp e equipe de cada cliente (sem valores). Marque junto com **Clientes**.
