@@ -220,7 +220,7 @@ GL_GRUPOS.clientes.views.push("mapa");
 {const it=GL_GRUPOS.clientes.itens;GL_GRUPOS.clientes.itens=()=>[...it(),...(coord()?[["mapa","Mapa",()=>renderMapa()]]:[])]}
 
 /* ---------- intro na entrada: logo da 2L, "Bom dia, fulano" e o sistema aparece ----------
-   Aparece quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
+   Aparece quando abre o Core numa aba nova (não ao atualizar a página), quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
 const agHomeOrig=home;
 const agPeriodo=()=>{const h=new Date().getHours();return h<12?"manha":h<18?"tarde":"noite"};
 const agChaveIntro=()=>"intro:"+((typeof glEmail==="function"&&glEmail())||"demo");
@@ -229,7 +229,9 @@ setInterval(()=>{if(!document.hidden&&S.loaded)try{const k=agChaveIntro(),o=JSON
 home=function(){
   const chave=agChaveIntro();let o={};try{o=JSON.parse(localStorage.getItem(chave)||"{}")}catch(e){}
   const longe=!o.visto||Date.now()-o.visto>2*36e5,mudou=o.periodo!==agPeriodo()||o.dia!==new Date().toDateString();
-  if(!(longe||mudou)||!(S.perms||[]).length||document.querySelector(".ag-intro")){try{localStorage.setItem(chave,JSON.stringify({...o,visto:Date.now()}))}catch(e){}agHomeOrig();return}
+  // aba nova (fechou e abriu de novo): sessionStorage começa vazio; atualizar a página (F5) mantém, então não repete a intro
+  let abaNova=false;try{abaNova=!sessionStorage.getItem("intro-aba");if((S.perms||[]).length)sessionStorage.setItem("intro-aba","1")}catch(e){}
+  if(!(longe||mudou||abaNova)||!(S.perms||[]).length||document.querySelector(".ag-intro")){try{localStorage.setItem(chave,JSON.stringify({...o,visto:Date.now()}))}catch(e){}agHomeOrig();return}
   try{localStorage.setItem(chave,JSON.stringify({visto:Date.now(),periodo:agPeriodo(),dia:new Date().toDateString()}))}catch(e){}
   const red=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ov=document.createElement("div");ov.className="ag-intro"+(red?" red":"");
