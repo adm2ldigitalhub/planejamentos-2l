@@ -46,7 +46,7 @@ new MutationObserver(ms=>{for(const m of ms){const b=m.target;if(b.classList&&b.
 /* ---------- Clientes | CS e Postagens | Esteira ficam juntas ---------- */
 const GL_GRUPOS={
   clientes:{views:["clients","cs"],itens:()=>[["clients","Clientes",()=>renderClients()],...(can("cs")?[["cs","CS",()=>renderCS()]]:[])]},
-  postagens:{views:["postagens","esteira"],itens:()=>[["postagens","Postagens",()=>renderPostagens()],...(can("esteira")?[["esteira","Esteira",()=>renderEsteira()]]:[])]},
+  postagens:{views:["postagens","esteira"],itens:()=>[["postagens","Postagens",()=>renderPostagens()],...(can("esteira")?[["esteira","Templates",()=>renderEsteira()]]:[])]},
 };
 const glGrupoDe=v=>Object.entries(GL_GRUPOS).find(([,g])=>g.views.includes(v))?.[0];
 function glSubAbas(){

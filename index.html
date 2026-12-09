@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261210j"></script>
+<script src="config.js?v=20261210k"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -384,12 +384,12 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:560px){.brand span{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="glass.css?v=20261210j">
+<link rel="stylesheet" href="glass.css?v=20261210k">
 </head>
 <body>
 <header class="top"><div class="top-in">
   <div class="brand"><img id="logo" alt="2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
-  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="postagens">Postagens</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
+  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="postagens">Esteira</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
   <div class="month hidden" id="monthBox" aria-label="Mês do planejamento">
     <button id="mPrev" aria-label="Mês anterior">‹</button><strong id="mLabel"></strong><button id="mNext" aria-label="Próximo mês">›</button>
   </div>
@@ -1900,16 +1900,16 @@ document.addEventListener("DOMContentLoaded",async()=>{
   if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261210j"></script>
-<script src="equipe.js?v=20261210j"></script>
-<script src="formularios.js?v=20261210j"></script>
-<script src="cs.js?v=20261210j"></script>
-<script src="postagens.js?v=20261210j"></script>
-<script src="inicio.js?v=20261210j"></script>
-<script src="clientes.js?v=20261210j"></script>
-<script src="planejar.js?v=20261210j"></script>
-<script src="ui.js?v=20261210j"></script>
-<script src="agencia.js?v=20261210j"></script>
-<script src="agenda.js?v=20261210j"></script>
+<script src="contratos.js?v=20261210k"></script>
+<script src="equipe.js?v=20261210k"></script>
+<script src="formularios.js?v=20261210k"></script>
+<script src="cs.js?v=20261210k"></script>
+<script src="postagens.js?v=20261210k"></script>
+<script src="inicio.js?v=20261210k"></script>
+<script src="clientes.js?v=20261210k"></script>
+<script src="planejar.js?v=20261210k"></script>
+<script src="ui.js?v=20261210k"></script>
+<script src="agencia.js?v=20261210k"></script>
+<script src="agenda.js?v=20261210k"></script>
 </body>
 </html>

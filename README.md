@@ -108,7 +108,7 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 
 ## Agenda de gravações (agenda.js)
 
-- **Postagens > Agenda:** semana ou mês, um filtro por filmmaker (cor de cada um), botão Atualizar (lê o Google Agenda na hora). Clicar no evento mostra o cliente, o combinado e abre a ficha. Embaixo, *Para agendar*: clientes com vídeo em iniciação que ainda não têm gravação marcada.
+- **Esteira > Agenda** (menu Esteira: Postagens, Templates e Agenda): semana ou mês, um filtro por filmmaker (cor de cada um), botão Atualizar (lê o Google Agenda na hora). Clicar no evento mostra o cliente, o combinado e abre a ficha. Embaixo, *Para agendar*: clientes com vídeo em iniciação que ainda não têm gravação marcada.
 - **Ficha > Gravações:** o *combinado* (data fixa ou esporádico, frequência, dia/horário, dia que o cliente prefere, observação, quem coloca na agenda: Guilherme na reunião de onboarding ou Jhow, e o filmmaker) e o que a *agenda* mostra: frequência descoberta na agenda desde 1º/12/2026 (antes disso tem clientes antigos) (ex.: "a cada 15 dias, terça às 9h") e as próximas gravações. O cliente é reconhecido pelo nome no título do evento; se o título usar outro nome, preencha "nome na agenda".
 - **Iniciação:** passo *Agenda de gravação*, feito quando o cliente já tem gravação marcada na agenda (ou quando marca "já está na agenda").
 - **Semana em grade de horários:** linhas = horários, colunas = dias; quem grava no mesmo horário fica lado a lado. O número em cada filmmaker é quantas gravações ele tem na semana (ou no mês) que está na tela.
