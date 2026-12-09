@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261208k"></script>
+<script src="config.js?v=20261209b"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -325,6 +325,7 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .pill.onboarding{border-color:var(--accent);color:var(--accent)}
 .pill.ativo{background:var(--surface2);color:var(--text)}
 .pill.pausado,.pill.encerrado{border-style:dashed}
+.pill.aviso{border-color:#d98a1e;color:#d98a1e}
 .pill.semct{border-color:#e5a13a;color:#e5a13a}
 .pill.parc{border-style:dashed;color:var(--muted)}
 .rowr{display:flex;gap:10px;align-items:center}
@@ -569,13 +570,13 @@ function status(c){
   if(!n)return{k:"none",t:"Sem artes"};
   return{k:"prog",t:`${n} de ${+c.arts||n} artes`};
 }
-function pkgText(c){const p=[];if(c.plan&&c.plan!=="Personalizado")p.push(c.plan);p.push(`${+c.videos||0} vídeos`,`${+c.arts||0} artes`);return p.join(", ")}
+function pkgText(c){const p=[];if(c.plan&&c.plan!=="Personalizado")p.push(c.plan);p.push(qtdTxt(c,"v"),qtdTxt(c,"a"));return p.join(", ")}
 // segmento do cliente: decide a pasta 06 no Drive (só "veiculos" ganha 06.CARROS; "imoveis" ganha 06.IMÓVEIS)
 const SEGMENTOS={veiculos:"Loja de veículos",oficina:"Oficina mecânica",consorcio:"Consórcio",protecao:"Proteção veicular",imoveis:"Imobiliária / corretor",outros:"Outros"};
 const segOpts=v=>Object.entries(SEGMENTOS).map(([k,t])=>`<option value="${k}" ${(v||"outros")===k?"selected":""}>${t}</option>`).join("");
 function pkgChips(c){
   const o=[`<span class="chip">${SEGMENTOS[c.segmento||"outros"]}</span>`];if(c.plan&&c.plan!=="Personalizado")o.push(`<span class="chip">Plano ${esc(c.plan)}</span>`);
-  o.push(`<span class="chip">${+c.videos||0} vídeos</span>`,`<span class="chip">${+c.arts||0} artes</span>`,
+  o.push(`<span class="chip">${qtdTxt(c,"v")}</span>`,`<span class="chip">${qtdTxt(c,"a")}</span>`,
     `<span class="chip ${c.traffic?"":"off"}">Tráfego pago</span>`,`<span class="chip ${c.social?"":"off"}">Social media</span>`);
   return o.join("");
 }
@@ -962,9 +963,22 @@ async function sendImages(d,list,items){
 
 /* =================== CADASTRO DOS CLIENTES =================== */
 // ciclo do cliente: em iniciação -> ativo -> em pausa (parou a operação, acessos e materiais ainda não entregues) -> inativo
-const STATUS={onboarding:"Em iniciação",ativo:"Ativo",pausado:"Em pausa",encerrado:"Inativo"};
+// aviso prévio: o cliente avisou que vai sair e continua sendo atendido até o vencimento depois de 30 dias (end_date)
+const STATUS={onboarding:"Em iniciação",ativo:"Ativo",aviso:"Em aviso prévio",pausado:"Em pausa",encerrado:"Inativo"};
 const stOf=c=>STATUS[c.status]?c.status:"ativo";
-const live=c=>stOf(c)==="ativo"||stOf(c)==="onboarding";
+const live=c=>["ativo","onboarding","aviso"].includes(stOf(c));
+/* ---------- datas do cliente ---------- */
+const isoDe=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const diaMais=(iso,n)=>{const[a,b,c]=String(iso).split("-").map(Number);return new Date(a,b-1,c+n)};
+// primeiro dia de vencimento a partir de uma data (inclusive)
+function proxVenc(dia,desde){dia=+dia;if(!dia)return null;const d0=new Date(desde.getFullYear(),desde.getMonth(),desde.getDate());
+  for(let i=0;i<3;i++){const y=d0.getFullYear(),m=d0.getMonth()+i,x=new Date(y,m,Math.min(dia,new Date(y,m+1,0).getDate()));if(x>=d0)return isoDe(x)}return null}
+// primeiro vencimento: pelo menos 30 dias depois da entrada (ex.: entrou 07/12, vence 20 -> 20/01). Dá para trocar na ficha.
+const primeiroVencAuto=c=>c.start_date&&c.due_day?proxVenc(c.due_day,diaMais(c.start_date,30)):null;
+const primeiroVenc=c=>c.first_due||primeiroVencAuto(c);
+// aviso prévio: trabalha até o vencimento que vem depois de 30 dias do aviso (avisou 09/12, vence 20 -> até 20/01)
+const fimDoAviso=(c,avisoIso)=>c.due_day?proxVenc(c.due_day,diaMais(avisoIso,30)):isoDe(diaMais(avisoIso,30));
+const qtdTxt=(c,t)=>t==="v"?(c.videos_unl?"vídeos ilimitados":`${+c.videos||0} vídeos`):(c.arts_unl?"artes ilimitadas":`${+c.arts||0} artes`);
 // opções iguais às listas suspensas do modelo no D4Sign
 const D4={
   pagamento:["BOLETO OU PIX MENSAL","PAGAMENTO INTEGRAL E ANTECIPADO DO PERÍODO DE FIDELIDADE PARCELADO EM CARTÃO DE CRÉDITO","PAGAMENTO INTEGRAL E ANTECIPADO DO PERÍODO DE FIDELIDADE VIA PIX"],
@@ -1068,8 +1082,8 @@ function brCampos(root){
 function suggestDue(d=new Date()){const t=d.getDate()+7;return t<=10?10:t<=20?20:t<=30?30:10}
 
 function d4Fields(c,p){
-  const prod=(+c.videos||0)+(+c.arts||0)>0;
-  const qty=(n,edit)=>+n?`${+n}${edit?" (somente edição)":""}`:"não possui";
+  const prod=(+c.videos||0)+(+c.arts||0)>0||c.videos_unl||c.arts_unl;
+  const qty=(n,edit,unl,f)=>unl?(f?"ilimitadas":"ilimitados")+(edit?" (somente edição)":""):+n?`${+n}${edit?" (somente edição)":""}`:"não possui";
   const addr=[p["endereço"],[p.cidade,p.estado].filter(Boolean).join("/"),p.CEP&&"CEP "+p.CEP].filter(Boolean).join(", ");
   return[
     ["razão social",p["razão social"]],
@@ -1080,8 +1094,8 @@ function d4Fields(c,p){
     ["CPF do representante legal",p["CPF do representante legal"]],
     ["nome do plano",PLANS[c.plan]?"PLANO "+c.plan.toUpperCase():""],
     ["serviços inclusos",[prod&&"PRODUÇÃO DE CONTEÚDO",c.social&&"SOCIAL MEDIA",c.traffic&&"TRÁFEGO PAGO"].filter(Boolean).join(" & ")],
-    ["quantidade de vídeos",qty(c.videos,EDIT_ONLY.has(c.plan))],
-    ["quantidade de artes",qty(c.arts)],
+    ["quantidade de vídeos",qty(c.videos,EDIT_ONLY.has(c.plan),c.videos_unl)],
+    ["quantidade de artes",qty(c.arts,false,c.arts_unl,true)],
     ["valor mensal do plano",p["valor mensal do plano"]],
     ["forma de pagamento",p["forma de pagamento"]],
     ["dia de vencimento",c.due_day?String(c.due_day):""],
@@ -1155,34 +1169,32 @@ const formURL=t=>location.origin+location.pathname.replace(/[^/]*$/,"")+"integra
 
 function renderClients(){
   flushTimers();S.view="clients";S.fichaId=null;renderTop();$("#layer").innerHTML="";
-  const all=[...S.clients].sort((a,b)=>(a.name||"").localeCompare(b.name||"","pt-BR"));
+  const all=[...S.clients].sort((CL_ORDENS[S.cord]||CL_ORDENS.nome).f);
   // "Contrato pendente": cliente que não está inativo e não tem contrato de cliente concluído (assinado) no sistema
   const ctOk=S.admin&&typeof CT!=="undefined"&&!!CT.docs;
   // parceiro = cliente "não pagante" (atendido sem cobrança); a marca e a contagem só aparecem para administrador: não entra como pendente de contrato e aparece separado na contagem
   const pend=c=>ctOk&&!c.parceiro&&stOf(c)!=="encerrado"&&!contratoAssinado(c.id);
-  const counts={live:0,all:all.length,onboarding:0,ativo:0,pausado:0,encerrado:0,semct:0,parc:0};
+  const counts={live:0,all:all.length,onboarding:0,ativo:0,aviso:0,pausado:0,encerrado:0,semct:0,parc:0};
   all.forEach(c=>{counts[stOf(c)]++;if(live(c))counts.live++;if(pend(c))counts.semct++;if(S.admin&&c.parceiro&&live(c))counts.parc++});
   const pagantes=all.filter(c=>live(c)&&!c.parceiro).length;
   const q=norm(S.cq);
   if(S.cfilter==="semct"&&!ctOk)S.cfilter="live";
   const list=all.filter(c=>(S.cfilter==="all"||(S.cfilter==="semct"?pend(c):S.cfilter==="live"?live(c):stOf(c)===S.cfilter))&&(!q||norm(c.name).includes(q)||norm(S.priv[c.id]?.["razão social"]).includes(q)));
-  const seg=[["live","Ativos e em iniciação"],["onboarding","Em iniciação"],["pausado","Em pausa"],["encerrado","Inativos"],["all","Todos"],...(ctOk?[["semct","Contrato pendente"]]:[])]
+  const seg=[["live","Ativos e em iniciação"],["onboarding","Em iniciação"],...(counts.aviso||S.cfilter==="aviso"?[["aviso","Em aviso prévio"]]:[]),["pausado","Em pausa"],["encerrado","Inativos"],["all","Todos"],...(ctOk?[["semct","Contrato pendente"]]:[])]
     .map(([k,t])=>`<button data-f="${k}" aria-pressed="${S.cfilter===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const m=$("#main");
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     ${S.adminErr?`<div class="banner">Para liberar os dados de contrato, rode de novo o <b>supabase.sql</b> no Supabase (SQL Editor &gt; New query &gt; Run).</div>`:""}
     <div class="listhead"><div class="grow"><h1>Clientes</h1>
-      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${counts.parc?` · ${pagantes} ${pagantes===1?"pagante":"pagantes"} e ${counts.parc} ${counts.parc===1?"não pagante":"não pagantes"}`:""}</p></div>
+      <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.aviso?`, ${counts.aviso} em aviso prévio`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${counts.parc?` · ${pagantes} ${pagantes===1?"pagante":"pagantes"} e ${counts.parc} ${counts.parc===1?"não pagante":"não pagantes"}`:""}</p></div>
       ${S.admin?`<button class="btn ghost" id="frBtn">Respostas recebidas${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button>`:""}
       <button class="btn primary" id="newClient">Novo cliente</button></div>
-    ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}"><div class="seg">${seg}</div></div>`:""}
+    ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}">${clOrdemSel()}<div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
       !all.length?`<div class="empty"><strong>Nenhum cliente cadastrado</strong>Clique em Novo cliente quando fechar um contrato.</div>`
       :!list.length?`<div class="empty">Nenhum cliente nesse filtro.</div>`
-      :list.map(c=>{const st=stOf(c);
-        return `<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.name)}</div><div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div></div>
-          <div class="rowr">${pend(c)?`<span class="pill semct" title="Nenhum contrato assinado no sistema. Gere ou anexe o PDF na ficha.">Contrato pendente</span>`:""}${S.admin&&c.parceiro?`<span class="pill parc" title="Atendido sem cobrança">Não pagante</span>`:""}<span class="pill ${st}">${STATUS[st]}</span></div></button>`}).join("")
+      :list.map(c=>clLinha(c,pend(c))).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
   const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios("clients");
@@ -1190,7 +1202,7 @@ function renderClients(){
   if(S.admin&&typeof CT!=="undefined"&&!CT.docs&&!S.ctLoading){S.ctLoading=true;carregarDocs().then(()=>{if(S.view==="clients")renderClients()}).catch(e=>console.error(e)).finally(()=>{S.ctLoading=false})}
   const qi=$("#cq");if(qi)qi.oninput=e=>{S.cq=e.target.value;const pos=e.target.selectionStart;renderClients();const n=$("#cq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{S.cfilter=b.dataset.f;renderClients()});
-  m.querySelectorAll(".row").forEach(b=>b.onclick=()=>openFicha(b.dataset.id));
+  clBind(m);
 }
 
 async function openFicha(id){
@@ -1210,7 +1222,7 @@ function renderFicha(){
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <button class="back" id="back">‹ Todos os clientes</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
-      <p class="sub">${STATUS[st]}${c.segmento&&SEGMENTOS[c.segmento]&&c.segmento!=="outros"?` · ${SEGMENTOS[c.segmento]}`:""}${c.due_day?` · vence todo dia ${+c.due_day}`:""}${c.start_date?` · cliente desde ${brDate(c.start_date)}`:""}</p>
+      <p class="sub">${STATUS[st]}${c.segmento&&SEGMENTOS[c.segmento]&&c.segmento!=="outros"?` · ${SEGMENTOS[c.segmento]}`:""}${c.due_day?` · vence todo dia ${+c.due_day}`:""}${c.start_date?` · cliente desde ${brDate(c.start_date)}`:""}${st==="aviso"&&c.end_date?` · <b style="color:#d98a1e">atende até ${brDate(c.end_date)}</b>`:""}</p>
       <div class="pkgline">${pkgChips(c)}</div></div>
       ${live(c)&&can("planejamentos")?`<button class="btn ghost" id="toPlan">Abrir planejamento</button>`:""}</div>
 
@@ -1225,9 +1237,11 @@ function renderFicha(){
       </div></div>
       <div class="fgrp"><h4>Plano e entregas</h4><div class="grid3">
         <label class="field"><span>Plano</span><select class="in" id="kPlan">${opts}</select></label>
-        <label class="field"><span>Vídeos por mês</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
-        <label class="field"><span>Artes por mês</span><input class="in" id="kArt" type="number" min="0" value="${+c.arts||0}"></label>
+        <label class="field"><span>Vídeos por mês${c.videos_unl?" (média, para planejar)":""}</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
+        <label class="field"><span>Artes por mês${c.arts_unl?" (média, para planejar)":""}</span><input class="in" id="kArt" type="number" min="0" value="${+c.arts||0}"></label>
       </div><div class="chks">
+        <label class="chk"><input type="checkbox" id="kVidU" ${c.videos_unl?"checked":""}><span>Vídeos ilimitados</span></label>
+        <label class="chk"><input type="checkbox" id="kArtU" ${c.arts_unl?"checked":""}><span>Artes ilimitadas</span></label>
         <label class="chk"><input type="checkbox" id="kTraf" ${c.traffic?"checked":""}><span>Tráfego pago</span></label>
         <label class="chk"><input type="checkbox" id="kSoc" ${c.social?"checked":""}><span>Social media</span></label>
         ${S.admin?`<label class="chk"><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}><span>Não pagante</span></label>`:""}
@@ -1235,10 +1249,13 @@ function renderFicha(){
       <div class="fgrp"><h4>Datas</h4><div class="grid3">
         <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Início do contrato</span><input class="in" id="kStart" type="date" value="${esc(c.start_date||"")}"></label>
+        <label class="field"><span>Primeiro vencimento${c.first_due?"":" (automático)"}</span><input class="in" id="kFirst" type="date" value="${esc(primeiroVenc(c)||"")}"></label>
+        ${st==="aviso"?`<label class="field"><span>Avisou que vai sair em</span><input class="in" id="kAviso" type="date" value="${esc(c.aviso_em||"")}"></label>
+        <label class="field"><span>Atende até</span><input class="in" id="kFim" type="date" value="${esc(c.end_date||"")}"></label>`:""}
         ${gEnabled()?`<label class="field"><span>Outros nomes na agenda</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
       </div></div>
       <div class="fgrp"><label class="field"><span>Observações do pacote</span><textarea class="in" id="kNotes" rows="2" placeholder="Ex.: artes só de datas comemorativas, vídeos só edição…">${esc(c.pkg_notes||"")}</textarea></label></div>
-      <p class="hint" style="margin-top:4px">O planejamento do mês usa esse pacote. O dia de vencimento é o dia de mandar o planejamento ou o relatório.</p>
+      <p class="hint" style="margin-top:4px">O planejamento do mês usa esse pacote. O dia de vencimento é o dia de mandar o planejamento ou o relatório. O primeiro vencimento fica pelo menos 30 dias depois do início (dá para trocar): as metas de postagem do primeiro pacote valem até ele. Ilimitado: o número fica como média para planejar e as postagens contam sem meta.</p>
     </section>
     ${co?`<section class="sec" id="cuFicha"></section>`:""}
 
@@ -1296,13 +1313,18 @@ function bindFicha(c){
   $("#back").onclick=renderClients;
   const tp=$("#toPlan");if(tp)tp.onclick=()=>{flushTimers();openClient(cid)};
   $("#kName").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.name=v;saveClientSoon(c);$("h1",m).textContent=v};
-  $("#kStatus").onchange=chg(()=>{c.status=$("#kStatus").value},true);
+  $("#kStatus").onchange=()=>mudarStatus(c,$("#kStatus").value,()=>renderFicha());
   $("#kSeg").onchange=chg(()=>{c.segmento=$("#kSeg").value},true);
   $("#kPlan").onchange=chg(()=>{c.plan=$("#kPlan").value;const p=PLANS[c.plan];if(p)Object.assign(c,p)},true);
   $("#kDue").onchange=chg(()=>{c.due_day=+$("#kDue").value||null},true);
   $("#kVid").oninput=chg(()=>{c.videos=Math.max(0,+$("#kVid").value||0)});
   $("#kArt").oninput=chg(()=>{c.arts=Math.max(0,+$("#kArt").value||0)});
   $("#kVid").onchange=$("#kArt").onchange=()=>renderFicha();
+  $("#kVidU").onchange=chg(()=>{c.videos_unl=$("#kVidU").checked},true);
+  $("#kArtU").onchange=chg(()=>{c.arts_unl=$("#kArtU").checked},true);
+  $("#kFirst").onchange=chg(()=>{const v=$("#kFirst").value||null;c.first_due=v&&v!==primeiroVencAuto(c)?v:null},true);
+  const ka=$("#kAviso");if(ka)ka.onchange=chg(()=>{c.aviso_em=ka.value||null;if(ka.value)c.end_date=fimDoAviso(c,ka.value)},true);
+  const kf=$("#kFim");if(kf)kf.onchange=chg(()=>{c.end_date=kf.value||null},true);
   $("#kTraf").onchange=chg(()=>{c.traffic=$("#kTraf").checked},true);
   $("#kSoc").onchange=chg(()=>{c.social=$("#kSoc").checked},true);
   const kp=$("#kParc");if(kp)kp.onchange=chg(()=>{c.parceiro=kp.checked},true);
@@ -1816,11 +1838,12 @@ document.addEventListener("DOMContentLoaded",async()=>{
   if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261208k"></script>
-<script src="equipe.js?v=20261208k"></script>
-<script src="formularios.js?v=20261208k"></script>
-<script src="cs.js?v=20261208k"></script>
-<script src="postagens.js?v=20261208k"></script>
-<script src="inicio.js?v=20261208k"></script>
+<script src="contratos.js?v=20261209b"></script>
+<script src="equipe.js?v=20261209b"></script>
+<script src="formularios.js?v=20261209b"></script>
+<script src="cs.js?v=20261209b"></script>
+<script src="postagens.js?v=20261209b"></script>
+<script src="inicio.js?v=20261209b"></script>
+<script src="clientes.js?v=20261209b"></script>
 </body>
 </html>

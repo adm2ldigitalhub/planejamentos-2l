@@ -2,6 +2,7 @@
 // Leitura (Postagens): listas e tarefas. Escrita (administrador ou coordenação, só quando aperta "Criar no ClickUp"):
 // cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações escolhidas do modelo e cria as tarefas do pacote;
 // e, quando o administrador troca alguém da equipe do cliente, troca o responsável nas tarefas em RAIZ daquela lista.
+// Implementação: lê a lista IMPLEMENTAÇÃO (pasta PROJETOS), guardada 1 hora; o administrador põe/tira a etiqueta "pago" de uma tarefa.
 // Só apaga uma lista quando o administrador pede na ficha e digita APAGAR para confirmar.
 // Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
 // o resultado fica guardado 5 minutos na tabela clickup_cache (vale para todo mundo) e, se o ClickUp pedir pausa, a função espera e tenta de novo.
@@ -133,6 +134,41 @@ Deno.serve(async (req) => {
       }
       const em = await gravarCache("tarefas", { listas: ids, tarefas });
       return filtra(tarefas, em);
+    }
+
+    // ---------- implementação: lista IMPLEMENTAÇÃO da pasta PROJETOS (uma tarefa por cliente) ----------
+    if (b.acao === "implantacao") {
+      if (!b.novo) { const c = await lerCache("implantacao", 60); if (c) return json({ ...c.dados, em: c.em }); }
+      let lista = idOk(b.lista) ? String(b.lista) : "";
+      if (!lista) {   // acha pelo nome: lista "IMPLEMENTAÇÃO" na pasta "PROJETOS"
+        const c = await lerCache("listas", 60 * 24 * 30);
+        const ach = ((c?.dados || []) as any[]).find((l) => /implementa|implanta/i.test(l.nome) && /projeto/i.test(l.pasta || ""));
+        if (ach) lista = String(ach.id);
+      }
+      if (!lista) return json({ erro: "Não achei a lista IMPLEMENTAÇÃO na pasta PROJETOS. Abra Postagens > Listas uma vez e tente de novo." }, 404);
+      const info = await get(`/list/${lista}`);
+      const tarefas: Record<string, unknown>[] = [];
+      for (let page = 0; page < 10; page++) {
+        const r = await get(`/list/${lista}/task?archived=false&include_closed=true&subtasks=false&page=${page}`);
+        for (const k of r.tasks || []) tarefas.push({
+          id: k.id, nome: k.name, url: k.url, status: k.status?.status || "", cor: k.status?.color || "", tipo: k.status?.type || "",
+          tags: (k.tags || []).map((x: any) => x.name), prazo: k.due_date ? +k.due_date : null, criado: k.date_created ? +k.date_created : null,
+          feito: k.date_done ? +k.date_done : k.date_closed ? +k.date_closed : null, responsaveis: (k.assignees || []).map((x: any) => x.username || x.email || ""),
+        });
+        if (r.last_page === true || (r.tasks || []).length < 100) break;
+      }
+      const dados = { lista: { id: lista, nome: info.name }, status: (info.statuses || []).map((s: any) => ({ nome: s.status, tipo: s.type, cor: s.color })), tarefas };
+      const em = await gravarCache("implantacao", dados);
+      return json({ ...dados, em });
+    }
+    if (b.acao === "etiqueta") {
+      // marca/desmarca a etiqueta (ex.: "pago") numa tarefa da implementação. Só administrador.
+      if (!admin) return json({ erro: "Só o administrador marca como pago." }, 403);
+      const tag = String(b.tag || "").trim().toLowerCase();
+      if (!idOk(b.tarefa) || !/^[\p{L}\d ._-]{1,30}$/u.test(tag)) return json({ erro: "Tarefa ou etiqueta inválida." }, 400);
+      await call(b.ligar ? "POST" : "DELETE", `/task/${b.tarefa}/tag/${encodeURIComponent(tag)}`);
+      await sb.from("clickup_cache").delete().eq("chave", "implantacao");
+      return json({ ok: true });
     }
 
     // ---------- onboarding: criar e trocar = administrador ou coordenação; modelo e apagar = só administrador ----------

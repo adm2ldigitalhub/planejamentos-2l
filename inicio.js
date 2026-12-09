@@ -28,7 +28,7 @@ const linkGeralCliente=()=>(typeof FR!=="undefined"?FR.links||[]:[]).find(f=>f.g
 /* ---------- checklist do onboarding de um cliente ---------- */
 function onbPassos(c){
   const p=S.priv[c.id]||{},out=[];
-  out.push({k:"pacote",t:"Pacote e entregáveis",ok:!!c.plan&&((+c.videos||0)+(+c.arts||0)>0||c.traffic||c.social),info:pkgText(c),acao:"Editar"});
+  out.push({k:"pacote",t:"Pacote e entregáveis",ok:!!c.plan&&((+c.videos||0)+(+c.arts||0)>0||c.videos_unl||c.arts_unl||c.traffic||c.social),info:pkgText(c),acao:"Editar"});
   if(S.admin){const f=faltaValores(c,p);out.push({k:"valores",t:"Valores e condições",ok:!f.length,info:f.length?"Falta: "+f.join(", "):`R$ ${money(p["valor mensal do plano"])} por mês · ${p["prazo de fidelidade"]}`,acao:"Preencher"})}
   if(coord()){const f=faltaEmpresa(p),nada=f.length===faltaEmpresa({}).length,n=respostasSoltas().length;
     out.push({k:"empresa",t:"Dados da empresa",ok:!f.length,info:!f.length?(p["razão social"]||""):nada?(S.admin&&n?`Chegou resposta do formulário: ligue a este cliente`:"Aguardando o cliente preencher o formulário (link geral)"):"Falta: "+f.join(", "),
@@ -36,11 +36,14 @@ function onbPassos(c){
   if(S.admin&&typeof docCliente==="function"){const d=docCliente(c.id),f=faltaContrato(c);
     out.push({k:"contrato",t:"Contrato",ok:d?.status==="concluido",info:d?stDoc(d):f.length?"Para gerar falta: "+f.join(", "):"Pronto para gerar",acao:d?"Abrir":f.length?"":"Gerar contrato"})}
   if(coord()){const r=(INI.pc||{})[c.id],eq=r?.equipe||{};const quem=Object.values(eq).filter(Boolean).length;
-    out.push({k:"clickup",t:"ClickUp e equipe",ok:!!r?.clickup_list,info:r?.clickup_list?`Lista ${r.clickup_nome||"conectada"}`:quem?"Equipe definida, falta criar a lista":"Definir a equipe e criar a lista",acao:"Definir equipe"})}
+    out.push({k:"clickup",t:"ClickUp e equipe",ok:!!r?.clickup_list,info:r?.clickup_list?`Lista ${r.clickup_nome||"conectada"}`:quem?"Equipe definida, falta criar a lista":"Definir a equipe e criar a lista",      acao:"Definir equipe"})}
+  // implementação: tarefa do cliente na lista IMPLEMENTAÇÃO do ClickUp (clientes.js)
+  if(typeof implDe==="function"){const i=implDe(c);if(i)out.push({k:"impl",t:"Implementação",ok:i.feito,info:i.txt+(i.pago?" · pago":""),acao:i.t?"Abrir no ClickUp":"",url:i.t?.url})}
   return out;
 }
 async function fichaOnb(c){
   const box=$("#onbBox");if(!box)return;
+  if(typeof implAuto==="function")implAuto();
   if(S.admin&&typeof CT!=="undefined"&&!CT.docs)try{await carregarDocs()}catch(e){}
   if(S.admin&&typeof FR!=="undefined"&&!FR.lista)await atualizarAvisos();
   if(!INI.pc)await iniPc();
@@ -70,6 +73,7 @@ async function fichaOnb(c){
     }
     else if(k==="contrato"){const d=docCliente(c.id);if(d)docModal(d);else gerarContrato(c)}
     else if(k==="clickup"){const s=$("#cuFicha");if(s)s.scrollIntoView({behavior:"smooth",block:"start"})}
+    else if(k==="impl"){const x=onbPassos(c).find(y=>y.k==="impl");if(x?.url)window.open(x.url,"_blank","noopener")}
   });
 }
 
@@ -84,13 +88,17 @@ async function renderInicio(){
   await Promise.all(t);
   if(S.view!=="inicio")return;
 
-  const vivos=S.clients.filter(live),cont={onboarding:0,ativo:0,pausado:0};
+  if(typeof implAuto==="function")implAuto();
+  const vivos=S.clients.filter(live),cont={onboarding:0,ativo:0,aviso:0,pausado:0};
   S.clients.forEach(c=>{const s=stOf(c);if(s in cont)cont[s]++});
   const pend=[];   // {g:grupo, t, sub, go, tom}
   // 1) clientes em iniciação: o próximo passo de cada um
   if(coord())S.clients.filter(c=>stOf(c)==="onboarding").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).forEach(c=>{
     const ps=onbPassos(c),f=ps.filter(x=>x.ok).length,px=ps.find(x=>!x.ok);
     pend.push({g:"Iniciação",t:c.name,sub:px?`${f} de ${ps.length} · próximo: ${px.t}${px.info?` (${px.info})`:""}`:"Tudo pronto: mude para Ativo",go:()=>openFicha(c.id),tom:px?"":"ok"})});
+  // aviso prévio: quem está saindo e até quando
+  S.clients.filter(c=>stOf(c)==="aviso").forEach(c=>{const f=c.end_date,acabou=f&&f<isoDe(new Date());
+    pend.push({g:"Aviso prévio",t:c.name,sub:!f?"Sem data final: defina até quando atende":acabou?`Atendimento acabou em ${brDate(f)}: mude para Inativo`:`Atende até ${brDate(f)}`,go:()=>openFicha(c.id),tom:acabou||!f?"alerta":""})});
   // 2) contratos
   if(S.admin){
     respostasSoltas().forEach(r=>pend.push({g:"Contratos",t:`${nomeResposta(r)} preencheu o formulário`,sub:`${quando(r.criado_em)} · ligar ao cliente para liberar o contrato`,go:()=>respostaModal(r),tom:"alerta"}));
@@ -134,6 +142,7 @@ async function renderInicio(){
     <div class="ini-kpis">
       <button class="ini-kpi" data-k="ativo"><b>${cont.ativo}</b><span>Ativos</span></button>
       <button class="ini-kpi ${cont.onboarding?"hot":""}" data-k="onboarding"><b>${cont.onboarding}</b><span>Em iniciação</span></button>
+      ${cont.aviso?`<button class="ini-kpi" data-k="aviso"><b>${cont.aviso}</b><span>Em aviso prévio</span></button>`:""}
       <button class="ini-kpi" data-k="pausado"><b>${cont.pausado}</b><span>Em pausa</span></button>
       ${planTxt?`<button class="ini-kpi" data-k="plan"><b>${planTxt}</b><span>Planejamentos de ${monthName(S.month)}</span></button>`:""}
       ${can("cs")&&CSX.ok?(()=>{const tt=csClientes(),f=tt.filter(c=>csSituacao(c.id).col==="feito").length;return`<button class="ini-kpi" data-k="cs"><b>${tt.length?Math.round(f*100/tt.length):0}%</b><span>CS da rodada</span></button>`})():""}

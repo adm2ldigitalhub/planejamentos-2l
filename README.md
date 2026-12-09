@@ -114,6 +114,19 @@ Ali também dá para trocar a senha de alguém ou excluir o acesso. Cada pessoa 
 5. A coordenação (ou o administrador) define a equipe e cria a lista em **ClickUp e equipe**.
 6. Com tudo pronto, os próximos passos mostram **Mudar para Ativo**.
 
+**Lista de clientes:**
+- **Ordenar** por nome, há mais tempo, mais recentes ou dia de vencimento (fica guardado no navegador).
+- Embaixo de cada cliente aparece um **resumo**: o passo do onboarding em que está, o primeiro vencimento, o aviso prévio e a implementação.
+- **Clique no cliente** para abrir o painel rápido: trocar a situação, o vencimento, o início e o primeiro vencimento sem entrar na ficha. Ali também ficam os passos do onboarding e a implementação.
+
+**Quantidades ilimitadas:** na ficha, as caixas *Vídeos ilimitados* e *Artes ilimitadas*. O número continua como média para planejar. Em Postagens o cliente ilimitado só conta, sem meta.
+
+**Primeiro vencimento:** é sempre o dia de vencimento seguinte a pelo menos 30 dias da entrada (entrou 07/12, vence dia 20 → 20/01). Vem calculado e pode ser mudado na ficha. Em Postagens, o cliente só passa a ter meta no pacote que fecha no primeiro vencimento. Antes disso aparece como semanas de preparo.
+
+**Aviso prévio:** situação *Em aviso prévio*. Ao escolher, informe a data em que o cliente avisou. O sistema calcula até quando ele é atendido: o primeiro vencimento depois de 30 dias (vence dia 20, avisou 09/12 → até 20/01). Ele continua nas metas até essa data. Depois o resumo pede para mudar para Inativo.
+
+**Implementação (ClickUp):** o sistema lê a lista **IMPLEMENTAÇÃO** da pasta PROJETOS a cada 1 hora e liga cada tarefa ao cliente pelo nome. Se não achar, dá para escolher a tarefa no painel rápido. O status aparece no resumo. Quem não tem tarefa conta como concluída; só os clientes em iniciação sem tarefa aparecem como *Sem tarefa no ClickUp*. O administrador marca **Pago** no painel, e isso põe ou tira a etiqueta `pago` na tarefa do ClickUp.
+
 **Início:** primeira tela de administrador e coordenação. Números rápidos (ativos, em iniciação, em pausa, planejamentos enviados, CS da rodada), **pendências** que pedem ação (próximo passo de cada cliente em iniciação, respostas para ligar, contratos prontos para gerar ou parados há 5 dias, clientes sem contrato, retornos de CS atrasados, clientes insatisfeitos, planejamentos para enviar) e um balanço da **carga da equipe**, dos **segmentos** e da **saúde no CS**. Cada linha abre o lugar certo.
 
 ## Contratos (assinatura pelo gov.br)

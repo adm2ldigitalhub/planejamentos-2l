@@ -265,7 +265,7 @@ function aFazerContratos(){
   const sem=S.clients.filter(c=>!c.parceiro&&live(c)&&!docCliente(c.id)).sort((a,b)=>(stOf(a)==="onboarding"?0:1)-(stOf(b)==="onboarding"?0:1)||a.name.localeCompare(b.name,"pt-BR"));
   if(!soltas.length&&!sem.length)return"";
   const prontos=sem.filter(c=>!faltaContrato(c).length);
-  return`<section class="sec afazer"><div class="sechead"><h2>A fazer</h2><span class="count">${[soltas.length&&`${soltas.length} resposta${soltas.length>1?"s":""} para ligar`,prontos.length&&`${prontos.length} pronto${prontos.length>1?"s":""} para gerar`].filter(Boolean).join(" · ")}</span></div>
+  return`<section class="sec afazer" style="margin-top:28px"><div class="sechead"><h2>A fazer</h2><span class="count">${[soltas.length&&`${soltas.length} resposta${soltas.length>1?"s":""} para ligar`,prontos.length&&`${prontos.length} pronto${prontos.length>1?"s":""} para gerar`].filter(Boolean).join(" · ")}</span></div>
     <div class="clients">${soltas.map(r=>`<button class="row" data-resp="${r.id}"><div><div class="name">${esc(nomeResposta(r))}</div><div class="pkg">Preencheu o formulário ${quando(r.criado_em)} · ligar ao cliente</div></div><div class="rowr"><span class="pill prog">Ligar</span></div></button>`).join("")}
     ${sem.slice(0,12).map(c=>{const f=faltaContrato(c);return`<div class="row"><div><div class="name">${esc(c.name)}</div><div class="pkg">${STATUS[stOf(c)]} · ${f.length?"falta: "+esc(f.join(", ")):"tudo preenchido"}</div></div>
       <div class="rowr">${f.length?`<button class="btn ghost small" data-ficha="${c.id}">Abrir ficha</button>`:`<button class="btn primary small" data-gerar="${c.id}">Gerar contrato</button>`}</div></div>`}).join("")}
