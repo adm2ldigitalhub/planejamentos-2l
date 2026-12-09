@@ -1,10 +1,12 @@
 /* =================== AGENDA DE GRAVAÇÕES ===================
    - Aba Postagens > Agenda: semana ou mês, filtro por filmmaker, "Para agendar" (clientes em iniciação ainda sem data).
    - Ficha do cliente: seção "Gravações" com o combinado (data fixa ou frequência, dia preferido, observação, quem agenda)
-     e o que a agenda mostra (próximas gravações e a frequência descoberta nos últimos 4 meses).
+     e o que a agenda mostra (próximas gravações e a frequência descoberta desde 1º de dezembro).
    - Iniciação: passo "Agenda de gravação" (feito quando o cliente já está na agenda).
    Os eventos vêm da função "agenda" do Supabase, que lê o Google Agenda de cada filmmaker (Ajustes > Agendas de gravação).
    O cliente é achado no título do evento pelo nome dele ou pelo "nome na agenda" da seção Gravações. */
+// a agenda vale de 1º/12/2026 em diante (antes disso tem clientes antigos)
+const GV_DESDE="2026-12-01";
 const GV={dados:null,em:0,off:new Set(),modo:"semana",ref:null,carregando:null};
 const GV_FREQ={semanal:"Toda semana",quinzenal:"A cada 15 dias",mensal:"Uma vez por mês",esporadico:"Esporádico (sem data fixa)"};
 const GV_DIAS=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
@@ -21,7 +23,8 @@ async function gvCarregar(force){
     if(store.demo){GV.dados=gvDemo()}
     else{const{data,error}=await store.sb.functions.invoke("agenda",{body:{dias:62,antes:120,force:!!force}});
       if(error){let m=error.message||"";try{const j=await error.context.json();if(j?.erro)m=j.erro}catch(_){}throw new Error(m)}
-      if(data?.erro)throw new Error(data.erro);GV.dados=data}
+      if(data?.erro)throw new Error(data.erro);
+      GV.dados={...data,pessoas:(data.pessoas||[]).map(p=>({...p,eventos:(p.eventos||[]).filter(e=>(e.dia?e.ini:isoDe(new Date(e.ini)))>=GV_DESDE)}))}}
     GV.em=Date.now();return GV.dados})();
   try{return await GV.carregando}finally{GV.carregando=null}}
 function gvDemo(){
@@ -106,7 +109,7 @@ async function gvFicha(c){
           ${g.filmmaker?`<p class="hint">Filmmaker: <b>${esc(g.filmmaker)}</b></p>`:""}${g.resp?`<p class="hint">Quem agenda: ${g.resp==="jhow"?"Jhow":"Guilherme, na reunião de onboarding"}</p>`:""}
           ${g.obs?`<p class="hint">Obs.: ${esc(g.obs)}</p>`:""}</div>
         <div class="gv-bloco"><h4>Pela agenda</h4>${erro?`<p class="hint">Não foi possível ler a agenda: ${esc(erro)}</p>`:!a?`<p class="hint">Lendo a agenda…</p>`:!ligadas?`<p class="hint">As agendas dos filmmakers ainda não foram ligadas (Ajustes > Agendas de gravação).</p>`
-          :`${p?`<p class="gv-big">${esc(gvPadraoTxt(p))}</p><p class="hint">${p.n} ${p.n===1?"gravação":"gravações"} nos últimos 4 meses${p.ultimo?` · última em ${brDate(p.ultimo.dataIso)}`:""}</p>`:`<p class="hint">${evs.length?"Só uma gravação na agenda, ainda não dá para saber a frequência.":"Nenhum evento com o nome do cliente nos últimos 4 meses."}</p>`}
+          :`${p?`<p class="gv-big">${esc(gvPadraoTxt(p))}</p><p class="hint">${p.n} ${p.n===1?"gravação":"gravações"} desde 1º de dezembro${p.ultimo?` · última em ${brDate(p.ultimo.dataIso)}`:""}</p>`:`<p class="hint">${evs.length?"Só uma gravação na agenda, ainda não dá para saber a frequência.":"Nenhum evento com o nome do cliente desde 1º de dezembro."}</p>`}
             ${prox.length?`<ul class="gv-prox">${prox.map(e=>`<li><i style="background:${e.p.cor}"></i><b>${esc(cap(new Date(e.dataIso+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".","")))}</b> ${esc(gvHora(e))} · ${esc(e.p.nome)}</li>`).join("")}</ul>`:evs.length?`<p class="hint">Nenhuma gravação marcada daqui para frente.</p>`:""}`}
         </div></div>`;
     const b=$("#gvEd",sec);if(b)b.onclick=()=>gvModal(c,()=>{sec.remove();gvFicha(c);if(typeof fichaOnb==="function")fichaOnb(c)})};
