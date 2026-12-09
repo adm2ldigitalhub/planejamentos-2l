@@ -345,3 +345,10 @@ if(typeof agAgenda==="function"){agAgenda=async function(force){const a=await gv
 })();
 // a agenda já vem carregada quando a pessoa abrir (lê por trás logo depois de entrar)
 {const la=loadAll;loadAll=async function(...x){const r=await la.apply(this,x);setTimeout(()=>{if(S.loaded&&(S.perms||[]).length)gvCarregar().catch(()=>{})},1200);return r}}
+// versão nova publicada: o navegador pode abrir a página guardada (o GitHub guarda até 10 min). Confere na hora e recarrega uma vez.
+(async()=>{try{
+  const cur=([...document.scripts].map(s=>s.src).find(x=>/agencia\.js\?v=/.test(x))||"").split("v=")[1];
+  const t=await(await fetch(location.pathname+"?nv="+Date.now(),{cache:"no-store"})).text();
+  const m=t.match(/agencia\.js\?v=(\w+)/);
+  if(m&&cur&&m[1]!==cur&&sessionStorage.getItem("nv")!==m[1]){sessionStorage.setItem("nv",m[1]);sessionStorage.removeItem("intro-aba");location.reload()}
+}catch(e){}})();

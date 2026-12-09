@@ -100,6 +100,7 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 ## Intro, 2L, mapa, agenda e equipe do ClickUp
 
 - **Intro:** quando abre o Core numa aba nova (atualizar a página não repete), quando a pessoa volta depois de 2 horas sem usar, ou quando muda o período do dia, o símbolo da 2L se desenha (borda e as duas peças encaixando), aparece "Bom dia / Boa tarde / Boa noite, fulano" e o Início surge por baixo. Clique ou Esc pula.
+- **Versão nova:** ao abrir, o Core confere se já saiu versão mais nova que a guardada pelo navegador e, se saiu, recarrega sozinho uma vez.
 - **2L Digital Hub (conteúdo próprio):** a 2L é um cliente marcado como interno (`clients.interno`). Aparece num cartão fixo em cima da lista de Clientes, com ficha (metas no pacote), planejamento e postagens. Fica fora das contagens, dos contratos, do CS e do Início.
 - **Dados da agência:** botão *Dados da agência* no cartão da 2L (ou em Ajustes). Todos veem e copiam; só o administrador edita. O endereço vira o ponto da 2L no mapa.
 - **Mapa:** *Clientes > Mapa* (administrador e coordenação). Usa o endereço dos Dados da empresa de cada cliente; o ponto é achado no OpenStreetMap (um por segundo) e guardado em `clients.geo`. Lista ao lado em ordem de distância da 2L.
