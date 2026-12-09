@@ -59,10 +59,14 @@ const DOC_TIPOS={
     ["data da assinatura","Data da assinatura",{req:1,date:1}]]}
 };
 // ordem das assinaturas: testemunha -> envio -> cliente (ou prestador) -> 2L, que fecha o documento
-const DOC_ST={gerado:"Gerado",testemunha:"Assinado pela testemunha",enviado:"Enviado para assinar",parte:"Assinado pela outra parte",l2:"Assinado pela 2L",concluido:"Concluído",cancelado:"Cancelado"};
+// so_parte: contrato que voltou assinado só pelo cliente (ou prestador); faltam testemunha e 2L
+const SO_PARTE_OK=["gerado","enviado","parte"];
+const etapaOk=(st,k)=>st==="so_parte"?SO_PARTE_OK.includes(k):DOC_ORDEM.indexOf(k)<=DOC_ORDEM.indexOf(st==="l2"?"parte":st);
+const etapaAgora=(st,k)=>st==="so_parte"?k==="testemunha":DOC_ORDEM.indexOf(k)===DOC_ORDEM.indexOf(st==="l2"?"parte":st)+1;
+const DOC_ST={gerado:"Gerado",testemunha:"Assinado pela testemunha",enviado:"Enviado para assinar",parte:"Assinado pela outra parte",so_parte:"Assinado só pela outra parte",l2:"Assinado pela 2L",concluido:"Concluído",cancelado:"Cancelado"};
 const DOC_ORDEM=["gerado","testemunha","enviado","parte","concluido"];
-const ASSINADOS=new Set(["testemunha","parte","l2","concluido"]);   // arquivos com assinatura: fica só o mais recente
-const stDoc=d=>d.status==="parte"?`Assinado ${DOC_TIPOS[d.tipo]?.parte==="cliente"?"pelo cliente":"pelo prestador"}`:d.status==="concluido"?"Concluído":DOC_ST[d.status]||d.status;
+const ASSINADOS=new Set(["testemunha","parte","so_parte","l2","concluido"]);   // arquivos com assinatura: fica só o mais recente
+const stDoc=d=>d.status==="parte"||d.status==="so_parte"?`Assinado ${d.status==="so_parte"?"só ":""}${DOC_TIPOS[d.tipo]?.parte==="cliente"?"pelo cliente":"pelo prestador"}`:d.status==="concluido"?"Concluído":DOC_ST[d.status]||d.status;
 const ASSINADOR="https://assinador.iti.br",VALIDADOR="https://validar.iti.gov.br";
 
 /* ---------- dados (Supabase; no modo demonstração fica no navegador) ---------- */
@@ -250,7 +254,7 @@ function vinculoDoc(d){
   if(d.colaborador_id)return(CT.colabs||[]).find(c=>c.id===d.colaborador_id)?.nome||"";
   return"";
 }
-const ST_ORDEM={gerado:0,testemunha:1,enviado:2,parte:3,l2:4,concluido:8,cancelado:9};
+const ST_ORDEM={gerado:0,testemunha:1,enviado:2,parte:3,so_parte:3,l2:4,concluido:8,cancelado:9};
 const CT_ORDENS={
   recentes:{t:"Mais recentes",f:(a,b)=>String(b.atualizado_em).localeCompare(String(a.atualizado_em))},
   antigos:{t:"Mais antigos",f:(a,b)=>String(a.atualizado_em).localeCompare(String(b.atualizado_em))},
@@ -424,21 +428,22 @@ function docModal(d){
   const t=DOC_TIPOS[d.tipo]||{nome:d.tipo,parte:"outra parte",campos:[]};
   const cli=t.parte==="cliente",quem=cli?"pelo cliente":"pelo prestador",ele=cli?"o cliente":"o prestador";
   const etapas=[["gerado","Gerado"],["testemunha","Testemunha"],["enviado","Enviado"],["parte",cli?"Cliente":"Prestador"],["concluido","2L"]];
-  const nomesEtapa={gerado:"Documento gerado",testemunha:"Assinado pela testemunha",enviado:`Enviado ${cli?"ao cliente":"ao prestador"}`,parte:`Assinado ${quem}`,concluido:"Assinado pela 2L (concluído)"};
+  const nomesEtapa={gerado:"Documento gerado",testemunha:"Assinado pela testemunha",enviado:`Enviado ${cli?"ao cliente":"ao prestador"}`,parte:`Assinado ${quem}`,so_parte:`Assinado só ${quem}`,concluido:"Assinado pela 2L (concluído)"};
   const cancel=d.status==="cancelado",idx=DOC_ORDEM.indexOf(d.status==="l2"?"parte":d.status);
   const dataDe=k=>{const h=[...(d.historico||[])].reverse().find(x=>x.status===k);return h?new Date(h.em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):""};
   const arq=(d.arquivos||[]).slice().reverse();
   const ultimo=e=>arq.find(a=>a.etapa===e);
   const docx=ultimo("gerado"),pdf=ultimo("pdf"),assinado=arq.find(a=>ASSINADOS.has(a.etapa));
-  const proxima=d.status==="gerado"?"testemunha":d.status==="testemunha"||d.status==="enviado"?"parte":d.status==="parte"||d.status==="l2"?"concluido":null;
+  const proxima=d.status==="gerado"?"testemunha":d.status==="testemunha"||d.status==="enviado"?"parte":["parte","l2","so_parte"].includes(d.status)?"concluido":null;
   const agora={
     testemunha:["A testemunha assina primeiro","Mande o PDF para a testemunha assinar no gov.br e suba aqui o arquivo que ela devolver.","Subir PDF assinado pela testemunha"],
     parte:[d.status==="testemunha"?`Agora é a vez ${cli?"do cliente":"do prestador"}`:`Aguardando ${ele} assinar`,`Mande o PDF já assinado pela testemunha para ${ele}, com a mensagem pronta. Quando voltar assinado, suba aqui.`,`Subir PDF assinado ${quem}`],
-    concluido:["Falta só a 2L","A 2L assina por cima desse mesmo arquivo no gov.br. Suba o PDF final aqui e o contrato fica concluído.","Subir PDF assinado pela 2L"]}[proxima];
+    concluido:d.status==="so_parte"?["Faltam a testemunha e a 2L",`O contrato voltou assinado só ${quem}. A testemunha e a 2L assinam por cima desse mesmo arquivo no gov.br. Suba o PDF com todas as assinaturas e o contrato fica concluído.`,"Subir PDF com todas as assinaturas"]
+      :["Falta só a 2L","A 2L assina por cima desse mesmo arquivo no gov.br. Suba o PDF final aqui e o contrato fica concluído.","Subir PDF assinado pela 2L"]}[proxima];
   const fin=d.status==="concluido"?arq.find(a=>a.etapa==="concluido"):null;
   const w=modal(`<div class="dochead"><div><h2>${esc(t.nome)}</h2><p class="sub">${esc(d.parte)}</p></div>${pillDoc(d)}</div>
     ${cancel?`<div class="banner">Documento cancelado.</div>`:`
-    <ol class="docflow">${etapas.map(([k,l],i)=>`<li class="${i<=idx?"ok":i===idx+1?"now":""}"><span class="dot">${i<=idx?"✓":i+1}</span><b>${l}</b><small>${i<=idx?dataDe(k)||"":""}</small></li>`).join("")}</ol>
+    <ol class="docflow">${etapas.map(([k,l],i)=>`<li class="${etapaOk(d.status,k)?"ok":etapaAgora(d.status,k)?"now":""}"><span class="dot">${etapaOk(d.status,k)?"✓":i+1}</span><b>${l}</b><small>${etapaOk(d.status,k)?dataDe(k)||dataDe(d.status==="so_parte"&&k!=="gerado"?"so_parte":"")||"":""}</small></li>`).join("")}</ol>
     ${agora?`<div class="docnext"><div><b>${esc(agora[0])}</b><p>${esc(agora[1])}</p></div>
       <div class="rowbtns">${d.status==="testemunha"?`<button class="btn ghost small" id="dEnv">Já enviei ${cli?"ao cliente":"ao prestador"}</button>`:""}
         <label class="btn primary small" style="cursor:pointer">${esc(agora[2])}<input type="file" accept=".pdf,application/pdf" id="dUp" hidden></label></div></div>`
@@ -455,7 +460,7 @@ function docModal(d){
         ${assinado?`<a class="btn ghost small" href="${VALIDADOR}" target="_blank" rel="noopener">Validar assinaturas</a>`:""}</div>`}
     </div>
     <details class="docmore"><summary>Mais opções</summary>
-      ${cancel?"":`<label class="field" style="max-width:360px"><span>Corrigir a etapa (se marcou errado)</span><select class="in" id="dEtapa">${DOC_ORDEM.map(k=>`<option value="${k}" ${k===(d.status==="l2"?"parte":d.status)?"selected":""}>${esc(nomesEtapa[k])}</option>`).join("")}</select></label>`}
+      ${cancel?"":`<label class="field" style="max-width:360px"><span>Corrigir a etapa (se marcou errado)</span><select class="in" id="dEtapa">${[...DOC_ORDEM.slice(0,3),"so_parte",...DOC_ORDEM.slice(3)].map(k=>`<option value="${k}" ${k===(d.status==="l2"?"parte":d.status)?"selected":""}>${esc(nomesEtapa[k])}</option>`).join("")}</select></label>`}
       <p class="hint" style="margin:12px 0 4px">Dados usados no documento</p>
       <div class="d4">${t.campos.filter(([k])=>d.campos[k]).map(([k,,o])=>`<div class="d4row"><code>${esc(k)}</code><span class="v">${esc(textoCampo(o,d.campos[k]))}</span><span></span></div>`).join("")||`<p class="hint">Nenhum dado guardado.</p>`}</div>
       <label class="field" style="margin-top:12px"><span>Observações</span><textarea class="in" id="dObs" rows="2">${esc(d.obs||"")}</textarea></label>
@@ -533,8 +538,8 @@ async function fichaContratos(c){
   if(!CT.docs){box.innerHTML=`<p class="hint">Carregando contratos…</p>`;try{await carregarDocs()}catch(e){box.innerHTML=`<p class="hint">Não foi possível carregar os contratos.</p>`;return}}
   if(!$("#docsCli"))return;
   const meus=CT.docs.filter(d=>d.client_id===c.id),atual=docCliente(c.id),falta=faltaContrato(c);
-  const passos=atual&&atual.status!=="concluido"?(()=>{const i=DOC_ORDEM.indexOf(atual.status==="l2"?"parte":atual.status);
-    return`<ol class="ctsteps">${["Gerado","Testemunha","Enviado","Cliente","2L"].map((t,k)=>`<li class="${k<=i?"ok":k===i+1?"now":""}">${t}</li>`).join("")}</ol>`})():"";
+  const passos=atual&&atual.status!=="concluido"?(()=>{
+    return`<ol class="ctsteps">${["Gerado","Testemunha","Enviado","Cliente","2L"].map((t,k)=>`<li class="${etapaOk(atual.status,DOC_ORDEM[k])?"ok":etapaAgora(atual.status,DOC_ORDEM[k])?"now":""}">${t}</li>`).join("")}</ol>`})():"";
   const topo=atual?"":falta.length
     ?`<div class="ctfalta"><p>Para gerar o contrato falta: <b>${esc(falta.join(", "))}</b>.</p>
        <div class="rowbtns">${falta.includes("dados da empresa")?`<button class="btn ghost small" id="ctVinc">Ver respostas do formulário${typeof novas==="function"&&(FR.lista||[]).some(r=>r.tipo!=="colaborador"&&!r.client_id&&!r.colaborador_id)?` <span class="nbadge">${(FR.lista||[]).filter(r=>r.tipo!=="colaborador"&&!r.client_id&&!r.colaborador_id).length}</span>`:""}</button>`:""}
@@ -583,7 +588,7 @@ function revisarDoContrato(c,lidos,data){
    Com "ler o contrato", a função contrato-ia lê o PDF e preenche os dados que estão vazios na ficha. */
 const ANEXO_TIPOS={cliente:"Contrato de cliente",prestador:"Contrato de prestador",encerramento:"Termo de encerramento de prestador",comodato:"Termo de comodato de equipamentos"};
 const anexoEtapas=t=>{const q=t==="cliente"?"pelo cliente":"pelo prestador";
-  return[["gerado","Ninguém assinou ainda"],["testemunha","Assinado pela testemunha"],["parte",`Assinado pela testemunha e ${q} (falta a 2L)`],["concluido","Concluído (todas as assinaturas)"]]};
+  return[["gerado","Ninguém assinou ainda"],["testemunha","Assinado pela testemunha"],["so_parte",`Assinado só ${q} (faltam testemunha e 2L)`],["parte",`Assinado pela testemunha e ${q} (falta a 2L)`],["concluido","Concluído (todas as assinaturas)"]]};
 // além dos campos do documento, a IA separa o endereço do cliente como está na ficha
 const EXTRA_IA={cliente:[["endereço","Endereço do cliente só com rua, número e bairro"],["cidade","Cidade do cliente"],["estado","UF do cliente (2 letras)"],["CEP","CEP do cliente"]]};
 const isoDeBR=v=>{v=String(v||"").trim();const m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${pad(+m[2])}-${pad(+m[1])}`:/^\d{4}-\d{2}-\d{2}$/.test(v)?v:""};
@@ -654,8 +659,9 @@ function anexarModal(pre={}){
       b.textContent="Anexando…";
       let x=await DOCS.salvar({tipo:t,client_id:cli?.id||null,colaborador_id:col?.id||null,parte,status:"gerado",arquivos:[],historico:[],campos});
       historicoAdd(x,"gerado",etapa==="gerado"?"Anexado (feito fora do sistema)":"Gerado fora do sistema");
-      for(const k of DOC_ORDEM.slice(1,DOC_ORDEM.indexOf(etapa)+1))historicoAdd(x,k,k===etapa?"Anexado (feito fora do sistema)":DOC_ST[k]);
-      const sufixo={gerado:"",testemunha:" - assinado testemunha",parte:" - assinado "+DOC_TIPOS[t].parte,concluido:" - final"}[etapa];
+      if(etapa==="so_parte"){historicoAdd(x,"enviado");historicoAdd(x,"so_parte","Anexado (feito fora do sistema)")}
+      else for(const k of DOC_ORDEM.slice(1,DOC_ORDEM.indexOf(etapa)+1))historicoAdd(x,k,k===etapa?"Anexado (feito fora do sistema)":DOC_ST[k]);
+      const sufixo={gerado:"",testemunha:" - assinado testemunha",parte:" - assinado "+DOC_TIPOS[t].parte,so_parte:" - assinado so "+DOC_TIPOS[t].parte,concluido:" - final"}[etapa];
       const nome=nomeArquivo(x,"pdf").replace(/\.pdf$/,sufixo+".pdf"),path=await DOCS.subir(x.id,nome,file);
       const entrada={etapa:etapa==="gerado"?"pdf":etapa,nome,path,em:new Date().toISOString()};x.arquivos=[entrada];
       if(etapa==="concluido")try{await arquivarNoDrive(x,entrada,file)}catch(err){console.warn("Drive do adm:",err)}
