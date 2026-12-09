@@ -39,7 +39,12 @@ const gvHora=e=>e.dia?"dia todo":new Date(e.ini).toLocaleTimeString("pt-BR",{hou
 const GV_COMUNS=new Set("de da do das dos e a o ltda me eireli epp sa s/a grupo loja lojas comercio veiculos veiculo imoveis imobiliaria auto autos motors multimarcas semijoias clinica studio estudio protecao veicular".split(" "));
 function gvChaves(c){const g=gvDe(c),out=[];if(g.apelido)out.push(...String(g.apelido).split(",").map(semAc).filter(Boolean));
   const n=semAc(c.name).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();if(n)out.push(n);
-  const fortes=n.split(" ").filter(w=>w.length>=4&&!GV_COMUNS.has(w));if(fortes[0])out.push(fortes[0]);return[...new Set(out)]}
+  const fortes=n.split(" ").filter(w=>w.length>=4&&!GV_COMUNS.has(w));if(fortes[0])out.push(fortes[0]);
+  // outras palavras do nome que só esse cliente tem (ex.: "MILLER AUTOMECÂNICA" acha "AUTO MECÂNICA MILLER")
+  const u=gvUnicas();for(const w of fortes.slice(1))if(w.length>=5&&u[w]===1)out.push(w);return[...new Set(out)]}
+let gvUn=null,gvUnN=-1;
+function gvUnicas(){if(gvUn&&gvUnN===S.clients.length)return gvUn;gvUn={};gvUnN=S.clients.length;
+  for(const c of S.clients)for(const w of new Set(semAc(c.name).replace(/[^a-z0-9 ]/g," ").split(/\s+/)))if(w)gvUn[w]=(gvUn[w]||0)+1;return gvUn}
 function gvClienteDo(e){const t=" "+semAc(e.titulo).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ")+" ";
   let melhor=null,tam=0;for(const c of S.clients){for(const k of gvChaves(c))if(t.includes(" "+k+" ")&&k.length>tam){melhor=c;tam=k.length}}return melhor}
 const gvDoCliente=(c,a)=>gvTodos(a).filter(e=>gvClienteDo(e)?.id===c.id).sort((x,y)=>x.ini.localeCompare(y.ini));
