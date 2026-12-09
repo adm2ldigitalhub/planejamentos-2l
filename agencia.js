@@ -6,6 +6,11 @@
    - Agenda de gravações: lida pela função "agenda" no Supabase, a partir do endereço secreto iCal de cada filmmaker (Ajustes, só administrador). */
 
 const AG={ag:null,agEm:0,leaflet:null};
+// símbolo da 2L (o quadrado), em vetor: borda + duas peças. Cor = cor do texto (branco no escuro, preto no claro)
+function agIcone(cls=""){return`<svg class="ag-ico ${cls}" viewBox="0 0 100 100" aria-label="2L" role="img">
+  <rect class="ag-ico-b" x="1.1" y="1.1" width="97.8" height="97.8" pathLength="100"/>
+  <polygon class="ag-ico-a" points="24.4,50.6 56.5,9.4 97.7,41.3 97.7,62.3 59.4,32.4 37.2,60.5"/>
+  <polygon class="ag-ico-c" points="2.2,39.3 38.8,67.8 59.9,40.9 72.2,50.4 41.6,89.8 2.2,59"/></svg>`}
 const agInterno=()=>S.clients.find(c=>c.interno);
 const agDados=()=>S.settings.agencia||{};
 
@@ -34,7 +39,7 @@ function agDadosModal(){
 function agCardInterno(){
   const c=agInterno(),d=agDados();
   return`<section class="ag-2l"><div class="ag-2l-in">
-    <div class="ag-logo"><img src="${LOGO}" alt=""></div>
+    <div class="ag-logo">${agIcone()}</div>
     <div class="grow"><b>2L Digital Hub</b><span>${c?esc(pkgText(c)||"Conteúdo próprio · defina as metas no pacote"):"Conteúdo próprio"}</span>
       <small>${[d.cnpj?`CNPJ ${esc(d.cnpj)}`:"",d.cidade?esc(d.cidade+(d.uf?" - "+d.uf:"")):""].filter(Boolean).join(" · ")||(S.admin?"Preencha os dados da agência":"")}</small></div>
     <div class="ag-acts">${c&&canClients()?`<button class="btn ghost small" data-ag2="ficha">Metas e ficha</button>`:""}${c&&can("planejamentos")?`<button class="btn ghost small" data-ag2="plan">Planejamento</button>`:""}<button class="btn primary small" data-ag2="dados">Dados da agência</button></div>
@@ -81,7 +86,7 @@ async function renderMapa(){
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
   const HEX=MP_HEX(),pts=[],d=agDados();
   let sede=d.geo&&d.geo.lat?d.geo:null;
-  if(sede){L.marker([sede.lat,sede.lng],{icon:L.divIcon({className:"",html:`<div class="mp-2l"><img src="${LOGO}" alt="2L"></div>`,iconSize:[92,34],iconAnchor:[46,17]}),zIndexOffset:1000})
+  if(sede){L.marker([sede.lat,sede.lng],{icon:L.divIcon({className:"",html:`<div class="mp-2l">${agIcone()}</div>`,iconSize:[40,40],iconAnchor:[20,20]}),zIndexOffset:1000})
     .addTo(map).bindPopup(`<b>2L Digital Hub</b><br>${esc([d.endereco,d.cidade].filter(Boolean).join(", "))}`);pts.push([sede.lat,sede.lng])}
   const marcas={};
   const poe=c=>{const g=c.geo;if(!g||!g.lat)return;const st=stOf(c);
@@ -182,16 +187,20 @@ GL_GRUPOS.clientes.views.push("mapa");
 {const it=GL_GRUPOS.clientes.itens;GL_GRUPOS.clientes.itens=()=>[...it(),...(coord()?[["mapa","Mapa",()=>renderMapa()]]:[])]}
 
 /* ---------- intro na entrada: logo da 2L, "Bom dia, fulano" e o sistema aparece ----------
-   Uma vez por sessão do navegador (fechou o navegador, vê de novo). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
+   Aparece quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
 const agHomeOrig=home;
+const agPeriodo=()=>{const h=new Date().getHours();return h<12?"manha":h<18?"tarde":"noite"};
+const agChaveIntro=()=>"intro:"+((typeof glEmail==="function"&&glEmail())||"demo");
+// marca que a pessoa está usando (a cada minuto com a aba aberta)
+setInterval(()=>{if(!document.hidden&&S.loaded)try{const k=agChaveIntro(),o=JSON.parse(localStorage.getItem(k)||"{}");o.visto=Date.now();localStorage.setItem(k,JSON.stringify(o))}catch(e){}},60000);
 home=function(){
-  const chave="intro:"+((typeof glEmail==="function"&&glEmail())||"demo");
-  let ja=false;try{ja=sessionStorage.getItem(chave)}catch(e){}
-  if(ja||!(S.perms||[]).length||document.querySelector(".ag-intro")){agHomeOrig();return}
-  try{sessionStorage.setItem(chave,"1")}catch(e){}
+  const chave=agChaveIntro();let o={};try{o=JSON.parse(localStorage.getItem(chave)||"{}")}catch(e){}
+  const longe=!o.visto||Date.now()-o.visto>2*36e5,mudou=o.periodo!==agPeriodo()||o.dia!==new Date().toDateString();
+  if(!(longe||mudou)||!(S.perms||[]).length||document.querySelector(".ag-intro")){try{localStorage.setItem(chave,JSON.stringify({...o,visto:Date.now()}))}catch(e){}agHomeOrig();return}
+  try{localStorage.setItem(chave,JSON.stringify({visto:Date.now(),periodo:agPeriodo(),dia:new Date().toDateString()}))}catch(e){}
   const red=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ov=document.createElement("div");ov.className="ag-intro"+(red?" red":"");
-  ov.innerHTML=`<div class="ag-in-glow"></div><div class="ag-in-c"><div class="ag-in-logo"><svg class="ag-in-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56"/></svg><img src="${LOGO}" alt="2L Digital Hub"></div>
+  ov.innerHTML=`<div class="ag-in-glow"></div><div class="ag-in-c"><div class="ag-in-logo">${agIcone("grande")}</div>
     <h1 class="ag-in-oi" aria-live="polite"></h1><p class="ag-in-sub"></p></div>`;
   document.body.appendChild(ov);
   let fim=false;
