@@ -814,7 +814,7 @@ async function ptFichaClickup(c){
     const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig?"":sug),cargas=pool.map(id=>cuoCarga(p,id,rows,k,c.id)),menos=Math.min(...cargas)<Math.max(...cargas);
     return`<div class="cuRole"><div class="cuRh"><b>${rot}</b><small>${faz}</small></div><div class="cuPs">
       ${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
-        return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ptPlural(n,"cliente","clientes")}${+id===+sug&&menos?" · sugerido":""}</small></span></label>`}).join("")}
+        return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ptPlural(n,"cliente","clientes")}</small></span></label>`}).join("")}
       <label class="cuP nada"><input type="radio" name="pp-${p}" data-pp="${p}" value="" ${val?"":"checked"}><span><b>Ninguém</b></span></label></div></div>`}).join("");
   const fixos=k.papeis.fixos.map(id=>curto(id)).join(", ");
   const head=`<div class="sechead"><h2>ClickUp e equipe</h2>${lig?`<span class="pill ativo">Lista conectada</span>`:`<span class="pill semct">Sem lista no ClickUp</span>`}<span class="lock">Administrador e coordenação</span></div>`;

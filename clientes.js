@@ -118,12 +118,12 @@ function clPainel(c){
       <label class="field"><span>Situação</span><select class="in" data-q="st">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
       <label class="field"><span>Dia de vencimento</span><select class="in" data-q="due">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
       <label class="field"><span>Início</span><input class="in" type="date" data-q="start" value="${esc(c.start_date||"")}"></label>
-      <label class="field"><span>Primeiro vencimento${c.first_due?"":" (automático)"}</span><input class="in" type="date" data-q="first" value="${esc(pf||"")}"></label>
+      <label class="field"><span>1º vencimento${c.first_due?"":` <em class="auto">automático</em>`}</span><input class="in" type="date" data-q="first" value="${esc(pf||"")}"></label>
       ${st==="aviso"?`<label class="field"><span>Atende até</span><input class="in" type="date" data-q="fim" value="${esc(c.end_date||"")}"></label>`:""}
     </div>
     ${ps.length?`<div class="cl-sub"><b>Onboarding</b><span class="hint">${ps.filter(x=>x.ok).length} de ${ps.length} feitos</span></div>
       <ol class="cl-passos">${ps.map(x=>`<li class="${x.ok?"ok":""}"><i>${x.ok?"✓":""}</i><div><b>${esc(x.t)}</b><small>${esc(x.info||"")}</small></div></li>`).join("")}</ol>`:""}
-    ${implPode()?`<div class="cl-sub"><b>Implementação</b>
+    ${implPode()&&!(st==="ativo"&&i&&i.feito)?`<div class="cl-sub"><b>Implementação</b>
       ${IMPL.d&&i?`<span class="cl-impl ${i.feito?"ok":i.sem?"sem":"and"}">${esc(i.txt)}</span>`:IMPL.busy?`<span class="hint">lendo o ClickUp…</span>`:IMPL.err?`<span class="hint" style="color:#d93025">${esc(IMPL.err)}</span>`:`<span class="hint">ainda não lida</span>`}
       ${i?.t?`<a href="${esc(i.t.url)}" target="_blank" rel="noopener" class="btn ghost small">Abrir no ClickUp</a>`:""}
       ${i?.t&&S.admin?`<label class="chk cl-pago"><input type="checkbox" data-q="pago" ${i.pago?"checked":""}><span>Pago</span></label>`:i?.t&&i.pago?`<span class="pill sent">Pago</span>`:""}

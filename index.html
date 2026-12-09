@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261209d"></script>
+<script src="config.js?v=20261209e"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -180,11 +180,11 @@ details.fold[open]>summary{margin-bottom:14px}
 .cuGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
 .cuRole{border:1px solid var(--line);border-radius:12px;padding:12px}
 .cuRh{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}.cuRh small{color:var(--muted);font-size:12px}
-.cuPs{display:flex;flex-wrap:wrap;gap:6px}
+.cuPs{display:flex;flex-direction:column;gap:6px}
 .cuP{cursor:pointer}.cuP input{position:absolute;opacity:0;pointer-events:none}
-.cuP span{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-width:84px}
-.cuP span b{font-size:13px;font-weight:600}.cuP span small{font-size:11px;color:var(--muted)}
-.cuP.nada span{justify-content:center;color:var(--muted)}.cuP.nada span b{font-weight:500}
+.cuP span{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.cuP span b{font-size:13px;font-weight:600}.cuP span small{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.cuP.nada span{color:var(--muted)}.cuP.nada span b{font-weight:500}
 .cuP input:checked+span{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .cuP input:focus-visible+span{outline:2px solid var(--accent)}
 .cuLista{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface2);border-radius:12px;padding:10px 12px}
@@ -230,7 +230,8 @@ details.fold[open]>summary{margin-bottom:14px}
 .art .up{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;font-size:13px;text-align:center;padding:10px}
 .art.uploading .up,.art.gone .up{display:flex}
 .art .body{padding:10px;display:grid;gap:8px}
-.field{display:grid;gap:4px}
+.field{display:grid;gap:4px;align-content:end}   /* rótulo em cima, campo embaixo: campos lado a lado ficam sempre na mesma altura */
+.field>span em.auto{font-style:normal;font-size:10.5px;font-weight:600;color:var(--o,#ff6b1a);border:1px solid currentColor;border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:1px}
 .field>span{font-size:12px;color:var(--muted)}
 .in{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;font-size:13.5px}
 select.in{height:38px}
@@ -383,6 +384,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:560px){.brand span{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="stylesheet" href="glass.css?v=20261209e">
 </head>
 <body>
 <header class="top"><div class="top-in">
@@ -1073,12 +1075,68 @@ function brCampos(root){
     t.value=txt(orig.value);t.disabled=orig.disabled;
     const pinta=()=>t.classList.toggle("bad",orig.classList.contains("bad")||(!!t.value&&!val(t.value)));
     const manda=v=>{if(desc.get.call(orig)===v)return;desc.set.call(orig,v);orig.dispatchEvent(new Event("input",{bubbles:true}));orig.dispatchEvent(new Event("change",{bubbles:true}));pinta()};
-    t.addEventListener("input",e=>{e.stopPropagation();const f=fmt(t.value);if(f!==t.value)t.value=f;const v=val(t.value);if(v)manda(v);else if(!t.value)manda("");pinta()});
+    // digitar por cima: com o campo completo, o número digitado troca o que está no cursor (07/12 → troca o 7 por 8 = 08/12), sem empurrar o resto
+    const max=isD?10:5,sep=isD?"/":":";
+    t.addEventListener("beforeinput",e=>{
+      if(e.inputType!=="insertText"||!/^\d$/.test(e.data||""))return;
+      let a=t.selectionStart,b=t.selectionEnd;const v=t.value;
+      if(v.length<max)return;   // ainda digitando a data: segue normal (o cursor fica no lugar)
+      e.preventDefault();
+      if(v.charAt(a)===sep&&a===b)a++;
+      if(a>=max)return;
+      const ch=v.split("");if(ch[a]===sep)a++;ch[a]=e.data;
+      t.value=ch.join("");let pos=a+1;if(t.value.charAt(pos)===sep)pos++;t.setSelectionRange(pos,pos);
+      t.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    // apagar com o campo completo: só volta o cursor, sem embaralhar os números (aí é só digitar o novo)
+    t.addEventListener("keydown",e=>{
+      if(e.key!=="Backspace"||t.value.length<max||t.selectionStart!==t.selectionEnd)return;
+      e.preventDefault();let a=t.selectionStart-1;if(t.value.charAt(a)===sep)a--;if(a<0)return;t.setSelectionRange(a,a+1);
+    });
+    t.addEventListener("input",e=>{e.stopPropagation();const pos=t.selectionStart,antes=t.value.slice(0,pos).replace(/\D/g,"").length;
+      const f=fmt(t.value);if(f!==t.value){t.value=f;let i=0,n=0;while(i<f.length&&n<antes){if(/\d/.test(f[i]))n++;i++}if(document.activeElement===t)t.setSelectionRange(i,i)}
+      const v=val(t.value);if(v)manda(v);else if(!t.value)manda("");pinta()});
     t.addEventListener("change",e=>e.stopPropagation());
     t.addEventListener("blur",()=>{if(t.value&&!val(t.value))t.value=txt(desc.get.call(orig));pinta()});
     new MutationObserver(()=>{t.disabled=orig.disabled;pinta()}).observe(orig,{attributes:true,attributeFilter:["disabled","class"]});
-    orig.style.display="none";orig.after(t);pinta();
+    orig.style.display="none";
+    if(isD){const w=document.createElement("span");w.className="dwrap";orig.after(w);w.appendChild(t);
+      const bt=document.createElement("button");bt.type="button";bt.className="dcal";bt.setAttribute("aria-label","Abrir calendário");bt.tabIndex=-1;
+      bt.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+      w.appendChild(bt);bt.onclick=e=>{e.preventDefault();if(!t.disabled)miniCal(w,desc.get.call(orig),v=>{desc.set.call(orig,"");manda(v);t.value=txt(v);pinta()})};
+      new MutationObserver(()=>{bt.disabled=orig.disabled}).observe(orig,{attributes:true,attributeFilter:["disabled"]});bt.disabled=orig.disabled}
+    else orig.after(t);
+    pinta();
   });
+}
+/* mini calendário: abre embaixo do campo de data; setas trocam o mês, Esc fecha, "Hoje" marca o dia de hoje */
+function miniCal(anchor,iso,pick){
+  document.querySelectorAll(".mcal").forEach(x=>x.remove());
+  const hoje=new Date(),hIso=`${hoje.getFullYear()}-${pad(hoje.getMonth()+1)}-${pad(hoje.getDate())}`;
+  let ref=/^\d{4}-\d{2}-\d{2}$/.test(iso||"")?new Date(iso+"T12:00:00"):new Date(hoje);ref.setDate(1);
+  const c=document.createElement("div");c.className="mcal";c.setAttribute("role","dialog");c.setAttribute("aria-label","Escolher data");
+  const pinta=()=>{const y=ref.getFullYear(),m=ref.getMonth(),ini=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();
+    let cel="";for(let i=0;i<ini;i++)cel+="<i></i>";
+    for(let d=1;d<=n;d++){const k=`${y}-${pad(m+1)}-${pad(d)}`;cel+=`<button type="button" data-d="${k}" class="${k===iso?"on":""} ${k===hIso?"hj":""}">${d}</button>`}
+    c.innerHTML=`<div class="mh"><button type="button" data-n="-1" aria-label="Mês anterior">‹</button><b>${cap(MONTHS[m])} ${y}</b><button type="button" data-n="1" aria-label="Próximo mês">›</button></div>
+      <div class="mw">${["D","S","T","Q","Q","S","S"].map(x=>`<span>${x}</span>`).join("")}</div><div class="md">${cel}</div>
+      <div class="mf"><button type="button" data-hoje="1">Hoje</button>${iso?`<button type="button" data-limpa="1">Limpar</button>`:""}</div>`};
+  // fica no body (por cima de tudo), posicionado junto do campo
+  pinta();document.body.appendChild(c);
+  const ar=anchor.getBoundingClientRect(),cw=c.offsetWidth,ch=c.offsetHeight;
+  c.style.left=Math.max(8,Math.min(ar.left,innerWidth-cw-8))+"px";
+  c.style.top=(ar.bottom+6+ch>innerHeight-8&&ar.top-6-ch>8?ar.top-6-ch:ar.bottom+6)+"px";
+  const fecha=()=>{c.classList.add("out");setTimeout(()=>c.remove(),140);document.removeEventListener("pointerdown",fora,true);document.removeEventListener("keydown",esc_,true);removeEventListener("scroll",rola);removeEventListener("resize",fecha)};
+  const y0=scrollY,rola=()=>{if(Math.abs(scrollY-y0)>40)fecha()};
+  const fora=e=>{if(!anchor.contains(e.target)&&!c.contains(e.target))fecha()};
+  setTimeout(()=>{addEventListener("scroll",rola,{passive:true});addEventListener("resize",fecha)},50);
+  const esc_=e=>{if(e.key==="Escape"){e.stopPropagation();fecha()}};
+  setTimeout(()=>{document.addEventListener("pointerdown",fora,true);document.addEventListener("keydown",esc_,true)});
+  c.onclick=e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();e.stopPropagation();
+    if(b.dataset.n){ref.setMonth(ref.getMonth()+ +b.dataset.n);pinta();return}
+    if(b.dataset.hoje){pick(hIso);fecha();return}
+    if(b.dataset.limpa){pick("");fecha();return}
+    if(b.dataset.d){pick(b.dataset.d);fecha()}};
 }
 // começou dia 3, vence dia 10: o primeiro dia 10, 20 ou 30 com pelo menos uma semana de folga
 function suggestDue(d=new Date()){const t=d.getDate()+7;return t<=10?10:t<=20?20:t<=30?30:10}
@@ -1190,7 +1248,6 @@ function renderClients(){
     ${S.adminErr?`<div class="banner">Para liberar os dados de contrato, rode de novo o <b>supabase.sql</b> no Supabase (SQL Editor &gt; New query &gt; Run).</div>`:""}
     <div class="listhead"><div class="grow"><h1>Clientes</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.aviso?`, ${counts.aviso} em aviso prévio`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${counts.parc?` · ${pagantes} ${pagantes===1?"pagante":"pagantes"} e ${counts.parc} ${counts.parc===1?"não pagante":"não pagantes"}`:""}</p></div>
-      ${S.admin?`<button class="btn ghost" id="frBtn">Respostas recebidas${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button>`:""}
       ${can("planejamentos")?`<button class="btn ghost" id="geraPlan">Gerar planejamentos</button>`:""}
       <button class="btn primary" id="newClient">Novo cliente</button></div>
     ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}">${clOrdemSel()}<div class="seg">${seg}</div></div>`:""}
@@ -1253,7 +1310,7 @@ function renderFicha(){
       <div class="fgrp"><h4>Datas</h4><div class="grid3">
         <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Início do contrato</span><input class="in" id="kStart" type="date" value="${esc(c.start_date||"")}"></label>
-        <label class="field"><span>Primeiro vencimento${c.first_due?"":" (automático)"}</span><input class="in" id="kFirst" type="date" value="${esc(primeiroVenc(c)||"")}"></label>
+        <label class="field"><span>1º vencimento${c.first_due?"":` <em class="auto">automático</em>`}</span><input class="in" id="kFirst" type="date" value="${esc(primeiroVenc(c)||"")}"></label>
         ${st==="aviso"?`<label class="field"><span>Avisou que vai sair em</span><input class="in" id="kAviso" type="date" value="${esc(c.aviso_em||"")}"></label>
         <label class="field"><span>Atende até</span><input class="in" id="kFim" type="date" value="${esc(c.end_date||"")}"></label>`:""}
         ${gEnabled()?`<label class="field"><span>Outros nomes na agenda</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
@@ -1842,13 +1899,14 @@ document.addEventListener("DOMContentLoaded",async()=>{
   if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261209d"></script>
-<script src="equipe.js?v=20261209d"></script>
-<script src="formularios.js?v=20261209d"></script>
-<script src="cs.js?v=20261209d"></script>
-<script src="postagens.js?v=20261209d"></script>
-<script src="inicio.js?v=20261209d"></script>
-<script src="clientes.js?v=20261209d"></script>
-<script src="planejar.js?v=20261209d"></script>
+<script src="contratos.js?v=20261209e"></script>
+<script src="equipe.js?v=20261209e"></script>
+<script src="formularios.js?v=20261209e"></script>
+<script src="cs.js?v=20261209e"></script>
+<script src="postagens.js?v=20261209e"></script>
+<script src="inicio.js?v=20261209e"></script>
+<script src="clientes.js?v=20261209e"></script>
+<script src="planejar.js?v=20261209e"></script>
+<script src="ui.js?v=20261209e"></script>
 </body>
 </html>

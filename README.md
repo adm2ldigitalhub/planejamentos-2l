@@ -87,6 +87,15 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - Se você mudar uma gravação na agenda depois de confirmar, ao puxar de novo aparece “A agenda agora diz…” com um botão para atualizar.
 - Se o nome na agenda for bem diferente do cadastro, coloque em **Editar pacote > Outros nomes na agenda**.
 
+## Visual e navegação
+
+- **Abas juntas:** *Clientes* tem as sub-abas **Clientes | CS**. *Postagens* tem **Postagens | Esteira**, e a Esteira abre dentro do Core, com o mesmo login. Quem só tem acesso ao CS ou à Esteira continua vendo a aba própria.
+- **Visual glass** (`glass.css`), claro e escuro. Os cartões são translúcidos. Topo, janelas, avisos e calendário têm desfoque. As animações são curtas e somem para quem pede menos movimento no sistema.
+- **Cor de destaque por pessoa:** *Ajustes > Sua cor de destaque* (laranja, rosa, roxo, azul, verde ou turquesa). Fica no navegador, separada por login. O link do cliente continua com as cores da 2L.
+- **Progresso:** toda leitura ou gravação que passa de 0,2 s mostra uma barra com a porcentagem no topo. Botões que estão trabalhando ("Gerando…") mostram um indicador girando.
+- **Datas:** todo campo de data tem um mini calendário (ícone à direita). Com a data completa, o número digitado troca o que está no cursor (07/12 → 08/12) e o resto não sai do lugar. O Backspace só volta o cursor.
+- **Campos lado a lado** ficam sempre na mesma altura, mesmo quando um rótulo é maior.
+
 ## Clientes (ficha e contrato)
 
 A aba **Clientes** substitui o controle no ClickUp. Cada cliente tem uma ficha com:

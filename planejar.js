@@ -8,7 +8,25 @@ const PL_INICIO="2027-01";
 const plDriveImg=id=>`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w1600`;
 const plLink=c=>{if(!c.link_token){c.link_token=crypto.randomUUID?crypto.randomUUID():rid("t");if(store.demo)saveClientSoon(c,0)}
   return`${location.origin}${location.pathname.replace(/[^/]*$/,"")}p/#${c.link_token}`};
-async function plCopiarLink(c){const u=plLink(c);if(await copyText(u))toast("Link do cliente copiado.");else msgModal(u,"Link do cliente","Copie e mande para o cliente. O link é sempre o mesmo, todo mês.")}
+// copiar o link: só o link ou já com a mensagem pronta para o WhatsApp
+function plCopiarLink(c,mes){
+  const u=plLink(c),m=mes||S.month,nm=`${monthName(m)} de ${m.split("-")[0]}`;
+  const msg=`Olá! O planejamento de ${nm} já está pronto. Segue o link (é sempre o mesmo, todo mês):
+${u}
+
+Se quiser alguma correção, é só tocar em "Pedir correções" lá dentro.`;
+  const w=modal(`<h2>Link do cliente</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · abre sem login e só mostra os planejamentos publicados.</p>
+    <div class="form"><label class="field"><span>Link</span><input class="in" id="lkU" readonly value="${esc(u)}"></label>
+    <label class="field"><span>Mensagem para o WhatsApp</span><textarea class="in" id="lkM" rows="6">${esc(msg)}</textarea></label></div>
+    <div class="foot"><button class="btn ghost" id="lkX">Fechar</button><span class="spacer"></span><button class="btn ghost" id="lkSo">Copiar só o link</button>
+      <button class="btn ghost" id="lkWa">Abrir no WhatsApp</button><button class="btn primary" id="lkMsg">Copiar com a mensagem</button></div>`);
+  const cp=async(t,ok)=>{if(await copyText(t)){toast(ok);w.remove()}else toast("Não deu para copiar sozinho: selecione e use Ctrl+C.")};
+  $("#lkX",w).onclick=()=>w.remove();
+  $("#lkSo",w).onclick=()=>cp(u,"Link copiado.");
+  $("#lkMsg",w).onclick=()=>cp($("#lkM",w).value,"Mensagem com o link copiada. É só colar no grupo do cliente.");
+  $("#lkWa",w).onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent($("#lkM",w).value),"_blank","noopener");
+  $("#lkU",w).onclick=e=>e.target.select();
+}
 const plPublicado=d=>!!(d&&d.pub_em);
 
 // chamado ao salvar o planejamento: se já está publicado, a cópia do link acompanha

@@ -1,0 +1,95 @@
+/* =================== INTERFACE: cor de destaque, progresso, transições, sub-abas e Esteira =================== */
+
+/* ---------- cor de destaque de cada pessoa (fica neste navegador, separada por login) ---------- */
+const GL_CORES=[["laranja","Laranja 2L","#ff6b1a"],["rosa","Rosa","#ff5c95"],["roxo","Roxo","#a07cff"],["azul","Azul","#4f97ff"],["verde","Verde","#34c77b"],["turquesa","Turquesa","#2cc4cf"]];
+function glEmail(){try{for(const k of Object.keys(localStorage))if(/^sb-.*-auth-token$/.test(k)){const o=JSON.parse(localStorage.getItem(k));const e=o?.user?.email||o?.currentSession?.user?.email;if(e)return e.toLowerCase()}}catch(e){}return""}
+const glChaveCor=()=>"accent:"+(glEmail()||"demo");
+function glAplicaCor(c){c=c||localStorage.getItem(glChaveCor())||localStorage.getItem("accent")||"laranja";
+  if(c==="laranja")delete document.documentElement.dataset.accent;else document.documentElement.dataset.accent=c}
+function glSalvaCor(c){try{localStorage.setItem(glChaveCor(),c);localStorage.setItem("accent",c)}catch(e){}glAplicaCor(c)}
+glAplicaCor();
+
+// Ajustes: a escolha da cor fica em cima de tudo
+const glSettingsOrig=settingsModal;
+settingsModal=function(){
+  glSettingsOrig();
+  const ws=document.querySelectorAll(".modal"),w=ws[ws.length-1];if(!w)return;
+  const f=w.querySelector(".form")||w.querySelector(".sheet");
+  const atual=document.documentElement.dataset.accent||"laranja";
+  const box=document.createElement("div");
+  box.innerHTML=`<h3 style="margin-top:0">Sua cor de destaque</h3><p class="hint" style="margin:-4px 0 10px">Só no seu acesso. O link do cliente continua com as cores da 2L.</p>
+    <div class="gl-cores">${GL_CORES.map(([k,n,c])=>`<button type="button" class="gl-cor" data-cor="${k}" style="--c:${c}" title="${n}" aria-label="${n}" aria-pressed="${k===atual}"></button>`).join("")}</div>`;
+  f.prepend(box);
+  box.onclick=e=>{const b=e.target.closest("[data-cor]");if(!b)return;glSalvaCor(b.dataset.cor);box.querySelectorAll("[data-cor]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))};
+};
+$("#openSettings").onclick=settingsModal;
+
+/* ---------- barra de progresso no topo: aparece em toda leitura/gravação que passa de 200 ms ---------- */
+(()=>{
+  const bar=document.createElement("div");bar.id="glBar";const pct=document.createElement("div");pct.id="glPct";document.body.append(bar,pct);
+  let ativos=0,ini=0,v=0,timer=null,mostrar=null;
+  const pinta=()=>{bar.style.width=v+"%";pct.textContent=Math.round(v)+"%"};
+  const anda=()=>{const t=(Date.now()-ini)/1000;v=Math.min(92,100*(1-Math.exp(-t/1.6)));pinta()};
+  const comeca=()=>{if(ativos++>0)return;ini=Date.now();v=0;clearTimeout(mostrar);
+    mostrar=setTimeout(()=>{bar.classList.add("on");pct.classList.add("on");timer=setInterval(anda,120);anda()},200)};
+  const acaba=()=>{if(--ativos>0)return;ativos=0;clearTimeout(mostrar);clearInterval(timer);
+    if(!bar.classList.contains("on"))return;v=100;pinta();setTimeout(()=>{bar.classList.remove("on");pct.classList.remove("on");setTimeout(()=>{if(!ativos){v=0;pinta()}},300)},250)};
+  const f0=window.fetch.bind(window);
+  window.fetch=function(...a){comeca();return f0(...a).finally(acaba)};
+  window.glProgresso={comeca,acaba};
+})();
+
+/* ---------- botões ocupados ("Gerando…", "Salvando…") ganham um indicador girando ---------- */
+new MutationObserver(ms=>{for(const m of ms){const b=m.target;if(b.classList&&b.classList.contains("btn"))b.classList.toggle("busy",!!b.disabled&&/…\s*$/.test(b.textContent||""))}})
+  .observe(document.body,{subtree:true,attributes:true,attributeFilter:["disabled"],characterData:false});
+
+/* ---------- Clientes | CS e Postagens | Esteira ficam juntas ---------- */
+const GL_GRUPOS={
+  clientes:{views:["clients","cs"],itens:()=>[["clients","Clientes",()=>renderClients()],...(can("cs")?[["cs","CS",()=>renderCS()]]:[])]},
+  postagens:{views:["postagens","esteira"],itens:()=>[["postagens","Postagens",()=>renderPostagens()],...(can("esteira")?[["esteira","Esteira",()=>renderEsteira()]]:[])]},
+};
+const glGrupoDe=v=>Object.entries(GL_GRUPOS).find(([,g])=>g.views.includes(v))?.[0];
+function glSubAbas(){
+  const m=$("#main"),g=glGrupoDe(S.view);if(!g||!m||m.querySelector(":scope>.gl-sub"))return;
+  // só nas telas principais (não dentro da ficha ou de um cliente do CS)
+  if(S.view==="clients"&&S.fichaId)return;if(S.view==="cs"&&typeof CSX!=="undefined"&&CSX.cid&&m.querySelector("#back"))return;
+  const its=GL_GRUPOS[g].itens();if(its.length<2)return;
+  const n=document.createElement("div");n.className="gl-sub";n.setAttribute("role","tablist");
+  n.innerHTML=its.map(([k,t])=>`<button role="tab" data-v="${k}" aria-pressed="${S.view===k}">${t}</button>`).join("");
+  n.onclick=e=>{const b=e.target.closest("[data-v]");if(!b||b.dataset.v===S.view)return;flushTimers();window.scrollTo(0,0);its.find(x=>x[0]===b.dataset.v)[2]()};
+  const banner=m.querySelector(":scope>.banner");(banner||m.firstChild)?(banner?banner.after(n):m.prepend(n)):m.append(n);
+}
+new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
+
+// a Esteira abre aqui dentro (mesmo login), sem sair do Core
+function renderEsteira(){
+  flushTimers();S.view="esteira";renderTop();$("#layer").innerHTML="";
+  $("#main").innerHTML=`<iframe class="gl-est" id="glEst" title="Esteira de posts" src="esteira/?embed=1"></iframe>`;
+  const f=$("#glEst"),alto=()=>{if(!f.isConnected)return;f.style.height=Math.max(520,innerHeight-f.getBoundingClientRect().top-24)+"px"};
+  requestAnimationFrame(alto);addEventListener("resize",alto);
+  f.onload=()=>glSincEst();
+}
+
+/* ---------- topo: abas juntas, aba certa marcada e a tela nova entra com um movimento curto ---------- */
+const glTopOrig=renderTop;let glUltima=null;
+renderTop=function(){
+  glTopOrig();
+  const tabs=$("#tabs");if(!tabs)return;
+  const tem=k=>{const b=tabs.querySelector(`[data-tab="${k}"]`);return b&&!b.classList.contains("hidden")};
+  if(tem("clients")){const b=tabs.querySelector('[data-tab="cs"]');if(b)b.classList.add("hidden")}
+  if(tem("postagens")){const b=tabs.querySelector('[data-tab="esteira"]');if(b)b.classList.add("hidden")}
+  const g=glGrupoDe(S.view),alvo=g==="clientes"&&tem("clients")?"clients":g==="postagens"&&tem("postagens")?"postagens":null;
+  if(alvo)tabs.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===alvo)));
+  const chave=S.view+"|"+(S.fichaId||S.clientId||"");
+  if(chave!==glUltima){glUltima=chave;const m=$("#main");m.classList.remove("gl-entra");
+    requestAnimationFrame(()=>{m.classList.add("gl-entra");setTimeout(()=>m.classList.remove("gl-entra"),450)})}
+};
+// sem a aba Postagens (só Esteira), o link continua abrindo a Esteira inteira
+$("#tabs").addEventListener("click",e=>{const a=e.target.closest('[data-tab="esteira"]');if(a&&can("postagens")){e.preventDefault();renderEsteira()}},true);
+
+// tema claro/escuro e cor valem também para a Esteira aberta aqui dentro
+const glTemaOrig=applyTheme;
+applyTheme=function(t){glTemaOrig(t);glSincEst()};
+function glSincEst(){const f=document.getElementById("glEst");if(!f)return;try{const h=f.contentDocument.documentElement,r=document.documentElement;
+  if(r.dataset.theme)h.dataset.theme=r.dataset.theme;else delete h.dataset.theme;if(r.dataset.accent)h.dataset.accent=r.dataset.accent;else delete h.dataset.accent}catch(e){}}
+const glCorOrig=glAplicaCor;glAplicaCor=function(c){glCorOrig(c);glSincEst()};

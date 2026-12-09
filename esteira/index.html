@@ -127,6 +127,19 @@ th .ord:hover{color:var(--text)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
 </style>
+<link rel="stylesheet" href="../glass.css?v=20261209e">
+<style>
+/* dentro do Core (aba Postagens > Esteira): sem o botão de voltar e sem topo grudado */
+html.embed .home{display:none}
+html.embed .top{position:static;background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html.embed body::after,html.embed body::before{display:none}
+html.embed,html.embed body{background:transparent}
+</style>
+<script>
+(function(){var h=document.documentElement;try{if(window.self!==window.top)h.classList.add("embed")}catch(e){h.classList.add("embed")}
+  try{var t=localStorage.getItem("theme");if(t)h.dataset.theme=t;var em="";for(var k in localStorage)if(/^sb-.*-auth-token$/.test(k)){var o=JSON.parse(localStorage.getItem(k));em=((o&&o.user&&o.user.email)||"").toLowerCase()}
+    var c=localStorage.getItem("accent:"+(em||"demo"))||localStorage.getItem("accent");if(c&&c!=="laranja")h.dataset.accent=c}catch(e){}})();
+</script>
 </head>
 <body>
 <header class="top"><div class="top-in">
