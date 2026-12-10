@@ -793,9 +793,12 @@ async function cuoRows(){
 }
 function cuoGuardar(salvos){for(const s of salvos||[])if(PT.ok)PT.cfg[s.client_id]={...(PT.cfg[s.client_id]||{}),...s}}
 // quem é a pessoa de cada papel hoje (a social media também sai do "responsável" da aba Postagens)
+// equipe de verdade do cliente: a social media é a "Responsável" da aba Postagens e o filmmaker é quem
+// tem o cliente na própria agenda; designer e editor vêm do que está salvo (puxado das tarefas do ClickUp)
 function cuoEquipe(cid,rows,k){
   const r=rows.find(x=>x.client_id===cid),eq={...(r?.equipe||{})};
-  if(!eq.social&&r?.resp){const m=k.papeis.social.find(id=>cuoMesmo(cuoNm(k,id),r.resp));if(m)eq.social=m}
+  if(r?.resp){const m=k.papeis.social.find(id=>cuoMesmo(cuoNm(k,id),r.resp));if(m)eq.social=m}
+  const f=typeof gvFilmDoCliente==="function"?gvFilmDoCliente(cid,k):null;if(f)eq.filmmaker=f;
   return eq;
 }
 // quantos clientes (ativos ou em iniciação) cada pessoa tem naquele papel
@@ -977,9 +980,9 @@ async function cuoAjustesModal(depois){
   };
 }
 
-// lê quem está nas tarefas (em RAIZ, ou nas recentes) de cada cliente e preenche a equipe que ainda está vazia no Core
+// lê quem está nas tarefas recentes (abertas ou com prazo nos últimos 40 dias) de cada cliente e acerta a equipe no Core
 async function cuoPuxarModal(depois){
-  const k=cuoCfg(),w=modal(`<h2>Puxar equipe pelo ClickUp</h2><div id="cuPB"><div class="loading">Lendo as tarefas do ClickUp…</div></div>`);
+  const k=cuoCfg(),w=modal(`<h2>Atualizar equipe pelo ClickUp</h2><div id="cuPB"><div class="loading">Lendo as tarefas do ClickUp…</div></div>`);
   const rows=await cuoRows(),vivos=new Set(S.clients.filter(live).map(c=>c.id));
   const lig=rows.filter(r=>r.clickup_list&&vivos.has(r.client_id));
   let ts;try{const r=await PDB.clickup({acao:"tarefas",listas:[...new Set(lig.map(r=>r.clickup_list))]});ts=r.tarefas||[]}
@@ -988,22 +991,24 @@ async function cuoPuxarModal(depois){
   const tipoT=t=>t.tags.some(x=>/v[ií]deo/i.test(x))?"video":t.tags.some(x=>/arte/i.test(x))?"arte":"";
   const props=[];
   for(const r of lig){
-    const daLista=ts.filter(t=>t.lista===r.clickup_list&&!t.pai),ehRaiz=t=>t.status.toLowerCase()===String(k.status).toLowerCase();
+    const desde=Date.now()-40*864e5,recente=t=>t.tipo!=="closed"||(t.prazo&&+t.prazo>desde);
+    const daLista=ts.filter(t=>t.lista===r.clickup_list&&!t.pai&&recente(t)),ehRaiz=t=>t.status.toLowerCase()===String(k.status).toLowerCase();
     const doTipo=tipo=>{const xs=daLista.filter(t=>tipo==="todos"||tipoT(t)===tipo),rz=xs.filter(ehRaiz);return rz.length?rz:xs};   // prefere as tarefas em RAIZ
     const eq=cuoEquipe(r.client_id,rows,k),novo={...eq};
     const top=(tipo,pool,fora)=>{const n={};for(const t of doTipo(tipo))for(const nm of t.responsaveis){const id=idDe[nm];if(id&&pool.includes(id)&&!fora.includes(id)&&!k.papeis.fixos.includes(id))n[id]=(n[id]||0)+1}
       return+Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]||null};
+    // social e filmmaker já vêm da aba Postagens e da agenda (cuoEquipe); o ClickUp só completa se faltar
     if(!novo.social)novo.social=top("todos",k.papeis.social,[]);
-    if(!novo.designer)novo.designer=top("arte",k.papeis.designer,[novo.social]);
+    novo.designer=top("arte",k.papeis.designer,[novo.social])||top("todos",k.papeis.designer,[novo.social])||novo.designer;
     if(!novo.filmmaker)novo.filmmaker=top("video",k.papeis.filmmaker,[novo.social]);
-    if(!novo.editor)novo.editor=top("video",k.papeis.editor,[novo.social,novo.filmmaker])||top("video",k.papeis.editor,[novo.social]);
+    novo.editor=top("video",k.papeis.editor,[novo.social,novo.filmmaker])||top("todos",k.papeis.editor,[novo.social])||novo.editor;
     for(const p in novo)if(!novo[p])delete novo[p];
     if(CUO_PAPEIS.some(([p])=>(+eq[p]||0)!==(+novo[p]||0))||!r.equipe)props.push({r,novo,nome:S.clients.find(c=>c.id===r.client_id)?.name||r.client_id});
   }
   props.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
   const nm=id=>id?esc(cuoNm(k,id)):`<span style="color:var(--muted)">—</span>`;
   $("#cuPB",w).innerHTML=!props.length?`<p class="hint">Nada para preencher: todos os clientes ligados já têm equipe.</p><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuPNo">Fechar</button></div>`
-    :`<p class="sub" style="margin:-10px 0 12px">Só preenche o que está vazio no Core. Confira e desmarque o que estiver errado; dá para corrigir depois na ficha de cada cliente.</p>
+    :`<p class="sub" style="margin:-10px 0 12px">Designer e editor saem de quem está nas tarefas abertas ou dos últimos 40 dias. Social media vem da aba Postagens e filmmaker da agenda. Confira e desmarque o que estiver errado.</p>
     <div class="pt-tw"><table><thead><tr><th></th><th style="text-align:left">Cliente</th>${CUO_PAPEIS.map(([,r])=>`<th>${r}</th>`).join("")}</tr></thead><tbody>
     ${props.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" checked></td><td style="text-align:left">${esc(x.nome)}</td>${CUO_PAPEIS.map(([p])=>`<td>${nm(x.novo[p])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     <div class="foot"><button class="btn ghost" id="cuPNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuPOk">Salvar equipe dos marcados</button></div>`;

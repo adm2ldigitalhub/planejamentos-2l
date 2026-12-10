@@ -20,9 +20,9 @@ async function iniSistema(){
   if(!S.admin||!store.sb||!can("esteira"))return;
   const sb=store.sb,q=async p=>{const{data,error}=await p;if(error){console.warn(error);return null}return data};
   const[tpls,posts,lojas,cfg]=await Promise.all([
-    q(sb.from("esteira_templates").select("loja,tipo,variacao,bloqueio").eq("liberado",false).neq("tipo","fundo")),
+    q(sb.from("esteira_templates").select("loja,tipo,variacao,bloqueio,liberado").neq("tipo","fundo")),
     q(sb.from("esteira_posts").select("id,loja,tipo,erro").not("erro","is",null).neq("status","concluido").limit(500)),
-    q(sb.from("esteira_lojas").select("nome,client_id")),
+    q(sb.from("esteira_lojas").select("nome,client_id,ativo")),
     q(sb.from("esteira_config").select("data").eq("id",1).maybeSingle())]);
   INI.sis={tpls:tpls||[],posts:posts||[],lojas:lojas||[],sem:(cfg?.data?.sem_esteira)||[],ok:!!(tpls&&posts&&lojas)};
 }
@@ -32,10 +32,13 @@ function sisPendencias(){
     const nomeLoja=n=>{const l=s.lojas.find(x=>x.nome===n),c=l&&CLI().find(c=>c.id===l.client_id);return c?c.name:n};
     const lista=a=>{const u=[...new Set(a)];return u.slice(0,4).join(", ")+(u.length>4?` e mais ${u.length-4}`:"")};
     if(s.posts.length)out.push({g:"Sistema",t:`${s.posts.length} post(s) com erro na Esteira`,sub:lista(s.posts.map(p=>nomeLoja(p.loja))),go:()=>renderEsteira("fila"),tom:"alerta"});
-    if(s.tpls.length)out.push({g:"Sistema",t:`${s.tpls.length} arte(s) bloqueada(s) na Esteira`,sub:lista(s.tpls.map(t=>nomeLoja(t.loja))),go:()=>renderEsteira("lojas"),tom:"alerta"});
-    const comLoja=new Set(s.lojas.map(l=>l.client_id).filter(Boolean)),sem=new Set(s.sem);
-    const faltam=CLI().filter(c=>["ativo","onboarding"].includes(stOf(c))&&!comLoja.has(c.id)&&!sem.has(c.id));
-    if(faltam.length)out.push({g:"Sistema",t:`${faltam.length} cliente(s) sem loja na Esteira`,sub:"Marque quem precisa e quem não precisa",go:()=>renderEsteira("lojas")});
+    const bloq=s.tpls.filter(t=>!t.liberado);
+    if(bloq.length)out.push({g:"Sistema",t:`${bloq.length} arte(s) bloqueada(s) na Esteira`,sub:lista(bloq.map(t=>nomeLoja(t.loja))),go:()=>renderEsteira("lojas"),tom:"alerta"});
+    // a mesma regra da Esteira: comunicado sempre; com social media (pacote da ficha ou responsável na aba Postagens) também a arte do post
+    const tem=(loja,tipo)=>s.tpls.some(t=>t.liberado&&t.loja===loja&&t.tipo===tipo),pc=INI.pc||{};
+    const faltam=s.lojas.filter(l=>{const c=l.client_id&&CLI().find(c=>c.id===l.client_id);if(!c||l.ativo===false||!["ativo","onboarding"].includes(stOf(c)))return false;
+      const social=!!c.social||!!String(pc[c.id]?.resp||"").trim();return !tem(l.nome,"comunicado")||(social&&!tem(l.nome,"anuncio")&&!tem(l.nome,"imovel"))});
+    if(faltam.length)out.push({g:"Sistema",t:`${faltam.length} loja(s) da Esteira sem as artes`,sub:"Com social media: post e comunicado. Sem social media: só comunicado",go:()=>renderEsteira("lojas")});
   }
   SIS_MANUAL.filter(x=>!feitos.includes(x.k)).forEach(x=>out.push({g:"Sistema",t:x.t,sub:x.sub,go:()=>{
     if(!confirm(x.txt+"\n\nJá fez? Clique em OK para tirar da lista."))return;
@@ -133,8 +136,8 @@ function iniMeus(){
   const p=INI.perfil||{},nome=norm(String(p.nome||"").trim());if(!nome)return[];
   const k=typeof cuoCfg==="function"?cuoCfg():{nomes:{},papeis:{}},prim=nome.split(/\s+/)[0];
   const ids=Object.keys(k.nomes||{}).filter(id=>{const n=norm(cuoNm(k,id));return n===nome||n.split(/\s+/)[0]===prim&&Object.values(k.papeis||{}).some(a=>(a||[]).map(String).includes(String(id)))});
-  const pc=INI.pc||{};
-  return S.clients.filter(c=>{const eq=pc[c.id]?.equipe||{};return Object.values(eq).some(v=>ids.includes(String(v)))});
+  const rows=Object.values(INI.pc||{});
+  return S.clients.filter(c=>{const eq=cuoEquipe(c.id,rows,k);return Object.values(eq).some(v=>ids.includes(String(v)))});
 }
 function iniPendencias(meus){
   const vivos=CLI().filter(live),pend=[];
@@ -208,6 +211,8 @@ async function renderInicio(){
   if(S.admin){if(!CT.docs)t.push(carregarDocs().catch(e=>console.warn(e)));t.push(atualizarAvisos());t.push(iniSistema().catch(e=>console.warn(e)))}
   if(coord()&&!S.admin)t.push(iniRpc("contratos_resumo").then(r=>{INI.ct=r||[]}));
   if(can("cs")&&typeof CSX!=="undefined"&&!CSX.ok)t.push(csCarregar().catch(e=>console.warn(e)));
+  // a agenda diz quem é o filmmaker de cada cliente (espera no máximo 5 s; se demorar, usa o que está salvo)
+  if(typeof gvCarregar==="function"&&!GV.dados)t.push(Promise.race([gvCarregar().catch(()=>{}),new Promise(r=>setTimeout(r,5000))]));
   await Promise.all(t);
   if(S.view!=="inicio")return;
   if(typeof implAuto==="function")implAuto();
@@ -245,10 +250,10 @@ async function renderInicio(){
     const tt=csClientes();csPct=tt.length?Math.round(tt.filter(c=>csSituacao(c.id).col==="feito").length*100/tt.length):0}
   // carga da equipe
   let carga="";
-  if(co&&typeof cuoCfg==="function"){const k=cuoCfg(),pc=INI.pc||{};
+  if(co&&typeof cuoCfg==="function"){const k=cuoCfg(),rows=Object.values(INI.pc||{});
     carga=CUO_PAPEIS.map(([papel,rot])=>{const ids=k.papeis[papel]||[];if(!ids.length)return"";
       const n=Object.fromEntries(ids.map(id=>[id,0]));let sem=0;
-      vivos.forEach(c=>{const id=pc[c.id]?.equipe?.[papel];if(id&&id in n)n[id]++;else if(!id)sem++});
+      vivos.forEach(c=>{const id=cuoEquipe(c.id,rows,k)[papel];if(id&&id in n)n[id]++;else if(!id)sem++});
       return`<div class="hx-grp"><h4>${rot}</h4>${iniBarras(ids.map(id=>({id,t:cuoNm(k,id),n:n[id],tip:`${cuoNm(k,id)}: ${n[id]} ${n[id]===1?"cliente":"clientes"}`})))}
         ${sem?`<p class="hint">${sem} sem ${rot.toLowerCase()}</p>`:""}</div>`}).join("")}
 

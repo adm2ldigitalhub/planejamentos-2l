@@ -52,6 +52,15 @@ function gvUnicas(){if(gvUn&&gvUnN===S.clients.length)return gvUn;gvUn={};gvUnN=
 function gvClienteDo(e){const t=" "+semAc(e.titulo).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ")+" ";
   let melhor=null,tam=0;for(const c of S.clients){for(const k of gvChaves(c))if(t.includes(" "+k+" ")&&k.length>tam){melhor=c;tam=k.length}}return melhor}
 const gvDoCliente=(c,a)=>gvTodos(a).filter(e=>gvClienteDo(e)?.id===c.id).sort((x,y)=>x.ini.localeCompare(y.ini));
+// filmmaker de cada cliente pela agenda: quem tem mais eventos com o nome do cliente (id do ClickUp)
+let gvFilmMapa=null,gvFilmEm=-1;
+function gvFilmDoCliente(cid,k){
+  if(!GV.dados)return null;
+  if(gvFilmEm!==GV.em){gvFilmEm=GV.em;const n={};
+    for(const e of gvTodos(GV.dados)){const c=gvClienteDo(e);if(!c)continue;const m=(n[c.id]=n[c.id]||{});m[e.p.nome]=(m[e.p.nome]||0)+1}
+    gvFilmMapa=Object.fromEntries(Object.entries(n).map(([id,m])=>[id,Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]]))}
+  const nome=gvFilmMapa[cid];if(!nome)return null;
+  return(k.papeis.filmmaker||[]).find(id=>cuoMesmo(cuoNm(k,id),nome))||null}
 
 /* ---------- frequência descoberta na agenda ---------- */
 function gvPadrao(evs){

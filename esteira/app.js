@@ -72,9 +72,13 @@ async function loadBase() {
     sb.from("esteira_lojas").select("*").order("nome"),
     sb.from("esteira_templates").select("*"),
     sb.from("esteira_config").select("data").eq("id", 1).maybeSingle(),
-    sb.from("clients").select("id,name,status").order("name")
+    sb.from("clients").select("id,name,status,interno,social").order("name")
   ]);
   S.lojas = ok(lojas) || []; S.tpls = ok(tpls) || []; S.cfg = (ok(cfg) || {}).data || {}; S.clients = ok(clients) || [];
+  // quem tem social media: marcado no pacote do cliente (ficha) ou com "Responsável" na aba Postagens do Core
+  const { data: pc, error: epc } = await sb.from("post_clientes").select("client_id,resp");
+  S.social = new Set([...S.clients.filter(c => c.social).map(c => c.id), ...(epc ? [] : (pc || []).filter(p => String(p.resp || "").trim()).map(p => p.client_id))]);
+  if (!S.social.size) S.social = null;   // sem dado nenhum, não restringe
 }
 const lojaObj = nome => S.lojas.find(l => l.nome === nome) || { nome, dados: {} };
 const lojaLabel = nome => { const l = lojaObj(nome); const c = S.clients.find(c => c.id === l.client_id); return c ? c.name : nome; };
@@ -89,7 +93,26 @@ const tiposDaLoja = loja => Object.keys(TIPOS).filter(t => tplDo(loja, t));
 const CLI_FORA = { encerrado: "cliente inativo", pausado: "cliente em pausa" };
 const foraCli = l => { const c = l.client_id && S.clients.find(c => c.id === l.client_id); return c ? CLI_FORA[c.status] || "" : ""; };
 const lojaUsavel = l => l.ativo !== false && !foraCli(l);
-const lojasCom = tipo => S.lojas.filter(l => lojaUsavel(l) && tplDo(l.nome, tipo));
+// cliente sem social media no Core: a loja fica só para comunicado (não entra em lotes de anúncio/vendido)
+const soComunicado = l => !!(S.social && l.client_id && !S.social.has(l.client_id));
+const lojasCom = tipo => S.lojas.filter(l => lojaUsavel(l) && (tipo === "comunicado" || !soComunicado(l)) && tplDo(l.nome, tipo));
+// artes que a loja precisa ter liberadas: comunicado sempre; com social media, também a do post (anúncio ou imóvel)
+function faltaArte(l) {
+  const f = [];
+  if (!soComunicado(l) && !tplDo(l.nome, "anuncio") && !tplDo(l.nome, "imovel")) f.push("post");
+  if (!tplDo(l.nome, "comunicado")) f.push("comunicado");
+  return f;
+}
+// todo cliente ativo ou em iniciação do Core ganha a loja sozinho (administrador, ao abrir a esteira)
+async function criarLojasQueFaltam() {
+  const comLoja = new Set(S.lojas.map(l => l.client_id).filter(Boolean)), nomes = new Set(S.lojas.map(l => l.nome));
+  const rows = S.clients.filter(c => !c.interno && ["ativo", "onboarding"].includes(c.status || "ativo") && !comLoja.has(c.id) && !nomes.has(c.name))
+    .map(c => ({ nome: c.name, client_id: c.id }));
+  if (!rows.length) return;
+  const { error } = await sb.from("esteira_lojas").upsert(rows, { onConflict: "nome", ignoreDuplicates: true });
+  if (error) return console.warn("lojas novas:", error);
+  await loadBase();
+}
 
 // ---------------- login / navegação ----------------
 async function boot() {
@@ -110,6 +133,7 @@ async function boot() {
     $("#main").innerHTML = `<div class="empty"><strong>Banco da esteira não encontrado</strong>Rode o arquivo <b>esteira/esteira.sql</b> no Supabase (SQL Editor) e recarregue.<br><span class="small">${esc(e.message)}</span></div>`;
     return;
   }
+  if (S.admin) await criarLojasQueFaltam().catch(e => console.warn(e));
   window.addEventListener("hashchange", route);
   route();
 }
@@ -454,7 +478,7 @@ function escolhaPadrao(it) {
   it.sel = it.tipo === "anuncio" || it.tipo === "imovel" ? it.fotos.map((_, i) => i).slice(0, FOTOS_CARROSSEL + 1) : it.fotos.length ? [0] : [];
 }
 async function viewNovo() {
-  const lojas = S.lojas.filter(l => lojaUsavel(l) && (tplDo(l.nome, "anuncio") || tplDo(l.nome, "vendido") || tplDo(l.nome, "imovel")))
+  const lojas = S.lojas.filter(l => lojaUsavel(l) && !soComunicado(l) && (tplDo(l.nome, "anuncio") || tplDo(l.nome, "vendido") || tplDo(l.nome, "imovel")))
     .sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const m = $("#main");
   m.innerHTML = `<a href="#fila" class="muted small">← Posts</a><h1>Novo lote</h1>
@@ -990,7 +1014,6 @@ async function viewLojas() {
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
     <div id="ll"></div>
-    ${S.admin ? `<div id="semloja"></div>` : ""}
     ${S.admin ? `<details style="margin-top:22px"><summary>Importar pacote de templates do computador (pasta esteira-2l)</summary><div class="card" style="margin-top:8px">
       <p class="small muted" style="margin-top:0">Só serve para atualizar os templates feitos pelo pacote do computador. Para cliente novo, use <b>+ Template</b>. Ajustes feitos aqui não são apagados.</p>
       <div class="row"><input type="file" id="pasta" webkitdirectory directory multiple style="max-width:420px"><button class="btn primary" id="imp">Importar</button></div>
@@ -1001,15 +1024,14 @@ async function viewLojas() {
     $("#ll").innerHTML = !S.lojas.length ? `<div class="empty"><strong>Nenhuma loja ainda</strong>Clique em + Template para cadastrar a primeira.</div>`
       : !vis.length ? `<div class="empty">Nenhuma loja com esse nome.</div>`
       : `<table class="list"><thead><tr><th>Loja</th><th>Artes</th><th>Drive</th><th>Legenda</th></tr></thead><tbody>${vis.map(l => {
-        const ts = tpLoja(l.nome), lib = ts.filter(t => t.liberado);
-        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim no 2L Core">${foraCli(l)}</span>` : ""}</td>
-          <td class="small">${esc([...new Set(lib.map(nomeArte))].join(", ")) || "—"}${lib.length < ts.length ? ` <span class="pill erro">${ts.length - lib.length} bloqueada(s)</span>` : ""}</td>
+        const ts = tpLoja(l.nome), lib = ts.filter(t => t.liberado), falta = lojaUsavel(l) ? faltaArte(l) : [];
+        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim no 2L Core">${foraCli(l)}</span>` : ""}${soComunicado(l) ? ` <span class="pill" title="Cliente sem social media no 2L Core (nem no pacote da ficha nem com responsável na aba Postagens): a loja fica só para comunicado">só comunicado</span>` : ""}</td>
+          <td class="small">${esc([...new Set(lib.map(nomeArte))].join(", ")) || "—"}${lib.length < ts.length ? ` <span class="pill erro">${ts.length - lib.length} bloqueada(s)</span>` : ""}${falta.length ? ` <span class="pill erro" title="Suba em + Template">falta ${falta.join(" e ")}</span>` : ""}</td>
           <td>${l.drive_pasta_id ? "✓" : `<span class="muted">—</span>`}</td><td>${l.legenda_modelo ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
       }).join("")}</tbody></table>`;
     $$("#ll [data-ed]").forEach(tr => tr.onclick = () => editarLoja(tr.dataset.ed));
   }
   $("#lq").oninput = desenhar; desenhar();
-  if (S.admin) clientesSemLoja();
   if (S.admin) {
     $("#imp").onclick = () => importar($("#pasta").files).catch(erro);
     $("#vinc") && ($("#vinc").onclick = vincularClientes);
@@ -1018,62 +1040,6 @@ async function viewLojas() {
     $("#fontesBt").onclick = gerenciarFontes;
   }
 }
-// clientes ativos/em iniciação do Core que ainda não têm loja: marca quem precisa (cria a loja ligada
-// ao cliente) e quem não precisa (sai da lista; fica guardado em esteira_config.sem_esteira)
-function clientesSemLoja() {
-  const box = $("#semloja"); if (!box) return;
-  const naoPrecisa = new Set(S.cfg.sem_esteira || []);
-  const comLoja = new Set(S.lojas.map(l => l.client_id).filter(Boolean));
-  const vivos = S.clients.filter(c => !["encerrado", "pausado"].includes(c.status) && !comLoja.has(c.id))
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  const falta = vivos.filter(c => !naoPrecisa.has(c.id)), ignorados = vivos.filter(c => naoPrecisa.has(c.id));
-  let verIgn = false, aberto = false;
-  const linha = c => `<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="sl" value="${c.id}"> ${esc(c.name)}${c.status === "onboarding" ? ` <span class="pill">em iniciação</span>` : ""}</label>`;
-  function draw() {
-    const lst = verIgn ? ignorados : falta;
-    box.innerHTML = !vivos.length ? "" : `<details style="margin-top:22px" ${aberto ? "open" : ""}><summary>Clientes do 2L Core sem loja na Esteira (${falta.length})</summary><div class="card" style="margin-top:8px">
-      <p class="small muted" style="margin-top:0">${verIgn ? "Clientes que você marcou como &quot;não precisa&quot;. Marque e clique em <b>Voltar para a lista</b> se mudar de ideia." : "Clientes ativos ou em iniciação sem loja aqui. Sem loja eles não entram em lotes nem comunicados. Marque e escolha: <b>Criar loja</b> (depois é só subir as artes em + Template) ou <b>Não precisa</b> (ex.: cliente só de tráfego; sai desta lista)."}</p>
-      ${lst.length ? `<div class="row" style="margin-bottom:8px"><button class="btn small ghost" id="slTodos">Marcar todos</button><span class="grow small muted" id="slN"></span>
-        ${verIgn ? `<button class="btn small" id="slVolta">Voltar para a lista</button>` : `<button class="btn small" id="slNao">Não precisa</button><button class="btn small primary" id="slCria">Criar loja</button>`}</div>
-        <div class="grid3">${lst.map(linha).join("")}</div>` : `<p class="small muted">${verIgn ? "Nenhum." : "Todos os clientes já têm loja ou foram marcados como &quot;não precisa&quot;."}</p>`}
-      ${ignorados.length || verIgn ? `<p class="small" style="margin-bottom:0"><a href="#" id="slIgn">${verIgn ? "‹ Ver os que faltam" : `Ver os marcados como &quot;não precisa&quot; (${ignorados.length})`}</a></p>` : ""}</div></details>`;
-    const det = $("details", box); det && (det.ontoggle = () => { aberto = det.open; });
-    const marc = () => $$(".sl", box).filter(c => c.checked).map(c => c.value);
-    const conta = () => { const n = marc().length; $("#slN") && ($("#slN").textContent = n ? n + " marcado(s)" : ""); };
-    $$(".sl", box).forEach(c => c.onchange = conta);
-    $("#slTodos") && ($("#slTodos").onclick = () => { const cs = $$(".sl", box), on = cs.some(c => !c.checked); cs.forEach(c => c.checked = on); conta(); });
-    $("#slIgn") && ($("#slIgn").onclick = e => { e.preventDefault(); verIgn = !verIgn; draw(); });
-    const salvarIgn = async ids => {
-      const cfg = ok(await sb.from("esteira_config").select("data").eq("id", 1).single()).data || {};
-      cfg.sem_esteira = ids; ok(await sb.from("esteira_config").update({ data: cfg }).eq("id", 1)); S.cfg.sem_esteira = ids;
-    };
-    $("#slNao") && ($("#slNao").onclick = async () => {
-      const ids = marc(); if (!ids.length) return toast("Marque os clientes.");
-      try { await salvarIgn([...new Set([...naoPrecisa, ...ids])]); toast(ids.length + " cliente(s) fora da lista."); viewLojas(); } catch (e) { erro(e); }
-    });
-    $("#slVolta") && ($("#slVolta").onclick = async () => {
-      const ids = marc(); if (!ids.length) return toast("Marque os clientes.");
-      try { await salvarIgn([...naoPrecisa].filter(x => !ids.includes(x))); viewLojas(); } catch (e) { erro(e); }
-    });
-    $("#slCria") && ($("#slCria").onclick = async () => {
-      const ids = marc(); if (!ids.length) return toast("Marque os clientes.");
-      const novos = ids.map(id => S.clients.find(c => c.id === id)).filter(Boolean);
-      const usados = new Set(S.lojas.map(l => l.nome));
-      if (!confirm(`Criar ${novos.length} loja(s) na Esteira?\n\n${novos.map(c => c.name).join("\n")}`)) return;
-      try {
-        // o nome da loja é o nome do cliente; se já houver loja com esse nome (de outro cliente), não mexe nela
-        const rows = novos.filter(c => !usados.has(c.name)).map(c => ({ nome: c.name, client_id: c.id }));
-        const pulados = novos.length - rows.length;
-        if (rows.length) ok(await sb.from("esteira_lojas").insert(rows));
-        await loadBase();
-        toast(`${rows.length} loja(s) criada(s).${pulados ? ` ${pulados} já tinha(m) loja com o mesmo nome: abra a loja e ligue o cliente.` : ""} Agora suba as artes em + Template.`, 7000);
-        viewLojas();
-      } catch (e) { erro(e); }
-    });
-  }
-  draw();
-}
-
 // fontes das artes: lista, adicionar arquivo novo (substitui a mesma família + peso + itálico) e tirar da lista
 function gerenciarFontes() {
   const { el } = abrirModal(`<h2 style="margin-right:44px">Fontes das artes</h2>

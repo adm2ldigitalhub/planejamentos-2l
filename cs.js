@@ -460,3 +460,22 @@ const REC={ativo:false,cid:null,mr:null,chunks:[],streams:[],ac:null,sr:null,t0:
     try{this.mr.stop()}catch(e){res({blob:null,seg})}
   })}
 };
+
+/* ---------- resumo do CS na ficha do cliente (aba Clientes) ---------- */
+async function fichaCS(c){
+  const box=$("#csBox");if(!box)return;
+  if(!CSX.ok)try{await csCarregar()}catch(e){console.warn(e);if($("#csBox"))$("#csBox").innerHTML=`<div class="sechead"><h2>CS</h2></div><p class="hint">Não foi possível ler o CS agora.</p>`;return}
+  if(!$("#csBox")||S.fichaId!==c.id)return;
+  csEstilo();
+  const ant=csSaudeAtual(c.id),s=csSituacao(c.id),hist=csDoCliente(c.id),fb=hist.filter(x=>x.resultado==="atendeu").length;
+  const sit=s.col==="feito"?`Conversou em ${csDia(s.ult.criado_em)}`:s.col==="retornar"?`Ligar de novo${s.ult?.retorno_em?" "+csQuando(s.ult.retorno_em):""} (${s.tent} tentativa${s.tent>1?"s":""})`:"Falta ligar";
+  const pend=String(ant?.pendencias||"").split("\n").filter(x=>x.trim());
+  $("#csBox").innerHTML=`<div class="sechead"><h2>CS</h2><span class="count">${fb} conversa${fb===1?"":"s"} com feedback</span><div class="right"><button class="btn ghost small" id="csAbrir">Abrir CS do cliente</button></div></div>
+    <div class="cs-res">
+      <div><b>Saúde</b>${ant?`${csBadge(ant.saude)} <span style="color:var(--muted);font-size:12px">em ${csDia(ant.criado_em)}</span>`:"Ainda sem conversa"}</div>
+      <div><b>${esc(csRodada()?.nome||"Rodada atual")}</b>${esc(sit)}</div>
+      ${ant?.resumo?`<div style="grid-column:1/-1"><b>Resumo da última conversa</b>${esc(ant.resumo)}</div>`:""}
+      ${pend.length?`<div style="grid-column:1/-1"><b>Pendências (o que a 2L precisa fazer)</b>${pend.map(esc).join("<br>")}</div>`:""}
+    </div>`;
+  $("#csAbrir").onclick=()=>{window.scrollTo(0,0);renderCSCliente(c.id)};
+}
