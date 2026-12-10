@@ -90,8 +90,9 @@ table.list .ck input{width:18px;height:18px;accent-color:var(--accent)}
 .fila-head{position:sticky;top:var(--topH,52px);z-index:4;background:var(--solid);margin:-22px -18px 0;padding:14px 18px 2px;border-bottom:1px solid var(--line)}
 html:not(.embed) .fila-head{background:var(--bg)}
 .fila-head .subtabs{border-bottom:0;margin-bottom:6px}
-.top .gerenciar{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--text);text-decoration:none}
-.top .gerenciar:hover,.top .gerenciar.on{border-color:var(--accent);color:var(--accent)}
+.top nav.tabs{background:none;border:0;padding:0;box-shadow:none;border-radius:0}
+.top nav.tabs a.gerenciar{display:inline-flex;align-items:center;height:32px;font-size:13px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--text);text-decoration:none;font-weight:500}
+.top nav.tabs a.gerenciar:hover{border-color:var(--accent);color:var(--accent)}
 td.ck{cursor:pointer;user-select:none}
 /* barra dos selecionados: flutua no pé da tela */
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(1180px,calc(100% - 28px));z-index:6;background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 24px rgba(0,0,0,.18)}
@@ -139,7 +140,7 @@ th .ord:hover{color:var(--text)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
 </style>
-<link rel="stylesheet" href="../glass.css?v=20261210t">
+<link rel="stylesheet" href="../glass.css?v=20261210u">
 <style>
 /* dentro do Core (aba Postagens > Esteira): sem o botão de voltar e sem topo grudado */
 html.embed .home{display:none}
@@ -161,6 +162,6 @@ html.embed,html.embed body{background:var(--solid)}
   <span class="who" id="who"></span>
 </div></header>
 <main id="main"><p class="muted">Carregando…</p></main>
-<script src="app.js?v=20261210e"></script>
+<script src="app.js?v=20261210f"></script>
 </body>
 </html>
