@@ -180,7 +180,7 @@
     const H = ctx.canvas.height;
     return Math.max(cx.tamanho * 3, Math.min(H * 0.4, H * 0.88 - cx.top));
   }
-  function drawBox(ctx, cx0, valor) {
+  function drawBox(ctx, cx0, valor, avisos) {
     let cx = cx0, lay = layoutBox(ctx, cx, valor), dy = 0;
     if (ehComunicado(cx0) && cx0.preencher !== false) {
       const area = areaComunicado(ctx, cx0);
@@ -188,6 +188,8 @@
         cx = escalar(cx0, f); lay = layoutBox(ctx, cx, valor);
         if (alturaTexto(cx, lay) <= area) break;
       }
+      // nem no menor tamanho coube: avisa quem chamou (o post fica marcado com erro)
+      if (avisos && alturaTexto(cx, lay) > area + 1) avisos.push("Texto não coube no quadro (diminua o texto)");
       dy = Math.max(0, (area - alturaTexto(cx, lay)) / 2);
     } else if (umaLinha(cx0, valor) && lay.lines.length > 1) {
       for (let f = 0.97; f >= 0.6; f -= 0.03) {
@@ -315,10 +317,11 @@
     if (opts.camada) ctx.drawImage(opts.camada, 0, 0, cv.width, cv.height);
     if (r.por_cima) drawPhoto(ctx, tpl, opts.foto);
     const textos = opts.textos || {};
+    cv.avisos = [];
     for (const cx of tpl.caixas || []) {
       const v = textos[cx.id];
       if (v == null || (Array.isArray(v) ? v.every(x => !x) : v === "")) continue;
-      drawBox(ctx, cx, v);
+      drawBox(ctx, cx, v, cv.avisos);
     }
     return cv;
   }

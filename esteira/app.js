@@ -382,7 +382,7 @@ async function viewFila(filtroLote) {
       const titulo = p.tipo === "comunicado" ? (p.dados?.comunicado || "").slice(0, 60) : nomeCarro({ ...p.dados, tipo: p.tipo });
       return `<tr class="click" data-id="${p.id}"><td class="ck"><input type="checkbox" data-ck="${p.id}" ${marcados.has(p.id) ? "checked" : ""}></td>
         <td><img class="thumb" data-path="${esc(p.fotos?.[p.capa || 0]?.path || "")}" ${p.tipo === "comunicado" ? `data-arte="${p.id}"` : ""} alt=""></td>
-        <td>${esc(lojaLabel(p.loja))}</td><td><b>${esc(titulo)}</b><div class="small muted">${TIPOS[p.tipo] || p.tipo}${p.erro ? " · " + esc(p.erro) : ""}</div></td>
+        <td>${esc(lojaLabel(p.loja))}</td><td><b>${esc(titulo)}</b><div class="small muted">${TIPOS[p.tipo] || p.tipo}</div>${p.erro ? `<div class="small erro-txt" data-erro="${p.id}">⚠ ${esc(p.erro)}</div>` : `<div class="small erro-txt" data-erro="${p.id}"></div>`}</td>
         <td><span class="pill ${st}">${STATUS[st]}</span>${lock ? ` <span class="pill lock">✎ ${esc(p.editando_por.split("@")[0])}</span>` : ""}</td>
         <td class="small muted">${fmtData(p.updated_at)}${p.atualizado_por ? "<br>" + esc(p.atualizado_por.split("@")[0]) : ""}</td></tr>`;
     }).join("")}</tbody></table>${ocultos ? `<p class="small muted" style="margin-top:8px">${ocultos} concluído(s) escondido(s). <a href="#" id="verConc">Mostrar</a></p>` : ""}`;
@@ -413,6 +413,16 @@ async function viewFila(filtroLote) {
   leaveHooks.push(() => sb.removeChannel(ch));
 }
 
+// texto que não coube no quadro vira erro no post (e sai quando passar a caber)
+const NAO_COUBE = /^Texto não coube/;
+function conferirAvisos(P, avisos) {
+  const novo = avisos?.[0] || (NAO_COUBE.test(P.erro || "") ? null : P.erro || null);
+  if ((novo || null) === (P.erro || null)) return;
+  P.erro = novo;
+  sb.from("esteira_posts").update({ erro: novo }).eq("id", P.id).then(({ error }) => error && console.warn(error));
+  const el = document.querySelector(`[data-erro="${P.id}"]`); if (el) el.textContent = novo ? "⚠ " + novo : "";
+}
+
 // miniatura da arte pronta (comunicados não têm foto): monta só quando aparece na tela e guarda
 const miniCache = new Map();
 let miniObs = null;
@@ -426,6 +436,7 @@ function miniaturasArte(imgs, achar) {
       await fontsReady();
       const tpl = tplDo(P.loja, P.tipo, P.variacao); if (!tpl) return "";
       const cv = await capaDoPost(P, tpl, []);
+      conferirAvisos(P, cv.avisos);
       const t = document.createElement("canvas"); t.width = 132; t.height = Math.round(132 * cv.height / cv.width);
       t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height); return t.toDataURL("image/jpeg", 0.8);
     })().catch(e => { console.warn(e); return ""; }));
@@ -610,6 +621,7 @@ async function viewPost(id) {
     <div class="row" style="margin:6px 0 16px"><div class="grow"><h1 style="margin:0">${esc(lojaLabel(P.loja))}</h1><span class="muted small">${TIPOS[P.tipo]} · criado por ${esc((P.criado_por || "").split("@")[0])} ${fmtData(P.created_at)}</span></div>
       <select id="st" style="max-width:190px">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${stDe(P.status) === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     ${!tpl ? `<div class="lockbar">Esta loja não tem template liberado para ${TIPOS[P.tipo]}.</div>` : ""}
+    <div id="errobar"></div>
     <div class="editor">
       <div class="stage">
         <canvas id="cv"></canvas>
@@ -676,6 +688,7 @@ async function viewPost(id) {
     const img = fotoImgs[P.capa || 0];
     if (img && !P.foto_pos) P.foto_pos = R.fotoPadrao(tpl, img);
     R.renderArte({ tpl, camada, fundo, foto: img && !comunicado ? { img, pos: P.foto_pos } : null, textos: textosFinais(), canvas: E.canvas });
+    if (comunicado) { const antes = P.erro || null; conferirAvisos(P, E.canvas.avisos); if ((P.erro || null) !== antes) mostrarErro(); }
     if ($("#zoom") && P.foto_pos) $("#zoom").value = P.foto_pos.s / R.fotoPadrao(tpl, img || { width: 1, height: 1 }).s;
   }
   function desenharBoxes() {
@@ -783,10 +796,22 @@ async function viewPost(id) {
     } catch (e) { $("#savest").textContent = "não salvou"; erro(e); }
   }
   function flush() { if (E.salvarT) salvar(); }
+  function mostrarErro() {
+    const b = $("#errobar"); if (!b) return;
+    b.innerHTML = P.erro ? `<div class="lockbar erro">⚠ ${esc(P.erro)} <button class="btn small" id="errok" style="margin-left:8px">Já resolvi</button></div>` : "";
+    if (P.erro) $("#errok").onclick = async () => {
+      try { ok(await sb.from("esteira_posts").update({ erro: null }).eq("id", id)); P.erro = null; mostrarErro(); } catch (e) { erro(e); }
+    };
+  }
+  mostrarErro();
 
   // eventos do formulário
   $$("#campos [data-c]").forEach(el => el.oninput = () => { P.dados = { ...(P.dados || {}), [el.dataset.c]: el.value }; desenharBoxes(); desenhar(); mudou(); });
-  $("#com") && ($("#com").oninput = e => { P.dados = { ...(P.dados || {}), comunicado: e.target.value }; desenhar(); mudou(); });
+  $("#com") && ($("#com").oninput = e => {
+    P.dados = { ...(P.dados || {}), comunicado: e.target.value };
+    if (/^IA /.test(P.erro || "")) { P.erro = null; mostrarErro(); sb.from("esteira_posts").update({ erro: null }).eq("id", id).then(() => {}); }
+    desenhar(); mudou();
+  });
   $("#msg") && ($("#msg").oninput = e => { P.mensagem = e.target.value; mudou(); });
   $("#legenda") && ($("#legenda").oninput = e => { P.legenda = e.target.value; mudou(); });
   $("#st").onchange = e => { P.status = e.target.value; mudou(); };
@@ -890,7 +915,7 @@ async function enquadrarCarro(tpl, img) {
 // ---------------- COMUNICADOS ----------------
 async function viewComunicado() {
   const lojas = lojasCom("comunicado");
-  $("#main").innerHTML = `<a href="#fila" class="muted small">← Posts</a><h1>Novo comunicado</h1><p class="sub">Escreva o assunto uma vez, marque as lojas e a IA escreve um texto diferente para cada uma. Depois é só revisar em Posts <h1>Comunicados</h1><p class="sub">Escreva o assunto uma vez, marque as lojas e a IA escreve um texto diferente para cada uma. Depois é só revisar na fila.</p>gt; Comunicados.</p>
+  $("#main").innerHTML = `<a href="#fila" class="muted small">← Posts</a><h1>Novo comunicado</h1><p class="sub">Escreva o assunto uma vez, marque as lojas e a IA escreve um texto diferente para cada uma. Depois é só revisar em Posts &gt; Comunicados.</p>
     <div class="card" style="margin-bottom:12px"><label class="f">Assunto</label><textarea id="ass" rows="4" placeholder="Ex.: sexta 20/11 feriado da Consciência Negra, loja fechada, volta sábado normal"></textarea>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px" class="small"><input type="checkbox" id="mesmo"> Usar exatamente este texto em todas (sem IA)</label></div>
     <div class="card"><div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Lojas (${lojas.length}) <span class="small muted" id="nmarc"></span></h2>
@@ -908,16 +933,22 @@ async function viewComunicado() {
     if (!assunto || !sel.length) return toast("Escreva o assunto e marque as lojas.");
     $("#gerar").disabled = true;
     try {
-      let textos = {}, legendas = {};
-      if (!$("#mesmo").checked) {
+      let textos = {}, legendas = {}, falhaIA = "";
+      const semIA = $("#mesmo").checked;
+      if (!semIA) {
         $("#cst").textContent = "A IA está escrevendo os textos…";
         try {
           const r = await fn("esteira-ia", { acao: "comunicado", assunto, lojas: sel.map(n => ({ id: n, nome: lojaLabel(n), dados: lojaObj(n).dados || {} })) });
           textos = r.textos || {}; legendas = r.legendas || {};
-        } catch (e) { toast(e.message + " Usei o mesmo texto para todas.", 6000); }
+        } catch (e) { falhaIA = e.message || String(e); toast(falhaIA + " Usei o mesmo texto para todas.", 6000); }
       }
+      // motivo gravado no post quando algo sai diferente do esperado (aparece em vermelho na lista)
+      const motivo = n => !tplDo(n, "comunicado") ? "Loja sem template de comunicado liberado"
+        : semIA ? null
+        : falhaIA ? "IA não respondeu (" + falhaIA.slice(0, 80) + "). Ficou o texto do assunto"
+        : !textos[n] ? "IA não escreveu o texto desta loja. Ficou o texto do assunto" : null;
       const lote = ok(await sb.from("esteira_lotes").insert({ nome: "Comunicado: " + assunto.slice(0, 40) }).select().single());
-      ok(await sb.from("esteira_posts").insert(sel.map(n => ({ lote_id: lote.id, loja: n, tipo: "comunicado", status: "novo", mensagem: assunto, dados: { comunicado: textos[n] || assunto }, legenda: legendas[n] || "" }))));
+      ok(await sb.from("esteira_posts").insert(sel.map(n => ({ lote_id: lote.id, loja: n, tipo: "comunicado", status: "novo", mensagem: assunto, dados: { comunicado: textos[n] || assunto }, legenda: legendas[n] || "", erro: motivo(n) }))));
       toast("Comunicados criados!"); memo("aba", "comunicados"); location.hash = "fila/" + lote.id;
     } catch (e) { erro(e); $("#gerar").disabled = false; }
   };
@@ -959,6 +990,7 @@ async function viewLojas() {
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
     <div id="ll"></div>
+    ${S.admin ? `<div id="semloja"></div>` : ""}
     ${S.admin ? `<details style="margin-top:22px"><summary>Importar pacote de templates do computador (pasta esteira-2l)</summary><div class="card" style="margin-top:8px">
       <p class="small muted" style="margin-top:0">Só serve para atualizar os templates feitos pelo pacote do computador. Para cliente novo, use <b>+ Template</b>. Ajustes feitos aqui não são apagados.</p>
       <div class="row"><input type="file" id="pasta" webkitdirectory directory multiple style="max-width:420px"><button class="btn primary" id="imp">Importar</button></div>
@@ -977,6 +1009,7 @@ async function viewLojas() {
     $$("#ll [data-ed]").forEach(tr => tr.onclick = () => editarLoja(tr.dataset.ed));
   }
   $("#lq").oninput = desenhar; desenhar();
+  if (S.admin) clientesSemLoja();
   if (S.admin) {
     $("#imp").onclick = () => importar($("#pasta").files).catch(erro);
     $("#vinc") && ($("#vinc").onclick = vincularClientes);
@@ -985,6 +1018,62 @@ async function viewLojas() {
     $("#fontesBt").onclick = gerenciarFontes;
   }
 }
+// clientes ativos/em iniciação do Core que ainda não têm loja: marca quem precisa (cria a loja ligada
+// ao cliente) e quem não precisa (sai da lista; fica guardado em esteira_config.sem_esteira)
+function clientesSemLoja() {
+  const box = $("#semloja"); if (!box) return;
+  const naoPrecisa = new Set(S.cfg.sem_esteira || []);
+  const comLoja = new Set(S.lojas.map(l => l.client_id).filter(Boolean));
+  const vivos = S.clients.filter(c => !["encerrado", "pausado"].includes(c.status) && !comLoja.has(c.id))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const falta = vivos.filter(c => !naoPrecisa.has(c.id)), ignorados = vivos.filter(c => naoPrecisa.has(c.id));
+  let verIgn = false, aberto = false;
+  const linha = c => `<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="sl" value="${c.id}"> ${esc(c.name)}${c.status === "onboarding" ? ` <span class="pill">em iniciação</span>` : ""}</label>`;
+  function draw() {
+    const lst = verIgn ? ignorados : falta;
+    box.innerHTML = !vivos.length ? "" : `<details style="margin-top:22px" ${aberto ? "open" : ""}><summary>Clientes do 2L Core sem loja na Esteira (${falta.length})</summary><div class="card" style="margin-top:8px">
+      <p class="small muted" style="margin-top:0">${verIgn ? "Clientes que você marcou como &quot;não precisa&quot;. Marque e clique em <b>Voltar para a lista</b> se mudar de ideia." : "Clientes ativos ou em iniciação sem loja aqui. Sem loja eles não entram em lotes nem comunicados. Marque e escolha: <b>Criar loja</b> (depois é só subir as artes em + Template) ou <b>Não precisa</b> (ex.: cliente só de tráfego; sai desta lista)."}</p>
+      ${lst.length ? `<div class="row" style="margin-bottom:8px"><button class="btn small ghost" id="slTodos">Marcar todos</button><span class="grow small muted" id="slN"></span>
+        ${verIgn ? `<button class="btn small" id="slVolta">Voltar para a lista</button>` : `<button class="btn small" id="slNao">Não precisa</button><button class="btn small primary" id="slCria">Criar loja</button>`}</div>
+        <div class="grid3">${lst.map(linha).join("")}</div>` : `<p class="small muted">${verIgn ? "Nenhum." : "Todos os clientes já têm loja ou foram marcados como &quot;não precisa&quot;."}</p>`}
+      ${ignorados.length || verIgn ? `<p class="small" style="margin-bottom:0"><a href="#" id="slIgn">${verIgn ? "‹ Ver os que faltam" : `Ver os marcados como &quot;não precisa&quot; (${ignorados.length})`}</a></p>` : ""}</div></details>`;
+    const det = $("details", box); det && (det.ontoggle = () => { aberto = det.open; });
+    const marc = () => $$(".sl", box).filter(c => c.checked).map(c => c.value);
+    const conta = () => { const n = marc().length; $("#slN") && ($("#slN").textContent = n ? n + " marcado(s)" : ""); };
+    $$(".sl", box).forEach(c => c.onchange = conta);
+    $("#slTodos") && ($("#slTodos").onclick = () => { const cs = $$(".sl", box), on = cs.some(c => !c.checked); cs.forEach(c => c.checked = on); conta(); });
+    $("#slIgn") && ($("#slIgn").onclick = e => { e.preventDefault(); verIgn = !verIgn; draw(); });
+    const salvarIgn = async ids => {
+      const cfg = ok(await sb.from("esteira_config").select("data").eq("id", 1).single()).data || {};
+      cfg.sem_esteira = ids; ok(await sb.from("esteira_config").update({ data: cfg }).eq("id", 1)); S.cfg.sem_esteira = ids;
+    };
+    $("#slNao") && ($("#slNao").onclick = async () => {
+      const ids = marc(); if (!ids.length) return toast("Marque os clientes.");
+      try { await salvarIgn([...new Set([...naoPrecisa, ...ids])]); toast(ids.length + " cliente(s) fora da lista."); viewLojas(); } catch (e) { erro(e); }
+    });
+    $("#slVolta") && ($("#slVolta").onclick = async () => {
+      const ids = marc(); if (!ids.length) return toast("Marque os clientes.");
+      try { await salvarIgn([...naoPrecisa].filter(x => !ids.includes(x))); viewLojas(); } catch (e) { erro(e); }
+    });
+    $("#slCria") && ($("#slCria").onclick = async () => {
+      const ids = marc(); if (!ids.length) return toast("Marque os clientes.");
+      const novos = ids.map(id => S.clients.find(c => c.id === id)).filter(Boolean);
+      const usados = new Set(S.lojas.map(l => l.nome));
+      if (!confirm(`Criar ${novos.length} loja(s) na Esteira?\n\n${novos.map(c => c.name).join("\n")}`)) return;
+      try {
+        // o nome da loja é o nome do cliente; se já houver loja com esse nome (de outro cliente), não mexe nela
+        const rows = novos.filter(c => !usados.has(c.name)).map(c => ({ nome: c.name, client_id: c.id }));
+        const pulados = novos.length - rows.length;
+        if (rows.length) ok(await sb.from("esteira_lojas").insert(rows));
+        await loadBase();
+        toast(`${rows.length} loja(s) criada(s).${pulados ? ` ${pulados} já tinha(m) loja com o mesmo nome: abra a loja e ligue o cliente.` : ""} Agora suba as artes em + Template.`, 7000);
+        viewLojas();
+      } catch (e) { erro(e); }
+    });
+  }
+  draw();
+}
+
 // fontes das artes: lista, adicionar arquivo novo (substitui a mesma família + peso + itálico) e tirar da lista
 function gerenciarFontes() {
   const { el } = abrirModal(`<h2 style="margin-right:44px">Fontes das artes</h2>

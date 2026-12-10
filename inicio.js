@@ -3,7 +3,45 @@
    (clientes em iniciação, respostas do formulário para ligar, contratos parados, CS atrasado, planejamentos)
    e depois um balanço rápido (carga da equipe, segmentos, saúde dos clientes). Cada linha abre o lugar certo.
    Aqui também ficam os "Próximos passos" da ficha do cliente (o checklist do onboarding). */
-const INI={pc:null};
+const INI={pc:null,sis:null};
+/* ---------- pendências do sistema (só administrador) ----------
+   O que só o administrador resolve: artes bloqueadas e posts com erro na Esteira, clientes sem loja
+   e configurações que ficam fora do Core (e-mail, cadastro aberto). As de configuração somem com "Já fiz". */
+const SIS_MANUAL=[
+  {k:"smtp",t:"Configurar o envio de e-mails (SMTP)",sub:"Sem isso o convite e o \"esqueci minha senha\" só chegam para quem é da organização no Supabase",
+   txt:"No Supabase: Authentication > Emails > SMTP Settings. Ligue o SMTP próprio (ex.: o e-mail da Hostinger ou Google Workspace) com remetente da 2L."},
+  {k:"urls",t:"Conferir os endereços de volta do login",sub:"Para o link de primeiro acesso e de nova senha abrirem o Core",
+   txt:"No Supabase: Authentication > URL Configuration. Site URL: https://core.2ldigitalhub.com e, em Redirect URLs, https://core.2ldigitalhub.com/**"},
+  {k:"cadastro",t:"Fechar o cadastro aberto",sub:"Hoje qualquer pessoa consegue criar conta pela API",
+   txt:"No Supabase: Authentication > Sign In / Providers > desligue \"Allow new users to sign up\". Os acessos continuam sendo criados por você em Equipe."},
+];
+const sisFeitos=()=>{try{return JSON.parse(localStorage.getItem("sisFeito")||"[]")}catch(e){return[]}};
+async function iniSistema(){
+  if(!S.admin||!store.sb||!can("esteira"))return;
+  const sb=store.sb,q=async p=>{const{data,error}=await p;if(error){console.warn(error);return null}return data};
+  const[tpls,posts,lojas,cfg]=await Promise.all([
+    q(sb.from("esteira_templates").select("loja,tipo,variacao,bloqueio").eq("liberado",false).neq("tipo","fundo")),
+    q(sb.from("esteira_posts").select("id,loja,tipo,erro").not("erro","is",null).neq("status","concluido").limit(500)),
+    q(sb.from("esteira_lojas").select("nome,client_id")),
+    q(sb.from("esteira_config").select("data").eq("id",1).maybeSingle())]);
+  INI.sis={tpls:tpls||[],posts:posts||[],lojas:lojas||[],sem:(cfg?.data?.sem_esteira)||[],ok:!!(tpls&&posts&&lojas)};
+}
+function sisPendencias(){
+  const out=[],s=INI.sis,feitos=sisFeitos();
+  if(s?.ok){
+    const nomeLoja=n=>{const l=s.lojas.find(x=>x.nome===n),c=l&&CLI().find(c=>c.id===l.client_id);return c?c.name:n};
+    const lista=a=>{const u=[...new Set(a)];return u.slice(0,4).join(", ")+(u.length>4?` e mais ${u.length-4}`:"")};
+    if(s.posts.length)out.push({g:"Sistema",t:`${s.posts.length} post(s) com erro na Esteira`,sub:lista(s.posts.map(p=>nomeLoja(p.loja))),go:()=>renderEsteira("fila"),tom:"alerta"});
+    if(s.tpls.length)out.push({g:"Sistema",t:`${s.tpls.length} arte(s) bloqueada(s) na Esteira`,sub:lista(s.tpls.map(t=>nomeLoja(t.loja))),go:()=>renderEsteira("lojas"),tom:"alerta"});
+    const comLoja=new Set(s.lojas.map(l=>l.client_id).filter(Boolean)),sem=new Set(s.sem);
+    const faltam=CLI().filter(c=>["ativo","onboarding"].includes(stOf(c))&&!comLoja.has(c.id)&&!sem.has(c.id));
+    if(faltam.length)out.push({g:"Sistema",t:`${faltam.length} cliente(s) sem loja na Esteira`,sub:"Marque quem precisa e quem não precisa",go:()=>renderEsteira("lojas")});
+  }
+  SIS_MANUAL.filter(x=>!feitos.includes(x.k)).forEach(x=>out.push({g:"Sistema",t:x.t,sub:x.sub,go:()=>{
+    if(!confirm(x.txt+"\n\nJá fez? Clique em OK para tirar da lista."))return;
+    try{localStorage.setItem("sisFeito",JSON.stringify([...sisFeitos(),x.k]))}catch(e){}renderInicio()}}));
+  return out;
+}
 // ligação de cada cliente com o ClickUp e a equipe (tabela post_clientes)
 async function iniPc(force){
   if(INI.pc&&!force)return INI.pc;
@@ -109,6 +147,7 @@ function iniPendencias(meus){
     respostasSoltas().forEach(r=>pend.push({g:"Contratos",t:`${nomeResposta(r)} preencheu o formulário`,sub:`${quando(r.criado_em)} · ligar ao cliente`,go:()=>respostaModal(r),tom:"alerta"}));
     CLI().filter(c=>live(c)&&!c.parceiro&&!docCliente(c.id)&&!faltaContrato(c).length).forEach(c=>pend.push({g:"Contratos",t:`Contrato de ${c.name} pronto para gerar`,sub:"Todos os dados preenchidos",go:()=>gerarContrato(c)}));
     (CT.docs||[]).filter(parado).forEach(d=>pend.push({g:"Contratos",t:`${d.parte||"(sem nome)"}: ${stDoc(d).toLowerCase()}`,sub:`Parado ${quando(d.atualizado_em)}`,go:()=>docModal(d),tom:"alerta"}));
+    pend.push(...sisPendencias());
   }
   if(can("cs")&&typeof CSX!=="undefined"&&CSX.ok){const agora=Date.now();
     csClientes().forEach(c=>{const s=csSituacao(c.id);
@@ -166,7 +205,7 @@ async function renderInicio(){
   const m=$("#main");
   m.innerHTML=`<div class="hx-skel"><i></i><i></i><i></i><i></i></div>`;
   const t=[iniPerfil(),iniPc(true).catch(()=>{}),typeof ntCarregar==="function"?ntCarregar():null];
-  if(S.admin){if(!CT.docs)t.push(carregarDocs().catch(e=>console.warn(e)));t.push(atualizarAvisos())}
+  if(S.admin){if(!CT.docs)t.push(carregarDocs().catch(e=>console.warn(e)));t.push(atualizarAvisos());t.push(iniSistema().catch(e=>console.warn(e)))}
   if(coord()&&!S.admin)t.push(iniRpc("contratos_resumo").then(r=>{INI.ct=r||[]}));
   if(can("cs")&&typeof CSX!=="undefined"&&!CSX.ok)t.push(csCarregar().catch(e=>console.warn(e)));
   await Promise.all(t);

@@ -62,9 +62,9 @@ function glSubAbas(){
 new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
 
 // a Esteira abre aqui dentro (mesmo login), sem sair do Core
-function renderEsteira(){
+function renderEsteira(tela){
   flushTimers();S.view="esteira";renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<iframe class="gl-est" id="glEst" title="Esteira de posts" src="esteira/?embed=1"></iframe>`;
+  $("#main").innerHTML=`<iframe class="gl-est" id="glEst" title="Esteira de posts" src="esteira/?embed=1${typeof tela==="string"&&/^[a-z]+$/.test(tela)?"#"+tela:""}"></iframe>`;
   const f=$("#glEst"),alto=()=>{if(!f.isConnected)return;f.style.height=Math.max(520,innerHeight-f.getBoundingClientRect().top-24)+"px"};
   requestAnimationFrame(alto);addEventListener("resize",alto);
   f.onload=()=>glSincEst();
