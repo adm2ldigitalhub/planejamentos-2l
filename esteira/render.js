@@ -167,9 +167,29 @@
     if (cx.trechos) o.trechos = cx.trechos.map(r => ({ ...r, tamanho: r.tamanho * f }));
     return o;
   }
+  // Comunicado: o texto cresce (até 1,6x) ou diminui até ocupar bem a área do card e fica centralizado
+  // na altura dela. A área é a "altura_max" da caixa; sem ela, uma área padrão abaixo do topo da caixa.
+  const ehComunicado = cx => /\{comunicado\}/.test(cx.modelo || (cx.trechos || []).map(r => r.modelo).join(""));
+  const GAP = 0.6;   // linha em branco entre blocos ocupa 60% de uma linha
+  function alturaTexto(cx, lay) {
+    const lh = cx.tamanho * (cx.entrelinha || 1.2);
+    return lay.lines.reduce((s, l) => s + (l.length ? lh : lh * GAP), 0);
+  }
+  function areaComunicado(ctx, cx) {
+    if (cx.altura_max) return cx.altura_max;
+    const H = ctx.canvas.height;
+    return Math.max(cx.tamanho * 3, Math.min(H * 0.4, H * 0.88 - cx.top));
+  }
   function drawBox(ctx, cx0, valor) {
-    let cx = cx0, lay = layoutBox(ctx, cx, valor);
-    if (umaLinha(cx0, valor) && lay.lines.length > 1) {
+    let cx = cx0, lay = layoutBox(ctx, cx, valor), dy = 0;
+    if (ehComunicado(cx0) && cx0.preencher !== false) {
+      const area = areaComunicado(ctx, cx0);
+      for (let f = 1.6; f >= 0.5; f -= 0.04) {
+        cx = escalar(cx0, f); lay = layoutBox(ctx, cx, valor);
+        if (alturaTexto(cx, lay) <= area) break;
+      }
+      dy = Math.max(0, (area - alturaTexto(cx, lay)) / 2);
+    } else if (umaLinha(cx0, valor) && lay.lines.length > 1) {
       for (let f = 0.97; f >= 0.6; f -= 0.03) {
         cx = escalar(cx0, f); lay = layoutBox(ctx, cx, valor);
         if (lay.lines.length <= 1) break;
@@ -181,8 +201,10 @@
       }
     }
     const { lines, esp } = lay;
-    let y = cx.top;
+    let y = cx.top + dy;
+    const comun = ehComunicado(cx0) && cx0.preencher !== false;
     for (const line of lines) {
+      if (comun && !line.length) { y += cx.tamanho * (cx.entrelinha || 1.2) * GAP; continue; }
       const maxSize = Math.max(cx.tamanho, ...line.map(p => p.run.tamanho));
       const lh = maxSize * (cx.entrelinha || 1.2);
       // métricas da maior fonte da linha
@@ -285,6 +307,6 @@
     });
   }
 
-  global.EsteiraRender = { loadFonts, ensureFonts, renderArte, renderFotoSolta, textosPadrao, preencher,
+  global.EsteiraRender = { loadFonts, ensureFonts, renderArte, renderFotoSolta, textosPadrao, preencher, ehComunicado, areaComunicado,
     fotoPadrao, areaFoto, loadImage, valorNum };
 })(window);

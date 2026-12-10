@@ -117,7 +117,7 @@ ${infoLoja(body.loja)}
       const lojas = (body.lojas || []) as any[];
       const system = `${REGRAS}
 Tarefa: para cada loja da lista, sobre o mesmo assunto, escreva:
-1. "texto": o texto do card do comunicado (2 a 4 frases, cabe numa arte de Instagram). Sem emojis nem hashtags.
+1. "texto": o texto do card do comunicado, em 2 ou 3 blocos curtos separados por uma linha em branco, de 30 a 55 palavras no total. Primeiro bloco: a notícia principal, direta (ex.: o feriado e se a loja abre ou fecha). Segundo bloco: o detalhe prático (horário, data de retorno, o que muda para o cliente). Terceiro bloco, opcional e curto: um fechamento cordial (ex.: "Esperamos por você!" ou "Agradecemos a compreensão."). Frases completas e profissionais, sem repetir a mesma informação. Sem emojis nem hashtags.
 2. "legenda": a legenda do post desse comunicado. Repete a informação principal com outras palavras, no tom da loja, usando os emojis preferidos dela (ou 📍 e 📲 se não houver), o slogan e o CTA próprio quando existirem, e termina com loja, endereço e WhatsApp do cadastro. Sem preço, condições de pagamento ou regras de anúncio de veículo. Blocos separados por linha em branco.
 Cada loja precisa de texto e legenda diferentes (outras palavras e outra ordem), mas com as mesmas informações. Não invente horários, datas ou informações que não estão no assunto, nem contatos que não estão no cadastro.`;
       const user = `<assunto>\n${body.assunto}\n</assunto>\n<lojas>\n${lojas.map((l) => `<loja id="${l.id}">\n${infoLoja(l)}\n</loja>`).join("\n")}\n</lojas>`;

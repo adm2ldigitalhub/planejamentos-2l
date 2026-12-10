@@ -1290,7 +1290,8 @@ async function viewAjustar(id) {
     if (ref) { ctx.globalAlpha = opac; ctx.drawImage(ref, 0, 0, cv.width, cv.height); ctx.globalAlpha = 1; }
     const c = caixaAt(); if (!c) return;
     ctx.strokeStyle = "#ff00aa"; ctx.lineWidth = 3; ctx.setLineDash([10, 6]);
-    ctx.strokeRect(c.left, c.top, c.largura, c.tamanho * (c.entrelinha || 1.2)); ctx.setLineDash([]);
+    const altBox = R.ehComunicado(c) && c.preencher !== false ? R.areaComunicado(ctx, c) : c.tamanho * (c.entrelinha || 1.2);
+    ctx.strokeRect(c.left, c.top, c.largura, altBox); ctx.setLineDash([]);
   }
   function lista() {
     $("#cxs").innerHTML = tpl.caixas.length ? tpl.caixas.map((c, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(c.campo || "Texto " + (i + 1))}</option>`).join("") : `<option>Nenhum texto. Clique em + Texto.</option>`;
@@ -1310,7 +1311,8 @@ async function viewAjustar(id) {
         <div><label class="f">Maiúsculas</label><select data-s="maiusculas"><option value="1" ${c.maiusculas ? "selected" : ""}>Sim</option><option value="0" ${!c.maiusculas ? "selected" : ""}>Não</option></select></div>
         <div><label class="f">Itálico</label><select data-s="italico"><option value="0" ${!c.italico ? "selected" : ""}>Não</option><option value="1" ${c.italico ? "selected" : ""}>Sim</option></select></div>
       </div>
-      <div class="grid3">${NUM.map(([k, l]) => `<div><label class="f">${l}</label><input type="number" step="${k === "entrelinha" || k === "espacamento" ? 0.01 : 1}" data-p="${k}" value="${Math.round((c[k] ?? 0) * 100) / 100}"></div>`).join("")}</div>
+      <div class="grid3">${NUM.map(([k, l]) => `<div><label class="f">${l}</label><input type="number" step="${k === "entrelinha" || k === "espacamento" ? 0.01 : 1}" data-p="${k}" value="${Math.round((c[k] ?? 0) * 100) / 100}"></div>`).join("")}
+        ${R.ehComunicado(c) ? `<div><label class="f" title="O texto do comunicado cresce ou diminui para preencher esta altura e fica centralizado nela (o tracejado rosa mostra a área)">Altura da área</label><input type="number" step="1" data-p="altura_max" value="${Math.round(c.altura_max || R.areaComunicado(cv.getContext("2d"), c))}"></div>` : ""}</div>
       <div style="margin-top:8px"><label class="f">Texto de teste (só para ver aqui)</label><input id="txt"></div>`;
     $$("#props [data-p]").forEach(el => el.oninput = () => { c[el.dataset.p] = parseFloat(el.value) || 0; if (el.dataset.p === "tamanho" && c.trechos) c.trechos.forEach(r => r.tamanho = c.tamanho); draw(); });
     $$("#props [data-s]").forEach(el => el.oninput = el.onchange = () => {
