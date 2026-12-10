@@ -184,9 +184,11 @@ on conflict (id) do nothing;
 drop policy if exists "equipe le artes" on storage.objects;
 drop policy if exists "equipe envia artes" on storage.objects;
 drop policy if exists "equipe apaga artes" on storage.objects;
-create policy "equipe le artes"    on storage.objects for select to authenticated using (bucket_id = 'artes');
-create policy "equipe envia artes" on storage.objects for insert to authenticated with check (bucket_id = 'artes');
-create policy "equipe apaga artes" on storage.objects for delete to authenticated using (bucket_id = 'artes');
+-- só quem faz planejamento (ou o admin) mexe nas artes; o link público das imagens continua abrindo
+create policy "artes le"    on storage.objects for select to authenticated using (bucket_id = 'artes' and (public.has_perm('planejamentos') or public.is_admin()));
+create policy "artes envia" on storage.objects for insert to authenticated with check (bucket_id = 'artes' and (public.has_perm('planejamentos') or public.is_admin()));
+create policy "artes apaga" on storage.objects for delete to authenticated using (bucket_id = 'artes' and (public.has_perm('planejamentos') or public.is_admin()));
+update storage.buckets set allowed_mime_types = array['image/jpeg','image/png','image/webp'], file_size_limit = 10485760 where id = 'artes';
 
 -- ===== CONTRATOS (gerados pelo Core, assinados pelo gov.br) =====
 -- doc_modelos: cada .docx enviado em Contratos > Modelos (versões ficam guardadas)
