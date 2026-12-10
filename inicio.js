@@ -34,10 +34,10 @@ function sisPendencias(){
     if(s.posts.length)out.push({g:"Sistema",t:`${s.posts.length} post(s) com erro na Esteira`,sub:lista(s.posts.map(p=>nomeLoja(p.loja))),go:()=>renderEsteira("fila"),tom:"alerta"});
     const bloq=s.tpls.filter(t=>!t.liberado);
     if(bloq.length)out.push({g:"Sistema",t:`${bloq.length} arte(s) bloqueada(s) na Esteira`,sub:lista(bloq.map(t=>nomeLoja(t.loja))),go:()=>renderEsteira("lojas"),tom:"alerta"});
-    // a mesma regra da Esteira: comunicado sempre; com social media (pacote da ficha ou responsável na aba Postagens) também a arte do post
+    // a mesma regra da Esteira: comunicado sempre; com social media no pacote da ficha também a arte do post
     const tem=(loja,tipo)=>s.tpls.some(t=>t.liberado&&t.loja===loja&&t.tipo===tipo),pc=INI.pc||{};
     const faltam=s.lojas.filter(l=>{const c=l.client_id&&CLI().find(c=>c.id===l.client_id);if(!c||l.ativo===false||!["ativo","onboarding"].includes(stOf(c)))return false;
-      const social=!!c.social||!!String(pc[c.id]?.resp||"").trim();return !tem(l.nome,"comunicado")||(social&&!tem(l.nome,"anuncio")&&!tem(l.nome,"imovel"))});
+      const social=!!c.social;return !tem(l.nome,"comunicado")||(social&&!tem(l.nome,"anuncio")&&!tem(l.nome,"imovel"))});
     if(faltam.length)out.push({g:"Sistema",t:`${faltam.length} loja(s) da Esteira sem as artes`,sub:"Com social media: post e comunicado. Sem social media: só comunicado",go:()=>renderEsteira("lojas")});
   }
   SIS_MANUAL.filter(x=>!feitos.includes(x.k)).forEach(x=>out.push({g:"Sistema",t:x.t,sub:x.sub,go:()=>{

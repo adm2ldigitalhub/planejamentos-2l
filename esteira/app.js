@@ -75,9 +75,9 @@ async function loadBase() {
     sb.from("clients").select("id,name,status,interno,social").order("name")
   ]);
   S.lojas = ok(lojas) || []; S.tpls = ok(tpls) || []; S.cfg = (ok(cfg) || {}).data || {}; S.clients = ok(clients) || [];
-  // quem tem social media: marcado no pacote do cliente (ficha) ou com "Responsável" na aba Postagens do Core
-  const { data: pc, error: epc } = await sb.from("post_clientes").select("client_id,resp");
-  S.social = new Set([...S.clients.filter(c => c.social).map(c => c.id), ...(epc ? [] : (pc || []).filter(p => String(p.resp || "").trim()).map(p => p.client_id))]);
+  // quem tem social media: só o que está marcado no pacote do cliente (ficha do Core). O "Responsável" da aba
+  // Postagens não conta: cliente sem social media com conteúdo também tem uma social media para enviar o material.
+  S.social = new Set(S.clients.filter(c => c.social).map(c => c.id));
   if (!S.social.size) S.social = null;   // sem dado nenhum, não restringe
 }
 const lojaObj = nome => S.lojas.find(l => l.nome === nome) || { nome, dados: {} };
@@ -1025,7 +1025,7 @@ async function viewLojas() {
       : !vis.length ? `<div class="empty">Nenhuma loja com esse nome.</div>`
       : `<table class="list"><thead><tr><th>Loja</th><th>Artes</th><th>Drive</th><th>Legenda</th></tr></thead><tbody>${vis.map(l => {
         const ts = tpLoja(l.nome), lib = ts.filter(t => t.liberado), falta = lojaUsavel(l) ? faltaArte(l) : [];
-        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim no 2L Core">${foraCli(l)}</span>` : ""}${soComunicado(l) ? ` <span class="pill" title="Cliente sem social media no 2L Core (nem no pacote da ficha nem com responsável na aba Postagens): a loja fica só para comunicado">só comunicado</span>` : ""}</td>
+        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim no 2L Core">${foraCli(l)}</span>` : ""}${soComunicado(l) ? ` <span class="pill" title="Cliente sem social media no pacote (ficha do 2L Core): a loja fica só para comunicado">só comunicado</span>` : ""}</td>
           <td class="small">${esc([...new Set(lib.map(nomeArte))].join(", ")) || "—"}${lib.length < ts.length ? ` <span class="pill erro">${ts.length - lib.length} bloqueada(s)</span>` : ""}${falta.length ? ` <span class="pill erro" title="Suba em + Template">falta ${falta.join(" e ")}</span>` : ""}</td>
           <td>${l.drive_pasta_id ? "✓" : `<span class="muted">—</span>`}</td><td>${l.legenda_modelo ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
       }).join("")}</tbody></table>`;
