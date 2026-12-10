@@ -85,7 +85,11 @@ function tplDo(loja, tipo, variacao = "padrao") {
 }
 const variacoes = (loja, tipo) => [...new Set(S.tpls.filter(t => t.loja === loja && t.tipo === tipo && t.liberado).map(t => t.variacao))];
 const tiposDaLoja = loja => Object.keys(TIPOS).filter(t => tplDo(loja, t));
-const lojasCom = tipo => S.lojas.filter(l => l.ativo !== false && tplDo(l.nome, tipo));
+// loja fora da esteira: desligada à mão ("Usar na esteira: Não") ou cliente encerrado/em pausa no 2L Core
+const CLI_FORA = { encerrado: "cliente inativo", pausado: "cliente em pausa" };
+const foraCli = l => { const c = l.client_id && S.clients.find(c => c.id === l.client_id); return c ? CLI_FORA[c.status] || "" : ""; };
+const lojaUsavel = l => l.ativo !== false && !foraCli(l);
+const lojasCom = tipo => S.lojas.filter(l => lojaUsavel(l) && tplDo(l.nome, tipo));
 
 // ---------------- login / navegação ----------------
 async function boot() {
@@ -407,7 +411,7 @@ function escolhaPadrao(it) {
   it.sel = it.tipo === "anuncio" || it.tipo === "imovel" ? it.fotos.map((_, i) => i).slice(0, FOTOS_CARROSSEL + 1) : it.fotos.length ? [0] : [];
 }
 async function viewNovo() {
-  const lojas = S.lojas.filter(l => l.ativo !== false && (tplDo(l.nome, "anuncio") || tplDo(l.nome, "vendido") || tplDo(l.nome, "imovel")))
+  const lojas = S.lojas.filter(l => lojaUsavel(l) && (tplDo(l.nome, "anuncio") || tplDo(l.nome, "vendido") || tplDo(l.nome, "imovel")))
     .sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const m = $("#main");
   m.innerHTML = `<a href="#fila" class="muted small">← Posts</a><h1>Novo lote</h1>
@@ -918,7 +922,7 @@ async function viewLojas() {
   const tpLoja = n => S.tpls.filter(t => t.loja === n && t.tipo !== "fundo");
   const lista = [...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const semCli = lista.filter(l => !l.client_id).length;
-  m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
+  m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
     <p class="sub">Cada loja é um cliente do 2L Core com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.admin ? "" : " Só administradores alteram esta parte."}</p>
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
@@ -934,7 +938,7 @@ async function viewLojas() {
       : !vis.length ? `<div class="empty">Nenhuma loja com esse nome.</div>`
       : `<table class="list"><thead><tr><th>Loja</th><th>Artes</th><th>Drive</th><th>Legenda</th></tr></thead><tbody>${vis.map(l => {
         const ts = tpLoja(l.nome), lib = ts.filter(t => t.liberado);
-        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}</td>
+        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim no 2L Core">${foraCli(l)}</span>` : ""}</td>
           <td class="small">${esc([...new Set(lib.map(nomeArte))].join(", ")) || "—"}${lib.length < ts.length ? ` <span class="pill erro">${ts.length - lib.length} bloqueada(s)</span>` : ""}</td>
           <td>${l.drive_pasta_id ? "✓" : `<span class="muted">—</span>`}</td><td>${l.legenda_modelo ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
       }).join("")}</tbody></table>`;
@@ -946,7 +950,63 @@ async function viewLojas() {
     $("#vinc") && ($("#vinc").onclick = vincularClientes);
     $("#novoTpl").onclick = () => novoTemplate();
     $("#instr").onclick = instrucoesIA;
+    $("#fontesBt").onclick = gerenciarFontes;
   }
+}
+// fontes das artes: lista, adicionar arquivo novo (substitui a mesma família + peso + itálico) e tirar da lista
+function gerenciarFontes() {
+  const { el } = abrirModal(`<h2 style="margin-right:44px">Fontes das artes</h2>
+    <p class="sub" style="margin-top:-6px">Suba o arquivo da fonte (.ttf, .otf ou .woff). O nome da família tem que ser igual ao usado no template. Se já existir a mesma família com o mesmo peso, o arquivo novo substitui o antigo.</p>
+    <div class="row" style="margin-bottom:8px"><input type="file" id="f_arq" accept=".ttf,.otf,.woff,.woff2" multiple></div>
+    <div id="f_novas"></div>
+    <div id="f_lista" style="margin-top:14px"></div>`);
+  let novas = [];
+  const arqs = () => (S.cfg.fontes?.arquivos || []);
+  const pesoNome = p => ({ 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" })[p] || p;
+  const usoDe = fam => S.tpls.filter(t => JSON.stringify(t.caixas || []).includes(`"fonte":"${fam}"`)).length;
+  function lista() {
+    const fams = [...new Set(arqs().map(a => a.familia))].sort((a, b) => a.localeCompare(b));
+    $("#f_lista", el).innerHTML = `<table class="list"><thead><tr><th>Família</th><th>Variações</th><th>Artes</th></tr></thead><tbody>${fams.map(f =>
+      `<tr><td><b style="font-family:'${esc(f)}'">${esc(f)}</b></td><td class="small">${arqs().filter(a => a.familia === f).sort((a, b) => a.peso - b.peso).map(a =>
+        `<span class="pill">${pesoNome(a.peso)}${a.italico ? " itálico" : ""} <a href="#" data-tira="${esc(a.arquivo)}" title="Tirar da lista (o arquivo não é apagado)" style="text-decoration:none">×</a></span>`).join(" ")}</td><td class="small">${usoDe(f) || "—"}</td></tr>`).join("")}</tbody></table>`;
+    $$("[data-tira]", el).forEach(a => a.onclick = async e => {
+      e.preventDefault(); const arq = a.dataset.tira, it = arqs().find(x => x.arquivo === arq);
+      if (!confirm(`Tirar ${it.familia} ${pesoNome(it.peso)}${it.italico ? " itálico" : ""} da lista de fontes? As artes que usam essa variação vão mostrar outra fonte até subir o arquivo certo.`)) return;
+      const man = { ...S.cfg.fontes, arquivos: arqs().filter(x => x.arquivo !== arq) };
+      try { ok(await sb.from("esteira_config").update({ data: { ...S.cfg, fontes: man } }).eq("id", 1)); S.cfg.fontes = man; lista(); toast("Fonte tirada da lista. Recarregue a página para ver o efeito nas artes."); }
+      catch (err) { erro(err); }
+    });
+  }
+  lista();
+  $("#f_arq", el).onchange = e => {
+    novas = [...e.target.files].map(f => { const x = lerFonte(f.name); const igual = arqs().find(a => a.familia.toLowerCase() === x.familia.toLowerCase()); return { f, ...x, familia: igual ? igual.familia : x.familia }; });
+    $("#f_novas", el).innerHTML = novas.length ? `<label class="f">Confira o nome e o peso de cada fonte (igual ao template)</label>` + novas.map((x, i) => `<div class="grid3" style="margin-bottom:6px">
+      <input data-fi="${i}" data-k="familia" value="${esc(x.familia)}" title="${esc(x.f.name)}">
+      <select data-fi="${i}" data-k="peso">${[100, 200, 300, 400, 500, 600, 700, 800, 900].map(p => `<option value="${p}" ${p === x.peso ? "selected" : ""}>${p} ${pesoNome(p)}</option>`).join("")}</select>
+      <label class="small"><input type="checkbox" data-fi="${i}" data-k="italico" ${x.italico ? "checked" : ""}> itálico</label></div>`).join("") +
+      `<button class="btn primary" id="f_env">Salvar fontes</button> <span class="small muted" id="f_st"></span>` : "";
+    $$("[data-fi]", el).forEach(inp => inp.onchange = inp.oninput = () => { const x = novas[+inp.dataset.fi]; x[inp.dataset.k] = inp.type === "checkbox" ? inp.checked : inp.dataset.k === "peso" ? +inp.value : inp.value.trim(); });
+    $("#f_env", el) && ($("#f_env", el).onclick = async () => {
+      const b = $("#f_env", el); b.disabled = true;
+      try {
+        let man = { ...(S.cfg.fontes || {}), arquivos: [...arqs()] };
+        for (const x of novas) {
+          if (!x.familia) throw new Error("Falta o nome da família de " + x.f.name);
+          $("#f_st", el).textContent = "Testando " + x.f.name + "…";
+          const teste = new FontFace("teste-" + Date.now(), await x.f.arrayBuffer()); await teste.load();   // arquivo quebrado para aqui
+          const arquivo = `fontes/${safeKey(x.familia)}/${Date.now().toString(36)}-${safeKey(x.f.name)}`;
+          $("#f_st", el).textContent = "Enviando " + x.f.name + "…";
+          ok(await sb.storage.from("esteira").upload(arquivo, x.f, { upsert: true, contentType: "font/" + (x.f.name.split(".").pop() || "ttf").toLowerCase() }));
+          const a = { familia: x.familia, peso: x.peso, italico: !!x.italico, variavel: false, arquivo };
+          man.arquivos = man.arquivos.filter(o => !(o.familia === a.familia && o.peso === a.peso && !!o.italico === a.italico)).concat(a);
+          try { await registrarFonte(a); } catch (e) { console.warn(e); }
+        }
+        ok(await sb.from("esteira_config").update({ data: { ...S.cfg, fontes: man } }).eq("id", 1)); S.cfg.fontes = man;
+        novas = []; $("#f_novas", el).innerHTML = ""; $("#f_arq", el).value = ""; lista();
+        toast("Fontes salvas. Recarregue a página para as artes usarem o arquivo novo.", 6000);
+      } catch (err) { b.disabled = false; $("#f_st", el).textContent = ""; toast("Não deu para salvar: " + (String(err?.message || err).includes("teste") || /font|decode|OTS/i.test(String(err)) ? "esse arquivo de fonte está com defeito." : (err?.message || err)), 7000); }
+    });
+  };
 }
 // regras de legenda da agência (o prompt do "Atlas"), valem para todas as lojas
 function instrucoesIA() {
@@ -1024,7 +1084,7 @@ async function vincularClientes() {
 }
 
 // ---- cadastrar template pelo site: PNG transparente + print de referência + fontes ----
-const PESOS = [["thin", 100], ["hairline", 100], ["extralight", 200], ["ultralight", 200], ["light", 300], ["regular", 400], ["book", 400], ["normal", 400],
+const PESOS = [["bld", 700], ["thin", 100], ["hairline", 100], ["extralight", 200], ["ultralight", 200], ["light", 300], ["regular", 400], ["book", 400], ["normal", 400],
   ["medium", 500], ["semibold", 600], ["demibold", 600], ["extrabold", 800], ["ultrabold", 800], ["bold", 700], ["black", 900], ["heavy", 900]];
 // "BigShouldersDisplay-SemiBoldItalic.ttf" -> { familia: "Big Shoulders Display", peso: 600, italico: true }
 function lerFonte(nomeArquivo) {
@@ -1032,7 +1092,7 @@ function lerFonte(nomeArquivo) {
   const [fam, ...resto] = base.split(/[-_]/);
   const estilo = resto.join("").toLowerCase();
   const peso = (PESOS.find(([k]) => estilo.replace("italic", "").includes(k)) || [, 400])[1];
-  return { familia: fam.replace(/([a-z])([A-Z])/g, "$1 $2").trim(), peso, italico: /italic|oblique/.test(estilo) };
+  return { familia: fam.replace(/([a-z])([A-Z])/g, "$1 $2").trim(), peso, italico: /italic|oblique|it$/.test(estilo) };
 }
 const familiasFonte = () => [...new Set(["Poppins", ...((S.cfg.fontes?.arquivos) || []).map(a => a.familia)])].sort((a, b) => a.localeCompare(b));
 function caixaPadrao(i, w, fonte, campo, modelo, extra = {}) {
