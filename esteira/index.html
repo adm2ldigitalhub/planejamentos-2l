@@ -39,7 +39,7 @@ nav.tabs{display:flex;gap:4px;margin-left:8px;flex-wrap:wrap}
 nav.tabs a{padding:7px 12px;border-radius:999px;color:var(--muted);text-decoration:none;font-size:14px}
 nav.tabs a.on{background:var(--surface2);color:var(--text);font-weight:600}
 .who{margin-left:auto;font-size:12px;color:var(--muted)}
-main{max-width:1280px;margin:0 auto;padding:22px 18px 120px}
+main{max-width:1280px;margin:0 auto;padding:22px 18px 140px}
 h1{font-size:clamp(24px,3.5vw,30px);font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
 h2{font-size:18px;font-weight:600;margin:0 0 10px}
 .sub{color:var(--muted);font-size:14px;margin:0 0 18px}
@@ -83,7 +83,18 @@ table.list tr.click{cursor:pointer} table.list tr.click:hover td{background:var(
 .pick .ft.capa .cp{background:var(--accent);color:var(--accent-ink)}
 table.list .ck{width:36px;text-align:center}
 table.list .ck input{width:18px;height:18px;accent-color:var(--accent)}
-.selbar{position:sticky;bottom:0;z-index:4;margin-top:12px;background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+/* cabeçalho da lista de posts: fica preso logo abaixo do topo enquanto a lista rola */
+:root{--solid:#f6f6f7}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--solid:#1a1a1d}}
+:root[data-theme="dark"]{--solid:#1a1a1d}
+.fila-head{position:sticky;top:var(--topH,52px);z-index:4;background:var(--solid);margin:-22px -18px 0;padding:14px 18px 2px;border-bottom:1px solid var(--line)}
+html:not(.embed) .fila-head{background:var(--bg)}
+.fila-head .subtabs{border-bottom:0;margin-bottom:6px}
+.top .gerenciar{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--text);text-decoration:none}
+.top .gerenciar:hover,.top .gerenciar.on{border-color:var(--accent);color:var(--accent)}
+td.ck{cursor:pointer;user-select:none}
+/* barra dos selecionados: flutua no pé da tela */
+.selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(1180px,calc(100% - 28px));z-index:6;background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .strip .it.cta img{cursor:default;border-color:var(--line)}
 .strip .it .lb{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;border-radius:4px;padding:0 4px}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
@@ -131,9 +142,9 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 <style>
 /* dentro do Core (aba Postagens > Esteira): sem o botão de voltar e sem topo grudado */
 html.embed .home{display:none}
-html.embed .top{position:static;background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html.embed .top{position:sticky;top:0;background:var(--solid);border:0;border-bottom:1px solid var(--line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 html.embed body::after,html.embed body::before{display:none}
-html.embed,html.embed body{background:transparent}
+html.embed,html.embed body{background:var(--solid)}
 </style>
 <script>
 (function(){var h=document.documentElement;try{if(window.self!==window.top)h.classList.add("embed")}catch(e){h.classList.add("embed")}
@@ -149,6 +160,6 @@ html.embed,html.embed body{background:transparent}
   <span class="who" id="who"></span>
 </div></header>
 <main id="main"><p class="muted">Carregando…</p></main>
-<script src="app.js?v=20261210c"></script>
+<script src="app.js?v=20261210d"></script>
 </body>
 </html>

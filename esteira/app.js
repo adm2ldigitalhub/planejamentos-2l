@@ -126,8 +126,9 @@ function viewLogin() {
   };
 }
 function renderTabs(v) {
-  const tabs = [["fila", "Posts"], ["lojas", "Templates"]];
-  $("#tabs").innerHTML = tabs.map(([k, l]) => `<a href="#${k}" class="${v === k ? "on" : ""}">${l}</a>`).join("");
+  $("#tabs").innerHTML = v === "lojas" ? `<a href="#fila" class="gerenciar">‹ Voltar aos posts</a>`
+    : `<a href="#lojas" class="gerenciar" title="Lojas, artes, fontes e instruções da IA">Gerenciar modelos</a>`;
+  const t = document.querySelector(".top"); if (t) document.documentElement.style.setProperty("--topH", t.offsetHeight + "px");
 }
 let leaveHooks = [];
 function route() {
@@ -293,20 +294,20 @@ async function viewFila(filtroLote) {
   // duas listas separadas: anúncios e vendidos (lotes de carros) e comunicados
   const aba = memo("aba") === "comunicados" ? "comunicados" : "anuncios", com = aba === "comunicados";
   const doGrupo = p => (p.tipo === "comunicado") === com;
-  m.innerHTML = `<div class="row" style="margin-bottom:10px"><h1 class="grow" style="margin:0">Posts</h1><a class="btn primary" href="${com ? "#comunicado" : "#novo"}">${com ? "+ Novo comunicado" : "+ Novo lote"}</a></div>
+  m.innerHTML = `<div class="fila-head"><div class="row" style="margin-bottom:8px"><a class="btn primary" href="${com ? "#comunicado" : "#novo"}">${com ? "+ Novo comunicado" : "+ Novo lote"}</a>
+      <span class="small muted grow">Clique no post para revisar. Marque vários (Shift marca o intervalo) para mudar o status, baixar ou salvar no Drive.</span></div>
     <nav class="subtabs"><button data-aba="anuncios" class="${com ? "" : "on"}">Anúncios e vendidos</button><button data-aba="comunicados" class="${com ? "on" : ""}">Comunicados</button></nav>
-    <p class="sub">Clique no post para revisar; dentro dele dá para ir para o próximo. Ou marque vários para mudar o status, baixar ou salvar no Drive de uma vez.</p>
-    <div class="row" style="margin-bottom:12px">
+    <div class="row" style="margin-bottom:10px">
       <select id="fs" style="max-width:220px"><option value="">Em andamento (sem concluídos)</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">Só ${v.toLowerCase()}</option>`).join("")}<option value="*">Todos, com concluídos</option></select>
       <select id="fl" style="max-width:240px"><option value="">Todas as lojas</option>${[...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR")).map(l => `<option value="${esc(l.nome)}">${esc(lojaLabel(l.nome))}</option>`).join("")}</select>
       <input id="fq" placeholder="Buscar carro ou loja…" class="search">
       ${filtroLote ? `<span class="pill">só este lote <a href="#fila">×</a></span>` : ""}
-    </div><div id="lista"><p class="muted">Carregando…</p></div><div id="selbar"></div>`;
+    </div></div><div id="lista" style="margin-top:12px"><p class="muted">Carregando…</p></div><div id="selbar"></div>`;
   const f0 = memo("filtro") || {};
   $("#fs").value = f0.fs || ""; $("#fl").value = f0.fl || ""; $("#fq").value = f0.fq || "";
   if (com) $("#fq").placeholder = "Buscar loja ou texto…";
   $$("[data-aba]").forEach(b => b.onclick = () => { if (b.dataset.aba === aba) return; memo("aba", b.dataset.aba); memo("seq", null); viewFila(filtroLote); });
-  let posts = [], vis = [];
+  let posts = [], vis = [], ultimo = null;
   const marcados = new Set();
   async function carregar() {
     let q = sb.from("esteira_posts").select("*").order("created_at", { ascending: false }).limit(400);
@@ -380,7 +381,7 @@ async function viewFila(filtroLote) {
       const lock = p.editando_por && p.editando_por !== S.email && agora - new Date(p.editando_em) < 180000, st = stDe(p.status);
       const titulo = p.tipo === "comunicado" ? (p.dados?.comunicado || "").slice(0, 60) : nomeCarro({ ...p.dados, tipo: p.tipo });
       return `<tr class="click" data-id="${p.id}"><td class="ck"><input type="checkbox" data-ck="${p.id}" ${marcados.has(p.id) ? "checked" : ""}></td>
-        <td><img class="thumb" data-path="${esc(p.fotos?.[p.capa || 0]?.path || "")}" alt=""></td>
+        <td><img class="thumb" data-path="${esc(p.fotos?.[p.capa || 0]?.path || "")}" ${p.tipo === "comunicado" ? `data-arte="${p.id}"` : ""} alt=""></td>
         <td>${esc(lojaLabel(p.loja))}</td><td><b>${esc(titulo)}</b><div class="small muted">${TIPOS[p.tipo] || p.tipo}${p.erro ? " · " + esc(p.erro) : ""}</div></td>
         <td><span class="pill ${st}">${STATUS[st]}</span>${lock ? ` <span class="pill lock">✎ ${esc(p.editando_por.split("@")[0])}</span>` : ""}</td>
         <td class="small muted">${fmtData(p.updated_at)}${p.atualizado_por ? "<br>" + esc(p.atualizado_por.split("@")[0]) : ""}</td></tr>`;
@@ -389,17 +390,48 @@ async function viewFila(filtroLote) {
       if (e.target.closest(".ck")) return;
       memo("seq", vis.map(p => p.id)); location.hash = "post/" + tr.dataset.id;
     });
-    $$("#lista [data-ck]").forEach(c => c.onchange = () => { c.checked ? marcados.add(c.dataset.ck) : marcados.delete(c.dataset.ck); $("#ckAll").checked = vis.every(p => marcados.has(p.id)); barra(); });
+    const marcar = (id, on, shift) => {
+      const i = vis.findIndex(p => p.id === id), j = shift && ultimo != null ? vis.findIndex(p => p.id === ultimo) : -1;
+      const ids = j >= 0 ? vis.slice(Math.min(i, j), Math.max(i, j) + 1).map(p => p.id) : [id];
+      ids.forEach(x => on ? marcados.add(x) : marcados.delete(x)); ultimo = id;
+      $$("#lista [data-ck]").forEach(c => c.checked = marcados.has(c.dataset.ck));
+      $("#ckAll").checked = vis.every(p => marcados.has(p.id)); barra();
+    };
+    $$("#lista [data-ck]").forEach(c => c.onclick = e => { e.stopPropagation(); marcar(c.dataset.ck, c.checked, e.shiftKey); });
+    // clicar na célula em volta da caixinha também marca
+    $$("#lista td.ck").forEach(td => td.onclick = e => { if (e.target.matches("input")) return; const c = $("[data-ck]", td); if (c) marcar(c.dataset.ck, !c.checked, e.shiftKey); });
     $("#ckAll").onchange = e => { vis.forEach(p => e.target.checked ? marcados.add(p.id) : marcados.delete(p.id)); desenhar(); };
     $$("#lista [data-ord]").forEach(b => b.onclick = () => { const k = b.dataset.ord; if (ord.k === k) ord.dir *= -1; else { ord.k = k; ord.dir = k === "atualizado" ? -1 : 1; } memo("ordem", ord); desenhar(); });
     $("#verConc") && ($("#verConc").onclick = e => { e.preventDefault(); $("#fs").value = "*"; desenhar(); });
-    $$("#lista img[data-path]").forEach(async img => { if (img.dataset.path) try { img.src = await fileUrl(img.dataset.path); } catch (e) {} });
+    $$("#lista img[data-path]").forEach(async img => { if (img.dataset.path && !img.dataset.arte) try { img.src = await fileUrl(img.dataset.path); } catch (e) {} });
+    miniaturasArte($$("#lista img[data-arte]"), id => posts.find(p => p.id === id));
     barra();
   }
   ["fs", "fl"].forEach(id => $("#" + id).onchange = desenhar); $("#fq").oninput = desenhar;
   await carregar();
   let t; const ch = sb.channel("fila-" + uuid()).on("postgres_changes", { event: "*", schema: "public", table: "esteira_posts" }, () => { clearTimeout(t); t = setTimeout(carregar, 600); }).subscribe();
   leaveHooks.push(() => sb.removeChannel(ch));
+}
+
+// miniatura da arte pronta (comunicados não têm foto): monta só quando aparece na tela e guarda
+const miniCache = new Map();
+let miniObs = null;
+function miniaturasArte(imgs, achar) {
+  miniObs?.disconnect();
+  miniObs = new IntersectionObserver(es => es.forEach(async en => {
+    if (!en.isIntersecting) return; const img = en.target; miniObs.unobserve(img);
+    const P = achar(img.dataset.arte); if (!P) return;
+    const k = P.id + "|" + P.updated_at;
+    if (!miniCache.has(k)) miniCache.set(k, (async () => {
+      await fontsReady();
+      const tpl = tplDo(P.loja, P.tipo, P.variacao); if (!tpl) return "";
+      const cv = await capaDoPost(P, tpl, []);
+      const t = document.createElement("canvas"); t.width = 132; t.height = Math.round(132 * cv.height / cv.width);
+      t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height); return t.toDataURL("image/jpeg", 0.8);
+    })().catch(e => { console.warn(e); return ""; }));
+    const src = await miniCache.get(k); if (src && img.isConnected) img.src = src;
+  }), { rootMargin: "200px" });
+  imgs.forEach(i => miniObs.observe(i));
 }
 
 // ---------------- NOVO LOTE ----------------
