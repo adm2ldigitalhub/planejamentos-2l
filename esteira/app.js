@@ -839,6 +839,8 @@ async function enquadrarCarro(tpl, img) {
   if (!preds.length) return null;
   const [bx, by, bw, bh] = preds.sort((a, b) => b.bbox[2] * b.bbox[3] - a.bbox[2] * a.bbox[3])[0].bbox;
   const a = R.areaFoto(tpl);
+  // foto deitada num post em pé: entra inteira com o fundo desfocado (não corta para cobrir)
+  if (R.encaixa(img, a.width, a.height)) return R.fotoPadrao(tpl, img);
   // a foto sempre cobre a área toda; dentro disso, o veículo inteiro ocupa no máximo 86% da largura
   // (7% de folga de cada lado) e 80% da altura, para nunca sair cortado
   const cover = Math.max(a.width / img.width, a.height / img.height);

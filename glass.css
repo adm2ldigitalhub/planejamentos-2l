@@ -557,3 +557,7 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 .gv-livre b{font-size:11.5px;font-weight:650}.gv-livre span{display:flex;gap:3px}.gv-livre i{width:7px;height:7px;border-radius:50%}
 .gv-livre:hover{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .gv-agora{position:absolute;left:0;right:0;height:2px;background:#e5484d;z-index:4;pointer-events:none}.gv-agora::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#e5484d}
+
+/* links da tela de entrada (esqueci minha senha) */
+.login .hint a{color:var(--accent);text-decoration:none;font-weight:600}
+.login .hint a:hover{text-decoration:underline}

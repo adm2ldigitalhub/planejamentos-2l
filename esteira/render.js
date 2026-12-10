@@ -240,12 +240,45 @@
     if (tpl.foto) return { ...tpl.foto };
     return { top: 0, left: 0, width: tpl.largura, height: tpl.altura };
   }
-  // posição inicial: cobre a área da foto, centralizada
+  // deitada x em pé: quando a foto e a área têm orientações diferentes (ex.: foto deitada num post em pé),
+  // a foto entra inteira e o resto da área fica com a mesma foto desfocada atrás
+  const orient = (w, h) => w >= h * 1.05 ? "deitada" : h >= w * 1.05 ? "empe" : "quadrada";
+  function encaixa(img, w, h) {
+    const o = orient(img.width, img.height), a = orient(w, h);
+    return o !== "quadrada" && a !== "quadrada" && o !== a;
+  }
+  function escalaPadrao(img, w, h) {
+    return encaixa(img, w, h) ? Math.min(w / img.width, h / img.height) : Math.max(w / img.width, h / img.height);
+  }
+  // posição inicial: em pé num post em pé cobre tudo; deitada entra inteira, centralizada
   function fotoPadrao(tpl, img) {
     const a = areaFoto(tpl);
-    const s = Math.max(a.width / img.width, a.height / img.height);
+    const s = escalaPadrao(img, a.width, a.height);
     return { x: a.left + (a.width - img.width * s) / 2, y: a.top + (a.height - img.height * s) / 2, s };
   }
+  // fundo: a própria foto cobrindo a área, desfocada e um pouco escurecida
+  function desenharDesfocado(ctx, img, a) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(a.left, a.top, a.width, a.height); ctx.clip();
+    const s = Math.max(a.width / img.width, a.height / img.height) * 1.12;
+    const w = img.width * s, h = img.height * s, x = a.left + (a.width - w) / 2, y = a.top + (a.height - h) / 2;
+    const raio = Math.round(Math.max(a.width, a.height) / 30);
+    let feito = false;
+    if (typeof ctx.filter === "string") {
+      ctx.filter = `blur(${raio}px)`; ctx.drawImage(img, x, y, w, h); ctx.filter = "none";
+      feito = true;
+    }
+    if (!feito) {   // navegador sem filtro: reduz muito e amplia de volta (fica borrado)
+      const p = document.createElement("canvas"); p.width = Math.max(8, Math.round(w / 40)); p.height = Math.max(8, Math.round(h / 40));
+      const pc = p.getContext("2d"); pc.imageSmoothingQuality = "high"; pc.drawImage(img, 0, 0, p.width, p.height);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(p, x, y, w, h);
+    }
+    ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(a.left, a.top, a.width, a.height);
+    ctx.restore();
+  }
+  // a foto (na posição pos) deixa algum pedaço da área descoberto?
+  const descobre = (img, pos, a) => pos.x > a.left + 0.5 || pos.y > a.top + 0.5 ||
+    pos.x + img.width * pos.s < a.left + a.width - 0.5 || pos.y + img.height * pos.s < a.top + a.height - 0.5;
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, r || 0);
@@ -257,6 +290,8 @@
     const pos = foto.pos || fotoPadrao(tpl, foto.img);
     ctx.save();
     if (r.clip) { roundRect(ctx, r.clip.left, r.clip.top, r.clip.width, r.clip.height, r.clip.raio || 0); ctx.clip(); }
+    const a = areaFoto(tpl);
+    if (descobre(foto.img, pos, a)) desenharDesfocado(ctx, foto.img, a);
     ctx.drawImage(foto.img, pos.x, pos.y, foto.img.width * pos.s, foto.img.height * pos.s);
     ctx.restore();
     if (r.borda && r.clip) {
@@ -293,9 +328,11 @@
     const cv = document.createElement("canvas");
     cv.width = largura; cv.height = altura;
     const ctx = cv.getContext("2d");
-    const s = pos?.s || Math.max(largura / img.width, altura / img.height);
+    const s = pos?.s || escalaPadrao(img, largura, altura);
     const x = pos?.x ?? (largura - img.width * s) / 2;
     const y = pos?.y ?? (altura - img.height * s) / 2;
+    const a = { left: 0, top: 0, width: largura, height: altura };
+    if (descobre(img, { x, y, s }, a)) desenharDesfocado(ctx, img, a);
     ctx.drawImage(img, x, y, img.width * s, img.height * s);
     return cv;
   }
@@ -308,5 +345,5 @@
   }
 
   global.EsteiraRender = { loadFonts, ensureFonts, renderArte, renderFotoSolta, textosPadrao, preencher, ehComunicado, areaComunicado,
-    fotoPadrao, areaFoto, loadImage, valorNum };
+    fotoPadrao, areaFoto, loadImage, valorNum, encaixa };
 })(window);
