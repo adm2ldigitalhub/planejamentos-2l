@@ -105,8 +105,9 @@ function faltaArte(l) {
 }
 // todo cliente ativo ou em iniciação do Core ganha a loja sozinho (administrador, ao abrir a esteira)
 async function criarLojasQueFaltam() {
-  const comLoja = new Set(S.lojas.map(l => l.client_id).filter(Boolean)), nomes = new Set(S.lojas.map(l => l.nome));
-  const rows = S.clients.filter(c => !c.interno && ["ativo", "onboarding"].includes(c.status || "ativo") && !comLoja.has(c.id) && !nomes.has(c.name))
+  // esteira_config.sem_esteira: clientes que não usam a esteira nem para comunicado (ex.: só recebem conteúdo)
+  const comLoja = new Set(S.lojas.map(l => l.client_id).filter(Boolean)), nomes = new Set(S.lojas.map(l => l.nome)), fora = new Set(S.cfg.sem_esteira || []);
+  const rows = S.clients.filter(c => !c.interno && !fora.has(c.id) && ["ativo", "onboarding"].includes(c.status || "ativo") && !comLoja.has(c.id) && !nomes.has(c.name))
     .map(c => ({ nome: c.name, client_id: c.id }));
   if (!rows.length) return;
   const { error } = await sb.from("esteira_lojas").upsert(rows, { onConflict: "nome", ignoreDuplicates: true });
