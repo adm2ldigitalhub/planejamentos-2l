@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=20261210r"></script>
+<script src="config.js?v=20261210s"></script>
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
@@ -384,12 +384,12 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:560px){.brand span{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="glass.css?v=20261210r">
+<link rel="stylesheet" href="glass.css?v=20261210s">
 </head>
 <body>
 <header class="top"><div class="top-in">
   <div class="brand"><img id="logo" alt="2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
-  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="postagens">Esteira</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
+  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="postagens">Esteira</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><button data-tab="cofre">Senhas</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
   <div class="month hidden" id="monthBox" aria-label="Mês do planejamento">
     <button id="mPrev" aria-label="Mês anterior">‹</button><strong id="mLabel"></strong><button id="mNext" aria-label="Próximo mês">›</button>
   </div>
@@ -709,12 +709,12 @@ function renderTop(){
   $("#mLabel").textContent=monthLabel(S.month);$("#logo").src=LOGO;
   $("#monthBox").classList.toggle("hidden",!S.loaded||!plan);$("#openSettings").classList.toggle("hidden",!S.loaded);
   // abas só das áreas que o login pode usar; com uma área só, fica o nome dela
-  const areas={inicio:S.loaded&&(S.perms||[]).length>0,plan:false,clients:canClients(),contracts:can("contratos"),team:can("contratos"),cs:can("cs"),postagens:can("postagens"),esteira:can("esteira")};
+  const areas={inicio:S.loaded&&(S.perms||[]).length>0,plan:false,clients:canClients(),contracts:can("contratos"),team:can("contratos"),cofre:S.loaded&&(S.perms||[]).length>0,cs:can("cs"),postagens:can("postagens"),esteira:can("esteira")};
   const both=S.loaded&&Object.values(areas).filter(Boolean).length>1;
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="inicio"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="inicio"?"inicio":S.view==="cs"?"cs":S.view==="postagens"?"postagens":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
+  const aba=plan?"plan":S.view==="cofre"?"cofre":S.view==="inicio"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="inicio"?"inicio":S.view==="cs"?"cs":S.view==="postagens"?"postagens":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();if(typeof ntSino==="function")ntSino();
 }
@@ -724,19 +724,21 @@ function renderLogin(){
     <label class="field"><span>E-mail</span><input class="in" type="email" id="le" autocomplete="username" required></label>
     <label class="field"><span>Senha</span><input class="in" type="password" id="lp" autocomplete="current-password" required></label>
     <button class="btn primary" id="lb">Entrar</button>
-    <p class="hint"><a href="#" id="lesq">Esqueci minha senha</a> · A conta é criada pelo administrador.</p></form></div>`;
+    <p class="hint"><a href="#" id="lprim">Primeiro acesso</a> · <a href="#" id="lesq">Esqueci minha senha</a></p>
+    <p class="hint" style="margin-top:4px">A conta é criada pelo administrador.</p></form></div>`;
   $("#lf").onsubmit=async e=>{
     e.preventDefault();const b=$("#lb");b.disabled=true;b.textContent="Entrando…";
     try{await store.signIn($("#le").value.trim(),$("#lp").value);await loadAll()}
     catch(err){toast("E-mail ou senha incorretos.");b.disabled=false;b.textContent="Entrar"}
   };
   $("#lesq").onclick=e=>{e.preventDefault();renderEsqueci($("#le").value.trim())};
+  $("#lprim").onclick=e=>{e.preventDefault();renderEsqueci($("#le").value.trim(),true)};
 }
 // pede o e-mail e manda o link para criar uma senha nova
-function renderEsqueci(email){
+function renderEsqueci(email,primeiro){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="ef"><img src="${LOGO}" alt="2L Digital Hub"><h1>Esqueci minha senha</h1>
-    <p class="hint" style="margin:-6px 0 14px">Digite o e-mail do seu acesso. Vamos mandar um link para você criar uma senha nova.</p>
+  $("#main").innerHTML=`<div class="login"><form id="ef"><img src="${LOGO}" alt="2L Digital Hub"><h1>${primeiro?"Primeiro acesso":"Esqueci minha senha"}</h1>
+    <p class="hint" style="margin:-6px 0 14px">${primeiro?"Digite o e-mail que o administrador cadastrou para você. Vamos mandar um link para você criar sua senha.":"Digite o e-mail do seu acesso. Vamos mandar um link para você criar uma senha nova."}</p>
     <label class="field"><span>E-mail</span><input class="in" type="email" id="ee" autocomplete="username" required value="${esc(email||"")}"></label>
     <button class="btn primary" id="eb">Enviar link</button>
     <p class="hint"><a href="#" id="evolta">‹ Voltar para entrar</a></p></form></div>`;
@@ -745,7 +747,7 @@ function renderEsqueci(email){
     e.preventDefault();const b=$("#eb");b.disabled=true;b.textContent="Enviando…";
     try{await store.resetPassword($("#ee").value.trim());
       $("#ef").innerHTML=`<img src="${LOGO}" alt="2L Digital Hub"><h1>Confira seu e-mail</h1>
-        <p class="hint">Se esse e-mail tiver acesso ao 2L Core, o link para criar a senha nova chega em alguns minutos. Olhe também o spam.</p>
+        <p class="hint">Se esse e-mail estiver cadastrado no 2L Core, o link para criar a senha chega em alguns minutos. Olhe também o spam. Se não chegar, peça ao administrador o link de acesso.</p>
         <button class="btn ghost" type="button" id="evolta2">Voltar para entrar</button>`;
       $("#evolta2").onclick=()=>renderLogin()}
     catch(err){const m=String(err?.message||err);
@@ -1602,12 +1604,29 @@ function usersModal(){
       <div class="two"><label class="field"><span>Nome</span><input class="in" id="uNome" value="${esc(u.nome)}" placeholder="Ex.: Social media"></label>
       <label class="field"><span>E-mail de login</span><input class="in" id="uEmail" type="email" value="${esc(u.email)}" ${isNew?"":"readonly"}></label></div>
       <div class="field"><span>Pode usar</span><div class="form" style="gap:8px">${PERMS.map(([k,t,d])=>`<label class="toggle"><span><b style="font-weight:600">${t}</b><br><span class="hint">${d}</span></span><input type="checkbox" data-p="${k}" ${u.perms.includes(k)?"checked":""} ${self&&k==="acessos"?"disabled":""}></label>`).join("")}</div></div>
-      <label class="field"><span>${needPass?"Senha":"Nova senha (deixe vazio para manter a atual)"}</span>
+      ${needPass?`<div class="field"><span>Como a pessoa vai entrar</span><div class="form" style="gap:6px">
+        <label class="toggle"><span><b style="font-weight:600">Link de primeiro acesso</b><br><span class="hint">Gera um link para você mandar (WhatsApp). Ela abre e cria a própria senha.</span></span><input type="radio" name="uModo" value="link" checked></label>
+        <label class="toggle"><span><b style="font-weight:600">E-mail direto</b><br><span class="hint">O link chega no e-mail da pessoa. Ela também pode clicar em Primeiro acesso na tela de entrada.</span></span><input type="radio" name="uModo" value="email"></label>
+        <label class="toggle"><span><b style="font-weight:600">Eu defino a senha</b><br><span class="hint">Você escolhe a senha e manda junto com o login.</span></span><input type="radio" name="uModo" value="senha"></label></div></div>`:`<div class="field"><span>Acesso</span><div class="linkbox"><button class="btn ghost small" id="uLink" type="button">Gerar link para criar senha</button><button class="btn ghost small" id="uMail" type="button">Mandar por e-mail</button></div></div>`}
+      <label class="field" id="uSenhaBox"><span>${needPass?"Senha":"Nova senha (deixe vazio para manter a atual)"}</span>
         <div class="linkbox"><input class="in" id="uSenha" type="text" autocomplete="new-password" spellcheck="false" placeholder="mínimo 8 caracteres"><button class="btn ghost small" id="uGen" type="button">Gerar senha</button></div></label>
       <p class="hint">Ao salvar com senha, o login e a senha são copiados para você mandar para a pessoa. Ela pode trocar a senha depois em Ajustes.</p></div>
       <div class="foot">${!isNew&&!self?`<button class="btn danger" id="uDel">Excluir acesso</button>`:""}<span class="spacer"></span>
         <button class="btn ghost" id="uBack">Voltar</button><button class="btn primary" id="uSave">${isNew?"Criar acesso":"Salvar"}</button></div>`;
     if(isNew)$("#uEmail",box).focus();
+    const modo=()=>needPass?(box.querySelector('[name="uModo"]:checked')||{}).value:"senha";
+    const mostraSenha=()=>{$("#uSenhaBox",box).style.display=modo()==="senha"?"":"none"};
+    box.querySelectorAll('[name="uModo"]').forEach(r=>r.onchange=mostraSenha);mostraSenha();
+    const volta=location.origin+location.pathname+"?nova-senha=1";
+    const msgLink=(email,link)=>`Seu acesso à plataforma da 2L está pronto.\n\n1. Abra este link e crie a sua senha (vale por 1 hora):\n${link}\n\n2. Depois entre sempre por ${location.origin+location.pathname} com o e-mail ${email}.\n\nSe o link vencer, abra o site, clique em "Primeiro acesso" e digite o seu e-mail.`;
+    const convite=async(email,nome,perms,enviar)=>{
+      const r=await store.users("convite",{email,nome,perms,enviar,volta});
+      if(enviar){toast(`E-mail enviado para ${email}.`,6000);return}
+      const t=msgLink(email,r.link);
+      if(await copyText(t))toast("Link de primeiro acesso copiado. Cole no WhatsApp da pessoa.",6000);
+      else msgModal(t,"Link de primeiro acesso","Copie e mande para a pessoa.")};
+    const lk=$("#uLink",box);if(lk)lk.onclick=async()=>{lk.disabled=true;try{await convite(u.email,"",null,false)}catch(e){toast(e.message||"Não foi possível gerar o link.",6000)}lk.disabled=false};
+    const ml=$("#uMail",box);if(ml)ml.onclick=async()=>{ml.disabled=true;try{await convite(u.email,"",null,true)}catch(e){toast(e.message||"Não foi possível enviar.",6000)}ml.disabled=false};
     $("#uGen",box).onclick=()=>{$("#uSenha",box).value=newPassword()};
     $("#uBack",box).onclick=paint;
     $("#uSave",box).onclick=async()=>{
@@ -1615,6 +1634,10 @@ function usersModal(){
       const perms=[...box.querySelectorAll("[data-p]:checked")].map(x=>x.dataset.p);
       if(!/^\S+@\S+\.\S+$/.test(email)){toast("Coloque um e-mail válido.");return}
       if(isNew&&list.some(x=>x.email===email)){toast("Esse e-mail já está na lista.");return}
+      if(needPass&&modo()!=="senha"){const b=$("#uSave",box);b.disabled=true;b.textContent="Criando…";
+        try{await convite(email,nome,perms,modo()==="email");if(self)S.perms=perms;await load()}
+        catch(e){toast(e.message||"Não foi possível criar.",6000);b.disabled=false;b.textContent="Criar acesso"}
+        return}
       if((needPass||senha)&&senha.length<8){toast(needPass?"Defina uma senha com pelo menos 8 caracteres.":"A senha nova precisa ter pelo menos 8 caracteres.");$("#uSenha",box).focus();return}
       const b=$("#uSave",box);b.disabled=true;b.textContent="Salvando…";
       try{
@@ -1926,7 +1949,7 @@ $("#mPrev").onclick=()=>changeMonth(-1);
 $("#mNext").onclick=()=>changeMonth(1);
 $("#openSettings").onclick=settingsModal;
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b||b.dataset.tab==="esteira")return;flushTimers();window.scrollTo(0,0);
-  if(b.dataset.tab==="inicio")renderInicio();else if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
+  if(b.dataset.tab==="inicio")renderInicio();else if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cofre")renderCofre();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
 brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});
 $("#themeBtn").onclick=()=>{const t=isDark()?"light":"dark";applyTheme(t);try{localStorage.setItem("theme",t)}catch(e){}};
 darkMQ.addEventListener("change",paintThemeBtn);
@@ -1940,20 +1963,21 @@ document.addEventListener("DOMContentLoaded",async()=>{
   if(pub)return renderPublicForm(pub[1]);
   if(new URLSearchParams(location.search).has("nova-senha")){
     if(await store.session())renderNovaSenha();
-    else{history.replaceState(null,"",location.pathname);renderLogin();toast("Esse link expirou ou já foi usado. Peça outro em Esqueci minha senha.",8000)}
+    else{history.replaceState(null,"",location.pathname);renderLogin();toast("Esse link expirou ou já foi usado. Peça outro em Primeiro acesso ou Esqueci minha senha.",8000)}
   }else if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261210r"></script>
-<script src="equipe.js?v=20261210r"></script>
-<script src="formularios.js?v=20261210r"></script>
-<script src="cs.js?v=20261210r"></script>
-<script src="postagens.js?v=20261210r"></script>
-<script src="inicio.js?v=20261210r"></script>
-<script src="clientes.js?v=20261210r"></script>
-<script src="planejar.js?v=20261210r"></script>
-<script src="ui.js?v=20261210r"></script>
-<script src="agencia.js?v=20261210r"></script>
-<script src="agenda.js?v=20261210r"></script>
+<script src="contratos.js?v=20261210s"></script>
+<script src="equipe.js?v=20261210s"></script>
+<script src="formularios.js?v=20261210s"></script>
+<script src="cs.js?v=20261210s"></script>
+<script src="postagens.js?v=20261210s"></script>
+<script src="inicio.js?v=20261210s"></script>
+<script src="clientes.js?v=20261210s"></script>
+<script src="planejar.js?v=20261210s"></script>
+<script src="acessos.js?v=20261210s"></script>
+<script src="ui.js?v=20261210s"></script>
+<script src="agencia.js?v=20261210s"></script>
+<script src="agenda.js?v=20261210s"></script>
 </body>
 </html>

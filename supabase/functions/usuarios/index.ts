@@ -44,6 +44,8 @@ Deno.serve(async (req) => {
     const findUser = async (e: string) => (await allUsers()).find((u) => (u.email || "").toLowerCase() === e);
     const okEmail = /^\S+@\S+\.\S+$/.test(email);
     const okSenha = senha.length >= 8;
+    // para onde o link de primeiro acesso volta (só o próprio Core)
+    const volta = /^https:\/\/core\.2ldigitalhub\.com\/|^http:\/\/localhost(:\d+)?\//.test(String(b.volta || "")) ? String(b.volta) : "https://core.2ldigitalhub.com/?nova-senha=1";
 
     switch (b.acao) {
       case "listar": {
@@ -72,6 +74,26 @@ Deno.serve(async (req) => {
         const { error } = await sb.from("team").upsert({ email, nome, perms });
         if (error) throw error;
         return json({ ok: true });
+      }
+      // cria o login sem senha; a pessoa cria a própria senha pelo link (copiado aqui) ou pelo e-mail
+      case "convite": {
+        if (!okEmail) return json({ erro: "E-mail inválido." }, 400);
+        if (!(await findUser(email))) {
+          const { error } = await sb.auth.admin.createUser({ email, email_confirm: true });
+          if (error) throw error;
+        }
+        if (b.perms) {
+          const { error } = await sb.from("team").upsert({ email, nome, perms });
+          if (error) throw error;
+        }
+        if (b.enviar) {
+          const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: volta });
+          if (error) throw error;
+          return json({ ok: true, enviado: true });
+        }
+        const { data, error } = await sb.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo: volta } });
+        if (error) throw error;
+        return json({ ok: true, link: data.properties?.action_link });
       }
       case "salvar": {
         if (!okEmail) return json({ erro: "E-mail inválido." }, 400);

@@ -561,3 +561,14 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 /* links da tela de entrada (esqueci minha senha) */
 .login .hint a{color:var(--accent);text-decoration:none;font-weight:600}
 .login .hint a:hover{text-decoration:underline}
+
+/* Senhas (cofre de acessos) */
+.cf-h{font-size:15px;margin:18px 0 8px;display:flex;gap:8px;align-items:center}
+.cf-row .name{display:flex;gap:6px;align-items:center}
+.cf-link{color:var(--accent);text-decoration:none;font-weight:700}
+.cf-copy{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:copy;text-decoration:underline dotted}
+.cf-senha{font-family:ui-monospace,Consolas,monospace;color:var(--text);margin-top:2px}
+.cf-senha:empty{display:none}
+.cf-imp{display:grid;gap:4px;max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px}
+.cf-imp-l{display:flex;gap:10px;align-items:center;padding:4px 6px;border-radius:8px;cursor:pointer}
+.cf-imp-l:hover{background:var(--surface2)}

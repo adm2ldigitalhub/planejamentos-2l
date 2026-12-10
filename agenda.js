@@ -358,7 +358,7 @@ if(typeof agAgenda==="function"){agAgenda=async function(force){const a=await gv
   const bar=document.createElement("div");bar.id="glBarra";document.body.appendChild(bar);
   const av=document.createElement("div");av.id="glAviso";av.textContent="Carregando…";document.body.appendChild(av);let n=0;
   const liga=on=>{n=Math.max(0,n+(on?1:-1));bar.classList.toggle("on",n>0)};
-  ["renderInicio","renderPostagens","renderEquipe","renderContratos","renderCS","renderAgenda","renderMapa","renderEsteira","renderFormularios"].forEach(nome=>{
+  ["renderInicio","renderPostagens","renderEquipe","renderContratos","renderCS","renderAgenda","renderMapa","renderEsteira","renderFormularios","renderCofre"].forEach(nome=>{
     const f=window[nome];if(typeof f!=="function")return;
     window[nome]=function(...args){const m=$("#main"),antes=m&&m.innerHTML.length;liga(true);
       const t=setTimeout(()=>{if(m&&m.innerHTML.length===antes){m.classList.add("gl-espera");av.classList.add("on")}},60);
