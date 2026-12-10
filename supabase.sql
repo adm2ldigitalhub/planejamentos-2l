@@ -584,3 +584,87 @@ alter table clients add column if not exists inadimplente boolean not null defau
 
 -- gravação combinada com o cliente (data fixa ou frequência, dia preferido, observação, quem agenda, filmmaker)
 alter table clients add column if not exists gravacao jsonb;
+
+-- ===================== ÁREA DE TRÁFEGO (Etapa 0, 10/12/2026) =====================
+-- Plano completo em "Agente 2L Core\trafego\ARQUITETURA.md". Robôs gravam com a chave de servidor (ignora RLS).
+-- Permissões: "trafego" (gestores) e "trafego_lider" (Head e Sênior). Coordenação e admin também veem.
+create or replace function public.trafego_ve() returns boolean language sql stable security definer set search_path = public as $$
+  select has_perm('trafego') or has_perm('trafego_lider') or has_perm('coordenacao') or is_admin()
+$$;
+create or replace function public.trafego_lider() returns boolean language sql stable security definer set search_path = public as $$
+  select has_perm('trafego_lider') or is_admin()
+$$;
+revoke all on function public.trafego_ve() from anon;
+revoke all on function public.trafego_lider() from anon;
+
+create table public.trafego_cliente (
+  client_id uuid primary key references public.clients(id) on delete cascade,
+  gestor text, verba_meta numeric(12,2), verba_google numeric(12,2),
+  pagamento_meta text, pagamento_google text,
+  meta_custo_resultado numeric(12,2), meta_cpa numeric(12,2), meta_roas numeric(8,2),
+  dia_revisao smallint check (dia_revisao between 1 and 7),
+  pixel text, gtm text, ga text, obs text, hub_id uuid,
+  atualizado_em timestamptz not null default now(), atualizado_por text);
+create table public.trafego_contas (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients(id) on delete set null,
+  plataforma text not null check (plataforma in ('meta','google')),
+  conta_id text not null, nome text, bm text, finalidade text not null default 'principal',
+  situacao text, pagamento_modo text, saldo_prepago numeric(12,2), fatura_aberta numeric(12,2),
+  ativa boolean not null default true, moeda text not null default 'BRL',
+  hub_id uuid, atualizado_em timestamptz not null default now(), unique (plataforma, conta_id));
+create table public.trafego_dia (
+  conta uuid not null references public.trafego_contas(id) on delete cascade,
+  dia date not null, campanha_id text not null default '', campanha text,
+  gasto numeric(12,2) not null default 0, impressoes bigint not null default 0, cliques bigint not null default 0,
+  resultados numeric(12,2) not null default 0, tipo_resultado text, acoes jsonb,
+  atualizado_em timestamptz not null default now(), primary key (conta, dia, campanha_id));
+create table public.trafego_hora (
+  conta uuid not null references public.trafego_contas(id) on delete cascade,
+  dia date not null, hora smallint not null check (hora between 0 and 23),
+  gasto numeric(12,2) not null default 0, resultados numeric(12,2) not null default 0,
+  primary key (conta, dia, hora));
+create table public.trafego_verba (
+  id uuid primary key default gen_random_uuid(),
+  conta uuid references public.trafego_contas(id) on delete cascade,
+  client_id uuid references public.clients(id) on delete set null,
+  tipo text not null check (tipo in ('deposito','conferencia','cobranca','falha','reembolso')),
+  valor numeric(12,2), em timestamptz not null default now(),
+  origem text not null default 'robo', externo_id text unique, detalhe jsonb, registrado_por text);
+create table public.trafego_alertas (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients(id) on delete cascade,
+  conta uuid references public.trafego_contas(id) on delete cascade,
+  plataforma text, tipo text not null, nivel smallint not null default 3,
+  titulo text not null, detalhe text, chave text not null,
+  aberto_em timestamptz not null default now(), fechado_em timestamptz);
+create unique index trafego_alertas_aberto on public.trafego_alertas (chave) where fechado_em is null;
+create table public.trafego_sugestoes (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients(id) on delete cascade,
+  conta uuid references public.trafego_contas(id) on delete set null,
+  origem text not null default 'monitor', acao text not null, motivo text, evidencia jsonb,
+  risco text, criada_em timestamptz not null default now(), valida_ate timestamptz,
+  decisao text check (decisao in ('aprovada','recusada')), decidido_por text, decidido_em timestamptz, util boolean);
+create table public.trafego_alteracoes (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients(id) on delete set null,
+  conta uuid references public.trafego_contas(id) on delete set null,
+  quem text not null, quando timestamptz not null default now(),
+  o_que text not null, por_que text, via text not null default 'manual');
+create table public.trafego_execucoes (
+  id uuid primary key default gen_random_uuid(),
+  robo text not null, acao text, inicio timestamptz not null default now(), fim timestamptz,
+  situacao text not null default 'rodando', itens_ok int default 0, itens_erro int default 0, erros jsonb, resumo text);
+do $$ declare t text; begin
+  foreach t in array array['trafego_cliente','trafego_contas','trafego_dia','trafego_hora','trafego_verba','trafego_alertas','trafego_sugestoes','trafego_alteracoes','trafego_execucoes'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon', t);
+    execute format('create policy le on public.%I for select to authenticated using (public.trafego_ve())', t);
+  end loop;
+end $$;
+create policy grava on public.trafego_cliente for all to authenticated using (has_perm('trafego') or public.trafego_lider()) with check (has_perm('trafego') or public.trafego_lider());
+create policy lider on public.trafego_contas for update to authenticated using (public.trafego_lider()) with check (public.trafego_lider());
+create policy conferencia on public.trafego_verba for insert to authenticated with check (public.trafego_ve() and origem = 'manual' and tipo = 'conferencia');
+create policy decide on public.trafego_sugestoes for update to authenticated using (public.trafego_lider()) with check (public.trafego_lider());
+create policy registra on public.trafego_alteracoes for insert to authenticated with check (public.trafego_lider());
