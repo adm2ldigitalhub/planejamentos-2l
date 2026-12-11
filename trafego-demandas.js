@@ -107,7 +107,7 @@ function tdPinta(el){
       <select class="in" id="tdQuem"><option value="meus" ${TD.quem==="meus"?"selected":""}>Minhas demandas</option><option value="todos" ${TD.quem==="todos"?"selected":""}>Toda a equipe</option><option value="sem" ${TD.quem==="sem"?"selected":""}>Sem responsável</option>${pessoas}</select>
       <span class="td-seg"><button data-tv="lista" aria-pressed="${TD.vista==="lista"}">Lista</button><button data-tv="quadro" aria-pressed="${TD.vista==="quadro"}">Quadro</button></span>
       <label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="tdProg" ${TD.programadas?"checked":""}> ver as programadas</label>
-      <span class="sp"></span><button class="btn primary small" id="tdNova">+ Nova demanda</button></div>
+      <span class="sp"></span><button class="btn small" id="tdLemb">⏰ Lembrete</button><button class="btn primary small" id="tdNova">+ Nova demanda</button></div>
     ${TD.vista==="quadro"?tdQuadro(ls):
       (ab.length?"":`<div class="empty"><strong>Nada em aberto aqui</strong>${TD.quem==="meus"?"Nenhuma demanda sua. Troque para \"Toda a equipe\" para ver as dos outros.":"Tudo em dia."}</div>`)+
       tdGrupo("Atrasadas",atras,"atraso")+tdGrupo("Hoje",deHoje)+tdGrupo("Próximos 7 dias",semana)+tdGrupo("Mais adiante e sem prazo",depois)+
@@ -116,7 +116,7 @@ function tdPinta(el){
   $("#tdQuem").onchange=e=>{TD.quem=e.target.value;tdPinta()};
   $("#tdProg").onchange=e=>{TD.programadas=e.target.checked;tdPinta()};
   el.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{TD.vista=b.dataset.tv;tdPinta()});
-  $("#tdNova").onclick=()=>tdForm();
+  $("#tdNova").onclick=()=>tdForm();$("#tdLemb").onclick=()=>tdForm(null,true);
   el.querySelectorAll("[data-td]").forEach(r=>r.onclick=e=>{if(e.target.matches("input"))return;tdAbrir(r.dataset.td)});
   el.querySelectorAll("[data-tdok]").forEach(c=>c.onchange=async()=>{
     const d=TD.lista.find(x=>x.id===c.dataset.tdok);if(!d)return;
@@ -130,7 +130,7 @@ function tdLinha(d){
   const pz=d.prazo?`<span class="td-pz ${!ok&&d.status!=="com_cliente"?d.prazo<hoje?"atraso":d.prazo===hoje?"hoje":"":""}">${d.prazo===hoje?"hoje":trDiaMes(d.prazo)}</span>`:"";
   return`<div class="td-it ${ok?"ok":""}" data-td="${esc(d.id)}"><input type="checkbox" data-tdok="${esc(d.id)}" ${ok?"checked":""} ${tdPodeMexer(d)?"":"disabled"} aria-label="Concluir">
     <div class="tt"><b>${esc(d.titulo)}</b><div class="mt">${cli?`<span>${esc(cli)}</span>`:""}${p.t?`<span><i class="td-prog"><i style="width:${Math.round(p.f/p.t*100)}%"></i></i>${p.f}/${p.t}</span>`:""}
-      ${d.processo?`<span>${TD_PROC[d.processo]}</span>`:`<span>${esc(d.categoria)}</span>`}${d.status==="fazendo"?"<span>· fazendo</span>":""}${d.motivo&&d.status==="com_cliente"?`<span>· ${esc(d.motivo)}</span>`:""}</div></div>
+      ${d.processo?`<span>${TD_PROC[d.processo]}</span>`:`<span>${esc(d.categoria)}</span>`}${d.lembrar_em&&!ok?`<span class="td-lemb">⏰ ${new Date(d.lembrar_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(","," às")}</span>`:""}${d.status==="fazendo"?"<span>· fazendo</span>":""}${d.motivo&&d.status==="com_cliente"?`<span>· ${esc(d.motivo)}</span>`:""}</div></div>
     <div class="dir"><i class="td-pri ${esc(d.prioridade)}" title="Prioridade ${TD_PRI[d.prioridade]||""}"></i><span>${esc(tdNomePessoa(d.responsavel))}</span>${pz}</div></div>`;
 }
 function tdGrupo(titulo,ls,cls,obs){
@@ -197,11 +197,14 @@ async function tdAbrir(id){
 }
 
 // ---------- nova demanda ----------
-function tdForm(cliente){
+function tdForm(cliente,lembrete){
   const eu=tdEu(),souDoTrafego=TD.equipe.some(x=>x.email===eu);
   const clis=S.clients.filter(c=>["ativo","onboarding","pausado"].includes(c.status)).sort((a,b)=>a.name.localeCompare(b.name));
-  const w=modal(`<h2>Nova demanda</h2>
-    <label class="field"><span>O que precisa ser feito</span><input class="in" id="tnTit" maxlength="160"></label>
+  const amanha9=(()=>{const d=new Date(Date.now()+864e5);d.setHours(9,0,0,0);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)})();
+  const w=modal(`<h2>${lembrete?"Novo lembrete":"Nova demanda"}</h2>
+    ${lembrete?`<p class="sub" style="margin:-8px 0 12px">Anote o que o cliente pediu. No dia e hora marcados, o Core avisa na hora: aviso vermelho na tela e no sino.</p>`:""}
+    <label class="field"><span>O que precisa ser feito</span><input class="in" id="tnTit" maxlength="160" ${lembrete?`placeholder="Ex.: pausar a campanha do cliente X"`:""}></label>
+    <label class="field td-lemb-f" style="margin-top:10px"><span>⏰ Me lembrar em ${lembrete?"":"(opcional)"}</span><input class="in" type="datetime-local" id="tnLemb" value="${lembrete?amanha9:""}"></label>
     <div class="td-grid2" style="margin-top:10px">
       <label class="field"><span>Cliente</span><select class="in" id="tnCli"><option value="">Nenhum (interno)</option>${clis.map(c=>`<option value="${esc(c.id)}" ${cliente===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
       <label class="field"><span>Responsável</span><select class="in" id="tnResp"><option value="">Sem responsável</option>${TD.equipe.map(x=>`<option value="${esc(x.email)}" ${souDoTrafego&&x.email===eu?"selected":""}>${esc(x.nome)}</option>`).join("")}</select></label>
@@ -213,16 +216,22 @@ function tdForm(cliente){
     <label class="field" style="margin-top:10px"><span>Itens de check (opcional, um por linha)</span><textarea class="in" id="tnPassos" placeholder="Ex.: Pausar o anúncio do Onix&#10;Subir o novo criativo"></textarea></label>
     <div class="td-acoes"><button class="btn small ghost" id="tnX">Cancelar</button><button class="btn small primary" id="tnOk">Criar</button></div>`);
   w.querySelector("#tnX").onclick=()=>w.remove();
+  if(lembrete){["#tnPrazo","#tnPri"].forEach(q=>w.querySelector(q).closest("label").hidden=true)}
   setTimeout(()=>w.querySelector("#tnTit").focus(),50);
   w.querySelector("#tnOk").onclick=async()=>{
     const titulo=w.querySelector("#tnTit").value.trim();if(!titulo){toast("Escreva o que precisa ser feito.");return}
     const b=w.querySelector("#tnOk");b.disabled=true;
+    const lv=w.querySelector("#tnLemb").value,lemb=lv?new Date(lv):null;
+    if(lembrete&&!lemb){b.disabled=false;toast("Escolha o dia e a hora do lembrete.");return}
+    const ldia=lemb?lemb.toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}):null;
     const passos=w.querySelector("#tnPassos").value.split("\n").map(s=>s.trim()).filter(Boolean).map(texto=>({texto,feito:false}));
     const{data,error}=await store.sb.from("trafego_demandas").insert({titulo,client_id:w.querySelector("#tnCli").value||null,responsavel:w.querySelector("#tnResp").value||null,
-      prazo:w.querySelector("#tnPrazo").value||null,prioridade:w.querySelector("#tnPri").value,categoria:w.querySelector("#tnCat").value,
+      prazo:ldia||w.querySelector("#tnPrazo").value||null,prioridade:lemb?"urgente":w.querySelector("#tnPri").value,
+      lembrar_em:lemb?lemb.toISOString():null,aparece_em:ldia,categoria:w.querySelector("#tnCat").value,
       descricao:w.querySelector("#tnDesc").value.trim()||null,passos}).select().single();
     if(error){b.disabled=false;toast("Não foi possível criar: "+error.message,6000);return}
-    TD.lista.push(data);w.remove();toast("Demanda criada.");if(S.view==="trafego"&&(TR.aba==="demandas"||TR.aba==="hoje"))tdPinta();
+    TD.lista.push(data);w.remove();toast(lemb?`Lembrete marcado para ${lemb.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})} às ${lemb.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.`:"Demanda criada.");
+    if(lemb&&typeof tlPedePermissao==="function")tlPedePermissao();if(S.view==="trafego"&&(TR.aba==="demandas"||TR.aba==="hoje"))tdPinta();
   };
 }
 
@@ -284,7 +293,7 @@ function trHojePinta(el){
       ${kpi("Contas críticas",crit.length,TRSIT.atencao.cor,"trhCrit")}${kpi("Demandas atrasadas",atras.length,TRSIT.atencao.cor,"trhAtras")}
       ${kpi("Para hoje",deHoje.length,"var(--warn)","trhHoje")}${kpi("Abaixo de ontem",abaixo.length,"var(--warn)","trhAbaixo")}${kpi("Feitas hoje",feitasHoje,"var(--ok)","")}</div>
     <div class="trh-top"><select class="in" id="trhQuem">${opt("meus","Só os meus")}${opt("todos","Toda a equipe")}${TD.equipe.filter(p=>p.email!==eu).map(p=>opt(p.email,p.nome)).join("")}</select>
-      <span class="sp"></span><small>${semana} demanda${semana===1?"":"s"} nos próximos 7 dias</small><button class="btn" id="trhNova">+ Nova demanda</button></div>
+      <span class="sp"></span><small>${semana} demanda${semana===1?"":"s"} nos próximos 7 dias</small><button class="btn" id="trhLemb">⏰ Lembrete</button><button class="btn" id="trhNova">+ Nova demanda</button></div>
     <div class="hx-grid"><div class="hx-main">
       ${nada?`<section class="hx-card"><div class="trh-ok"><b>Tudo em dia ✓</b>Nenhuma conta crítica e nenhuma demanda atrasada ou para hoje${pessoa?" na sua carteira":""}.</div></section>`:""}
       ${crit.length?`<div id="trhCrit">${sec("Contas críticas",crit.length,TRSIT.atencao.cor,"resolver primeiro")}${crit.map(conta).join("")}</div>`:""}
@@ -301,7 +310,7 @@ function trHojePinta(el){
   el.querySelectorAll("[data-vivo]").forEach(b=>b.onclick=()=>{TR.so=b.dataset.vivo;TR.gestor=pessoa||"";TR.aba="vivo";trPinta()});
   el.querySelectorAll("[data-ir]").forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.ir&&$("#"+a.dataset.ir);if(x)x.scrollIntoView({behavior:"smooth",block:"start"})});
   $("#trhQuem").onchange=e=>{TR.hq=e.target.value;trHojePinta()};
-  $("#trhNova").onclick=()=>tdForm();
+  $("#trhNova").onclick=()=>tdForm();$("#trhLemb").onclick=()=>tdForm(null,true);
   el.querySelectorAll("[data-td]").forEach(r=>r.onclick=e=>{if(e.target.matches("input"))return;tdAbrir(r.dataset.td)});
   el.querySelectorAll("[data-tdok]").forEach(c=>c.onchange=async()=>{
     const d=TD.lista.find(x=>x.id===c.dataset.tdok);if(!d)return;const p=tdPassos(d);

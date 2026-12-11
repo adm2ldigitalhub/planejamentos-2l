@@ -100,7 +100,7 @@ function trpPinta(){
       <div><span>Custo por resultado</span><b>${cpr==null?"—":trR(cpr)}</b>${cpr==null?"":trDelta(cpr,cprA,true,mesA)}</div>
       <div><span>${esc(mesA.replace(/^./,y=>y.toUpperCase()))} inteiro</span><b>${trN(a.resultados)}</b><small class="tr-dl">${trR(a.gasto)} investidos</small></div></div>
     <section class="trp-card"><header><h3>Resultados por dia em ${esc(trMesNome(f.mes))}</h3><span>passe o mouse</span></header>${trColsMes({mes:f.mes,hoje:f.ate,dias:f.dias})}</section>`:""}
-    <section class="trp-card"><header><h3>Demandas do cliente</h3><span>${minhas.length} aberta${minhas.length===1?"":"s"}</span><button class="btn small ghost" id="trpNova">+ Demanda</button></header>
+    <section class="trp-card"><header><h3>Demandas do cliente</h3><span>${minhas.length} aberta${minhas.length===1?"":"s"}</span><button class="btn small ghost" id="trpLemb">⏰ Lembrete</button><button class="btn small ghost" id="trpNova">+ Demanda</button></header>
       ${minhas.length?`<div class="td-lista">${minhas.map(tdLinha).join("")}</div>`:`<p class="trp-vazio">Nenhuma demanda aberta para este cliente.</p>`}</section>
     <section class="trp-card"><header><h3>Rotinas</h3><span>verba, estoque, Google, relatórios, criativos… em que este cliente aparece</span></header>
       ${rot.length?rot.map(({d,i})=>{const s=d.passos[i],ok=!!s.feito;return`<label class="trp-rot ${ok?"ok":""}"><input type="checkbox" data-rot="${esc(d.id)}" data-i="${i}" ${ok?"checked":""} ${tdPodeMexer(d)?"":"disabled"}>
@@ -135,7 +135,7 @@ function trpPinta(){
     const d=TD.lista.find(y=>y.id===cb.dataset.rot);if(!d)return;
     const passos=(d.passos||[]).map((s,i)=>i===+cb.dataset.i?{...s,feito:cb.checked}:s);
     try{await tdSalvar(d.id,{passos});toast(cb.checked?"Feito para este cliente.":"Desmarcado.");trpPinta()}catch(e){cb.checked=!cb.checked;toast("Não foi possível: "+(e.message||e),6000)}});
-  const nv=r.querySelector("#trpNova");if(nv)nv.onclick=()=>tdForm(id);
+  const nv=r.querySelector("#trpNova");if(nv)nv.onclick=()=>tdForm(id);const lb=r.querySelector("#trpLemb");if(lb)lb.onclick=()=>tdForm(id,true);
   const sv=r.querySelector("#trpSalvar");if(sv)sv.onclick=async()=>{
     const row={client_id:id,atualizado_por:tdEu(),atualizado_em:new Date().toISOString()};
     r.querySelectorAll("[data-cfg]").forEach(e=>{const k=e.dataset.cfg,v=e.value.trim();

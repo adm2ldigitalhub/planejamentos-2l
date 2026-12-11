@@ -317,7 +317,7 @@ async function renderInicio(){
    "Lido até" fica no navegador, por login. */
 const NT={lista:[],ok:false,lidoAte:"",timer:null};
 const ntChave=()=>"nt:"+((typeof glEmail==="function"&&glEmail())||INI.perfil?.email||"demo");
-const NT_TIPO={novo:["+","Novo cliente"],status:["⇄","Situação"],form:["✎","Formulário"],contrato:["✓","Contrato"],demanda:["☑","Demanda"]};
+const NT_TIPO={novo:["+","Novo cliente"],status:["⇄","Situação"],form:["✎","Formulário"],contrato:["✓","Contrato"],demanda:["☑","Demanda"],lembrete:["⏰","Lembrete"]};
 async function ntCarregar(){
   try{
     if(store.demo){if(!NT.ok){const agora=Date.now(),cs=S.clients.slice(0,5);
@@ -336,7 +336,7 @@ function ntListaHTML(max){
   if(!ls.length)return`<p class="hint nt-vazio">Nada novo por aqui. Quando um cliente chegar ou mudar de situação, aparece aqui.</p>`;
   return`<ul class="nt-lista">${ls.map(n=>{const[ic]=NT_TIPO[n.tipo]||["•"];return`<li><button class="nt-it ${n.criado_em>NT.lidoAte?"nova":""}" data-nt="${esc(n.client_id||"")}" data-ntt="${esc(n.tipo||"")}">
     <i class="nt-ic ${esc(n.tipo)}">${ic}</i><span><b>${esc(n.titulo)}</b><small>${esc(n.texto)}</small><em>${ntQuando(n.criado_em)}${n.por?` · ${esc(n.por)}`:""}</em></span></button></li>`}).join("")}</ul>`}
-function ntBind(root){root.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>{const id=b.dataset.nt;ntFechaPop();if(b.dataset.ntt==="demanda"&&typeof renderTrafego==="function"){renderTrafego("demandas");return}if(id&&S.clients.some(c=>c.id===id)){if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)}})}
+function ntBind(root){root.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>{const id=b.dataset.nt;ntFechaPop();if((b.dataset.ntt==="demanda"||b.dataset.ntt==="lembrete")&&typeof renderTrafego==="function"){renderTrafego("demandas");return}if(id&&S.clients.some(c=>c.id===id)){if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)}})}
 function ntMarcaLidas(){if(!NT.lista.length)return;NT.lidoAte=NT.lista[0].criado_em;try{localStorage.setItem(ntChave(),NT.lidoAte)}catch(e){}ntSino()}
 function ntSino(){
   let b=document.getElementById("ntBtn");
