@@ -34,7 +34,19 @@ function toEstilo(){if($("#to-style"))return;const st=document.createElement("st
   .to-sug .acoes button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
   .to-sug .acoes button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}`;document.head.appendChild(st)}
 
-async function toCarregar(){const{data,error}=await store.sb.rpc("trafego_operacao");if(error)throw error;TO.d=data;TO.em=Date.now()}
+async function toCarregar(){const[r,w]=await Promise.all([store.sb.rpc("trafego_operacao"),store.sb.from("trafego_gestor").select("email,whatsapp")]);
+  if(r.error)throw r.error;TO.d=r.data;TO.wa=Object.fromEntries(((w&&w.data)||[]).map(x=>[x.email,x.whatsapp]));TO.em=Date.now()}
+const toWaFmt=v=>{const d=String(v||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");return d.length>=10?`(${d.slice(0,2)}) ${d.slice(2,-4)}-${d.slice(-4)}`:v||""};
+async function toEditarWa(email,nome,el){
+  const atual=(TO.wa||{})[email]||"";const w=modal(`<h2>WhatsApp de ${esc(nome)}</h2>
+    <p class="sub" style="margin:-8px 0 14px">É o número que o cliente chama pelo botão da aba "Resultados do tráfego" no link do cliente.</p>
+    <label class="field"><span>Número com DDD</span><input class="in" id="toWaN" type="tel" value="${esc(toWaFmt(atual))}" placeholder="(43) 99999-9999"></label>
+    <div class="foot"><button class="btn ghost" id="toWaX">Cancelar</button><button class="btn primary" id="toWaOk">Salvar</button></div>`);
+  $("#toWaX",w).onclick=()=>w.remove();
+  $("#toWaOk",w).onclick=async()=>{let d=$("#toWaN",w).value.replace(/\D/g,"");if(d&&d.length<10){toast("Coloque o número com DDD.");return}if(d&&!d.startsWith("55"))d="55"+d;
+    const{error}=await store.sb.from("trafego_gestor").upsert({email,whatsapp:d||null,atualizado_em:new Date().toISOString()},{onConflict:"email"});
+    if(error){toast("Não foi possível salvar: "+error.message,7000);return}
+    TO.wa={...(TO.wa||{}),[email]:d||null};w.remove();toast("WhatsApp salvo. O link do cliente já usa este número.");toPinta(el)}}
 function trTelaOperacao(el){
   toEstilo();if(typeof tfEstilo==="function")tfEstilo();
   const precisaTD=typeof TD!=="undefined"&&!TD.lista;
@@ -58,6 +70,7 @@ function toPinta(el){
   const c=$("#toCorpo");
   c.innerHTML=TO.vis==="conexoes"?toConexoes():TO.vis==="agentes"?toAgentes():toEquipe();
   c.querySelectorAll("[data-cli]").forEach(b=>b.onclick=e=>{e.preventDefault();trPainel(b.dataset.cli)});
+  c.querySelectorAll("[data-wa]").forEach(a=>a.onclick=e=>{e.preventDefault();toEditarWa(a.dataset.wa,a.dataset.nm,el)});
   if(TO.vis==="conexoes")toLigaConexoes(c,el);
   if(TO.vis==="agentes")c.querySelectorAll("[data-sug]").forEach(b=>b.onclick=()=>toDecidir(b.dataset.sug,b.dataset.dec,el));
 }
@@ -81,6 +94,7 @@ function toEquipe(){
         <div class="to-num"><div><span>Clientes</span><b>${x.meus.length}</b></div><div><span>Verba/mês</span><b>${trR(x.verba).replace(",00","")}</b></div><div><span>Resultados</span><b>${trN(x.res)}</b></div></div>
         <div class="to-lin">Investido no mês <b>${trR(x.gasto)}</b>${x.res>0?` · custo por resultado <b>${trR(x.gasto/x.res)}</b>`:""}</div>
         <div class="to-lin">Demandas: <b>${x.abertas.length}</b> aberta${x.abertas.length===1?"":"s"}${x.atras.length?` · <b style="color:var(--danger,#d64545)">${x.atras.length} atrasada${x.atras.length>1?"s":""}</b>`:""} · <b>${x.feitas.length}</b> feita${x.feitas.length===1?"":"s"} na semana${x.feitas.length?` (${Math.round(x.noPrazo/x.feitas.length*100)}% no prazo)`:""}</div>
+        <div class="to-lin">WhatsApp no link do cliente: ${(TO.wa||{})[x.p.email]?`<b>${esc(toWaFmt(TO.wa[x.p.email]))}</b>`:`<b style="color:var(--warn)">não cadastrado</b>`}${S.admin||can("trafego_lider")?` · <a href="#" data-wa="${esc(x.p.email)}" data-nm="${esc(x.p.nome)}">${(TO.wa||{})[x.p.email]?"trocar":"cadastrar"}</a>`:""}</div>
         ${x.meus.length?`<details><summary class="to-lin" style="cursor:pointer">Ver clientes</summary><div class="to-lista" style="margin-top:8px">${x.meus.map(c=>`<button data-cli="${esc(c.id)}">${esc(c.nome)}</button>`).join("")}</div></details>`:""}
       </div>`}).join("")}
       <div class="to-card" style="--c:${sem.length?"var(--warn)":"var(--ok)"}">
