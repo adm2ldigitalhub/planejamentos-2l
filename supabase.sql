@@ -681,3 +681,4 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 --   trafego_resumo_json(cliente, até, interno)  → uso interno (sem permissão para ninguém chamar direto)
 --   trafego_ficha(cliente)  → ficha do Core; só quem vê tráfego (trafego_ve); até hoje, com contas e saldo
 --   cliente_trafego(t)      → link do cliente (sem login, pelo link_token); só o resumo até ONTEM, sem saldo/contas
+-- (migrações trafego_painel*) trafego_painel() → aba Tráfego: todos os clientes, hoje hora a hora, mês, saldo. Só quem vê tráfego.
