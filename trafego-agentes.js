@@ -36,7 +36,8 @@ function taEstilo(){if($("#ta-style"))return;const st=document.createElement("st
   .ta-rod{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--muted);display:grid;gap:3px}
   @media(max-width:560px){.ta-num{grid-template-columns:repeat(2,minmax(0,1fr))}}`;document.head.appendChild(st)}
 
-async function taCarregar(){const r=await store.sb.rpc("trafego_agentes_painel");if(r.error)throw r.error;TA.d=r.data||{};TA.em=Date.now()}
+async function taCarregar(){const r=await store.sb.rpc("trafego_agentes_painel");if(r.error)throw r.error;TA.d=r.data||{};TA.em=Date.now();
+  TA.alEm=0;await taAlertasCarregar().catch(e=>console.error(e))}
 function trTelaAgentes(el){
   taEstilo();
   if(!TA.d||Date.now()-TA.em>5*60e3){
@@ -67,6 +68,7 @@ function taPinta(el){
   c.querySelectorAll("[data-rodar]").forEach(b=>b.onclick=()=>taRodar(b.dataset.rodar,b,el));
   c.querySelectorAll("[data-ajustar]").forEach(b=>b.onclick=()=>taAjustar(b.dataset.ajustar,el));
   c.querySelectorAll("[data-instr]").forEach(b=>b.onclick=()=>taInstrucoes(b.dataset.instr,el));
+  c.querySelectorAll("[data-veral]").forEach(b=>b.onclick=()=>{TR.aba="hoje";trPinta();setTimeout(()=>{const x=$("#trhAl");if(x)x.scrollIntoView({behavior:"smooth"})},400)});
   c.querySelectorAll("[data-versug]").forEach(b=>b.onclick=()=>{TA.vis="sugestoes";TA.ag=b.dataset.versug;taPinta(el)});
 }
 
@@ -135,7 +137,7 @@ function taGerenciar(){
   if(!ags.length)return`<div class="empty"><strong>Nenhum agente cadastrado</strong></div>`;
   return`<div class="ta-aviso">Os agentes <b>não aprendem sozinhos</b>. O Monitor segue regras fixas, e os limites dele você muda em "Ajustar limites". As recusas com motivo e as "Instruções" ficam guardadas para calibrar os agentes e para o Analista com IA ler antes de sugerir.</div>
     <div class="ta-grid">${ags.map((a,i)=>{
-    const modo=!a.pronto?["Em construção","var(--muted)"]:a.modo==="sombra"?["Ligado · só sugere","var(--ok)"]:["Desligado","var(--muted)"];
+    const modo=!a.pronto?["Em construção","var(--muted)"]:a.modo==="sombra"?[a.chave==="alertas"?"Ligado · só avisa":"Ligado · só sugere","var(--ok)"]:["Desligado","var(--muted)"];
     const dec=(+a.aprovadas_30d||0)+(+a.recusadas_30d||0),taxa=dec?Math.round(a.aprovadas_30d/dec*100)+"%":"—";
     const u=a.ultima,uok=u&&u.situacao==="ok";
     return`<div class="ta-card" style="--c:${modo[1]};animation-delay:${i*40}ms">
@@ -145,24 +147,32 @@ function taGerenciar(){
       ${a.horario?`<div class="ta-lin">Quando roda: <b>${esc(a.horario)}</b></div>`:""}
       ${taRegras(a).length?`<div class="ta-lin">O que ele olha:</div><ul class="ta-ev">${taRegras(a).map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
       <div class="ta-lin">Instruções da casa: ${a.instrucoes?`<b>${esc(a.instrucoes)}</b>`:"nenhuma ainda"}</div>
-      <div class="ta-num">
+      ${a.chave==="alertas"?`<div class="ta-num">${[1,2,3].map(n=>`<div><span>${TANIV[n][0]}</span><b>${(TA.al||[]).filter(x=>x.nivel===n).length}</b></div>`).join("")}<div><span>Ciente</span><b>${(TA.al||[]).filter(x=>x.ciente_por).length}</b></div></div>`:`<div class="ta-num">
         <div><span>Esperando decisão</span><b>${+a.abertas||0}</b></div>
         <div><span>Aprovadas (30 dias)</span><b>${+a.aprovadas_30d||0}</b></div>
         <div><span>Recusadas (30 dias)</span><b>${+a.recusadas_30d||0}</b></div>
-        <div><span>Aprovação</span><b>${taxa}</b></div></div>
+        <div><span>Aprovação</span><b>${taxa}</b></div></div>`}
       <div class="ta-lin">Última rodada: ${u?`<b style="color:${uok?"var(--ok)":"var(--warn)"}">${taHa(u.fim||u.inicio)}</b>${u.resumo?` · ${esc(u.resumo)}`:""}`:"<b>ainda não rodou</b>"}</div>
       ${(a.rodadas||[]).length>1?`<ul class="ta-rod">${a.rodadas.slice(1).map(r=>`<li>${taDH(r.inicio)} · ${esc(r.resumo||r.situacao||"")}</li>`).join("")}</ul>`:""}
       ${a.atualizado_por?`<div class="ta-lin">Modo mudado por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(a.atualizado_por):a.atualizado_por)} ${taHa(a.atualizado_em)}</div>`:""}
       <div class="ta-acoes">
-        <button data-versug="${esc(a.chave)}">Ver sugestões</button>
-        ${lider&&a.pronto?(a.modo==="sombra"?`<button data-ag="${esc(a.chave)}" data-modo="desligado">Desligar</button>`:`<button class="pri" data-ag="${esc(a.chave)}" data-modo="sombra">Ligar (só sugere)</button>`):""}
-        ${lider&&a.pronto&&a.chave==="monitor"?`<button data-rodar="monitor" ${a.modo!=="sombra"?"disabled":""}>Rodar agora</button>`:""}
-        ${lider&&a.chave==="monitor"?`<button data-ajustar="${esc(a.chave)}">Ajustar limites</button>`:""}
+        ${a.chave==="alertas"?`<button data-veral="1">Ver alertas abertos (${(TA.al||[]).length})</button>`:`<button data-versug="${esc(a.chave)}">Ver sugestões</button>`}
+        ${lider&&a.pronto?(a.modo==="sombra"?`<button data-ag="${esc(a.chave)}" data-modo="desligado">Desligar</button>`:`<button class="pri" data-ag="${esc(a.chave)}" data-modo="sombra">Ligar (${a.chave==="alertas"?"só avisa":"só sugere"})</button>`):""}
+        ${lider&&a.pronto&&TARODAR[a.chave]?`<button data-rodar="${esc(a.chave)}" ${a.modo!=="sombra"?"disabled":""}>Rodar agora</button>`:""}
+        ${lider&&TACFG[a.chave]?`<button data-ajustar="${esc(a.chave)}">Ajustar limites</button>`:""}
         ${lider?`<button data-instr="${esc(a.chave)}">Instruções</button>`:""}
       </div></div>`}).join("")}</div>
     ${taRobos()}`;
 }
 function taRegras(a){const c=a.config||{};
+  if(a.chave==="alertas"){const n=(k,p)=>c[k]??p;return[
+    "🔴 Verba acabou: saldo pré-pago do Meta zerado",
+    "🔴 Pagamento falhou: falha de cobrança nos últimos 10 dias, sem regularizar",
+    "🟠 Saldo crítico: até 10% da verba líquida ou menos de 2 dias no ritmo dos últimos 7 dias",
+    `🟠 Conta parada: tem anúncio ativo, não gastou hoje nem ontem e gastava antes (a partir das ${n("parada_hora",10)}h)`,
+    `🟡 Gastando sem resultado: campanha que trazia resultado gastou ${taR(n("sem_resultado_2dias_gasto",50))} ou mais desde ontem sem nenhum`,
+    `🟡 Sem resultado hoje: a partir das ${n("sem_resultado_hoje_hora",11)}h, gastou ${taR(n("sem_resultado_hoje_gasto",20))} ou mais sem resultado e a conta costuma trazer`,
+    "Todo alerta fecha sozinho quando o problema some, e avisa no sino do gestor do cliente quando abre"]}
   if(a.chave!=="monitor")return a.regras||[];
   const g=+c.gasto_minimo||50,m=+c.multiplo_custo||2,f=+c.frequencia_max||3.5,r=+c.reducao_pct||20,fo=c.folga_verba_pct!=null?+c.folga_verba_pct:5,n=v=>String(v).replace(".",",");
   return[`Anúncio reprovado ainda ligado → corrigir ou trocar`,
@@ -170,7 +180,19 @@ function taRegras(a){const c=a.config||{};
     `Custo por resultado ${n(m)}× ou mais a média da conta (com gasto de ${taR(2*g)} ou mais) → reduzir ${n(r)}% do orçamento`,
     `Frequência ${n(f)} ou mais (com gasto de ${taR(g)} ou mais) → trocar o criativo`,
     `Orçamentos acima ou bem abaixo do que ainda cabe na verba do mês (verba − imposto − ${n(fo)}% de folga − gasto do mês, ÷ dias que faltam) → ajustar`]}
-const TAROBO={"trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
+const TACFG={
+  monitor:[["gasto_minimo","Gasto mínimo (R$)","Base das regras: conjunto sem resultado = 2× este valor em 7 dias; frequência alta precisa de pelo menos este gasto.",50],
+    ["multiplo_custo","Custo alto a partir de (× a média da conta)","Ex.: 2 = custo por resultado do conjunto 2 vezes ou mais o da conta.",2],
+    ["reducao_pct","Redução sugerida do orçamento (%)","Quanto ele sugere cortar no conjunto caro.",20],
+    ["frequencia_max","Frequência máxima","A partir deste número, sugere trocar o criativo.",3.5],
+    ["folga_verba_pct","Folga da verba do mês (%)","Quanto da verba líquida fica de reserva na conta do que ainda cabe por dia.",5]],
+  alertas:[["sem_resultado_hoje_gasto","Sem resultado hoje: gasto mínimo (R$)","Abre o alerta quando a conta gastou pelo menos isso no dia sem nenhum lead ou conversa.",20],
+    ["sem_resultado_hoje_hora","Sem resultado hoje: a partir de que hora","Antes disso é cedo demais para cobrar resultado.",11],
+    ["sem_resultado_2dias_gasto","Campanha sem resultado: gasto mínimo em 2 dias (R$)","Campanha que costumava trazer resultado e gastou isso desde ontem sem nenhum.",50],
+    ["parada_hora","Conta parada: a partir de que hora","Conta com anúncio ativo que não gastou hoje nem ontem.",10]]};
+const TARODAR={monitor:["trafego_monitor",d=>`Monitor rodou: ${d.novas||0} nova(s), ${d.mantidas||0} mantida(s), ${d.superadas||0} resolvida(s) sozinha(s).`],
+  alertas:["trafego_alertas_rodar",d=>`Alertas conferidos: ${d.novos||0} novo(s), ${d.fechados||0} fechado(s) sozinho(s), ${d.abertos||0} aberto(s).`]};
+const TAROBO={"trafego-alertas":"🔔 Alertas · conferir os números","trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
   "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para o Monitor)","trafego-monitor":"🤖 Monitor · sugestões",
   "trafego-demandas":"Demandas automáticas e resumo no sino","trafego-lembretes":"Lembretes das demandas"};
 function taCron(cr){ // agenda do banco (UTC) → horário de Brasília
@@ -195,11 +217,7 @@ function taAjustar(chave,el){
   const campo=(k,rot,dica,v)=>`<label class="field"><span>${rot}</span><input class="in" type="number" step="any" min="0" data-k="${k}" value="${esc(v)}"><small class="hint">${dica}</small></label>`;
   const w=modal(`<h2>Limites do ${esc(a.nome)}</h2>
     <p class="sub" style="margin:-8px 0 14px">Vale a partir da próxima rodada. Use "Rodar agora" para ver o efeito na hora.</p>
-    ${campo("gasto_minimo","Gasto mínimo (R$)","Base das regras: conjunto sem resultado = 2× este valor em 7 dias; frequência alta precisa de pelo menos este gasto.",c.gasto_minimo??50)}
-    ${campo("multiplo_custo","Custo alto a partir de (× a média da conta)","Ex.: 2 = custo por resultado do conjunto 2 vezes ou mais o da conta.",c.multiplo_custo??2)}
-    ${campo("reducao_pct","Redução sugerida do orçamento (%)","Quanto ele sugere cortar no conjunto caro.",c.reducao_pct??20)}
-    ${campo("frequencia_max","Frequência máxima","A partir deste número, sugere trocar o criativo.",c.frequencia_max??3.5)}
-    ${campo("folga_verba_pct","Folga da verba do mês (%)","Quanto da verba líquida fica de reserva na conta do que ainda cabe por dia.",c.folga_verba_pct??5)}
+    ${TACFG[chave].map(([k,rot,dica,pad])=>campo(k,rot,dica,c[k]??pad)).join("")}
     <div class="foot"><button class="btn ghost" id="taX">Cancelar</button><button class="btn primary" id="taOk">Salvar</button></div>`);
   $("#taX",w).onclick=()=>w.remove();
   $("#taOk",w).onclick=async()=>{const novo={...c};
@@ -223,10 +241,30 @@ async function taModo(chave,modo,el){
   toast(modo==="sombra"?`${a.nome} ligado: só sugere, não mexe em campanha.`:`${a.nome} desligado.`);taPinta(el);
 }
 async function taRodar(chave,b,el){
-  if(chave!=="monitor")return;b.disabled=true;b.textContent="Rodando…";
-  const{data,error}=await store.sb.rpc("trafego_monitor");
+  const rr=TARODAR[chave];if(!rr)return;b.disabled=true;b.textContent="Rodando…";
+  const{data,error}=await store.sb.rpc(rr[0]);
   if(error){toast("Não foi possível rodar: "+error.message,7000);b.disabled=false;b.textContent="Rodar agora";return}
-  if(data&&data.ok===false){toast(data.motivo||"O Monitor não rodou.",6000)}
-  else toast(`Monitor rodou: ${data.novas||0} nova(s), ${data.mantidas||0} mantida(s), ${data.superadas||0} resolvida(s) sozinha(s).`,6000);
+  if(data&&data.ok===false){toast(data.motivo||"Não rodou.",6000)}
+  else{toast(rr[1](data||{}),6000);if(chave==="alertas")TA.alEm=0}
   TA.em=0;await taCarregar().catch(()=>{});taPinta(el);
 }
+
+/* ---------- Alertas (aparecem em Tráfego › Hoje) ---------- */
+TA.al=null;TA.alEm=0;
+const TANIV={1:["Urgente","var(--danger,#d64545)"],2:["Importante","var(--warn)"],3:["Atenção","var(--warn)"]};
+async function taAlertasCarregar(){if(TA.al&&Date.now()-TA.alEm<120e3)return;
+  const{data,error}=await store.sb.rpc("trafego_alertas_abertos");if(error)throw error;TA.al=data||[];TA.alEm=Date.now()}
+function taAlertasDaVez(pessoa,f){return(TA.al||[]).filter(a=>(!pessoa||String(a.gestor||"").toLowerCase()===pessoa)&&(!f||String(a.cliente||"").toLowerCase().includes(f)))}
+function taAlertasHtml(l){return l.map((a,i)=>{const n=TANIV[a.nivel]||TANIV[3];
+  return`<div class="trh-conta ta-al" style="--c:${n[1]};animation-delay:${Math.min(i,20)*30}ms;cursor:default">
+    <div class="tt"><b><a href="#" data-alcli="${esc(a.client_id)}">${esc(a.cliente)}</a> · ${esc(a.titulo)}</b>
+      <small>${esc(a.detalhe||"")}</small>
+      <small style="opacity:.8">${a.conta_nome?esc(String(a.conta_nome).replace(/^CA\s*-\s*/i,""))+" · ":""}aberto ${taHa(a.aberto_em)}${a.ciente_por?` · ciente: ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(a.ciente_por):a.ciente_por)}`:""}</small></div>
+    <div class="num">${a.ciente_por?"":`<button class="btn" data-alci="${esc(a.id)}">Ciente</button>`}</div></div>`}).join("")}
+function taAlertasLiga(el,repinta){
+  el.querySelectorAll("[data-alcli]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();if(typeof trPainel==="function")trPainel(b.dataset.alcli)});
+  el.querySelectorAll("[data-alci]").forEach(b=>b.onclick=async e=>{e.stopPropagation();b.disabled=true;
+    const{error}=await store.sb.rpc("trafego_alerta_ciente",{p_id:b.dataset.alci});
+    if(error){toast("Não foi possível: "+error.message,6000);b.disabled=false;return}
+    const a=(TA.al||[]).find(x=>x.id===b.dataset.alci);if(a){a.ciente_por=(typeof glEmail==="function"&&glEmail())||"você";a.ciente_em=new Date().toISOString()}
+    toast("Marcado como ciente. O alerta some sozinho quando o problema for resolvido.");repinta()})}
