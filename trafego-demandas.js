@@ -37,12 +37,12 @@ async function tdSalvar(id,patch){
 function tdEstilo(){if($("#td-style"))return;const st=document.createElement("style");st.id="td-style";st.textContent=`
   .td-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
   .td-bar .in{width:auto;min-width:170px}.td-bar .sp{flex:1}
-  .td-seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .td-seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm,10px);overflow:hidden}
   .td-seg button{border:0;background:var(--surface);color:var(--muted);padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
   .td-seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
   .td-grupo{margin:16px 0 6px;display:flex;align-items:baseline;gap:8px}.td-grupo h3{margin:0;font-size:14px}.td-grupo span{color:var(--muted);font-size:12px}
   .td-grupo.atraso h3{color:#c0392b}
-  .td-lista{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+  .td-lista{border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--surface);overflow:hidden}
   .td-it{display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer}
   .td-it:first-child{border-top:0}.td-it:hover{background:var(--surface2)}
   .td-it input{width:18px;height:18px;accent-color:#2e9e5b;cursor:pointer}
@@ -56,13 +56,13 @@ function tdEstilo(){if($("#td-style"))return;const st=document.createElement("st
   .td-pri.urgente{background:#c0392b}.td-pri.alta{background:#d98a1e}
   .td-prog{display:inline-block;width:46px;height:5px;border-radius:4px;background:var(--surface2);overflow:hidden;vertical-align:middle;margin-right:4px}.td-prog i{display:block;height:100%;background:#2e9e5b}
   .td-quadro{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;align-items:start}
-  .td-col{background:var(--surface2);border-radius:12px;padding:10px}.td-col h3{font-size:13px;margin:2px 4px 8px;display:flex;justify-content:space-between}
-  .td-col .td-it{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;grid-template-columns:1fr}
+  .td-col{background:var(--surface2);border-radius:var(--r-ctl,12px);padding:10px}.td-col h3{font-size:13px;margin:2px 4px 8px;display:flex;justify-content:space-between}
+  .td-col .td-it{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm,10px);margin-bottom:8px;grid-template-columns:1fr}
   .td-col .td-it input{display:none}
   .td-sts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
   .td-sts button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
   .td-sts button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
-  .td-ps{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+  .td-ps{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm,10px)}
   .td-ps li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-top:1px solid var(--line);font-size:14px}.td-ps li:first-child{border-top:0}
   .td-ps li input{width:18px;height:18px;margin-top:1px;accent-color:#2e9e5b;flex:none}
   .td-ps li.ok span{text-decoration:line-through;color:var(--muted)}
@@ -247,7 +247,7 @@ function trHojeEstilo(){if($("#trh-style"))return;const st=document.createElemen
   .trh-sec h3{margin:0;font-size:15px}.trh-sec span{color:var(--muted);font-size:13px}
   .trh-sec i{width:8px;height:8px;border-radius:50%;background:var(--c)}
   .trh-conta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;
-    border:1px solid var(--line);border-left:4px solid var(--c);background:var(--surface);border-radius:14px;padding:11px 14px;margin-bottom:6px;transition:transform .15s var(--ease),border-color .15s}
+    border:1px solid var(--line);border-left:4px solid var(--c);background:var(--surface);border-radius:var(--r-md,14px);padding:11px 14px;margin-bottom:6px;transition:transform .15s var(--ease),border-color .15s}
   .trh-conta:hover{transform:translateX(3px);border-color:var(--c)}
   .trh-conta .tt{flex:1;min-width:0}.trh-conta b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .trh-conta small{color:var(--muted);font-size:12.5px}.trh-conta .num{text-align:right;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -261,6 +261,7 @@ async function trTelaHoje(el){
   if(typeof tdEstilo==="function")tdEstilo();trHojeEstilo();
   if(!TD.lista||Date.now()-TD.em>60e3){if(!TD.lista)el.innerHTML=`<div class="hx-skel"><i></i><i></i></div>`;
     try{await tdCarregar()}catch(e){console.error(e);el.innerHTML=`<div class="empty"><strong>Não foi possível carregar o dia</strong>${esc(e.message||"")}</div>`;return}}
+  if(typeof taAlertasCarregar==="function")await taAlertasCarregar().catch(e=>console.error(e));
   if(S.view!=="trafego"||TR.aba!=="hoje")return;
   trHojePinta(el);
 }
@@ -287,15 +288,17 @@ function trHojePinta(el){
       <div class="num"><b>${trN(x.hoje)}</b> hoje<br>${v==null?`ontem até agora: ${trN(x.ont)}`:`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% vs ontem`}</div></button>`};
   const sec=(t,n,cor,obs)=>`<div class="trh-sec" style="--c:${cor}"><i></i><h3>${t}</h3><span>${n}${obs?" · "+obs:""}</span></div>`;
   const opt=(v,t)=>`<option value="${esc(v)}" ${TR.hq===v?"selected":""}>${esc(t)}</option>`;
-  const nada=!crit.length&&!atras.length&&!deHoje.length&&!abaixo.length;
+  const al=typeof taAlertasDaVez==="function"?taAlertasDaVez(pessoa,f):[],alUrg=al.filter(a=>a.nivel<=2&&!a.ciente_por).length;
+  const nada=!al.length&&!crit.length&&!atras.length&&!deHoje.length&&!abaixo.length;
   const kpi=(t,n,cor,alvo)=>`<a class="hx-kpi" href="#${alvo}" data-ir="${alvo}"><span><i class="tra-dot" style="background:${cor}"></i>${t}</span><b data-n="${n}" style="${n&&cor!=="var(--ok)"?`color:${cor}`:""}">${n}</b></a>`;
   el.innerHTML=`<div class="hx-kpis tra-kpis">
-      ${kpi("Contas críticas",crit.length,TRSIT.atencao.cor,"trhCrit")}${kpi("Demandas atrasadas",atras.length,TRSIT.atencao.cor,"trhAtras")}
+      ${al.length?kpi("Alertas",al.length,alUrg?TRSIT.atencao.cor:"var(--warn)","trhAl"):""}${kpi("Contas críticas",crit.length,TRSIT.atencao.cor,"trhCrit")}${kpi("Demandas atrasadas",atras.length,TRSIT.atencao.cor,"trhAtras")}
       ${kpi("Para hoje",deHoje.length,"var(--warn)","trhHoje")}${kpi("Abaixo de ontem",abaixo.length,"var(--warn)","trhAbaixo")}${kpi("Feitas hoje",feitasHoje,"var(--ok)","")}</div>
     <div class="trh-top"><select class="in" id="trhQuem">${opt("meus","Só os meus")}${opt("todos","Toda a equipe")}${TD.equipe.filter(p=>p.email!==eu).map(p=>opt(p.email,p.nome)).join("")}</select>
       <span class="sp"></span><small>${semana} demanda${semana===1?"":"s"} nos próximos 7 dias</small><button class="btn" id="trhLemb">⏰ Lembrete</button><button class="btn" id="trhNova">+ Nova demanda</button></div>
     <div class="hx-grid"><div class="hx-main">
       ${nada?`<section class="hx-card"><div class="trh-ok"><b>Tudo em dia ✓</b>Nenhuma conta crítica e nenhuma demanda atrasada ou para hoje${pessoa?" na sua carteira":""}.</div></section>`:""}
+      ${al.length?`<div id="trhAl">${sec("Alertas",al.length,alUrg?TRSIT.atencao.cor:"var(--warn)","fecham sozinhos quando o problema some")}${taAlertasHtml(al)}</div>`:""}
       ${crit.length?`<div id="trhCrit">${sec("Contas críticas",crit.length,TRSIT.atencao.cor,"resolver primeiro")}${crit.map(conta).join("")}</div>`:""}
       ${atras.length?`<div id="trhAtras">${sec("Demandas atrasadas",atras.length,TRSIT.atencao.cor)}<div class="td-lista">${atras.map(tdLinha).join("")}</div></div>`:""}
       ${deHoje.length?`<div id="trhHoje">${sec("Para hoje",deHoje.length,"var(--warn)")}<div class="td-lista">${deHoje.map(tdLinha).join("")}</div></div>`:""}
@@ -307,7 +310,8 @@ function trHojePinta(el){
         <ul>${["atencao","abaixo","ok","sem_gasto"].map(s=>`<li data-vivo="${s}"><b><i class="tra-dot" style="background:${TRSIT[s].cor}"></i>${TRSIT[s].r}</b><span>${contas.filter(x=>x.s===s).length}</span></li>`).join("")}</ul></section>
     </aside></div>`;
   el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
-  el.querySelectorAll("[data-vivo]").forEach(b=>b.onclick=()=>{TR.so=b.dataset.vivo;TR.gestor=pessoa||"";TR.aba="vivo";trPinta()});
+  if(typeof taAlertasLiga==="function")taAlertasLiga(el,()=>trHojePinta());
+  el.querySelectorAll("[data-vivo]").forEach(b=>b.onclick=()=>{TR.so=b.dataset.vivo;TR.gestor=pessoa||"";TR.aba="clientes";TR.cv="hoje";trPinta()});
   el.querySelectorAll("[data-ir]").forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.ir&&$("#"+a.dataset.ir);if(x)x.scrollIntoView({behavior:"smooth",block:"start"})});
   $("#trhQuem").onchange=e=>{TR.hq=e.target.value;trHojePinta()};
   $("#trhNova").onclick=()=>tdForm();$("#trhLemb").onclick=()=>tdForm(null,true);

@@ -37,7 +37,7 @@ function trBarras(dias,ate){
 function trEstilo(){if($("#tr-style"))return;const st=document.createElement("style");st.id="tr-style";st.textContent=`
   .tr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:4px 0 14px}
   @media(max-width:900px){.tr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  .tr-kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+  .tr-kpi{border:1px solid var(--line);border-radius:var(--r-ctl,12px);padding:12px 14px;background:var(--surface)}
   .tr-kpi span{display:block;font-size:12px;color:var(--muted)}
   .tr-kpi b{display:block;font-size:20px;letter-spacing:-.01em;margin:2px 0}
   .tr-dl{display:block;font-size:12px;color:var(--muted)}.tr-dl.bom{color:#2e9e5b}.tr-dl.ruim{color:#c0392b}
@@ -58,12 +58,12 @@ function trEstilo(){if($("#tr-style"))return;const st=document.createElement("st
   .trf-hero>div:first-child b{display:block;font-size:56px;font-weight:700;letter-spacing:-.04em;line-height:1.05;font-variant-numeric:tabular-nums}
   .trf-hero>div:first-child small{font-size:13px;font-weight:600}
   .trf-lado{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  .trf-lado>div{background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .trf-lado>div{background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line);border-radius:var(--r-md,14px);padding:10px 12px}
   .trf-lado span{display:block;font-size:12px;color:var(--muted)}.trf-lado b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
   @media(max-width:800px){.trf-hero{grid-template-columns:1fr}.trf-lado{grid-template-columns:1fr 1fr}}
   .trf-dias{border:1px solid var(--line);border-radius:var(--r,18px);padding:14px 16px;background:var(--surface)}
   .trf-contas{display:grid;gap:8px;margin-top:12px}
-  .trf-contas>div{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface);font-size:13.5px}
+  .trf-contas>div{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);border-radius:var(--r-ctl,12px);padding:10px 14px;background:var(--surface);font-size:13.5px}
   .trf-contas>div.off{opacity:.55}.trf-contas small{display:block;color:var(--muted);font-size:12px}`;document.head.appendChild(st)}
 
 // situação do saldo de uma conta: dias que o saldo dura no ritmo dos últimos 7 dias
@@ -122,7 +122,7 @@ async function fichaTrafego(c){
    Atualiza sozinha logo depois de cada leitura do robô (de hora em hora, :27) com cronômetro na tela.
    Filtros: situação, fase (ativo, onboarding, aviso, pausado), segmento e gestor; várias ordenações.
    Quem vê: administrador, coordenação, Tráfego e Head/Sênior. */
-const TR={aba:"hoje",hq:null,d:null,filtro:"",so:null,fase:"",seg:"",gestor:null,ordem:"prioridade",ord:"gasto",equipe:[],relogio:null,proxima:0,tent:0,buscando:false};
+const TR={aba:"hoje",cv:"hoje",pre:0,hq:null,d:null,filtro:"",so:null,fase:"",seg:"",gestor:null,ordem:"prioridade",ord:"gasto",equipe:[],relogio:null,proxima:0,tent:0,buscando:false};
 async function trCarregar(){
   const[a,b]=await Promise.all([store.sb.rpc("trafego_painel"),TR.equipe.length?Promise.resolve({data:TR.equipe}):store.sb.rpc("trafego_equipe")]);
   if(a.error)throw a.error;TR.d=a.data;TR.em=new Date();TR.equipe=(b&&b.data)||[];
@@ -179,7 +179,7 @@ function trRelogio(){
 
 function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement("style");st.id="tra-style";st.textContent=`
   .tra-hero{align-items:center}
-  .tra-live{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:99px;background:color-mix(in srgb,#e5484d 15%,transparent);color:#e5484d;font-size:11px;font-weight:700;letter-spacing:.09em}
+  .tra-live{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:999px;background:color-mix(in srgb,#e5484d 15%,transparent);color:#e5484d;font-size:11px;font-weight:700;letter-spacing:.09em}
   .tra-live i{width:8px;height:8px;border-radius:50%;background:#e5484d;animation:traPulse 1.4s ease-out infinite}
   @keyframes traPulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.6);opacity:1}50%{opacity:.35}70%{box-shadow:0 0 0 7px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0);opacity:1}}
   .tra-hero h1{margin-top:8px}
@@ -191,6 +191,11 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .tra-abas{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 16px}.tra-abas .sp{flex:1}
   .tra-abas button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer}
   .tra-abas button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .tra-abas-b{display:contents}
+  .tra-selo{font-style:normal;margin-left:7px;display:inline-block;min-width:19px;padding:0 6px;border-radius:999px;background:var(--danger,#d64545);color:#fff;font-size:11.5px;font-weight:700;line-height:19px;text-align:center}
+  .tra-vista{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--surface);margin:0 0 14px}
+  .tra-vista button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .tra-vista button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink,#fff)}
   .tra-busca{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-width:220px}
   .tra-kpis .hx-kpi b{font-size:26px}
   .tra-kpis .hx-kpi.on{border-color:var(--text);box-shadow:0 0 0 1px var(--text) inset}
@@ -229,8 +234,8 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .tra-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
   .tra-card .t{display:flex;justify-content:space-between;gap:8px;align-items:center}
   .tra-card .t b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tra-pill{font-style:normal;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c)}
-  .tra-tags{display:flex;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.tra-tags span{background:var(--surface2);border-radius:99px;padding:2px 8px}
+  .tra-pill{font-style:normal;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c)}
+  .tra-tags{display:flex;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.tra-tags span{background:var(--surface2);border-radius:999px;padding:2px 8px}
   .tra-tags span.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
   .tra-spark{display:block;width:100%;height:46px}
   .tra-spark .lh{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}.tra-spark .ar{fill:url(#trGrad)}.tra-spark .hit{fill:transparent}
@@ -241,11 +246,11 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .trc-num{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .trc-num span{display:block;font-size:11px;color:var(--muted)}.trc-num b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .trc-num small{font-size:11px;font-weight:600}
-  .trc-saldo{height:5px;border-radius:9px;background:var(--surface2);overflow:hidden}.trc-saldo i{display:block;height:100%;border-radius:9px}
+  .trc-saldo{height:5px;border-radius:var(--r-sm,10px);background:var(--surface2);overflow:hidden}.trc-saldo i{display:block;height:100%;border-radius:var(--r-sm,10px)}
   .trc-pe{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tra-ind{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   @media(max-width:800px){.tra-ind{grid-template-columns:repeat(2,minmax(0,1fr))}.tra-hero-num{text-align:left}}
-  .tra-ind div{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:10px 14px;box-shadow:var(--card-shadow)}
+  .tra-ind div{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:var(--r-md,14px);padding:10px 14px;box-shadow:var(--card-shadow)}
   .tra-ind span{display:block;font-size:12px;color:var(--muted)}.tra-ind b{display:block;font-size:22px}
   .tra-ind .perigo b{color:var(--danger,#d64545)}.tra-ind .aviso b{color:var(--warn)}
   .tra-box{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:14px 16px;margin-bottom:14px;box-shadow:var(--card-shadow)}
@@ -258,8 +263,31 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .tra-tab small{color:var(--muted)}.tra-tab .bom{color:var(--ok)}.tra-tab .ruim{color:var(--danger,#d64545)}.tra-tab .aviso{color:var(--warn)}
   @media (prefers-reduced-motion:reduce){.tra-live i,.tra-area .ping{animation:none}.hx-on .tra-area .lh{animation:none}}`;document.head.appendChild(st)}
 
+// Abas na ordem do dia do gestor. O número vermelho mostra onde tem coisa para resolver:
+// Demandas = atrasadas + vencem hoje (suas; Head/Sênior vê da equipe) · Verba = saldo crítico, acabou ou cartão falhou
+// Estoque = lojas do dia (ou atrasadas) sem baixa · Agentes = sugestões esperando o Head/Sênior decidir.
+const TRABAS=[["hoje","Hoje"],["demandas","Demandas"],["clientes","Clientes"],["financeiro","Verba"],["estoque","Estoque e Google"],["agentes","Agentes"],["operacao","Operação"]];
+function trSelos(){const s={};
+  try{if(typeof TD!=="undefined"&&TD.lista){const h=tdHoje(),eu=tdEu(),todos=tdLider();
+      s.demandas=TD.lista.filter(d=>tdAberta(d)&&d.status!=="com_cliente"&&d.prazo&&d.prazo<=h&&(!d.aparece_em||d.aparece_em<=h)&&(todos||d.responsavel===eu)).length}}catch(e){}
+  try{if(typeof TF!=="undefined"&&TF.d&&typeof tfCalc==="function")s.financeiro=(TF.d.clientes||[]).map(c=>tfCalc(c,TF.d)).filter(x=>tfPassa(x,"urgentes")).length}catch(e){}
+  try{if(typeof TE!=="undefined"&&TE.d){const hd=teDiaHoje();s.estoque=(TE.d.lojas||[]).filter(l=>!l.baixa&&l.dia&&l.dia<=hd).length}}catch(e){}
+  try{if(typeof TA!=="undefined"&&TA.d&&tdLider())s.agentes=(TA.d.sugestoes||[]).filter(x=>!x.decisao).length}catch(e){}
+  return s}
+function trAbasPinta(){const b=$("#traAbasB");if(!b)return;const s=trSelos();
+  b.innerHTML=TRABAS.map(([k,r])=>`<button data-tra="${k}" aria-pressed="${TR.aba===k}">${r}${s[k]?`<i class="tra-selo" title="pede ação">${s[k]}</i>`:""}</button>`).join("");
+  b.querySelectorAll("[data-tra]").forEach(x=>x.onclick=()=>{TR.aba=x.dataset.tra;TR.so=null;trPinta()})}
+// carrega em segundo plano o que falta para os números das abas (no máximo a cada 5 minutos)
+function trPreCarrega(){if(Date.now()-TR.pre<5*60e3)return;TR.pre=Date.now();
+  const j=[];
+  if(typeof TD!=="undefined"&&!TD.lista&&typeof tdCarregar==="function")j.push(tdCarregar());
+  if(typeof TF!=="undefined"&&!TF.d&&typeof tfCarregar==="function")j.push(tfCarregar());
+  if(typeof TE!=="undefined"&&!TE.d&&typeof teCarregar==="function")j.push(teCarregar());
+  if(typeof TA!=="undefined"&&!TA.d&&typeof taCarregar==="function"&&tdLider())j.push(taCarregar());
+  if(j.length)Promise.allSettled(j).then(()=>{if(S.view==="trafego")trAbasPinta()})}
+
 async function renderTrafego(aba){
-  flushTimers();S.view="trafego";S.fichaId=null;if(aba)TR.aba=aba;renderTop();$("#layer").innerHTML="";trEstilo();trEstiloAba();
+  flushTimers();S.view="trafego";S.fichaId=null;if(aba)TR.aba=aba;if(TR.aba==="vivo"){TR.aba="clientes";TR.cv="hoje"}renderTop();$("#layer").innerHTML="";trEstilo();trEstiloAba();
   const m=$("#main");
   if(!TR.d||Date.now()-TR.em>5*60e3){if(!TR.d)m.innerHTML=`<div class="hx-skel"><i></i><i></i><i></i></div>`;
     try{await trCarregar()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar o tráfego</strong>${esc(e.message||"")}</div>`;return}}
@@ -272,7 +300,7 @@ function trPinta(){
   if(!TR.proxima)TR.proxima=trProxima();
   const todos=(d.clientes||[]).filter(c=>+c.contas>0).map(c=>trSituacao(c,hora));
   const hoje=todos.reduce((a,x)=>a+x.hoje,0),ont=todos.reduce((a,x)=>a+x.ont,0),v=ont>0?Math.round((hoje-ont)/ont*100):null;
-  const abas=[["hoje","Hoje"],["vivo","Ao vivo"],["clientes","Clientes"],["financeiro","Financeiro"],["estoque","Estoque e Google"],["demandas","Demandas"],["agentes","Agentes"],["operacao","Operação"]];
+  if(TR.aba==="vivo"){TR.aba="clientes";TR.cv="hoje"}
   m.innerHTML=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="trGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" style="stop-color:var(--accent);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs></svg>
     <section class="hx-hero tra-hero"><div>
@@ -282,10 +310,10 @@ function trPinta(){
       <p class="hx-hoje" style="margin-top:4px">Meta, de hora em hora · Google entra na próxima etapa</p></div>
       <div class="tra-hero-num"><span>Resultados hoje</span><b data-n="${Math.round(hoje)}">${trN(hoje)}</b>
         <small class="${v==null?"":v>=0?"tra-up":"tra-down"}">${v==null?"":`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% `}<span style="color:var(--muted);font-weight:500">contra ontem até agora (${trN(ont)})</span></small></div></section>
-    <div class="tra-abas">${abas.map(([k,r])=>`<button data-tra="${k}" aria-pressed="${TR.aba===k}">${r}</button>`).join("")}<span class="sp"></span>
+    <div class="tra-abas"><span class="tra-abas-b" id="traAbasB"></span><span class="sp"></span>
       <input class="tra-busca" id="traBusca" placeholder="Buscar cliente" value="${esc(TR.filtro)}"></div>
     <div id="traCorpo"></div>`;
-  m.querySelectorAll("[data-tra]").forEach(b=>b.onclick=()=>{TR.aba=b.dataset.tra;TR.so=null;trPinta()});
+  trAbasPinta();trPreCarrega();
   const bu=$("#traBusca");bu.oninput=()=>{TR.filtro=bu.value;trCorpo()};
   if(typeof iniAnima==="function")iniAnima(m.querySelector(".tra-hero"));
   trCorpo();
@@ -300,7 +328,10 @@ function trCorpo(){
   if(TR.aba==="operacao"){el.classList.remove("hx-on");if(typeof trTelaOperacao==="function")trTelaOperacao(el);return}
   if(TR.aba==="financeiro"){el.classList.remove("hx-on");if(typeof trTelaFinanceiro==="function")trTelaFinanceiro(el);return}
   el.classList.remove("hx-on");
-  el.innerHTML=TR.aba==="clientes"?trTelaClientes():trTelaVivo();
+  if(TR.aba!=="clientes"){TR.aba="clientes";TR.cv="hoje"}
+  const mes=TR.cv==="mes";
+  el.innerHTML=`<div class="tra-vista" role="group" aria-label="Período"><button data-cv="hoje" aria-pressed="${!mes}">Hoje, ao vivo</button><button data-cv="mes" aria-pressed="${mes}">Mês</button></div>`+(mes?trTelaClientes():trTelaVivo());
+  el.querySelectorAll("[data-cv]").forEach(b=>b.onclick=()=>{TR.cv=b.dataset.cv;TR.so=null;trCorpo()});
   el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
   el.querySelectorAll("[data-so]").forEach(b=>b.onclick=()=>{TR.so=TR.so===b.dataset.so||!b.dataset.so?null:b.dataset.so;trCorpo()});
   el.querySelectorAll("[data-ord]").forEach(b=>b.onclick=()=>{TR.ord=b.dataset.ord;trCorpo()});
