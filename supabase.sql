@@ -668,3 +668,7 @@ create policy lider on public.trafego_contas for update to authenticated using (
 create policy conferencia on public.trafego_verba for insert to authenticated with check (public.trafego_ve() and origem = 'manual' and tipo = 'conferencia');
 create policy decide on public.trafego_sugestoes for update to authenticated using (public.trafego_lider()) with check (public.trafego_lider());
 create policy registra on public.trafego_alteracoes for insert to authenticated with check (public.trafego_lider());
+
+-- Robôs de tráfego: chave interna no cofre (vault 'trafego_cron') e disparo pelo banco.
+-- trafego_cron_ok(p): só a service_role usa (a função confere a chave). trafego_disparar(robo, acao): só o banco/agendador.
+-- (criadas pela migração trafego_disparo_robos; ver o texto completo lá)
