@@ -1195,6 +1195,8 @@ function caixaPadrao(i, w, fonte, campo, modelo, extra = {}) {
   return { id: "cx" + Date.now().toString(36) + i, campo, modelo, exemplo: "", top: 80 + i * 90, left: 60, largura: w - 120, alinhamento: "center",
     entrelinha: 1.2, espacamento: 0, maiusculas: true, fonte, peso: 700, italico: false, tamanho: 52, cor: "#ffffff", ...extra };
 }
+// nome curto de uma parte de texto: "{marca} " -> "marca", "{modelo} {versao}" -> "modelo + versao"
+const nomeParte = md => (String(md).match(/\{(\w+)\}/g) || []).map(x => x.slice(1, -1)).join(" + ") || String(md).trim().slice(0, 20) || "parte";
 const CAMPOS_PRONTOS = [
   ["Marca e modelo", "{marca} {modelo}"], ["Versão", "{versao}"], ["Ano", "{ano}"], ["KM", "{km} km"], ["Ano e KM", "{ano} | {km} km"],
   ["Valor", "R$ {valor}"], ["Valor com centavos", "R$ {valor_cent}"], ["Motor e câmbio", "{motor} {cambio}"], ["Detalhe curto", "{detalhes}"],
@@ -1427,7 +1429,7 @@ async function viewAjustar(id) {
       <span class="muted">Transparência do print</span><input type="range" id="op" min="0" max="1" step="0.05" value="0.5" class="grow"></div></div>
       <div>
         <div class="card" style="margin-bottom:12px"><div class="row" style="margin-bottom:8px"><label class="f grow" style="margin:0">Texto da arte</label>
-          ${S.admin ? `<button class="btn small ghost" id="ia" title="A IA olha o print da arte pronta e cria os textos com posição, tamanho, cor e fundo">✨ Ler o print</button><button class="btn small ghost" id="add">+ Texto</button><button class="btn small ghost" id="del">Tirar</button>` : ""}</div>
+          ${S.admin ? `<button class="btn small ghost" id="ia" title="A IA olha o print da arte pronta e cria os textos com posição, tamanho, cor e fundo">✨ Ler o print</button><button class="btn small ghost" id="add">+ Texto</button><button class="btn small ghost" id="junta" title="Junta este texto com o próximo da lista num texto só, cada parte com a sua cor (ex.: marca branca + modelo verde). Assim o modelo vem sempre logo depois da marca.">Juntar com o próximo</button><button class="btn small ghost" id="del">Tirar</button>` : ""}</div>
           <select id="cxs"></select>
           <div id="props" style="margin-top:10px"></div>
           <p class="small muted">Setas do teclado também movem o texto (Shift = 10px).</p></div>
@@ -1462,11 +1464,17 @@ async function viewAjustar(id) {
     const fams = familiasFonte(); if (!fams.includes(c.fonte)) fams.unshift(c.fonte);
     $("#props").innerHTML = `
       <div style="margin-bottom:8px"><label class="f">O que vai escrito (use os campos: {marca} {modelo} {versao} {ano} {km} {valor} {valor_cent} {motor} {cambio} {detalhes} {comunicado})</label>
-        <input data-s="modelo" value="${esc(c.trechos ? c.trechos.map(r => r.modelo).join(" | ") : c.modelo || "")}" ${c.trechos ? "disabled title='Texto com estilos misturados: ajuste pelo pacote'" : ""}></div>
+        ${c.trechos ? `<div class="small muted" style="margin-bottom:4px">Texto em partes: cada parte tem a sua cor e vem sempre logo depois da anterior. Deixe um espaço no fim da parte quando a próxima for outra palavra.</div>
+          ${c.trechos.map((r, i) => `<div class="row" style="gap:6px;margin-bottom:4px"><input data-t="modelo" data-i="${i}" value="${esc(r.modelo || "")}" class="grow" title="O que vai escrito nesta parte">
+            <input type="color" data-t="cor" data-i="${i}" value="${esc(/^#[0-9a-f]{6}$/i.test(r.cor || "") ? r.cor : "#000000")}" style="height:38px;width:46px;padding:2px" title="Cor desta parte">
+            <select data-t="peso" data-i="${i}" style="width:auto" title="Peso desta parte">${[300, 400, 500, 600, 700, 800, 900].map(p => `<option ${p === +r.peso ? "selected" : ""}>${p}</option>`).join("")}</select>
+            ${S.admin ? `<button class="btn small ghost" data-t="tira" data-i="${i}" title="Tirar esta parte">✕</button>` : ""}</div>`).join("")}
+          ${S.admin ? `<button class="btn small ghost" data-t="add">+ Parte</button>` : ""}`
+        : `<input data-s="modelo" value="${esc(c.modelo || "")}">`}</div>
       <div class="grid3" style="margin-bottom:8px">
         <div><label class="f">Fonte</label><select data-s="fonte">${fams.map(f => `<option ${f === c.fonte ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></div>
-        <div><label class="f">Peso</label><select data-s="peso">${[100, 200, 300, 400, 500, 600, 700, 800, 900].map(p => `<option ${p === +c.peso ? "selected" : ""}>${p}</option>`).join("")}</select></div>
-        <div><label class="f">Cor</label><input type="color" data-s="cor" value="${esc(/^#[0-9a-f]{6}$/i.test(c.cor || "") ? c.cor : "#000000")}" style="height:38px;padding:2px"></div>
+        ${c.trechos ? "" : `<div><label class="f">Peso</label><select data-s="peso">${[100, 200, 300, 400, 500, 600, 700, 800, 900].map(p => `<option ${p === +c.peso ? "selected" : ""}>${p}</option>`).join("")}</select></div>
+        <div><label class="f">Cor</label><input type="color" data-s="cor" value="${esc(/^#[0-9a-f]{6}$/i.test(c.cor || "") ? c.cor : "#000000")}" style="height:38px;padding:2px"></div>`}
         <div><label class="f">Alinhamento</label><select data-s="alinhamento">${[["start", "Esquerda"], ["center", "Centro"], ["end", "Direita"]].map(([k, l]) => `<option value="${k}" ${(c.alinhamento || "start") === k || (k === "end" && c.alinhamento === "right") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div><label class="f">Maiúsculas</label><select data-s="maiusculas"><option value="1" ${c.maiusculas ? "selected" : ""}>Sim</option><option value="0" ${!c.maiusculas ? "selected" : ""}>Não</option></select></div>
         <div><label class="f">Itálico</label><select data-s="italico"><option value="0" ${!c.italico ? "selected" : ""}>Não</option><option value="1" ${c.italico ? "selected" : ""}>Sim</option></select></div>
@@ -1500,8 +1508,30 @@ async function viewAjustar(id) {
       else if (k === "maiusculas" || k === "italico") c[k] = v === "1";
       else if (k === "peso") c.peso = +v;
       else c[k] = v;
-      if (c.trechos && ["fonte", "peso", "cor", "italico"].includes(k)) c.trechos.forEach(r => r[k] = c[k]);
+      if (c.trechos && ["fonte", "italico"].includes(k)) c.trechos.forEach(r => r[k] = c[k]);
       draw();
+    });
+    // partes do texto (cada uma com sua cor e peso)
+    $$("#props [data-t]").forEach(el => {
+      const k = el.dataset.t, i = +el.dataset.i, r = c.trechos?.[i];
+      if (k === "add") el.onclick = () => {
+        const ult = c.trechos[c.trechos.length - 1];
+        if (ult && !/\s$/.test(ult.modelo || "")) ult.modelo = (ult.modelo || "") + " ";
+        c.trechos.push({ ...ult, nome: "parte", modelo: "" }); delete textos[c.id]; props(); draw();
+      };
+      else if (k === "tira") el.onclick = () => {
+        c.trechos.splice(i, 1); delete textos[c.id];
+        if (c.trechos.length === 1) {   // sobrou uma parte só: volta a ser texto simples
+          const u = c.trechos[0]; c.modelo = (u.modelo || "").trim(); c.cor = u.cor; c.peso = u.peso; delete c.trechos;
+        }
+        props(); draw();
+      };
+      else el.oninput = el.onchange = () => {
+        if (k === "modelo") { r.modelo = el.value; r.nome = nomeParte(el.value); delete textos[c.id]; }
+        else if (k === "peso") r.peso = +el.value;
+        else r.cor = el.value;
+        draw();
+      };
     });
     const v = { ...R.textosPadrao(tpl, exemplo), ...textos }[c.id];
     $("#txt").value = Array.isArray(v) ? v.join("|") : v || "";
@@ -1549,6 +1579,17 @@ async function viewAjustar(id) {
             left: Math.round(t.esquerda * sx), largura: Math.round(t.largura * sx), top: Math.round(t.topo_maiusculas * sy - tam * 0.25), tamanho: Math.round(tam),
             cor: /^#[0-9a-f]{6}$/i.test(t.cor) ? t.cor : "#ffffff", alinhamento: ["start", "center", "end"].includes(t.alinhamento) ? t.alinhamento : "center",
             maiusculas: !!t.maiusculas, peso: [300, 400, 500, 600, 700, 800, 900].includes(+t.peso) ? +t.peso : 700, italico: !!t.italico });
+          // mesma linha com cores diferentes (ex.: marca branca + modelo verde): um texto só, com partes
+          const partes = (t.partes || []).filter(p => p && (p.modelo || p.texto_visto));
+          if (partes.length > 1) {
+            cx.trechos = partes.map((p, j) => {
+              let md = p.modelo || p.texto_visto || "";
+              if (j < partes.length - 1 && !/\s$/.test(md)) md += " ";
+              return { nome: nomeParte(md), modelo: md, cor: /^#[0-9a-f]{6}$/i.test(p.cor) ? p.cor : cx.cor,
+                peso: [300, 400, 500, 600, 700, 800, 900].includes(+p.peso) ? +p.peso : cx.peso, fonte: cx.fonte, italico: cx.italico, tamanho: cx.tamanho };
+            });
+            delete cx.modelo;
+          }
           if (/^#[0-9a-f]{6}$/i.test(t.fundo_cor || "")) cx.fundo = { cor: t.fundo_cor, folga: 0.3, raio: 0.2 };
           if (t.linhas > 1 && !R.ehComunicado(cx)) cx.linhas_max = Math.min(3, t.linhas);
           return cx;
@@ -1557,6 +1598,22 @@ async function viewAjustar(id) {
         tpl.caixas = novas; sel = 0; tudo();
         toast(`A IA criou ${novas.length} texto(s). Confira com o print por cima, ajuste a fonte e clique em Salvar ajustes.`, 7000);
       } catch (e) { erro(e); } finally { b.disabled = false; b.textContent = "✨ Ler o print"; }
+    };
+    $("#junta").onclick = () => {
+      const a = caixaAt(), b = tpl.caixas[sel + 1];
+      if (!a || !b) return toast("Escolha um texto que tenha outro logo abaixo dele na lista.", 5000);
+      if (R.ehComunicado(a) || R.ehComunicado(b)) return toast("O texto do comunicado não pode ser juntado.", 5000);
+      if (!confirm(`Juntar "${a.campo}" e "${b.campo}" num texto só? A segunda parte vai vir sempre logo depois da primeira.`)) return;
+      const partesDe = x => x.trechos ? x.trechos.map(r => ({ ...r })) : [{ nome: nomeParte(x.modelo || ""), modelo: x.modelo || "", cor: x.cor, peso: x.peso, fonte: x.fonte, italico: x.italico }];
+      const pa = partesDe(a), pb = partesDe(b), ult = pa[pa.length - 1];
+      if (!/\s$/.test(ult.modelo || "")) ult.modelo = (ult.modelo || "") + " ";
+      const dir = Math.max(a.left + a.largura, b.left + b.largura);
+      a.trechos = [...pa, ...pb].map(r => ({ ...r, tamanho: a.tamanho }));
+      a.left = Math.min(a.left, b.left); a.largura = dir - a.left;
+      a.campo = a.campo === b.campo ? a.campo : `${a.campo} + ${b.campo}`;
+      delete a.modelo; delete a.exemplo; delete textos[a.id]; delete textos[b.id];
+      tpl.caixas.splice(sel + 1, 1); tudo();
+      toast("Juntado. Confira com o print por cima e clique em Salvar ajustes.", 6000);
     };
     $("#del").onclick = () => { if (!caixaAt() || !confirm(`Tirar o texto "${caixaAt().campo}" desta arte?`)) return; tpl.caixas.splice(sel, 1); sel = Math.max(0, sel - 1); tudo(); };
   }

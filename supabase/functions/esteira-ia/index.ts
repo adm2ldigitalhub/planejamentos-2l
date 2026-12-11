@@ -145,7 +145,8 @@ ${infoLoja(body.loja)}
       const campos = ((body.campos || []) as any[]).map((c) => `- ${c.nome}: ${c.modelo}`).join("\n");
       const system = `Você ajuda a montar templates de posts de lojas de carro. Recebe o print de uma arte pronta (${W} x ${H} pixels) e devolve cada bloco de texto que aparece nela.
 Regras:
-- Um item por bloco de texto que tem estilo próprio (fonte, tamanho ou cor diferentes viram itens separados). Ignore o logo da loja e textos que fazem parte de uma imagem/foto.
+- Um item por bloco de texto que tem estilo próprio (fonte ou tamanho diferentes viram itens separados). Ignore o logo da loja e textos que fazem parte de uma imagem/foto.
+- MUITO IMPORTANTE: palavras na mesma linha, com a mesma fonte e o mesmo tamanho, que mudam só de cor ou de negrito (ex.: "VOLKSWAGEN" branco e "SAVEIRO" verde) são UM item só, nunca dois: o tamanho do nome muda de carro para carro e a segunda parte tem que vir sempre logo depois da primeira. Nesse caso preencha "partes" na ordem em que aparecem, cada uma com o seu "texto_visto", "modelo", "cor" e "peso" (ex.: {"modelo":"{marca} ","cor":"#ffffff"} e {"modelo":"{modelo}","cor":"#9be22d"}; o espaço entre as palavras fica no fim do modelo da parte anterior). O "modelo" do item é a junção dos modelos das partes. Quando o bloco tem uma cor só, "partes" é [].
 - "campo" e "modelo": diga o que o texto representa usando estes campos (o modelo usa as chaves entre chaves):
 ${campos}
   Ex.: "TOYOTA COROLLA" -> campo "Marca e modelo", modelo "{marca} {modelo}". "2020/2021 | 45.000 KM" -> "Ano e KM", "{ano} | {km} km". "R$ 89.900" -> "Valor", "R$ {valor}".
@@ -156,8 +157,9 @@ ${campos}
       const schema = { type: "object", additionalProperties: false, properties: { textos: { type: "array", items: { type: "object", additionalProperties: false, properties: {
         texto_visto: S(), campo: S(), modelo: S(), esquerda: { type: "number" }, largura: { type: "number" }, topo_maiusculas: { type: "number" }, altura_maiusculas: { type: "number" },
         cor: S(), fundo_cor: S(), alinhamento: { type: "string", enum: ["start", "center", "end"] }, maiusculas: { type: "boolean" }, italico: { type: "boolean" },
-        peso: { type: "integer" }, linhas: { type: "integer" } },
-        required: ["texto_visto", "campo", "modelo", "esquerda", "largura", "topo_maiusculas", "altura_maiusculas", "cor", "fundo_cor", "alinhamento", "maiusculas", "italico", "peso", "linhas"] } } }, required: ["textos"] };
+        peso: { type: "integer" }, linhas: { type: "integer" },
+        partes: { type: "array", items: { type: "object", additionalProperties: false, properties: { texto_visto: S(), modelo: S(), cor: S(), peso: { type: "integer" } }, required: ["texto_visto", "modelo", "cor", "peso"] } } },
+        required: ["texto_visto", "campo", "modelo", "esquerda", "largura", "topo_maiusculas", "altura_maiusculas", "cor", "fundo_cor", "alinhamento", "maiusculas", "italico", "peso", "linhas", "partes"] } } }, required: ["textos"] };
       const out = await perguntar(system, [
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: String(body.imagem) } },
         { type: "text", text: "Liste os textos desta arte." },
