@@ -51,7 +51,20 @@ function trEstilo(){if($("#tr-style"))return;const st=document.createElement("st
   .tr-st{white-space:nowrap}.tr-st i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
   .tr-st.ok i{background:#2e9e5b}.tr-st.at i{background:#d98a1e}.tr-st.cr i{background:#c0392b}.tr-st.ne i{background:var(--line)}
   .tr-wrap{overflow-x:auto}
-  .tr-sub{font-size:13px;color:var(--muted);margin:2px 0 10px}`;document.head.appendChild(st)}
+  .tr-sub{font-size:13px;color:var(--muted);margin:2px 0 10px}
+  .trf-hero{display:grid;grid-template-columns:auto 1fr;gap:18px 26px;align-items:end;padding:18px 20px;margin:4px 0 14px;border-radius:var(--r,18px);border:1px solid var(--line);
+    background:radial-gradient(120% 160% at 0% 0%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 60%),var(--surface)}
+  .trf-hero>div:first-child span{font-size:13px;color:var(--muted)}
+  .trf-hero>div:first-child b{display:block;font-size:56px;font-weight:700;letter-spacing:-.04em;line-height:1.05;font-variant-numeric:tabular-nums}
+  .trf-hero>div:first-child small{font-size:13px;font-weight:600}
+  .trf-lado{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .trf-lado>div{background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .trf-lado span{display:block;font-size:12px;color:var(--muted)}.trf-lado b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+  @media(max-width:800px){.trf-hero{grid-template-columns:1fr}.trf-lado{grid-template-columns:1fr 1fr}}
+  .trf-dias{border:1px solid var(--line);border-radius:var(--r,18px);padding:14px 16px;background:var(--surface)}
+  .trf-contas{display:grid;gap:8px;margin-top:12px}
+  .trf-contas>div{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface);font-size:13.5px}
+  .trf-contas>div.off{opacity:.55}.trf-contas small{display:block;color:var(--muted);font-size:12px}`;document.head.appendChild(st)}
 
 // situação do saldo de uma conta: dias que o saldo dura no ritmo dos últimos 7 dias
 function trSaldo(ct,ate){
@@ -86,22 +99,22 @@ async function fichaTrafego(c){
   const ativas=contas.filter(x=>x.ativa&&x.modo==="pre_pago"&&x.saldo!=null);
   const saldo=ativas.reduce((s,x)=>s+(+x.saldo||0),0),ritmo=ativas.reduce((s,x)=>s+(+x.media7||0),0);
   const lido=contas.map(x=>x.lido_em).filter(Boolean).sort().pop();
-  const plats=d.plataformas||[];
-  box.innerHTML=`<div class="sechead"><h2>Tráfego</h2><span class="count">${lido?"atualizado "+trHora(lido):""}</span></div>
-    <p class="tr-sub">${esc(trMesNome(d.mes).replace(/^./,x=>x.toUpperCase()))} até hoje · resultado = conversas iniciadas + cadastros (leads)</p>
-    <div class="tr-kpis">
-      <div class="tr-kpi"><span>Investido no mês</span><b>${trR(d.gasto)}</b>${trDelta(d.gasto,a.gasto_periodo,null,mesA)}</div>
-      <div class="tr-kpi"><span>Resultados</span><b>${trN(d.resultados)}</b>${trDelta(d.resultados,a.resultados_periodo,false,mesA)}</div>
-      <div class="tr-kpi"><span>Custo por resultado</span><b>${cpr==null?"—":trR(cpr)}</b>${cpr==null?"":trDelta(cpr,cprA,true,mesA)}</div>
-      <div class="tr-kpi"><span>Saldo pré-pago</span><b>${ativas.length?trR(saldo):"—"}</b><small class="tr-dl">${ativas.length&&ritmo>0?`~${trR(ritmo)} por dia nos últimos 7 dias`:ativas.length?"sem gasto nos últimos 7 dias":"conta no cartão"}</small></div>
-    </div>
+  const plats=d.plataformas||[],diasS=ativas.length&&ritmo>0?saldo/ritmo:null,mesN=trMesNome(d.mes).replace(/^./,x=>x.toUpperCase());
+  const vr=+a.resultados_periodo>0?Math.round((d.resultados-a.resultados_periodo)/a.resultados_periodo*100):null;
+  trEstiloAba();
+  box.innerHTML=`<div class="sechead"><h2>Tráfego</h2><span class="count">${lido?"atualizado "+trHora(lido):""}</span>${trVe()&&typeof trPainel==="function"?`<button class="btn small ghost" id="trAbrePainel" style="margin-left:auto">Abrir painel do tráfego</button>`:""}</div>
+    <section class="trf-hero"><div><span>Resultados em ${esc(trMesNome(d.mes))}</span><b data-n="${Math.round(+d.resultados||0)}">${trN(d.resultados)}</b>
+      <small class="${vr==null?"":vr>=0?"tra-up":"tra-down"}">${vr==null?"":`${vr>0?"▲":vr<0?"▼":""} ${Math.abs(vr)}% `}<span style="color:var(--muted);font-weight:500">vs mesmo período de ${esc(mesA)}</span></small></div>
+      <div class="trf-lado"><div><span>Investido</span><b>${trR(d.gasto)}</b>${trDelta(d.gasto,a.gasto_periodo,null,mesA)}</div>
+        <div><span>Custo por resultado</span><b>${cpr==null?"—":trR(cpr)}</b>${cpr==null?"":trDelta(cpr,cprA,true,mesA)}</div>
+        <div><span>Saldo pré-pago</span><b style="${diasS!=null&&diasS<2?"color:var(--danger,#d64545)":diasS!=null&&diasS<5?"color:var(--warn)":""}">${ativas.length?trR(saldo):"Cartão"}</b><small class="tr-dl">${diasS!=null?`dura ~${Math.floor(diasS)} dia${Math.floor(diasS)===1?"":"s"} (${trR(ritmo)}/dia)`:ativas.length?"sem gasto nos últimos 7 dias":"sem saldo para acompanhar"}</small></div></div></section>
     ${plats.length>1?`<p class="tr-sub">${plats.map(p=>`<b>${trPLAT[p.plataforma]||esc(p.plataforma)}</b>: ${trR(p.gasto)} · ${trN(p.resultados)} resultados`).join(" &nbsp;·&nbsp; ")}</p>`:""}
-    <div><span class="tr-sub" style="display:block;margin:0 0 2px">Resultados por dia</span>${trBarras(d.dias,d.ate)}</div>
-    <p class="tr-sub" style="margin-top:12px">${esc(mesA.replace(/^./,x=>x.toUpperCase()))} inteiro: ${trR(a.gasto)} investidos · ${trN(a.resultados)} resultados${trCpr(a.gasto,a.resultados)!=null?" · "+trR(trCpr(a.gasto,a.resultados))+" por resultado":""}</p>
-    <div class="tr-wrap"><table class="tr-tab"><thead><tr><th>Conta</th><th>Gasto hoje</th><th>Pagamento e saldo</th></tr></thead><tbody>
-      ${contas.map(ct=>{const s=trSaldo(ct,d.ate);return`<tr class="${ct.ativa?"":"off"}"><td>${esc(ct.nome||"")}<br><small style="color:var(--muted)">${trPLAT[ct.plataforma]||esc(ct.plataforma)}${ct.finalidade&&ct.finalidade!=="principal"?" · "+esc(ct.finalidade):""}</small></td>
-        <td>${ct.ativa&&ct.plataforma!=="google"?trR(ct.hoje):"—"}</td><td><span class="tr-st ${s.cls}"><i></i>${s.txt}</span></td></tr>`}).join("")}
-    </tbody></table></div>`;
+    <div class="trf-dias"><span class="tr-sub" style="display:block;margin:0 0 8px">Resultados por dia em ${esc(trMesNome(d.mes))} · passe o mouse</span>${trColsMes({mes:d.mes,hoje:d.ate,dias:d.dias})}</div>
+    <p class="tr-sub" style="margin-top:10px">${esc(mesA.replace(/^./,x=>x.toUpperCase()))} inteiro: ${trR(a.gasto)} investidos · ${trN(a.resultados)} resultados${trCpr(a.gasto,a.resultados)!=null?" · "+trR(trCpr(a.gasto,a.resultados))+" por resultado":""}. Resultado = conversas iniciadas + cadastros.</p>
+    <div class="trf-contas">${contas.map(ct=>{const s=trSaldo(ct,d.ate);return`<div class="${ct.ativa?"":"off"}"><div><b>${esc(ct.nome||"")}</b><small>${trPLAT[ct.plataforma]||esc(ct.plataforma)}${ct.ativa&&ct.plataforma!=="google"?" · hoje "+trR(ct.hoje):""}</small></div>
+      <span class="tr-st ${s.cls}"><i></i>${s.txt}</span></div>`}).join("")}</div>`;
+  const bp=box.querySelector("#trAbrePainel");if(bp)bp.onclick=()=>trPainel(c.id);
+  if(typeof iniAnima==="function")iniAnima(box);
 }
 
 /* =================== ABA TRÁFEGO ===================
@@ -224,6 +237,12 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .tra-card .v{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
   .tra-card .v>b{font-size:28px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
   .tra-card .v small{font-size:12px;text-align:right;color:var(--muted);line-height:1.35}
+  .trc .tra-card{gap:9px}
+  .trc-num{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .trc-num span{display:block;font-size:11px;color:var(--muted)}.trc-num b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .trc-num small{font-size:11px;font-weight:600}
+  .trc-saldo{height:5px;border-radius:9px;background:var(--surface2);overflow:hidden}.trc-saldo i{display:block;height:100%;border-radius:9px}
+  .trc-pe{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tra-ind{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   @media(max-width:800px){.tra-ind{grid-template-columns:repeat(2,minmax(0,1fr))}.tra-hero-num{text-align:left}}
   .tra-ind div{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:10px 14px;box-shadow:var(--card-shadow)}
@@ -278,10 +297,10 @@ function trCorpo(){
   if(TR.aba==="hoje"){if(typeof trTelaHoje==="function")trTelaHoje(el);return}
   el.classList.remove("hx-on");
   el.innerHTML=TR.aba==="clientes"?trTelaClientes():trTelaVivo();
-  el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>openFicha(b.dataset.cli));
+  el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
   el.querySelectorAll("[data-so]").forEach(b=>b.onclick=()=>{TR.so=TR.so===b.dataset.so||!b.dataset.so?null:b.dataset.so;trCorpo()});
   el.querySelectorAll("[data-ord]").forEach(b=>b.onclick=()=>{TR.ord=b.dataset.ord;trCorpo()});
-  [["#trFase","fase"],["#trSeg","seg"],["#trGestor","gestor"],["#trOrdem","ordem"]].forEach(([s,k])=>{const x=el.querySelector(s);if(x)x.onchange=()=>{TR[k]=x.value;trCorpo()}});
+  [["#trFase","fase"],["#trSeg","seg"],["#trGestor","gestor"],["#trOrdem","ordem"],["#trOrdemC","ordc"]].forEach(([s,k])=>{const x=el.querySelector(s);if(x)x.onchange=()=>{TR[k]=x.value;trCorpo()}});
   const lp=el.querySelector("#trLimpa");if(lp)lp.onclick=e=>{e.preventDefault();Object.assign(TR,{so:null,fase:"",seg:"",gestor:"",filtro:""});const b=$("#traBusca");if(b)b.value="";trCorpo()};
   if(typeof iniAnima==="function")iniAnima(el);
 }
@@ -379,21 +398,49 @@ function trTelaVivo(){
     <p class="hint" style="margin-top:14px">Resultado = conversas iniciadas + cadastros (leads). A comparação é com ontem até a mesma hora. Vermelho: conta com problema, saldo acabando ou gasto sem resultado depois das 11h. Amarelo: menos da metade de ontem até agora. Clique num cliente para abrir a ficha.</p>`;
 }
 
+// Clientes: um cartão por cliente com o resumo do mês; clicar abre o painel do cliente
+const TRORDC={
+  atencao:["Precisa de atenção primeiro",(a,b)=>(a.x?TRSIT[a.x.s].o:5)-(b.x?TRSIT[b.x.s].o:5)||(+b.c.gasto||0)-(+a.c.gasto||0)],
+  gasto:["Mais investido no mês",(a,b)=>(+b.c.gasto||0)-(+a.c.gasto||0)],
+  res:["Mais resultados no mês",(a,b)=>(+b.c.resultados||0)-(+a.c.resultados||0)],
+  cpr:["Custo por resultado mais alto",(a,b)=>(b.cpr??-1)-(a.cpr??-1)],
+  queda:["Maior queda contra o mês passado",(a,b)=>(a.vr??9)-(b.vr??9)],
+  saldo:["Saldo acabando primeiro",(a,b)=>(a.dias??1e9)-(b.dias??1e9)],
+  dem:["Mais demandas abertas",(a,b)=>b.dem-a.dem],
+  nome:["Nome (A a Z)",(a,b)=>String(a.c.nome).localeCompare(String(b.c.nome))]};
 function trTelaClientes(){
-  const d=TR.d,mesA=trMesNome(d.mes_anterior);
-  const linhas=trLista().map(c=>{const cpr=trCpr(c.gasto,c.resultados),cpa=trCpr(c.gasto_ant_periodo,c.res_ant_periodo);
-    const dias=c.saldo!=null&&+c.media7_prepago>0?(+c.saldo)/(+c.media7_prepago):null;return{c,cpr,cpa,dias}});
-  const ords={nome:(a,b)=>String(a.c.nome).localeCompare(String(b.c.nome)),gasto:(a,b)=>b.c.gasto-a.c.gasto,res:(a,b)=>b.c.resultados-a.c.resultados,
-    cpr:(a,b)=>(b.cpr??-1)-(a.cpr??-1),saldo:(a,b)=>(a.dias??1e9)-(b.dias??1e9)};
-  linhas.sort(ords[TR.ord]||ords.gasto);
-  const th=(k,r,n)=>`<th data-ord="${k}" class="${n?"n":""}" ${TR.ord===k?'aria-sort="descending"':""}>${r}</th>`;
-  const var_=(a,b,menor)=>{if(a==null||!(+b>0))return"";const p=Math.round((a-b)/b*100);const bom=menor?p<0:p>0;return` <small class="${Math.abs(p)<3||menor==null?"":bom?"bom":"ruim"}">${p>0?"+":""}${p}%</small>`};
-  return`<div class="tra-box" style="overflow-x:auto"><table class="tra-tab"><thead><tr>${th("nome","Cliente")}${th("gasto","Investido no mês",1)}${th("res","Resultados",1)}${th("cpr","Custo por resultado",1)}<th class="n">Mês passado inteiro</th>${th("saldo","Saldo pré-pago",1)}<th>Situação</th></tr></thead><tbody>
-    ${linhas.map(({c,cpr,cpa,dias})=>`<tr data-cli="${esc(c.id)}"><td>${esc(c.nome)}${c.status!=="ativo"?` <small>(${esc(c.status||"")})</small>`:""}${!+c.contas?` <small>sem conta ligada</small>`:""}</td>
-      <td class="n">${trR(c.gasto)}${var_(+c.gasto,c.gasto_ant_periodo,null)}</td><td class="n">${trN(c.resultados)}${var_(+c.resultados,c.res_ant_periodo,false)}</td>
-      <td class="n">${cpr==null?"—":trR(cpr)}${var_(cpr,cpa,true)}</td>
-      <td class="n"><small>${+c.gasto_ant?`${trR(c.gasto_ant)} · ${trN(c.res_ant)} res.`:"—"}</small></td>
-      <td class="n">${c.saldo==null?`<small>${+c.fatura>0?"cartão · fatura "+trR(c.fatura):+c.contas?"cartão":"—"}</small>`:`${trR(c.saldo)} <small class="${dias!=null&&dias<2?"ruim":dias!=null&&dias<5?"aviso":""}">${dias==null?"":dias<1?"acaba hoje":"~"+Math.floor(dias)+(Math.floor(dias)===1?" dia":" dias")}</small>`}</td>
-      <td>${c.problemas&&c.problemas.length?`<small class="ruim">${esc(c.problemas[0])}</small>`:dias!=null&&dias<2?`<small class="ruim">Saldo crítico</small>`:dias!=null&&dias<5?`<small class="aviso">Programar depósito</small>`:+c.contas?`<small class="bom">ok</small>`:`<small>—</small>`}</td></tr>`).join("")}
-    </tbody></table></div><p class="hint">Comparações (%) contra o mesmo período de ${esc(mesA)}. Saldo "~dias" = quanto dura no ritmo dos últimos 7 dias. Clique numa coluna para ordenar e num cliente para abrir a ficha.</p>`;
+  const d=TR.d,hora=+d.hora,f=TR.filtro.trim().toLowerCase(),hoje=tdHoje(),mesA=trMesNome(d.mes_anterior);
+  if(typeof TD!=="undefined"&&!TD.lista&&!TR.carregandoTD){TR.carregandoTD=true;tdCarregar().then(()=>{TR.carregandoTD=false;if(S.view==="trafego"&&TR.aba==="clientes")trCorpo()}).catch(()=>{TR.carregandoTD=false})}
+  const abertas=id=>(TD.lista||[]).filter(x=>tdAberta(x)&&(!x.aparece_em||x.aparece_em<=hoje)&&(x.client_id===id||(!x.client_id&&(x.passos||[]).some(s=>s.client_id===id&&!s.feito)))).length;
+  const todos=(d.clientes||[]);
+  const base=todos.filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
+      &&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))
+    .map(c=>{const cpr=trCpr(c.gasto,c.resultados),dias=c.saldo!=null&&+c.media7_prepago>0?(+c.saldo)/(+c.media7_prepago):null;
+      return{c,cpr,cpa:trCpr(c.gasto_ant_periodo,c.res_ant_periodo),dias,x:+c.contas>0?trSituacao(c,hora):null,dem:abertas(c.id),
+        vr:+c.res_ant_periodo>0?(+c.resultados-+c.res_ant_periodo)/+c.res_ant_periodo:null}});
+  base.sort((TRORDC[TR.ordc]||TRORDC.atencao)[1]);
+  const segs=[...new Set(todos.map(c=>c.segmento||"outros"))],nf=k=>todos.filter(c=>c.fase===k).length;
+  const opt=(v,t,sel)=>`<option value="${esc(v)}" ${sel===v?"selected":""}>${esc(t)}</option>`;
+  const filtrou=TR.fase||TR.seg||TR.gestor||TR.filtro;
+  const pct=(a,b,menor)=>{if(a==null||!(+b>0))return"";const p=Math.round((a-b)/b*100);const cls=Math.abs(p)<3||menor==null?"":(menor?p<0:p>0)?"tra-up":"tra-down";return`<small class="${cls}">${p>0?"▲":p<0?"▼":""}${Math.abs(p)}%</small>`};
+  const tot=base.reduce((s,y)=>s+(+y.c.gasto||0),0),totR=base.reduce((s,y)=>s+(+y.c.resultados||0),0);
+  return`<div class="tra-filtros">
+      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso","pausado"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}</select>
+      <select class="in" id="trSeg">${opt("","Todos os segmentos",TR.seg)}${segs.map(k=>opt(k,(typeof SEGMENTOS!=="undefined"&&SEGMENTOS[k])||k,TR.seg)).join("")}</select>
+      <select class="in" id="trGestor">${opt("","Todos os gestores",TR.gestor)}${TR.equipe.map(p=>opt(p.email,p.nome,TR.gestor)).join("")}${opt("sem","Sem gestor",TR.gestor)}</select>
+      <select class="in" id="trOrdemC">${Object.entries(TRORDC).map(([k,[t]])=>opt(k,"Ordenar: "+t,TR.ordc||"atencao")).join("")}</select>
+      ${filtrou?`<a href="#" id="trLimpa">Limpar filtros</a>`:""}</div>
+    <div class="tra-sec" style="margin-top:4px"><h3>${base.length} cliente${base.length===1?"":"s"}</h3><span>${esc(trMesNome(d.mes))} até agora: ${trR(tot)} investidos · ${trN(totR)} resultados · comparação com o mesmo período de ${esc(mesA)}</span></div>
+    ${base.length?`<div class="tra-cards trc">${base.map(({c,cpr,cpa,dias,x,dem},i)=>{const cor=x?TRSIT[x.s].cor:"var(--line)",fase=c.fase&&c.fase!=="ativo";
+      const barra=dias==null?"":`<div class="trc-saldo" data-tip="Saldo ${trR(c.saldo)} · ~${Math.floor(dias)} dia(s) no ritmo dos últimos 7 dias"><i style="width:${Math.min(100,dias/15*100).toFixed(0)}%;background:${dias<2?TRSIT.atencao.cor:dias<5?"var(--warn)":"var(--ok)"}"></i></div>`;
+      return`<button class="tra-card" style="--c:${cor};animation-delay:${Math.min(i,20)*25}ms" data-cli="${esc(c.id)}">
+        <div class="t"><b>${esc(c.nome)}</b>${x?`<em class="tra-pill">${TRSIT[x.s].r}</em>`:`<em class="tra-pill" style="--c:var(--muted)">sem conta ligada</em>`}</div>
+        <div class="tra-tags">${fase?`<span class="on">${esc(TRFASE[c.fase]||c.fase)}</span>`:""}<span>${esc((typeof SEGMENTOS!=="undefined"&&SEGMENTOS[c.segmento||"outros"])||"")}</span>${dem?`<span class="on">${dem} demanda${dem>1?"s":""}</span>`:""}</div>
+        <div class="trc-num"><div><span>Investido</span><b>${trR(c.gasto)}</b>${pct(+c.gasto,c.gasto_ant_periodo,null)}</div>
+          <div><span>Resultados</span><b>${trN(c.resultados)}</b>${pct(+c.resultados,c.res_ant_periodo,false)}</div>
+          <div><span>Custo/result.</span><b>${cpr==null?"—":trR(cpr)}</b>${pct(cpr,cpa,true)}</div></div>
+        ${barra}
+        <small class="trc-pe">${x&&x.m?`<span style="color:${cor}">${esc(x.m)}</span>`:dias!=null?`Saldo ${trR(c.saldo)} · ~${Math.floor(dias)} dia${Math.floor(dias)===1?"":"s"}`:+c.contas?`Cartão${+c.fatura>0?" · fatura "+trR(c.fatura):""}`:"Ligue a conta de anúncio no painel"}</small></button>`}).join("")}</div>`
+      :`<div class="empty"><strong>Nenhum cliente aqui</strong>Troque os filtros acima.</div>`}
+    <p class="hint" style="margin-top:14px">Clique num cliente para abrir o painel de tráfego dele: hoje, o mês, contas, demandas, rotinas e configuração.</p>`;
 }

@@ -89,6 +89,7 @@ function tdFiltradas(){
     return true});
 }
 function tdPinta(el){
+  if(typeof TRP!=="undefined"&&TRP.id&&$("#trp"))trpPinta();
   if(typeof TR!=="undefined"&&TR.aba==="hoje"){trHojePinta();return}
   el=el||$("#traCorpo");if(!el)return;
   const hoje=tdHoje(),ls=tdFiltradas(),ab=ls.filter(tdAberta);
@@ -296,7 +297,7 @@ function trHojePinta(el){
       <section class="hx-side-card"><header><h3>Carteira${pessoa?" (sua)":""}</h3><span class="count">${contas.length} clientes</span></header>
         <ul>${["atencao","abaixo","ok","sem_gasto"].map(s=>`<li data-vivo="${s}"><b><i class="tra-dot" style="background:${TRSIT[s].cor}"></i>${TRSIT[s].r}</b><span>${contas.filter(x=>x.s===s).length}</span></li>`).join("")}</ul></section>
     </aside></div>`;
-  el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>openFicha(b.dataset.cli));
+  el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
   el.querySelectorAll("[data-vivo]").forEach(b=>b.onclick=()=>{TR.so=b.dataset.vivo;TR.gestor=pessoa||"";TR.aba="vivo";trPinta()});
   el.querySelectorAll("[data-ir]").forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.ir&&$("#"+a.dataset.ir);if(x)x.scrollIntoView({behavior:"smooth",block:"start"})});
   $("#trhQuem").onchange=e=>{TR.hq=e.target.value;trHojePinta()};
