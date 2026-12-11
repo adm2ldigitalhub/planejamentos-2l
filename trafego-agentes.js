@@ -7,7 +7,10 @@
 const TA={d:null,carregando:false,em:0,vis:"sugestoes",ag:""};
 const TAACAO={pausar:"Pausar o conjunto",reduzir_orcamento:"Reduzir o orçamento em 20%",trocar_criativo:"Trocar o criativo",
   corrigir_anuncio:"Corrigir ou trocar o anúncio",ajustar_orcamento:"Ajustar os orçamentos",revisar:"Revisar público e criativos"};
-const taAcao=s=>TAACAO[s.acao]||s.acao||"Revisar";
+const TANIVEL={campanha:"a campanha",conjunto:"o conjunto",plataforma:"a conta"};
+const taAcao=s=>{if(s.origem==="analista"){const n=TANIVEL[s.alvo_nivel]||"o conjunto";
+    return({pausar:`Pausar ${n}`,reduzir_orcamento:"Reduzir o orçamento",aumentar_orcamento:"Aumentar o orçamento",ajustar_orcamento:"Ajustar o orçamento",trocar_criativo:"Trocar o criativo",revisar:`Revisar ${n}`})[s.acao]||s.acao}
+  return TAACAO[s.acao]||s.acao||"Revisar"};
 const taR=n=>"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 function taLider(){return!!(S.admin||(typeof can==="function"&&can("trafego_lider")))}
 function taHa(iso){if(!iso)return"nunca";const m=Math.round((Date.now()-new Date(iso))/6e4);return m<1?"agora":m<60?`há ${m} min`:m<48*60?`há ${Math.round(m/60)} h`:`há ${Math.round(m/1440)} dias`}
@@ -66,6 +69,7 @@ function taPinta(el){
   c.querySelectorAll("[data-taag]").forEach(b=>b.onclick=()=>{TA.ag=b.dataset.taag;taPinta(el)});
   c.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>taModo(b.dataset.ag,b.dataset.modo,el));
   c.querySelectorAll("[data-rodar]").forEach(b=>b.onclick=()=>taRodar(b.dataset.rodar,b,el));
+  c.querySelectorAll("[data-pilotos]").forEach(b=>b.onclick=()=>taPilotos(el));
   c.querySelectorAll("[data-ajustar]").forEach(b=>b.onclick=()=>taAjustar(b.dataset.ajustar,el));
   c.querySelectorAll("[data-instr]").forEach(b=>b.onclick=()=>taInstrucoes(b.dataset.instr,el));
   c.querySelectorAll("[data-veral]").forEach(b=>b.onclick=()=>{TR.aba="hoje";trPinta();setTimeout(()=>{const x=$("#trhAl");if(x)x.scrollIntoView({behavior:"smooth"})},400)});
@@ -94,6 +98,8 @@ function taCard(s,i,lider){
     ${ev.length?`<ul class="ta-ev">${ev.map(taEvid).join("")}</ul>`:""}
     ${anun.length?`<div class="ta-lin">Anúncios: ${anun.map(e=>esc(e.valor)).join(" · ")}</div>`:""}
     ${s.motivo?`<div class="ta-lin">Por quê: ${esc(s.motivo)}</div>`:""}
+    ${s.proposta&&s.proposta.criterio_sucesso?`<div class="ta-lin">Deu certo se: <b>${esc(s.proposta.criterio_sucesso)}</b>${s.proposta.observar_dias?` <small>(olhar em ${esc(s.proposta.observar_dias)} dias)</small>`:""}</div>`:""}
+    ${s.proposta&&s.proposta.criterio_reversao?`<div class="ta-lin">Desfazer se: ${esc(s.proposta.criterio_reversao)}</div>`:""}
     <div class="ta-lin">desde ${taDH(s.criada_em)}${!s.decisao&&s.valida_ate?` · vale até ${new Date(s.valida_ate).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}`:""}</div>
     ${s.decisao?`<div class="ta-lin">${s.decisao==="aprovada"?"✅ Aprovada (virou demanda)":"✖ Recusada"} por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(s.decidido_por):s.decidido_por||"")} em ${new Date(s.decidido_em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}${s.motivo_decisao?` · “${esc(s.motivo_decisao)}”`:""}</div>`
       :lider?`<div class="ta-acoes"><button class="pri" data-sug="${esc(s.id)}" data-dec="aprovada">Aprovar (vira demanda)</button><button data-sug="${esc(s.id)}" data-dec="recusada">Recusar</button></div>`
@@ -152,6 +158,7 @@ function taGerenciar(){
         <div><span>Aprovadas (30 dias)</span><b>${+a.aprovadas_30d||0}</b></div>
         <div><span>Recusadas (30 dias)</span><b>${+a.recusadas_30d||0}</b></div>
         <div><span>Aprovação</span><b>${taxa}</b></div></div>`}
+      ${a.chave==="analista"?taAnalistaInfo(a):""}
       <div class="ta-lin">Última rodada: ${u?`<b style="color:${uok?"var(--ok)":"var(--warn)"}">${taHa(u.fim||u.inicio)}</b>${u.resumo?` · ${esc(u.resumo)}`:""}`:"<b>ainda não rodou</b>"}</div>
       ${(a.rodadas||[]).length>1?`<ul class="ta-rod">${a.rodadas.slice(1).map(r=>`<li>${taDH(r.inicio)} · ${esc(r.resumo||r.situacao||"")}</li>`).join("")}</ul>`:""}
       ${a.atualizado_por?`<div class="ta-lin">Modo mudado por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(a.atualizado_por):a.atualizado_por)} ${taHa(a.atualizado_em)}</div>`:""}
@@ -160,6 +167,7 @@ function taGerenciar(){
         ${lider&&a.pronto?(a.modo==="sombra"?`<button data-ag="${esc(a.chave)}" data-modo="desligado">Desligar</button>`:`<button class="pri" data-ag="${esc(a.chave)}" data-modo="sombra">Ligar (${a.chave==="alertas"?"só avisa":"só sugere"})</button>`):""}
         ${lider&&a.pronto&&TARODAR[a.chave]?`<button data-rodar="${esc(a.chave)}" ${a.modo!=="sombra"?"disabled":""}>Rodar agora</button>`:""}
         ${lider&&TACFG[a.chave]?`<button data-ajustar="${esc(a.chave)}">Ajustar limites</button>`:""}
+        ${lider&&a.chave==="analista"?`<button data-pilotos="1">Pilotos e teto</button>`:""}
         ${lider?`<button data-instr="${esc(a.chave)}">Instruções</button>`:""}
       </div></div>`}).join("")}</div>
     ${taRobos()}`;
@@ -191,6 +199,7 @@ const TACFG={
     ["sem_resultado_2dias_gasto","Campanha sem resultado: gasto mínimo em 2 dias (R$)","Campanha que costumava trazer resultado e gastou isso desde ontem sem nenhum.",50],
     ["parada_hora","Conta parada: a partir de que hora","Conta com anúncio ativo que não gastou hoje nem ontem.",10]]};
 const TARODAR={monitor:["trafego_monitor",d=>`Monitor rodou: ${d.novas||0} nova(s), ${d.mantidas||0} mantida(s), ${d.superadas||0} resolvida(s) sozinha(s).`],
+  analista:["fn:trafego-analista",d=>(d.resultado||[]).map(r=>r.ok?`${r.cliente}: ${r.recomendacoes||0} sugestão(ões)${r.custo_usd!=null?` (US$ ${Number(r.custo_usd).toFixed(2)})`:""}`:`${r.cliente}: ${r.erro||"erro"}`).join(" · ")||"Analista rodou."],
   alertas:["trafego_alertas_rodar",d=>`Alertas conferidos: ${d.novos||0} novo(s), ${d.fechados||0} fechado(s) sozinho(s), ${d.abertos||0} aberto(s).`]};
 const TAROBO={"trafego-alertas":"🔔 Alertas · conferir os números","trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
   "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para o Monitor)","trafego-monitor":"🤖 Monitor · sugestões",
@@ -242,7 +251,10 @@ async function taModo(chave,modo,el){
 }
 async function taRodar(chave,b,el){
   const rr=TARODAR[chave];if(!rr)return;b.disabled=true;b.textContent="Rodando…";
-  const{data,error}=await store.sb.rpc(rr[0]);
+  if(chave==="analista"&&!confirm("Rodar o Analista agora nos clientes piloto? Usa a IA e custa cerca de US$ 0,10 por cliente (entra no teto do mês). Leva cerca de 1 minuto."))
+    {b.disabled=false;b.textContent="Rodar agora";return}
+  const{data,error}=rr[0].startsWith("fn:")?await store.sb.functions.invoke(rr[0].slice(3),{body:{}}):await store.sb.rpc(rr[0]);
+  if(!error&&data&&data.erro){toast(data.erro,7000);b.disabled=false;b.textContent="Rodar agora";return}
   if(error){toast("Não foi possível rodar: "+error.message,7000);b.disabled=false;b.textContent="Rodar agora";return}
   if(data&&data.ok===false){toast(data.motivo||"Não rodou.",6000)}
   else{toast(rr[1](data||{}),6000);if(chave==="alertas")TA.alEm=0}
@@ -268,3 +280,27 @@ function taAlertasLiga(el,repinta){
     if(error){toast("Não foi possível: "+error.message,6000);b.disabled=false;return}
     const a=(TA.al||[]).find(x=>x.id===b.dataset.alci);if(a){a.ciente_por=(typeof glEmail==="function"&&glEmail())||"você";a.ciente_em=new Date().toISOString()}
     toast("Marcado como ciente. O alerta some sozinho quando o problema for resolvido.");repinta()})}
+
+/* ---------- Analista (IA): pilotos, teto e diagnósticos ---------- */
+function taAnalistaInfo(a){
+  const nomes=(a.clientes_piloto||[]).map(id=>((TA.d.clientes_meta||[]).find(k=>k.id===id)||{}).nome||"?");
+  const teto=+a.teto_mes_usd||0,gasto=+a.custo_mes||0,pct=teto?Math.min(100,Math.round(gasto/teto*100)):0;
+  const dg=a.diagnosticos||[];
+  return`<div class="ta-lin">Clientes piloto: <b>${nomes.length?esc(nomes.join(", ")):"nenhum"}</b></div>
+    <div class="ta-lin">Custo do mês: <b>US$ ${gasto.toFixed(2).replace(".",",")}</b> de US$ ${teto.toFixed(2).replace(".",",")} (${pct}%) · modelo ${esc(a.modelo||"")}</div>
+    ${dg.length?`<div class="ta-lin">Último diagnóstico de cada piloto:</div><ul class="ta-ev">${dg.map(x=>`<li><b>${esc(x.cliente||"")}</b> <small>(${taDH(x.em)})</small>: ${esc(x.diagnostico||"")}</li>`).join("")}</ul>`:""}`}
+function taPilotos(el){
+  const a=(TA.d.agentes||[]).find(x=>x.chave==="analista");if(!a)return;
+  const sel=new Set(a.clientes_piloto||[]),ops=TA.d.clientes_meta||[];
+  const w=modal(`<h2>Pilotos e teto do Analista</h2>
+    <p class="sub" style="margin:-8px 0 14px">Ele analisa só os clientes marcados (até 5), toda segunda às 7h. Cada análise custa cerca de US$ 0,10.</p>
+    <label class="field"><span>Teto de custo por mês (US$)</span><input class="in" id="taTeto" type="number" min="0" step="1" value="${esc(a.teto_mes_usd??5)}"><small class="hint">Quando chega no teto, ele para até o mês virar.</small></label>
+    <div class="field"><span>Clientes piloto</span><input class="in" id="taBus" placeholder="Buscar cliente">
+      <div id="taLista" style="max-height:280px;overflow:auto;display:grid;gap:4px;margin-top:8px">${ops.map(k=>`<label style="display:flex;gap:8px;align-items:center;font-size:14px" data-nm="${esc(String(k.nome).toLowerCase())}"><input type="checkbox" value="${esc(k.id)}" ${sel.has(k.id)?"checked":""}> ${esc(k.nome)}</label>`).join("")}</div></div>
+    <div class="foot"><button class="btn ghost" id="taX">Cancelar</button><button class="btn primary" id="taOk">Salvar</button></div>`);
+  $("#taBus",w).oninput=e=>{const f=e.target.value.toLowerCase();w.querySelectorAll("[data-nm]").forEach(l=>l.style.display=l.dataset.nm.includes(f)?"":"none")};
+  $("#taX",w).onclick=()=>w.remove();
+  $("#taOk",w).onclick=async()=>{const ids=[...w.querySelectorAll("#taLista input:checked")].map(i=>i.value),teto=Number($("#taTeto",w).value);
+    if(ids.length>5){toast("Escolha no máximo 5 clientes piloto.");return}
+    if(!(teto>=0)){toast("Confira o teto.");return}
+    if(await taSalvarAgente("analista",{clientes_piloto:ids,teto_mes_usd:teto},el,"Pilotos e teto salvos."))w.remove()}}
