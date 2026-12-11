@@ -236,6 +236,14 @@
       pinta.push({ line, x, base, total, asc, desc, maxSize });
       y += lh;
     }
+    // inclinação (graus, positivo = sobe para a direita): gira o texto (com fundo e brilho) em volta do centro dele
+    const incl = +cx0.inclinacao || 0;
+    ctx.save();
+    if (incl && pinta.length) {
+      const L0 = pinta[0], L1 = pinta[pinta.length - 1];
+      const px = cx.left + cx.largura / 2, py = ((L0.base - L0.asc) + (L1.base + L1.desc)) / 2;
+      ctx.translate(px, py); ctx.rotate(-incl * Math.PI / 180); ctx.translate(-px, -py);
+    }
     // efeito "fundo" do Canva: faixa sólida atrás de cada linha
     const fd = cx0.fundo;
     if (fd && fd.cor) {
@@ -276,6 +284,7 @@
         x += p.w;
       }
     }
+    ctx.restore();
     try { ctx.letterSpacing = "0px"; } catch (e) {}
     return y - cx.top;
   }

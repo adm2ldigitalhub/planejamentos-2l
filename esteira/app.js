@@ -1438,7 +1438,7 @@ async function viewAjustar(id) {
   const cv = $("#cv");
   const camada = await storageImg(tpl.camada_path);
   if (tpl.render?.ref_path) try { ref = await storageImg(tpl.render.ref_path); } catch (e) {}
-  const NUM = [["top", "Topo"], ["left", "Esquerda"], ["largura", "Largura"], ["tamanho", "Tamanho"], ["espacamento", "Espaçamento"], ["entrelinha", "Entrelinha"]];
+  const NUM = [["top", "Topo"], ["left", "Esquerda"], ["largura", "Largura"], ["tamanho", "Tamanho"], ["espacamento", "Espaçamento"], ["entrelinha", "Entrelinha"], ["inclinacao", "Inclinação (graus)"]];
   const caixaAt = () => tpl.caixas[sel];
   async function draw() {
     await R.ensureFonts(tpl);
@@ -1453,7 +1453,12 @@ async function viewAjustar(id) {
     const linha = c.tamanho * (c.entrelinha || 1.2), n = c.linhas_max || 1;
     const altBox = R.ehComunicado(c) && c.preencher !== false ? R.areaComunicado(ctx, c) : linha * n;
     const topo = R.ehComunicado(c) ? c.top : c.ancora === "base" ? c.top - (n - 1) * linha : c.ancora === "meio" ? c.top - (n - 1) * linha / 2 : c.top;
-    ctx.strokeRect(c.left, topo, c.largura, altBox); ctx.setLineDash([]);
+    ctx.save();
+    if (+c.inclinacao) {   // o tracejado gira junto com o texto
+      const px = c.left + c.largura / 2, py = topo + altBox / 2;
+      ctx.translate(px, py); ctx.rotate(-c.inclinacao * Math.PI / 180); ctx.translate(-px, -py);
+    }
+    ctx.strokeRect(c.left, topo, c.largura, altBox); ctx.restore(); ctx.setLineDash([]);
   }
   function lista() {
     $("#cxs").innerHTML = tpl.caixas.length ? tpl.caixas.map((c, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(c.campo || "Texto " + (i + 1))}</option>`).join("") : `<option>Nenhum texto. Clique em + Texto.</option>`;
