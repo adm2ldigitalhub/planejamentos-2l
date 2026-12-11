@@ -101,6 +101,169 @@ async function contas() {
   return { tokens: resumoTokens, contas_meta_no_core: (nossas || []).length, vistas, ativas_nao_vistas: naoVistas, novas_nao_cadastradas: novas };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Ação "sincronizar": números de cada conta ligada a cliente (mesma regra do 2L Hub).
+//   resultado = leads + conversas iniciadas (como a coluna do Gerenciador).
+//   Grava: trafego_dia (por dia, desde o 1º dia do mês anterior), trafego_hora (ontem e hoje),
+//   saldo/fatura/situação em trafego_contas, depósitos e cobranças em trafego_verba.
+//   { desde: "aaaa-mm-dd" } busca um período maior (histórico); { dias_verba: n } lê n dias de atividades.
+// ---------------------------------------------------------------------------------------------
+const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const somarDias = (dia: string, n: number) => {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const r2 = (n: number) => Math.round(n * 100) / 100;
+type Acao = { action_type: string; value: string };
+const soma = (a: Acao[] | undefined, tipo: string) => Number((a ?? []).find((x) => x.action_type === tipo)?.value ?? 0);
+const resultados = (a: Acao[] | undefined) => soma(a, "lead") + soma(a, "onsite_conversion.messaging_conversation_started_7d");
+const EH_FALHA = /(charge|billing|payment|funding).*(fail|declin)|(fail|declin).*(charge|billing|payment|funding)/i;
+const SITUACAO_FALHA = /pagamento necess|per[ií]odo de car[eê]ncia|unsettled|grace/i;
+const TEMPO_MAXIMO_MS = 100_000;
+
+async function emParalelo<T>(itens: T[], n: number, tarefa: (item: T) => Promise<void>) {
+  let i = 0;
+  const trabalhador = async () => { while (i < itens.length) await tarefa(itens[i++]); };
+  await Promise.all(Array.from({ length: Math.min(n, itens.length) }, trabalhador));
+}
+
+// Qual token enxerga cada conta (o primeiro que enxergar).
+async function mapaTokens() {
+  const mapa = new Map<string, string>();
+  for (const t of tokens()) {
+    try {
+      for (const c of await ler(t.token, "me/adaccounts", { fields: "account_id", limit: "500" })) if (!mapa.has(c.account_id)) mapa.set(c.account_id, t.token);
+    } catch { /* token com problema: as contas dele aparecem como "sem acesso" */ }
+  }
+  return mapa;
+}
+
+type Conta = { id: string; conta_id: string; client_id: string; nome: string };
+
+async function gravarAtividades(token: string, c: Conta, dias: number) {
+  const eventos = await ler(token, `act_${c.conta_id}/activities`, {
+    fields: "event_type,event_time,translated_event_type,extra_data",
+    since: String(Math.floor(Date.now() / 1000) - dias * 86400), limit: "100",
+  }, 5);
+  const linhas: Record<string, unknown>[] = [];
+  for (const ev of eventos) {
+    const tipoEv = String(ev.event_type ?? "");
+    let dados: Record<string, any> = {};
+    try { dados = typeof ev.extra_data === "string" ? JSON.parse(ev.extra_data) : (ev.extra_data ?? {}); } catch { /* sem detalhes */ }
+    const base = { conta: c.id, client_id: c.client_id, em: new Date(ev.event_time).toISOString(), origem: "robo" };
+    if (tipoEv === "funding_event_successful") {
+      const valor = Number(dados.amount ?? dados.provider_amount ?? 0) / 100;   // o Meta manda em centavos
+      if (valor > 0) linhas.push({ ...base, tipo: "deposito", valor, externo_id: `${c.conta_id}:${ev.event_time}:${Math.round(valor * 100)}`, detalhe: { forma: dados.network_id || null } });
+      continue;
+    }
+    let tipo: string | null = null, texto: string | null = null;
+    if (tipoEv === "ad_account_update_status") {
+      const de = String(dados.old_value ?? ""), para = String(dados.new_value ?? "");
+      if (SITUACAO_FALHA.test(para)) { tipo = "falha"; texto = para; }
+      else if (SITUACAO_FALHA.test(de) && /ativa|active/i.test(para)) { tipo = "regularizado"; texto = `${de} → ${para}`; }
+    } else if (EH_FALHA.test(tipoEv)) { tipo = "falha"; texto = String(ev.translated_event_type ?? tipoEv); }
+    else if (tipoEv === "ad_account_billing_charge") tipo = "cobranca";
+    else if (tipoEv === "ad_account_billing_refund") tipo = "reembolso";
+    if (!tipo) continue;
+    const centavos = tipoEv === "ad_account_update_status" ? NaN : Number(dados.new_value ?? dados.amount ?? dados.provider_amount ?? NaN);
+    linhas.push({ ...base, tipo, valor: Number.isFinite(centavos) ? centavos / 100 : null,
+      externo_id: `${c.conta_id}:${tipoEv}:${dados.transaction_id ?? ev.event_time}`, detalhe: texto ? { texto: texto.slice(0, 300) } : null });
+  }
+  if (!linhas.length) return 0;
+  const { data, error } = await sb.from("trafego_verba").upsert(linhas, { onConflict: "externo_id", ignoreDuplicates: true }).select("tipo");
+  if (error) throw new Error(`verba: ${error.message}`);
+  return (data || []).filter((x: any) => x.tipo === "deposito").length;
+}
+
+async function lerConta(token: string, c: Conta, desde: string, hoje: string, agora: string, diasVerba: number) {
+  // 1) números por dia
+  const dias = await ler(token, `act_${c.conta_id}/insights`, {
+    level: "account", fields: "spend,impressions,clicks,actions", time_increment: "1",
+    time_range: JSON.stringify({ since: desde, until: hoje }), limit: "500",
+  });
+  const linhas = dias.filter((d) => d.date_start).map((d) => ({
+    conta: c.id, dia: d.date_start, campanha_id: "", gasto: r2(Number(d.spend ?? 0)),
+    impressoes: Number(d.impressions ?? 0), cliques: Number(d.clicks ?? 0), resultados: resultados(d.actions),
+    tipo_resultado: "leads+conversas",
+    acoes: Object.fromEntries((d.actions ?? []).map((a: Acao) => [a.action_type, Number(a.value)])),
+    atualizado_em: agora,
+  }));
+  const { error: e1 } = await sb.from("trafego_dia").delete().eq("conta", c.id).eq("campanha_id", "").gte("dia", desde);
+  if (e1) throw new Error(`apagar dias: ${e1.message}`);
+  if (linhas.length) {
+    const { error } = await sb.from("trafego_dia").insert(linhas);
+    if (error) throw new Error(`gravar dias: ${error.message}`);
+  }
+  // 2) ontem e hoje hora a hora (Ao vivo). Falha aqui não derruba a conta.
+  try {
+    const ontem = somarDias(hoje, -1);
+    const horas = await ler(token, `act_${c.conta_id}/insights`, {
+      level: "account", fields: "spend,actions", time_increment: "1",
+      breakdowns: "hourly_stats_aggregated_by_advertiser_time_zone",
+      time_range: JSON.stringify({ since: ontem, until: hoje }), limit: "100",
+    });
+    const mapa = new Map<string, { conta: string; dia: string; hora: number; gasto: number; resultados: number }>();
+    for (const h of horas) {
+      const hora = Number(String(h.hourly_stats_aggregated_by_advertiser_time_zone ?? "").slice(0, 2));
+      if (!h.date_start || !Number.isInteger(hora) || hora < 0 || hora > 23) continue;
+      const k = `${h.date_start}:${hora}`;
+      const x = mapa.get(k) ?? { conta: c.id, dia: h.date_start, hora, gasto: 0, resultados: 0 };
+      x.gasto = r2(x.gasto + Number(h.spend ?? 0)); x.resultados += resultados(h.actions);
+      mapa.set(k, x);
+    }
+    await sb.from("trafego_hora").delete().eq("conta", c.id).gte("dia", ontem);
+    const hs = [...mapa.values()].filter((h) => h.gasto > 0 || h.resultados > 0);
+    if (hs.length) await sb.from("trafego_hora").insert(hs);
+    await sb.from("trafego_hora").delete().eq("conta", c.id).lt("dia", somarDias(hoje, -2));
+  } catch { /* tenta na próxima */ }
+  // 3) depósitos, cobranças e falhas de pagamento
+  let depositos = 0;
+  try { depositos = await gravarAtividades(token, c, diasVerba); } catch { /* sem permissão no registro de atividades */ }
+  // 4) como a conta paga e quanto resta
+  const upd: Record<string, unknown> = { numeros_em: agora };
+  try {
+    const [x] = await ler(token, `act_${c.conta_id}`, { fields: "balance,is_prepay_account,spend_cap,amount_spent,account_status" });
+    const prePaga = x?.is_prepay_account === true;
+    let modo = "pre_pago";
+    if (!prePaga) {
+      const { count } = await sb.from("trafego_verba").select("id", { count: "exact", head: true })
+        .eq("conta", c.id).eq("tipo", "deposito").gte("em", new Date(Date.now() - 90 * 86400000).toISOString());
+      modo = count ? "hibrida" : "cartao";
+    }
+    Object.assign(upd, {
+      pagamento_modo: modo,
+      saldo_prepago: prePaga && Number(x?.spend_cap) > 0 ? r2((Number(x.spend_cap) - Number(x.amount_spent ?? 0)) / 100) : null,
+      fatura_aberta: prePaga ? null : r2(Math.max(0, Number(x?.balance ?? 0)) / 100),
+      situacao: SITUACAO[x?.account_status] || `Situação ${x?.account_status}`,
+    });
+  } catch { /* tenta na próxima */ }
+  await sb.from("trafego_contas").update(upd).eq("id", c.id);
+  return depositos;
+}
+
+async function sincronizar(b: Record<string, any>) {
+  const hoje = hojeSP(), agora = new Date().toISOString();
+  const m = new Date(`${hoje.slice(0, 7)}-01T12:00:00Z`); m.setUTCMonth(m.getUTCMonth() - 1);
+  const desde = typeof b.desde === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.desde) && b.desde < hoje ? b.desde : m.toISOString().slice(0, 10);
+  const diasVerba = Math.min(60, Math.max(1, Number(b.dias_verba) || 3));
+  const tok = await mapaTokens();
+  const { data: lista, error } = await sb.from("trafego_contas").select("id,conta_id,client_id,nome")
+    .eq("plataforma", "meta").eq("ativa", true).not("client_id", "is", null)
+    .not("finalidade", "in", "(so_social,ignorada)").order("numeros_em", { ascending: true, nullsFirst: true });
+  if (error) throw error;
+  const inicio = Date.now();
+  const r = { desde, contas: (lista || []).length, ok: 0, depositos_novos: 0, pendentes: 0, sem_acesso: [] as string[], erros: [] as string[] };
+  await emParalelo((lista || []) as Conta[], 6, async (c) => {
+    const token = tok.get(c.conta_id);
+    if (!token) { r.sem_acesso.push(c.nome); return; }
+    if (Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
+    try { r.depositos_novos += await lerConta(token, c, desde, hoje, agora, diasVerba); r.ok++; }
+    catch (e) { r.erros.push(`${c.nome}: ${(e as Error).message}`.slice(0, 300)); }
+  });
+  return r;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
@@ -115,9 +278,11 @@ Deno.serve(async (req) => {
     let r: unknown;
     switch (b.acao) {
       case "contas": r = await contas(); break;
+      case "sincronizar": r = await sincronizar(b); break;
       default: await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400);
     }
-    await fim("ok", r);
+    const x = r as Record<string, any>;
+    await fim(x.erros?.length || x.pendentes || x.sem_acesso?.length ? "parcial" : "ok", r);
     return json(r);
   } catch (e) {
     const msg = (e as Error)?.message || String(e);

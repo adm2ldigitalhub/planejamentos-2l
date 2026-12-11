@@ -672,3 +672,8 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 -- Robôs de tráfego: chave interna no cofre (vault 'trafego_cron') e disparo pelo banco.
 -- trafego_cron_ok(p): só a service_role usa (a função confere a chave). trafego_disparar(robo, acao): só o banco/agendador.
 -- (criadas pela migração trafego_disparo_robos; ver o texto completo lá)
+-- (migração trafego_sincronizar_ajustes) trafego_contas.numeros_em; trafego_verba aceita 'regularizado';
+-- trafego_disparar(robo, acao, extra jsonb) — extra vai junto no corpo (ex.: {"desde":"2026-09-01"}).
+-- Agendamentos (pg_cron, horário UTC):
+--   trafego-meta-hora   '27 0-2,10-23 * * *'  → de hora em hora, 7h27 às 23h27 de Brasília
+--   trafego-meta-contas '15 9 * * *'          → 6h15 de Brasília, confere contas novas/sem acesso
