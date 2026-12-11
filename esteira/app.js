@@ -1606,6 +1606,12 @@ async function viewAjustar(id) {
             delete cx.modelo;
           }
           if (/^#[0-9a-f]{6}$/i.test(t.fundo_cor || "")) cx.fundo = { cor: t.fundo_cor, folga: 0.3, raio: 0.2 };
+          // brilho (glow) e inclinação que a IA viu no print
+          if (+t.brilho > 0.02) {
+            cx.brilho = { forca: Math.round(Math.min(1.5, Math.max(0.05, +t.brilho)) * 100) / 100 };
+            if (/^#[0-9a-f]{6}$/i.test(t.brilho_cor || "") && t.brilho_cor.toLowerCase() !== String(cx.cor).toLowerCase()) cx.brilho.cor = t.brilho_cor;
+          }
+          if (Math.abs(+t.inclinacao) >= 1 && Math.abs(+t.inclinacao) <= 45) cx.inclinacao = Math.round(+t.inclinacao * 2) / 2;
           if (t.linhas > 1 && !R.ehComunicado(cx)) cx.linhas_max = Math.min(3, t.linhas);
           return cx;
         });

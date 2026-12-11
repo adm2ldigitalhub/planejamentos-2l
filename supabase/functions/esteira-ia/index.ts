@@ -153,13 +153,16 @@ ${campos}
   Texto que não muda de post para post (ex.: "CONSULTE CONDIÇÕES", telefone, @ da loja) -> campo "Texto fixo" e o modelo é o próprio texto como aparece.${body.tipo === "comunicado" ? "\n  O texto principal do card é o campo \"Texto do comunicado\", modelo \"{comunicado}\"." : ""}
 - Medidas em pixels deste print: "esquerda" e "largura" da área do texto (para texto centralizado, use a largura útil que o bloco ocupa na arte, com folga dos dois lados); "topo_maiusculas" = altura (y) do topo das letras maiúsculas da primeira linha; "altura_maiusculas" = altura de uma letra maiúscula.
 - "cor" do texto e "fundo_cor" (cor da faixa sólida atrás do texto, se houver; senão ""), em hexadecimal #rrggbb.
-- "alinhamento": start, center ou end. "maiusculas": se está todo em maiúsculas. "peso": 400 normal, 700 negrito, 900 extra-negrito. "linhas": quantas linhas o bloco ocupa.`;
+- "alinhamento": start, center ou end. "maiusculas": se está todo em maiúsculas. "peso": 400 normal, 700 negrito, 900 extra-negrito. "linhas": quantas linhas o bloco ocupa.
+- "brilho": se as letras têm brilho/neon (glow, um halo luminoso desfocado em volta das letras), a força dele em relação ao tamanho da letra: 0.15 leve, 0.3 médio, 0.6 forte; 0 quando não tem brilho. Sombra escura deslocada NÃO é brilho. "brilho_cor": a cor do halo em #rrggbb quando ela é diferente da cor das letras; "" quando o halo é da mesma cor das letras (ou não tem brilho).
+- "inclinacao": se o texto está girado em relação à arte, quantos graus (positivo = sobe para a direita, negativo = desce para a direita); 0 quando está reto. Só conta a inclinação do próprio texto, não letras em itálico.`;
       const schema = { type: "object", additionalProperties: false, properties: { textos: { type: "array", items: { type: "object", additionalProperties: false, properties: {
         texto_visto: S(), campo: S(), modelo: S(), esquerda: { type: "number" }, largura: { type: "number" }, topo_maiusculas: { type: "number" }, altura_maiusculas: { type: "number" },
         cor: S(), fundo_cor: S(), alinhamento: { type: "string", enum: ["start", "center", "end"] }, maiusculas: { type: "boolean" }, italico: { type: "boolean" },
         peso: { type: "integer" }, linhas: { type: "integer" },
+        brilho: { type: "number" }, brilho_cor: S(), inclinacao: { type: "number" },
         partes: { type: "array", items: { type: "object", additionalProperties: false, properties: { texto_visto: S(), modelo: S(), cor: S(), peso: { type: "integer" } }, required: ["texto_visto", "modelo", "cor", "peso"] } } },
-        required: ["texto_visto", "campo", "modelo", "esquerda", "largura", "topo_maiusculas", "altura_maiusculas", "cor", "fundo_cor", "alinhamento", "maiusculas", "italico", "peso", "linhas", "partes"] } } }, required: ["textos"] };
+        required: ["texto_visto", "campo", "modelo", "esquerda", "largura", "topo_maiusculas", "altura_maiusculas", "cor", "fundo_cor", "alinhamento", "maiusculas", "italico", "peso", "linhas", "brilho", "brilho_cor", "inclinacao", "partes"] } } }, required: ["textos"] };
       const out = await perguntar(system, [
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: String(body.imagem) } },
         { type: "text", text: "Liste os textos desta arte." },
