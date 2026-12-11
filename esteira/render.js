@@ -191,6 +191,11 @@
       // nem no menor tamanho coube: avisa quem chamou (o post fica marcado com erro)
       if (avisos && alturaTexto(cx, lay) > area + 1) avisos.push("Texto não coube no quadro (diminua o texto)");
       dy = Math.max(0, (area - alturaTexto(cx, lay)) / 2);
+    } else if ((cx0.linhas_max || 0) >= 2) {
+      // "quebrar em até N linhas": nome grande vai para a 2ª linha; se nem assim couber, diminui
+      for (let f = 0.97; f >= 0.5 && lay.lines.length > cx0.linhas_max; f -= 0.03) {
+        cx = escalar(cx0, f); lay = layoutBox(ctx, cx, valor);
+      }
     } else if (umaLinha(cx0, valor) && lay.lines.length > 1) {
       for (let f = 0.97; f >= 0.6; f -= 0.03) {
         cx = escalar(cx0, f); lay = layoutBox(ctx, cx, valor);
@@ -203,7 +208,13 @@
       }
     }
     const { lines, esp } = lay;
+    // quando quebra, a caixa pode crescer para cima ("base") ou para os dois lados ("meio")
+    if (!ehComunicado(cx0) && cx0.ancora && cx0.ancora !== "topo") {
+      const um = cx0.tamanho * (cx0.entrelinha || 1.2), tot = lines.length * cx.tamanho * (cx.entrelinha || 1.2);
+      dy += cx0.ancora === "base" ? um - tot : (um - tot) / 2;
+    }
     let y = cx.top + dy;
+    const pinta = [];
     const comun = ehComunicado(cx0) && cx0.preencher !== false;
     for (const line of lines) {
       if (comun && !line.length) { y += cx.tamanho * (cx.entrelinha || 1.2) * GAP; continue; }
@@ -222,14 +233,31 @@
       const al = cx.alinhamento;
       if (al === "center") x = cx.left + (cx.largura - total) / 2;
       else if (al === "end" || al === "right") x = cx.left + cx.largura - total;
-      for (const p of line) {
+      pinta.push({ line, x, base, total, asc, desc, maxSize });
+      y += lh;
+    }
+    // efeito "fundo" do Canva: faixa sólida atrás de cada linha
+    const fd = cx0.fundo;
+    if (fd && fd.cor) {
+      ctx.save(); ctx.fillStyle = fd.cor; ctx.globalAlpha = fd.opacidade == null ? 1 : fd.opacidade;
+      for (const L of pinta) {
+        if (!L.line.length) continue;
+        const folga = fd.folga == null ? 0.3 : fd.folga, px = folga * L.maxSize, py = folga * L.maxSize * 0.45;
+        const h = L.asc + L.desc + 2 * py;
+        roundRect(ctx, L.x - px, L.base - L.asc - py, L.total + 2 * px, h, (fd.raio == null ? 0.2 : fd.raio) * h / 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    for (const L of pinta) {
+      let x = L.x;
+      for (const p of L.line) {
         measure(ctx, p.t, p.run, p.run.tamanho, esp);
         ctx.fillStyle = p.run.cor || "#000";
         ctx.textBaseline = "alphabetic";
-        ctx.fillText(p.t, x, base);
+        ctx.fillText(p.t, x, L.base);
         x += p.w;
       }
-      y += lh;
     }
     try { ctx.letterSpacing = "0px"; } catch (e) {}
     return y - cx.top;
@@ -321,7 +349,8 @@
     for (const cx of tpl.caixas || []) {
       const v = textos[cx.id];
       if (v == null || (Array.isArray(v) ? v.every(x => !x) : v === "")) continue;
-      drawBox(ctx, cx, v, cv.avisos);
+      const f = +((opts.escalas || {})[cx.id]) || 1;   // "A-  A+" na revisão do post
+      drawBox(ctx, f !== 1 ? { ...escalar(cx, f), linhas_max: cx.linhas_max, ancora: cx.ancora } : cx, v, cv.avisos);
     }
     return cv;
   }
@@ -348,5 +377,5 @@
   }
 
   global.EsteiraRender = { loadFonts, ensureFonts, renderArte, renderFotoSolta, textosPadrao, preencher, ehComunicado, areaComunicado,
-    fotoPadrao, areaFoto, loadImage, valorNum, encaixa };
+    fotoPadrao, areaFoto, loadImage, valorNum, encaixa, escalar };
 })(window);

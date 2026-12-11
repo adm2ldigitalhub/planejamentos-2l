@@ -249,7 +249,7 @@ async function capaDoPost(P, tpl, imgs) {
   // post que ninguém abriu ainda: enquadra o veículo antes de montar
   let pos = P.foto_pos;
   if (!pos && img && (P.tipo === "anuncio" || P.tipo === "vendido")) pos = await enquadrarCarro(tpl, img).catch(() => null);
-  return R.renderArte({ tpl, camada, fundo, foto: img && P.tipo !== "comunicado" ? { img, pos: pos || R.fotoPadrao(tpl, img) } : null, textos: textosDoPost(tpl, P) });
+  return R.renderArte({ tpl, camada, fundo, foto: img && P.tipo !== "comunicado" ? { img, pos: pos || R.fotoPadrao(tpl, img) } : null, textos: textosDoPost(tpl, P), escalas: (P.textos || {})._esc });
 }
 async function arquivosDoPost(P) {
   await fontsReady();
@@ -712,19 +712,21 @@ async function viewPost(id) {
     const ft = fundoDe(tpl); const fundo = ft ? await storageImg(ft.camada_path) : null;
     const img = fotoImgs[P.capa || 0];
     if (img && !P.foto_pos) P.foto_pos = R.fotoPadrao(tpl, img);
-    R.renderArte({ tpl, camada, fundo, foto: img && !comunicado ? { img, pos: P.foto_pos } : null, textos: textosFinais(), canvas: E.canvas });
+    R.renderArte({ tpl, camada, fundo, foto: img && !comunicado ? { img, pos: P.foto_pos } : null, textos: textosFinais(), escalas: (P.textos || {})._esc, canvas: E.canvas });
     if (comunicado) { const antes = P.erro || null; conferirAvisos(P, E.canvas.avisos); if ((P.erro || null) !== antes) mostrarErro(); }
     if ($("#zoom") && P.foto_pos) $("#zoom").value = P.foto_pos.s / R.fotoPadrao(tpl, img || { width: 1, height: 1 }).s;
   }
   function desenharBoxes() {
     if (!tpl) { $("#boxes").innerHTML = ""; return; }
     const auto = R.textosPadrao(tpl, dadosAtuais()), fin = textosFinais();
+    const escs = (P.textos && P.textos._esc) || {};
+    const tam = cx => `<span class="tam" title="Tamanho deste texto só neste post"><button data-tam="${cx.id}" data-d="-0.05">A−</button><b>${Math.round((escs[cx.id] || 1) * 100)}%</b><button data-tam="${cx.id}" data-d="0.05">A+</button></span>`;
     $("#boxes").innerHTML = tpl.caixas.map(cx => {
       const editado = P.textos && P.textos[cx.id] != null;
-      if (cx.trechos) return cx.trechos.map((r, i) => `<div class="box-txt ${editado ? "edit" : ""}"><div><label class="f">${esc(cx.campo)} · ${esc(r.nome)}</label>
+      if (cx.trechos) return cx.trechos.map((r, i) => `<div class="box-txt ${editado ? "edit" : ""}"><div><label class="f">${esc(cx.campo)} · ${esc(r.nome)}${i === 0 ? tam(cx) : ""}</label>
         <input data-box="${cx.id}" data-run="${i}" value="${esc((fin[cx.id] || [])[i] || "")}"></div>${i === 0 ? `<button class="auto" data-reset="${cx.id}" title="Voltar ao automático">↺</button>` : "<span></span>"}</div>`).join("");
       const multi = /\{comunicado\}/.test(cx.modelo || "");
-      return `<div class="box-txt ${editado ? "edit" : ""}"><div><label class="f">${esc(cx.campo)}</label>${multi && !comunicado ? `<textarea data-box="${cx.id}" rows="3">${esc(fin[cx.id])}</textarea>` : multi ? `<div class="small muted">(vem do texto do comunicado acima)</div>` : `<input data-box="${cx.id}" value="${esc(fin[cx.id])}">`}</div>
+      return `<div class="box-txt ${editado ? "edit" : ""}"><div><label class="f">${esc(cx.campo)}${tam(cx)}</label>${multi && !comunicado ? `<textarea data-box="${cx.id}" rows="3">${esc(fin[cx.id])}</textarea>` : multi ? `<div class="small muted">(vem do texto do comunicado acima)</div>` : `<input data-box="${cx.id}" value="${esc(fin[cx.id])}">`}</div>
         <button class="auto" data-reset="${cx.id}" title="Voltar ao automático: ${esc(auto[cx.id])}">↺</button></div>`;
     }).join("");
     $$("#boxes [data-box]").forEach(el => el.oninput = () => {
@@ -735,6 +737,12 @@ async function viewPost(id) {
       el.closest(".box-txt").classList.add("edit"); mudou();
     });
     $$("#boxes [data-reset]").forEach(b => b.onclick = () => { if (P.textos) delete P.textos[b.dataset.reset]; desenharBoxes(); mudou(); });
+    $$("#boxes [data-tam]").forEach(b => b.onclick = e => {
+      e.preventDefault(); P.textos = P.textos || {}; const m = { ...(P.textos._esc || {}) }, id = b.dataset.tam;
+      const f = Math.round(Math.min(1.5, Math.max(0.4, (m[id] || 1) + +b.dataset.d)) * 100) / 100;
+      if (f === 1) delete m[id]; else m[id] = f;
+      P.textos._esc = m; desenharBoxes(); desenhar(); mudou();
+    });
     if (E.travado) lockUI();
   }
   function desenharStrip() {
@@ -1419,7 +1427,7 @@ async function viewAjustar(id) {
       <span class="muted">Transparência do print</span><input type="range" id="op" min="0" max="1" step="0.05" value="0.5" class="grow"></div></div>
       <div>
         <div class="card" style="margin-bottom:12px"><div class="row" style="margin-bottom:8px"><label class="f grow" style="margin:0">Texto da arte</label>
-          ${S.admin ? `<button class="btn small ghost" id="add">+ Texto</button><button class="btn small ghost" id="del">Tirar</button>` : ""}</div>
+          ${S.admin ? `<button class="btn small ghost" id="ia" title="A IA olha o print da arte pronta e cria os textos com posição, tamanho, cor e fundo">✨ Ler o print</button><button class="btn small ghost" id="add">+ Texto</button><button class="btn small ghost" id="del">Tirar</button>` : ""}</div>
           <select id="cxs"></select>
           <div id="props" style="margin-top:10px"></div>
           <p class="small muted">Setas do teclado também movem o texto (Shift = 10px).</p></div>
@@ -1440,8 +1448,10 @@ async function viewAjustar(id) {
     if (ref) { ctx.globalAlpha = opac; ctx.drawImage(ref, 0, 0, cv.width, cv.height); ctx.globalAlpha = 1; }
     const c = caixaAt(); if (!c) return;
     ctx.strokeStyle = "#ff00aa"; ctx.lineWidth = 3; ctx.setLineDash([10, 6]);
-    const altBox = R.ehComunicado(c) && c.preencher !== false ? R.areaComunicado(ctx, c) : c.tamanho * (c.entrelinha || 1.2);
-    ctx.strokeRect(c.left, c.top, c.largura, altBox); ctx.setLineDash([]);
+    const linha = c.tamanho * (c.entrelinha || 1.2), n = c.linhas_max || 1;
+    const altBox = R.ehComunicado(c) && c.preencher !== false ? R.areaComunicado(ctx, c) : linha * n;
+    const topo = R.ehComunicado(c) ? c.top : c.ancora === "base" ? c.top - (n - 1) * linha : c.ancora === "meio" ? c.top - (n - 1) * linha / 2 : c.top;
+    ctx.strokeRect(c.left, topo, c.largura, altBox); ctx.setLineDash([]);
   }
   function lista() {
     $("#cxs").innerHTML = tpl.caixas.length ? tpl.caixas.map((c, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(c.campo || "Texto " + (i + 1))}</option>`).join("") : `<option>Nenhum texto. Clique em + Texto.</option>`;
@@ -1463,7 +1473,26 @@ async function viewAjustar(id) {
       </div>
       <div class="grid3">${NUM.map(([k, l]) => `<div><label class="f">${l}</label><input type="number" step="${k === "entrelinha" || k === "espacamento" ? 0.01 : 1}" data-p="${k}" value="${Math.round((c[k] ?? 0) * 100) / 100}"></div>`).join("")}
         ${R.ehComunicado(c) ? `<div><label class="f" title="O texto do comunicado cresce ou diminui para preencher esta altura e fica centralizado nela (o tracejado rosa mostra a área)">Altura da área</label><input type="number" step="1" data-p="altura_max" value="${Math.round(c.altura_max || R.areaComunicado(cv.getContext("2d"), c))}"></div>` : ""}</div>
-      <div style="margin-top:8px"><label class="f">Texto de teste (só para ver aqui)</label><input id="txt"></div>`;
+      ${R.ehComunicado(c) ? "" : `<div class="grid3" style="margin-top:8px">
+        <div><label class="f" title="O que fazer quando o texto (ex.: nome do carro) for maior que a largura">Se não couber</label><select data-r="linhas_max">${[[1, "Diminuir a letra (1 linha)"], [2, "Quebrar em 2 linhas"], [3, "Quebrar em até 3 linhas"]].map(([k, l]) => `<option value="${k}" ${(c.linhas_max || 1) === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div><label class="f" title="Para onde a caixa cresce quando o texto vai para 2 linhas (o tracejado rosa mostra o espaço)">Ao quebrar, cresce</label><select data-r="ancora">${[["topo", "Para baixo"], ["base", "Para cima"], ["meio", "Para os dois lados"]].map(([k, l]) => `<option value="${k}" ${(c.ancora || "topo") === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div></div></div>`}
+      <div class="grid3" style="margin-top:8px">
+        <div><label class="f" title="Efeito 'Fundo' do Canva: faixa sólida atrás do texto">Fundo do texto</label><select data-r="fundo"><option value="0">Sem fundo</option><option value="1" ${c.fundo ? "selected" : ""}>Com fundo sólido</option></select></div>
+        ${c.fundo ? `<div><label class="f">Cor do fundo</label><input type="color" data-r="fundo_cor" value="${esc(/^#[0-9a-f]{6}$/i.test(c.fundo.cor || "") ? c.fundo.cor : "#000000")}" style="height:38px;padding:2px"></div>
+        <div><label class="f" title="Quanto o fundo passa do texto (0 a 1)">Folga</label><input type="number" step="0.05" min="0" max="1.5" data-r="fundo_folga" value="${c.fundo.folga ?? 0.3}"></div>
+        <div><label class="f" title="0 = cantos retos, 1 = bem redondo">Arredondar</label><input type="number" step="0.1" min="0" max="1" data-r="fundo_raio" value="${c.fundo.raio ?? 0.2}"></div>
+        <div><label class="f" title="1 = sólido">Opacidade</label><input type="number" step="0.1" min="0" max="1" data-r="fundo_op" value="${c.fundo.opacidade ?? 1}"></div>` : ""}
+      </div>
+      <div style="margin-top:8px"><label class="f">Texto de teste (só para ver aqui, ex.: um nome bem grande)</label><input id="txt"></div>`;
+    $$("#props [data-r]").forEach(el => el.oninput = el.onchange = () => {
+      const k = el.dataset.r, v = el.value;
+      if (k === "linhas_max") { if (+v > 1) c.linhas_max = +v; else delete c.linhas_max; }
+      else if (k === "ancora") { if (v === "topo") delete c.ancora; else c.ancora = v; }
+      else if (k === "fundo") { if (v === "1") c.fundo = c.fundo || { cor: "#000000", folga: 0.3, raio: 0.2 }; else delete c.fundo; props(); }
+      else if (c.fundo) { const m = { fundo_cor: "cor", fundo_folga: "folga", fundo_raio: "raio", fundo_op: "opacidade" }[k]; c.fundo[m] = k === "fundo_cor" ? v : parseFloat(v) || 0; }
+      draw();
+    });
     $$("#props [data-p]").forEach(el => el.oninput = () => { c[el.dataset.p] = parseFloat(el.value) || 0; if (el.dataset.p === "tamanho" && c.trechos) c.trechos.forEach(r => r.tamanho = c.tamanho); draw(); });
     $$("#props [data-s]").forEach(el => el.oninput = el.onchange = () => {
       const k = el.dataset.s, v = el.value;
@@ -1503,6 +1532,31 @@ async function viewAjustar(id) {
         tpl.caixas.push(caixaPadrao(tpl.caixas.length, tpl.largura, base?.fonte || familiasFonte()[0], n, md, base ? { cor: base.cor, fonte: base.fonte, top: Math.min(tpl.altura - 80, base.top + 90) } : {}));
         sel = tpl.caixas.length - 1; op.fechar(); tudo();
       });
+    };
+    $("#ia").onclick = async () => {
+      if (!ref) return toast("Primeiro suba o print da arte pronta (botão embaixo da arte).", 5000);
+      if (tpl.caixas.length && !confirm("Trocar os textos atuais pelos que a IA ler no print? (Só vale depois de Salvar ajustes.)")) return;
+      const b = $("#ia"); b.disabled = true; b.textContent = "Lendo o print…";
+      try {
+        const k = Math.min(1, 1400 / Math.max(ref.width, ref.height)), w = Math.round(ref.width * k), h = Math.round(ref.height * k);
+        const c2 = document.createElement("canvas"); c2.width = w; c2.height = h; c2.getContext("2d").drawImage(ref, 0, 0, w, h);
+        const imagem = c2.toDataURL("image/jpeg", 0.9).split(",")[1];
+        const out = await fn("esteira-ia", { acao: "ler_arte", imagem, largura: w, altura: h, tipo: tpl.tipo, campos: CAMPOS_PRONTOS.map(([n, m]) => ({ nome: n, modelo: m })) });
+        const sx = tpl.largura / w, sy = tpl.altura / h, fonte = caixaAt()?.fonte || familiasFonte()[0] || "Poppins";
+        const novas = (out.textos || []).map((t, i) => {
+          const tam = Math.max(10, (t.altura_maiusculas || 30) * sy / 0.7);
+          const cx = caixaPadrao(i, tpl.largura, fonte, t.campo || "Texto", t.modelo || t.texto_visto || "TEXTO", {
+            left: Math.round(t.esquerda * sx), largura: Math.round(t.largura * sx), top: Math.round(t.topo_maiusculas * sy - tam * 0.25), tamanho: Math.round(tam),
+            cor: /^#[0-9a-f]{6}$/i.test(t.cor) ? t.cor : "#ffffff", alinhamento: ["start", "center", "end"].includes(t.alinhamento) ? t.alinhamento : "center",
+            maiusculas: !!t.maiusculas, peso: [300, 400, 500, 600, 700, 800, 900].includes(+t.peso) ? +t.peso : 700, italico: !!t.italico });
+          if (/^#[0-9a-f]{6}$/i.test(t.fundo_cor || "")) cx.fundo = { cor: t.fundo_cor, folga: 0.3, raio: 0.2 };
+          if (t.linhas > 1 && !R.ehComunicado(cx)) cx.linhas_max = Math.min(3, t.linhas);
+          return cx;
+        });
+        if (!novas.length) return toast("A IA não achou textos no print.", 5000);
+        tpl.caixas = novas; sel = 0; tudo();
+        toast(`A IA criou ${novas.length} texto(s). Confira com o print por cima, ajuste a fonte e clique em Salvar ajustes.`, 7000);
+      } catch (e) { erro(e); } finally { b.disabled = false; b.textContent = "✨ Ler o print"; }
     };
     $("#del").onclick = () => { if (!caixaAt() || !confirm(`Tirar o texto "${caixaAt().campo}" desta arte?`)) return; tpl.caixas.splice(sel, 1); sel = Math.max(0, sel - 1); tudo(); };
   }

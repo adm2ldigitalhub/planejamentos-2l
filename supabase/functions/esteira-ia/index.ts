@@ -43,7 +43,7 @@ const IMOVEL = {
   required: ["tipo_imovel", "negocio", "valor", "bairro", "cidade", "condominio", "area", "quartos", "suites", "banheiros", "vagas", "destaque", "destaques"],
 };
 
-async function perguntar(system: string, user: string, schema: Record<string, unknown>) {
+async function perguntar(system: string, user: string | unknown[], schema: Record<string, unknown>) {
   const r = await client.beta.messages.create({
     model: MODELO,
     max_tokens: 16000,
@@ -135,6 +135,33 @@ ${infoLoja(body.loja)}
 </dados_da_loja>`;
       const schema = { type: "object", additionalProperties: false, properties: { legenda: S("legenda pronta para postar") }, required: ["legenda"] };
       const out = await perguntar(system, `<comunicado>\n${body.texto || body.assunto || ""}\n</comunicado>`, schema);
+      return json(out);
+    }
+
+    // Templates > Ajustar textos > "Ler o print": a IA olha a arte pronta e devolve cada texto com posição e estilo
+    if (acao === "ler_arte") {
+      const W = +body.largura, H = +body.altura;
+      if (!body.imagem || !W || !H) return json({ error: "Falta o print." }, 400);
+      const campos = ((body.campos || []) as any[]).map((c) => `- ${c.nome}: ${c.modelo}`).join("\n");
+      const system = `Você ajuda a montar templates de posts de lojas de carro. Recebe o print de uma arte pronta (${W} x ${H} pixels) e devolve cada bloco de texto que aparece nela.
+Regras:
+- Um item por bloco de texto que tem estilo próprio (fonte, tamanho ou cor diferentes viram itens separados). Ignore o logo da loja e textos que fazem parte de uma imagem/foto.
+- "campo" e "modelo": diga o que o texto representa usando estes campos (o modelo usa as chaves entre chaves):
+${campos}
+  Ex.: "TOYOTA COROLLA" -> campo "Marca e modelo", modelo "{marca} {modelo}". "2020/2021 | 45.000 KM" -> "Ano e KM", "{ano} | {km} km". "R$ 89.900" -> "Valor", "R$ {valor}".
+  Texto que não muda de post para post (ex.: "CONSULTE CONDIÇÕES", telefone, @ da loja) -> campo "Texto fixo" e o modelo é o próprio texto como aparece.${body.tipo === "comunicado" ? "\n  O texto principal do card é o campo \"Texto do comunicado\", modelo \"{comunicado}\"." : ""}
+- Medidas em pixels deste print: "esquerda" e "largura" da área do texto (para texto centralizado, use a largura útil que o bloco ocupa na arte, com folga dos dois lados); "topo_maiusculas" = altura (y) do topo das letras maiúsculas da primeira linha; "altura_maiusculas" = altura de uma letra maiúscula.
+- "cor" do texto e "fundo_cor" (cor da faixa sólida atrás do texto, se houver; senão ""), em hexadecimal #rrggbb.
+- "alinhamento": start, center ou end. "maiusculas": se está todo em maiúsculas. "peso": 400 normal, 700 negrito, 900 extra-negrito. "linhas": quantas linhas o bloco ocupa.`;
+      const schema = { type: "object", additionalProperties: false, properties: { textos: { type: "array", items: { type: "object", additionalProperties: false, properties: {
+        texto_visto: S(), campo: S(), modelo: S(), esquerda: { type: "number" }, largura: { type: "number" }, topo_maiusculas: { type: "number" }, altura_maiusculas: { type: "number" },
+        cor: S(), fundo_cor: S(), alinhamento: { type: "string", enum: ["start", "center", "end"] }, maiusculas: { type: "boolean" }, italico: { type: "boolean" },
+        peso: { type: "integer" }, linhas: { type: "integer" } },
+        required: ["texto_visto", "campo", "modelo", "esquerda", "largura", "topo_maiusculas", "altura_maiusculas", "cor", "fundo_cor", "alinhamento", "maiusculas", "italico", "peso", "linhas"] } } }, required: ["textos"] };
+      const out = await perguntar(system, [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: String(body.imagem) } },
+        { type: "text", text: "Liste os textos desta arte." },
+      ], schema);
       return json(out);
     }
 
