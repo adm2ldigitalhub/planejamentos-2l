@@ -1492,12 +1492,22 @@ async function viewAjustar(id) {
         <div><label class="f" title="0 = cantos retos, 1 = bem redondo">Arredondar</label><input type="number" step="0.1" min="0" max="1" data-r="fundo_raio" value="${c.fundo.raio ?? 0.2}"></div>
         <div><label class="f" title="1 = sólido">Opacidade</label><input type="number" step="0.1" min="0" max="1" data-r="fundo_op" value="${c.fundo.opacidade ?? 1}"></div>` : ""}
       </div>
+      <div class="grid3" style="margin-top:8px">
+        <div><label class="f" title="Brilho (glow) em volta das letras, como o efeito Neon/Brilho do Canva">Brilho do texto</label><select data-r="brilho"><option value="0">Sem brilho</option><option value="1" ${c.brilho ? "selected" : ""}>Com brilho</option></select></div>
+        ${c.brilho ? `<div><label class="f" title="0.1 = brilho leve, 0.3 = médio, 0.6 ou mais = forte">Força</label><input type="number" step="0.05" min="0.05" max="1.5" data-r="brilho_forca" value="${c.brilho.forca ?? 0.3}"></div>
+        <div><label class="f" title="Mesma cor do texto (cada parte brilha na sua cor) ou uma cor só">Cor do brilho</label><div class="row" style="gap:6px"><select data-r="brilho_modo" style="width:auto"><option value="texto">Do texto</option><option value="outra" ${c.brilho.cor ? "selected" : ""}>Outra</option></select>
+          ${c.brilho.cor ? `<input type="color" data-r="brilho_cor" value="${esc(/^#[0-9a-f]{6}$/i.test(c.brilho.cor) ? c.brilho.cor : "#ffffff")}" style="height:38px;width:46px;padding:2px">` : ""}</div></div>` : ""}
+      </div>
       <div style="margin-top:8px"><label class="f">Texto de teste (só para ver aqui, ex.: um nome bem grande)</label><input id="txt"></div>`;
     $$("#props [data-r]").forEach(el => el.oninput = el.onchange = () => {
       const k = el.dataset.r, v = el.value;
       if (k === "linhas_max") { if (+v > 1) c.linhas_max = +v; else delete c.linhas_max; }
       else if (k === "ancora") { if (v === "topo") delete c.ancora; else c.ancora = v; }
       else if (k === "fundo") { if (v === "1") c.fundo = c.fundo || { cor: "#000000", folga: 0.3, raio: 0.2 }; else delete c.fundo; props(); }
+      else if (k === "brilho") { if (v === "1") c.brilho = c.brilho || { forca: 0.3 }; else delete c.brilho; props(); }
+      else if (k === "brilho_forca") c.brilho.forca = Math.max(0, parseFloat(v) || 0);
+      else if (k === "brilho_modo") { if (v === "outra") c.brilho.cor = c.brilho.cor || "#ffffff"; else delete c.brilho.cor; props(); }
+      else if (k === "brilho_cor") c.brilho.cor = v;
       else if (c.fundo) { const m = { fundo_cor: "cor", fundo_folga: "folga", fundo_raio: "raio", fundo_op: "opacidade" }[k]; c.fundo[m] = k === "fundo_cor" ? v : parseFloat(v) || 0; }
       draw();
     });

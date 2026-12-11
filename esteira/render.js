@@ -249,6 +249,23 @@
       }
       ctx.restore();
     }
+    // brilho (glow): o texto é pintado antes com uma sombra desfocada da cor do brilho (ou da própria cor
+    // de cada parte); a força é proporcional ao tamanho da letra, então acompanha quando a letra diminui
+    const br = cx0.brilho;
+    if (br && +br.forca > 0) {
+      ctx.save();
+      for (let k = 0; k < (+br.forca > 0.5 ? 3 : 2); k++) for (const L of pinta) {
+        let x = L.x;
+        for (const p of L.line) {
+          measure(ctx, p.t, p.run, p.run.tamanho, esp);
+          ctx.shadowColor = br.cor || p.run.cor || "#ffffff"; ctx.shadowBlur = +br.forca * p.run.tamanho;
+          ctx.fillStyle = p.run.cor || "#000"; ctx.textBaseline = "alphabetic";
+          if (!/^ +$/.test(p.t)) ctx.fillText(p.t, x, L.base);
+          x += p.w;
+        }
+      }
+      ctx.restore();
+    }
     for (const L of pinta) {
       let x = L.x;
       for (const p of L.line) {
