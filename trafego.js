@@ -109,7 +109,7 @@ async function fichaTrafego(c){
    Atualiza sozinha logo depois de cada leitura do robô (de hora em hora, :27) com cronômetro na tela.
    Filtros: situação, fase (ativo, onboarding, aviso, pausado), segmento e gestor; várias ordenações.
    Quem vê: administrador, coordenação, Tráfego e Head/Sênior. */
-const TR={aba:"vivo",d:null,filtro:"",so:null,fase:"",seg:"",gestor:null,ordem:"prioridade",ord:"gasto",equipe:[],relogio:null,proxima:0,tent:0,buscando:false};
+const TR={aba:"hoje",hq:null,d:null,filtro:"",so:null,fase:"",seg:"",gestor:null,ordem:"prioridade",ord:"gasto",equipe:[],relogio:null,proxima:0,tent:0,buscando:false};
 async function trCarregar(){
   const[a,b]=await Promise.all([store.sb.rpc("trafego_painel"),TR.equipe.length?Promise.resolve({data:TR.equipe}):store.sb.rpc("trafego_equipe")]);
   if(a.error)throw a.error;TR.d=a.data;TR.em=new Date();TR.equipe=(b&&b.data)||[];
@@ -253,7 +253,7 @@ function trPinta(){
   if(!TR.proxima)TR.proxima=trProxima();
   const todos=(d.clientes||[]).filter(c=>+c.contas>0).map(c=>trSituacao(c,hora));
   const hoje=todos.reduce((a,x)=>a+x.hoje,0),ont=todos.reduce((a,x)=>a+x.ont,0),v=ont>0?Math.round((hoje-ont)/ont*100):null;
-  const abas=[["vivo","Ao vivo"],["clientes","Clientes"],["demandas","Demandas"]];
+  const abas=[["hoje","Hoje"],["vivo","Ao vivo"],["clientes","Clientes"],["demandas","Demandas"]];
   m.innerHTML=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="trGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" style="stop-color:var(--accent);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs></svg>
     <section class="hx-hero tra-hero"><div>
@@ -275,6 +275,7 @@ function trLista(){const f=TR.filtro.trim().toLowerCase();return(TR.d.clientes||
 function trCorpo(){
   const el=$("#traCorpo");if(!el)return;
   if(TR.aba==="demandas"){el.innerHTML="";if(typeof trTelaDemandas==="function")trTelaDemandas(el);return}
+  if(TR.aba==="hoje"){if(typeof trTelaHoje==="function")trTelaHoje(el);return}
   el.classList.remove("hx-on");
   el.innerHTML=TR.aba==="clientes"?trTelaClientes():trTelaVivo();
   el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>openFicha(b.dataset.cli));

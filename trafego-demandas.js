@@ -89,6 +89,7 @@ function tdFiltradas(){
     return true});
 }
 function tdPinta(el){
+  if(typeof TR!=="undefined"&&TR.aba==="hoje"){trHojePinta();return}
   el=el||$("#traCorpo");if(!el)return;
   const hoje=tdHoje(),ls=tdFiltradas(),ab=ls.filter(tdAberta);
   const atras=ab.filter(d=>d.status!=="com_cliente"&&d.prazo&&d.prazo<hoje),deHoje=ab.filter(d=>d.status!=="com_cliente"&&d.prazo===hoje);
@@ -220,6 +221,91 @@ function tdForm(cliente){
       prazo:w.querySelector("#tnPrazo").value||null,prioridade:w.querySelector("#tnPri").value,categoria:w.querySelector("#tnCat").value,
       descricao:w.querySelector("#tnDesc").value.trim()||null,passos}).select().single();
     if(error){b.disabled=false;toast("Não foi possível criar: "+error.message,6000);return}
-    TD.lista.push(data);w.remove();toast("Demanda criada.");if(S.view==="trafego"&&TR.aba==="demandas")tdPinta();
+    TD.lista.push(data);w.remove();toast("Demanda criada.");if(S.view==="trafego"&&(TR.aba==="demandas"||TR.aba==="hoje"))tdPinta();
   };
+}
+
+/* =================== TRÁFEGO → HOJE ===================
+   A central do dia: uma lista só, do mais urgente para o mais tranquilo.
+   1) contas críticas (problema na conta, saldo acabando, gasto sem resultado)  2) demandas atrasadas
+   3) demandas de hoje  4) contas abaixo de ontem. Abre nos "meus" para quem não é líder. */
+function trHojeEstilo(){if($("#trh-style"))return;const st=document.createElement("style");st.id="trh-style";st.textContent=`
+  #traCorpo a.hx-kpi,#traCorpo a.hx-kpi *{text-decoration:none;color:inherit}#traCorpo a.hx-kpi{cursor:pointer}
+  .trh-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-2px 0 16px}.trh-top .in{width:auto;min-width:170px;border-radius:999px;padding:0 12px}
+  .trh-top .sp{flex:1}.trh-top small{color:var(--muted)}
+  .trh-sec{display:flex;align-items:center;gap:8px;margin:20px 0 8px}.trh-sec:first-child{margin-top:4px}
+  .trh-sec h3{margin:0;font-size:15px}.trh-sec span{color:var(--muted);font-size:13px}
+  .trh-sec i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+  .trh-conta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;
+    border:1px solid var(--line);border-left:4px solid var(--c);background:var(--surface);border-radius:14px;padding:11px 14px;margin-bottom:6px;transition:transform .15s var(--ease),border-color .15s}
+  .trh-conta:hover{transform:translateX(3px);border-color:var(--c)}
+  .trh-conta .tt{flex:1;min-width:0}.trh-conta b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .trh-conta small{color:var(--muted);font-size:12.5px}.trh-conta .num{text-align:right;font-size:12px;color:var(--muted);white-space:nowrap}
+  .trh-conta .num b{font-size:18px;color:var(--text)}
+  .trh-ok{text-align:center;padding:34px 16px;color:var(--muted)}.trh-ok b{display:block;font-size:18px;color:var(--text);margin-bottom:4px}
+  .trh-side li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px;cursor:pointer}
+  .trh-side li:last-child{border-bottom:0}.trh-side ul{list-style:none;margin:0;padding:0}.trh-side li span{color:var(--muted);white-space:nowrap}
+  .trh-side li:hover b{color:var(--accent)}`;document.head.appendChild(st)}
+
+async function trTelaHoje(el){
+  if(typeof tdEstilo==="function")tdEstilo();trHojeEstilo();
+  if(!TD.lista||Date.now()-TD.em>60e3){if(!TD.lista)el.innerHTML=`<div class="hx-skel"><i></i><i></i></div>`;
+    try{await tdCarregar()}catch(e){console.error(e);el.innerHTML=`<div class="empty"><strong>Não foi possível carregar o dia</strong>${esc(e.message||"")}</div>`;return}}
+  if(S.view!=="trafego"||TR.aba!=="hoje")return;
+  trHojePinta(el);
+}
+function trHojePinta(el){
+  el=el||$("#traCorpo");if(!el)return;
+  const hoje=tdHoje(),eu=tdEu(),hora=+TR.d.hora,f=(TR.filtro||"").trim().toLowerCase();
+  if(TR.hq==null)TR.hq=tdLider()?"todos":"meus";
+  const pessoa=TR.hq==="meus"?eu:TR.hq.includes("@")?TR.hq:null;
+  // contas
+  const contas=(TR.d.clientes||[]).filter(c=>+c.contas>0&&(!pessoa||String(c.gestor||"").toLowerCase()===pessoa)&&(!f||String(c.nome).toLowerCase().includes(f)))
+    .map(c=>({c,...trSituacao(c,hora)}));
+  const crit=contas.filter(x=>x.s==="atencao").sort((a,b)=>(b.c.problemas?1:0)-(a.c.problemas?1:0)||(a.dias??1e9)-(b.dias??1e9));
+  const abaixo=contas.filter(x=>x.s==="abaixo").sort((a,b)=>(a.v??0)-(b.v??0));
+  const saldo=contas.filter(x=>x.dias!=null&&x.dias<5).sort((a,b)=>a.dias-b.dias);
+  // demandas
+  const minha=d=>!pessoa||d.responsavel===pessoa||(d.envolvidos||[]).includes(pessoa)||(TR.hq==="meus"&&!d.responsavel&&tdLider());
+  const ds=TD.lista.filter(d=>tdAberta(d)&&minha(d)&&(!d.aparece_em||d.aparece_em<=hoje)&&(!f||d.titulo.toLowerCase().includes(f)||tdNomeCli(d.client_id).toLowerCase().includes(f)));
+  const atras=ds.filter(d=>d.prazo&&d.prazo<hoje&&d.status!=="com_cliente").sort((a,b)=>a.prazo.localeCompare(b.prazo));
+  const deHoje=ds.filter(d=>d.prazo===hoje&&d.status!=="com_cliente");
+  const semana=ds.filter(d=>d.prazo&&d.prazo>hoje&&d.prazo<=tdSomaDias(hoje,7)).length;
+  const feitasHoje=TD.lista.filter(d=>d.status==="feito"&&d.concluida_em&&new Date(d.concluida_em).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})===hoje&&(!pessoa||d.responsavel===pessoa)).length;
+  const conta=x=>{const v=x.v==null?null:Math.round(x.v*100);
+    return`<button class="trh-conta" style="--c:${TRSIT[x.s].cor}" data-cli="${esc(x.c.id)}"><div class="tt"><b>${esc(x.c.nome)}</b><small>${esc(x.m||TRSIT[x.s].r)}</small></div>
+      <div class="num"><b>${trN(x.hoje)}</b> hoje<br>${v==null?`ontem até agora: ${trN(x.ont)}`:`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% vs ontem`}</div></button>`};
+  const sec=(t,n,cor,obs)=>`<div class="trh-sec" style="--c:${cor}"><i></i><h3>${t}</h3><span>${n}${obs?" · "+obs:""}</span></div>`;
+  const opt=(v,t)=>`<option value="${esc(v)}" ${TR.hq===v?"selected":""}>${esc(t)}</option>`;
+  const nada=!crit.length&&!atras.length&&!deHoje.length&&!abaixo.length;
+  const kpi=(t,n,cor,alvo)=>`<a class="hx-kpi" href="#${alvo}" data-ir="${alvo}"><span><i class="tra-dot" style="background:${cor}"></i>${t}</span><b data-n="${n}" style="${n&&cor!=="var(--ok)"?`color:${cor}`:""}">${n}</b></a>`;
+  el.innerHTML=`<div class="hx-kpis tra-kpis">
+      ${kpi("Contas críticas",crit.length,TRSIT.atencao.cor,"trhCrit")}${kpi("Demandas atrasadas",atras.length,TRSIT.atencao.cor,"trhAtras")}
+      ${kpi("Para hoje",deHoje.length,"var(--warn)","trhHoje")}${kpi("Abaixo de ontem",abaixo.length,"var(--warn)","trhAbaixo")}${kpi("Feitas hoje",feitasHoje,"var(--ok)","")}</div>
+    <div class="trh-top"><select class="in" id="trhQuem">${opt("meus","Só os meus")}${opt("todos","Toda a equipe")}${TD.equipe.filter(p=>p.email!==eu).map(p=>opt(p.email,p.nome)).join("")}</select>
+      <span class="sp"></span><small>${semana} demanda${semana===1?"":"s"} nos próximos 7 dias</small><button class="btn" id="trhNova">+ Nova demanda</button></div>
+    <div class="hx-grid"><div class="hx-main">
+      ${nada?`<section class="hx-card"><div class="trh-ok"><b>Tudo em dia ✓</b>Nenhuma conta crítica e nenhuma demanda atrasada ou para hoje${pessoa?" na sua carteira":""}.</div></section>`:""}
+      ${crit.length?`<div id="trhCrit">${sec("Contas críticas",crit.length,TRSIT.atencao.cor,"resolver primeiro")}${crit.map(conta).join("")}</div>`:""}
+      ${atras.length?`<div id="trhAtras">${sec("Demandas atrasadas",atras.length,TRSIT.atencao.cor)}<div class="td-lista">${atras.map(tdLinha).join("")}</div></div>`:""}
+      ${deHoje.length?`<div id="trhHoje">${sec("Para hoje",deHoje.length,"var(--warn)")}<div class="td-lista">${deHoje.map(tdLinha).join("")}</div></div>`:""}
+      ${abaixo.length?`<div id="trhAbaixo">${sec("Abaixo de ontem",abaixo.length,"var(--warn)","olhar antes do fim do dia")}${abaixo.map(conta).join("")}</div>`:""}
+    </div><aside class="hx-side trh-side">
+      <section class="hx-side-card"><header><h3>Saldo acabando</h3><span class="count">${saldo.length}</span></header>
+        ${saldo.length?`<ul>${saldo.map(x=>`<li data-cli="${esc(x.c.id)}"><b>${esc(x.c.nome)}</b><span style="color:${x.dias<2?TRSIT.atencao.cor:"var(--warn)"}">${x.dias<1?"hoje":"~"+Math.floor(x.dias)+" dia"+(Math.floor(x.dias)===1?"":"s")} · ${trR(x.c.saldo)}</span></li>`).join("")}</ul>`:`<p class="hint">Nenhuma conta pré-paga com saldo para menos de 5 dias.</p>`}</section>
+      <section class="hx-side-card"><header><h3>Carteira${pessoa?" (sua)":""}</h3><span class="count">${contas.length} clientes</span></header>
+        <ul>${["atencao","abaixo","ok","sem_gasto"].map(s=>`<li data-vivo="${s}"><b><i class="tra-dot" style="background:${TRSIT[s].cor}"></i>${TRSIT[s].r}</b><span>${contas.filter(x=>x.s===s).length}</span></li>`).join("")}</ul></section>
+    </aside></div>`;
+  el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>openFicha(b.dataset.cli));
+  el.querySelectorAll("[data-vivo]").forEach(b=>b.onclick=()=>{TR.so=b.dataset.vivo;TR.gestor=pessoa||"";TR.aba="vivo";trPinta()});
+  el.querySelectorAll("[data-ir]").forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.ir&&$("#"+a.dataset.ir);if(x)x.scrollIntoView({behavior:"smooth",block:"start"})});
+  $("#trhQuem").onchange=e=>{TR.hq=e.target.value;trHojePinta()};
+  $("#trhNova").onclick=()=>tdForm();
+  el.querySelectorAll("[data-td]").forEach(r=>r.onclick=e=>{if(e.target.matches("input"))return;tdAbrir(r.dataset.td)});
+  el.querySelectorAll("[data-tdok]").forEach(c=>c.onchange=async()=>{
+    const d=TD.lista.find(x=>x.id===c.dataset.tdok);if(!d)return;const p=tdPassos(d);
+    if(c.checked&&p.t&&p.f<p.t&&!confirm(`Ainda faltam ${p.t-p.f} de ${p.t} itens. Concluir mesmo assim?`)){c.checked=false;return}
+    try{await tdSalvar(d.id,{status:c.checked?"feito":"a_fazer"});toast(c.checked?"Demanda concluída.":"Demanda reaberta.");trHojePinta()}
+    catch(e){c.checked=!c.checked;toast("Não foi possível: "+(e.message||e),6000)}});
+  if(typeof iniAnima==="function")iniAnima(el);
 }
