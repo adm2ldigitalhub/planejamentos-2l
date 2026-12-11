@@ -682,3 +682,8 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 --   trafego_ficha(cliente)  → ficha do Core; só quem vê tráfego (trafego_ve); até hoje, com contas e saldo
 --   cliente_trafego(t)      → link do cliente (sem login, pelo link_token); só o resumo até ONTEM, sem saldo/contas
 -- (migrações trafego_painel*) trafego_painel() → aba Tráfego: todos os clientes, hoje hora a hora, mês, saldo. Só quem vê tráfego.
+-- (migrações trafego_demandas_base, trafego_processos_modelos, trafego_gerar_demandas*, trafego_equipe) Demandas do tráfego:
+--   trafego_demandas (+ _hist), trafego_processos (modelos enxutos: ciclo do mês, semana, onboarding, offboarding)
+--   ciclo/semana = uma demanda por pessoa com os clientes como itens de check; aparece só perto do prazo
+--   trafego_gerar_demandas() + trafego_avisos_demandas() no cron 'trafego-demandas' (7h05 Brasília)
+--   notificacoes.para + publico 'pessoa'/'trafego'; settings.data.trafego.demandas_desde = virada (começar do zero)
