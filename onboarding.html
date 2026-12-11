@@ -99,6 +99,7 @@ h1.t em{font-style:normal;color:var(--orange)}
 .pessoa .nm{font-size:13px;color:var(--orange);font-weight:600}
 
 /* link do cliente */
+iframe.modelos{width:100%;height:640px;border:0;border-radius:18px;background:transparent}
 .lk{display:grid;grid-template-columns:1fr 430px;gap:40px;align-items:center;height:100%}
 .phone{width:380px;height:640px;margin:0 auto;border-radius:46px;padding:14px;background:linear-gradient(160deg,#2a2a30,#111114);box-shadow:0 40px 80px -20px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.1)}
 .scr{width:100%;height:100%;border-radius:34px;overflow:hidden;background:linear-gradient(180deg,#141417,#0b0b0d);padding:18px 16px;display:flex;flex-direction:column;gap:12px}
@@ -176,7 +177,7 @@ S(`<div class="kicker">Quem somos</div><h1 class="t">Muito além de uma agência
     ${[["01","Estratégia antes da execução","Antes de postar ou anunciar, entendemos o seu negócio, o seu público e a sua concorrência."],
        ["02","Foco em vendas","Conteúdo bonito é meio, não fim. O que importa é gerar contato e venda."],
        ["03","Decisões com dados","Acompanhamos números de verdade e ajustamos o que não está funcionando."],
-       ["04","Parceria duradoura","Um time que conhece a sua ${loja} e cresce junto com ela, mês a mês."]]
+       ["04","Parceria duradoura",`Um time que conhece a sua ${loja} e cresce junto com ela, mês a mês.`]]
       .map(([k,h,p],i)=>R(i,`<div class="card"><span class="n">${k}</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}
   </div></div>`);
 
@@ -241,6 +242,11 @@ S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada m
     ${R(6,`<div class="card"><h3>${C.carro?"Anunciado e vendido":"Pedidos do dia a dia"}</h3><p>${C.carro?"Mandou a foto do veículo, a gente monta a arte no template da marca e publica.":"Pedidos fora do planejamento entram na fila e a gente avisa o prazo."}</p></div>`)}
     ${C.t?R(7,`<div class="card"><h3>Tráfego</h3><p>Campanhas revisadas todos os dias, relatório toda segunda e reunião de resultados todo mês.</p></div>`):""}
   </div></div>`);
+
+/* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado no Core neste navegador) */
+S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
+  <p class="sub">${C.carro?"Anunciado, vendido, chamada final e comunicado: ":"Posts e comunicados: "}cada cliente tem templates próprios, na identidade da marca. Estes são posts reais feitos pela nossa equipe.</p>
+  <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte" loading="lazy"></iframe></div>`);
 
 /* 7. tráfego: o que esperar */
 if(C.t)S(`<div class="kicker">Tráfego pago</div><h1 class="t">O que esperar das <em>campanhas</em>.</h1>

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Modelos de arte · 2L</title>
+<link rel="icon" href="../img/2l-marca-branca.png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="../config.js"></script>
+<script src="render.js?v=20261211d"></script>
+<style>
+/* Galeria de modelos para mostrar ao cliente na reunião de onboarding. Monta as artes na hora com a Esteira:
+   camada do template + foto e dados de um carro real que já passou pela Esteira. Só lê; não salva nada. */
+:root{--bg:#0b0b0d;--bg2:#131316;--card:rgba(38,38,42,.55);--line:rgba(255,255,255,.08);--text:#f4f4f2;--muted:#9b9ba1;--ac:#ff6b1a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Poppins,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(900px 500px at 85% -10%,rgba(255,107,26,.20),transparent 60%),radial-gradient(700px 500px at -10% 110%,rgba(255,107,26,.12),transparent 60%)}
+.wrap{position:relative;z-index:1;max-width:1500px;margin:0 auto;padding:28px 28px 60px}
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+header img{height:34px}
+h1{font-size:26px;margin:0;font-weight:700;letter-spacing:-.01em}
+h1 b{color:var(--ac)}
+.sub{color:var(--muted);font-size:14px;margin:2px 0 0}
+.sp{flex:1}
+.pills{display:flex;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:4px}
+.pills button,.btn{font:inherit;font-size:13px;font-weight:500;border:0;border-radius:999px;padding:8px 16px;cursor:pointer;color:var(--text);background:transparent}
+.pills button.on{background:var(--ac);color:#120a05;font-weight:600}
+.btn{background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.btn:hover{background:rgba(255,255,255,.12)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+@media (max-width:1100px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:640px){.grid{grid-template-columns:repeat(2,1fr)}.wrap{padding:18px 14px 40px}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:zoom-in;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+figure:hover{transform:translateY(-3px)}
+figure .art{aspect-ratio:4/5;background:#1b1b1f;display:grid;place-items:center}
+figure canvas{width:100%;height:100%;object-fit:contain;display:block}
+figcaption{padding:9px 12px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+figcaption b{color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nomes-off figcaption{display:none}
+.msg{color:var(--muted);padding:40px 0;text-align:center}
+.msg a{color:var(--ac)}
+.spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.15);border-top-color:var(--ac);animation:g .8s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+#lb{position:fixed;inset:0;z-index:9;background:rgba(5,5,7,.92);display:none;align-items:center;justify-content:center;gap:18px;padding:20px}
+#lb.on{display:flex}
+#lb canvas{max-height:92vh;max-width:min(92vw,740px);border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#lb button{font:inherit;font-size:28px;width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);cursor:pointer;flex:none}
+#lb .x{position:absolute;top:18px;right:18px;font-size:20px;width:42px;height:42px}
+#lb .cap{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:var(--muted);font-size:13px}
+/* dentro da apresentação de onboarding (?embed=1): sem título e sem fundo, 10 artes em duas linhas */
+html.embed body::before,html.embed header>img,html.embed header>div:first-of-type,html.embed header .sp{display:none}
+html.embed,html.embed body{background:transparent}
+html.embed .wrap{padding:0 6px}
+html.embed header{justify-content:center;margin-bottom:14px}
+html.embed .grid{grid-template-columns:repeat(5,minmax(0,186px));justify-content:center;gap:12px}
+html.embed figcaption{padding:6px 10px}
+</style>
+<script>if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add("embed")</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="../img/2l-logo-branco.png" alt="2L">
+    <div>
+      <h1>Modelos de arte <b>2L</b></h1>
+      <p class="sub">Cada loja tem a sua identidade. Estes são posts reais feitos na nossa esteira.</p>
+    </div>
+    <span class="sp"></span>
+    <div class="pills" id="tipos"></div>
+    <button class="btn" id="outros" title="Mostrar outras lojas">↻ Outros exemplos</button>
+    <button class="btn" id="nomes" title="Mostrar ou esconder o nome das lojas">Nomes</button>
+  </header>
+  <div id="main"><div class="msg"><div class="spin" style="margin:0 auto"></div></div></div>
+</div>
+<div id="lb"><button class="x" data-lb="x" aria-label="Fechar">✕</button><button data-lb="-1" aria-label="Anterior">‹</button><div id="lbArt"></div><button data-lb="1" aria-label="Próximo">›</button><div class="cap" id="lbCap"></div></div>
+<script>
+"use strict";
+const CFG = window.APP_CONFIG || {}, R = window.EsteiraRender;
+const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = ({ data, error }) => { if (error) throw error; return data; };
+const QTD = 10;
+const TIPOS = { anuncio: "Anúncio", vendido: "Vendido", cta: "Chamada final", comunicado: "Comunicado" };
+const COMUNICADO = "Informamos aos nossos clientes que, no feriado, a loja estará fechada.\n\nRetornamos normalmente no dia seguinte, a partir das 8h. Bom descanso!";
+const M = { tipo: "anuncio", tpls: [], lojas: [], posts: [], clientes: {}, cfg: {}, vistos: {}, cards: [], fontes: false };
+
+const blobs = new Map();
+function fileUrl(path) {
+  if (!blobs.has(path)) {
+    const p = (async () => { const { data, error } = await sb.storage.from("esteira").download(path); if (error) throw error; return URL.createObjectURL(data); })();
+    blobs.set(path, p); p.catch(() => blobs.delete(path));
+  }
+  return blobs.get(path);
+}
+const imgDe = path => fileUrl(path).then(R.loadImage);
+const embaralha = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const nomeLoja = l => M.clientes[M.lojas.find(x => x.nome === l)?.client_id] || l;
+function fundoDe(t) {
+  const f = t?.render?.fundo_camada; if (!f) return null;
+  return M.tpls.find(x => x.loja === t.loja && x.arte === f && x.variacao === t.variacao) || M.tpls.find(x => x.loja === t.loja && x.arte === f) || null;
+}
+
+async function iniciar() {
+  const { data } = await sb.auth.getSession();
+  if (!data?.session) {
+    $("#main").innerHTML = `<div class="msg">Entre no <a href="../">2L Core</a> neste navegador e abra esta página de novo.</div>`; return;
+  }
+  try {
+    const [tpls, lojas, cfg, posts, cli] = await Promise.all([
+      sb.from("esteira_templates").select("*").eq("liberado", true),
+      sb.from("esteira_lojas").select("nome,client_id,dados,ativo"),
+      sb.from("esteira_config").select("data").eq("id", 1).maybeSingle(),
+      sb.from("esteira_posts").select("loja,tipo,variacao,dados,textos,fotos,capa,foto_pos,created_at").in("tipo", ["anuncio", "vendido"]).order("created_at", { ascending: false }).limit(400),
+      sb.from("clients").select("id,name,status")
+    ]);
+    M.tpls = ok(tpls) || []; M.lojas = ok(lojas) || []; M.cfg = (ok(cfg) || {}).data || {}; M.posts = (ok(posts) || []).filter(p => (p.fotos || []).length);
+    const cs = ok(cli) || []; M.ativos = new Set(cs.filter(c => !["encerrado", "pausado"].includes(c.status)).map(c => c.id));
+    for (const c of cs) M.clientes[c.id] = c.name;
+  } catch (e) {
+    $("#main").innerHTML = `<div class="msg">Não deu para abrir os modelos (${esc(e.message || e)}). Só quem tem acesso à Esteira vê esta página.</div>`; return;
+  }
+  $("#tipos").innerHTML = Object.entries(TIPOS).map(([k, v]) => `<button data-t="${k}" class="${k === M.tipo ? "on" : ""}">${v}</button>`).join("");
+  $("#tipos").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; M.tipo = b.dataset.t; $$("#tipos button").forEach(x => x.classList.toggle("on", x === b)); montar(); };
+  $("#outros").onclick = () => montar(true);
+  $("#nomes").onclick = () => document.body.classList.toggle("nomes-off");
+  montar();
+}
+const $$ = s => [...document.querySelectorAll(s)];
+
+// Uma arte por loja: anúncio/vendido usam o post mais recente da loja com foto; CTA e comunicado usam os dados da loja.
+function escolher(trocar) {
+  const t = M.tipo, ativa = l => { const o = M.lojas.find(x => x.nome === l); return o && o.ativo !== false && (!o.client_id || M.ativos.has(o.client_id)); };
+  let itens = [];
+  const porLoja = new Map();
+  for (const tpl of M.tpls) if (tpl.tipo === t && ativa(tpl.loja) && (!porLoja.has(tpl.loja) || tpl.variacao === "padrao")) porLoja.set(tpl.loja, tpl);
+  for (const [loja, tpl] of porLoja) {
+    if (t === "anuncio" || t === "vendido") {
+      const ps = M.posts.filter(p => p.loja === loja && p.tipo === t);
+      if (ps.length) itens.push({ loja, tpl, post: ps[0] });
+    } else itens.push({ loja, tpl });
+  }
+  const vistos = M.vistos[t] || (M.vistos[t] = new Set());
+  if (trocar) { const novos = itens.filter(i => !vistos.has(i.loja)); if (novos.length < QTD) vistos.clear(); }
+  else vistos.clear();
+  const prefer = embaralha(itens.filter(i => !vistos.has(i.loja))), resto = embaralha(itens.filter(i => vistos.has(i.loja)));
+  const sel = prefer.concat(resto).slice(0, QTD);
+  sel.forEach(i => vistos.add(i.loja));
+  return sel;
+}
+
+async function arte(it) {
+  if (!M.fontes) { await R.loadFonts(M.cfg.fontes, a => fileUrl(a)); M.fontes = true; }
+  const { tpl, post } = it;
+  await R.ensureFonts(tpl);
+  const camada = await imgDe(tpl.camada_path);
+  const ft = fundoDe(tpl), fundo = ft ? await imgDe(ft.camada_path) : null;
+  let foto = null, textos;
+  if (post) {
+    const f = post.fotos[post.capa || 0] || post.fotos[0];
+    const img = await imgDe(f.path);
+    foto = { img, pos: post.foto_pos || R.fotoPadrao(tpl, img) };
+    const auto = R.textosPadrao(tpl, { ...(post.dados || {}), tipo: post.tipo });
+    textos = { ...auto };
+    for (const [k, v] of Object.entries(post.textos || {})) if (v != null && k in auto) textos[k] = v;
+  } else {
+    const dl = M.lojas.find(l => l.nome === it.loja)?.dados || {};
+    textos = R.textosPadrao(tpl, { ...dl, comunicado: COMUNICADO, tipo: tpl.tipo });
+  }
+  return R.renderArte({ tpl, camada, fundo, foto, textos, escalas: post ? (post.textos || {})._esc : undefined });
+}
+
+let geracao = 0;
+async function montar(trocar) {
+  const g = ++geracao, sel = escolher(trocar);
+  if (!sel.length) { $("#main").innerHTML = `<div class="msg">Ainda não há exemplos deste tipo na Esteira.</div>`; return; }
+  M.cards = sel.map(i => ({ ...i, nome: nomeLoja(i.loja), cv: null }));
+  $("#main").innerHTML = `<div class="grid">${M.cards.map((c, i) => `<figure data-i="${i}"><div class="art"><div class="spin"></div></div><figcaption><b>${esc(c.nome)}</b><span>${TIPOS[M.tipo]}</span></figcaption></figure>`).join("")}</div>`;
+  $$("figure").forEach(f => f.onclick = () => abrir(+f.dataset.i));
+  // uma de cada vez: as fontes e as camadas ficam no cache e a página não trava
+  for (const [i, c] of M.cards.entries()) {
+    if (g !== geracao) return;
+    const box = $(`figure[data-i="${i}"] .art`);
+    try { c.cv = await arte(c); if (g !== geracao) return; box.innerHTML = ""; box.appendChild(c.cv); }
+    catch (e) { console.warn(c.loja, e); box.closest("figure").remove(); }
+  }
+}
+
+let atual = -1;
+function abrir(i) {
+  const prontos = M.cards.map((c, k) => k).filter(k => M.cards[k].cv);
+  if (!prontos.length) return;
+  if (!M.cards[i]?.cv) i = prontos[0];
+  atual = i;
+  const c = M.cards[i], cv = document.createElement("canvas");
+  cv.width = c.cv.width; cv.height = c.cv.height; cv.getContext("2d").drawImage(c.cv, 0, 0);
+  $("#lbArt").innerHTML = ""; $("#lbArt").appendChild(cv);
+  $("#lbCap").textContent = document.body.classList.contains("nomes-off") ? "" : c.nome;
+  $("#lb").classList.add("on");
+}
+function passo(d) {
+  const prontos = M.cards.map((c, k) => k).filter(k => M.cards[k].cv);
+  const p = prontos.indexOf(atual); abrir(prontos[(p + d + prontos.length) % prontos.length]);
+}
+$("#lb").onclick = e => { const b = e.target.closest("[data-lb]"); if (b) { b.dataset.lb === "x" ? $("#lb").classList.remove("on") : passo(+b.dataset.lb); } else if (e.target.id === "lb") $("#lb").classList.remove("on"); };
+document.addEventListener("keydown", e => {
+  if (!$("#lb").classList.contains("on")) return;
+  if (e.key === "Escape") $("#lb").classList.remove("on");
+  if (e.key === "ArrowRight") passo(1);
+  if (e.key === "ArrowLeft") passo(-1);
+});
+iniciar();
+</script>
+</body>
+</html>

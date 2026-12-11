@@ -99,11 +99,17 @@ const obFichaOnbOrig=fichaOnb;
 fichaOnb=async function(c){
   if(obPode()&&!c.interno)try{await obCarregar(c)}catch(e){console.warn("onboarding:",e)}
   await obFichaOnbOrig.apply(this,arguments);
+  const bx=$("#onbBox");
+  if(bx&&!bx.hidden&&S.fichaId===c.id&&!c.interno&&(can("clientes")||can("esteira")||S.admin)){
+    obEstilo();$(".ob-docs",bx)?.remove();
+    bx.insertAdjacentHTML("beforeend",`<div class="ob-docs"><a class="btn ghost small" href="briefing.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">📝 Briefing de identidade</a><a class="btn ghost small" href="esteira/modelos.html" target="_blank" rel="noopener">🎨 Modelos de arte</a></div>`);
+  }
   const box=$("#onbBox");if(!box||box.hidden||S.fichaId!==c.id||!obPode())return;
   obEstilo();$(".ob-tl",box)?.remove();
   const h=obLinha(c,OB.d[c.id]);if(h)box.insertAdjacentHTML("beforeend",h);
 };
 function obEstilo(){if($("#ob-style"))return;const st=document.createElement("style");st.id="ob-style";st.textContent=`
+  .ob-docs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .ob-tl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .ob-tl-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.ob-tl-h>b{font-size:15px}.ob-tl-h .spacer{flex:1}
   .ob-passos{list-style:none;margin:10px 0 0;padding:0 0 0 4px;position:relative}
