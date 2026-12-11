@@ -34,7 +34,7 @@ h1 b{color:var(--ac)}
 .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
 @media (max-width:1100px){.grid{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:640px){.grid{grid-template-columns:repeat(2,1fr)}.wrap{padding:18px 14px 40px}}
-figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:zoom-in;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md,14px);overflow:hidden;cursor:zoom-in;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 figure:hover{transform:translateY(-3px)}
 figure .art{aspect-ratio:4/5;background:#1b1b1f;display:grid;place-items:center}
 figure canvas{width:100%;height:100%;object-fit:contain;display:block}
@@ -47,7 +47,7 @@ figcaption b{color:var(--text);font-weight:500;white-space:nowrap;overflow:hidde
 @keyframes g{to{transform:rotate(360deg)}}
 #lb{position:fixed;inset:0;z-index:9;background:rgba(5,5,7,.92);display:none;align-items:center;justify-content:center;gap:18px;padding:20px}
 #lb.on{display:flex}
-#lb canvas{max-height:92vh;max-width:min(92vw,740px);border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#lb canvas{max-height:92vh;max-width:min(92vw,740px);border-radius:var(--r-ctl,12px);box-shadow:0 30px 80px rgba(0,0,0,.6)}
 #lb button{font:inherit;font-size:28px;width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);cursor:pointer;flex:none}
 #lb .x{position:absolute;top:18px;right:18px;font-size:20px;width:42px;height:42px}
 #lb .cap{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:var(--muted);font-size:13px}

@@ -99,7 +99,7 @@ function eqClientesHTML(c){
     <style>.eq-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface2);margin:0 6px 6px 0;font-size:13px}
       .eq-chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}
       .eq-cl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px}
-      .eq-cl button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer}
+      .eq-cl button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,10px);background:var(--surface);color:var(--text);cursor:pointer}
       .eq-cl button:hover{border-color:var(--accent,#f26b1d)}.eq-cl small{display:block;color:var(--muted);margin-top:2px}</style>
     <div class="sechead"><h2>Clientes</h2><span class="count">${l.length?`${l.length} cliente${l.length>1?"s":""}`:""}</span></div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
@@ -326,7 +326,7 @@ function renderConferencia(){
     <style>
       .cf-bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
       .cf-prog{height:8px;border-radius:6px;background:var(--surface2);overflow:hidden;margin:8px 0}.cf-prog i{display:block;height:100%;background:#2e9e5b}
-      .cf-grp{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+      .cf-grp{margin-bottom:14px;border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--surface);overflow:hidden}
       .cf-grp>summary{padding:12px 14px;cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center}
       .cf-grp>summary small{font-weight:400;color:var(--muted)}
       .cf-row{display:grid;grid-template-columns:auto 1fr minmax(300px,380px) auto;gap:10px;align-items:end;padding:10px 14px;border-top:1px solid var(--line)}
@@ -334,7 +334,7 @@ function renderConferencia(){
       .cf-row.ok{background:color-mix(in srgb,#2e9e5b 10%,transparent)}
       .cf-row .cf-sel{width:18px;height:18px;align-self:center}
       .cf-f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}.cf-f .in{height:34px;padding:0 8px}
-      .cf-ok{height:34px;min-width:84px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-weight:600;cursor:pointer}
+      .cf-ok{height:34px;min-width:84px;border-radius:var(--r-xs,8px);border:1px solid var(--line);background:var(--surface2);color:var(--text);font-weight:600;cursor:pointer}
       .cf-row.ok .cf-ok{background:#2e9e5b;border-color:#2e9e5b;color:#fff}
       @media(max-width:720px){.cf-row{grid-template-columns:auto 1fr auto;align-items:center}.cf-campos{grid-column:1/4;grid-template-columns:52px 1fr 92px}.cf-ok{grid-row:1;grid-column:3}}
     </style>

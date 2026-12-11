@@ -27,17 +27,17 @@ function teEstilo(){if($("#te-style"))return;const st=document.createElement("st
   .te-bloco{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
   .te-bloco>h4{margin:0;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px;display:flex;justify-content:space-between;gap:8px;background:var(--surface2)}
   .te-bt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-  .te-bt button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .te-bt button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-sm,10px);padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
   .te-bt button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .te-ok{color:var(--ok);font-weight:600}
   .te-semana{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
   @media(max-width:900px){.te-semana{grid-template-columns:1fr}}
   .te-dias{display:flex;gap:4px}
-  .te-dias button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px;cursor:pointer;min-width:38px}
+  .te-dias button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-xs,8px);padding:5px 8px;font:inherit;font-size:12px;cursor:pointer;min-width:38px}
   .te-dias button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .te-form{display:grid;gap:8px;padding:12px 14px;background:var(--surface2);border-top:1px solid var(--line)}
   .te-form label{display:flex;gap:8px;align-items:center;font-size:13px}
-  .te-form textarea,.te-form input[type=text],.te-form select{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:10px;padding:8px}
+  .te-form textarea,.te-form input[type=text],.te-form select{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:var(--r-sm,10px);padding:8px}
   .te-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 12px}`;document.head.appendChild(st)}
 
 async function teCarregar(){const{data,error}=await store.sb.rpc("trafego_estoque_gmn");if(error)throw error;TE.d=data;TE.em=Date.now()}

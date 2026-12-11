@@ -43,11 +43,11 @@ function tlPinta(ls){
 }
 function tlEstilo(){if($("#tl-style"))return;const st=document.createElement("style");st.id="tl-style";st.textContent=`
   #tlBox{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;display:grid;gap:8px;width:min(720px,calc(100vw - 24px))}
-  .tl-it{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:#d93025;color:#fff;box-shadow:0 18px 40px -12px rgba(217,48,37,.6);animation:tlIn .3s var(--ease,ease)}
+  .tl-it{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-md,14px);background:#d93025;color:#fff;box-shadow:0 18px 40px -12px rgba(217,48,37,.6);animation:tlIn .3s var(--ease,ease)}
   .tl-ic{font-size:22px;animation:tlBate 1.2s ease-in-out infinite}
   .tl-tx{flex:1;min-width:0}.tl-tx small{display:block;opacity:.85;font-size:12px}.tl-tx b{display:block;font-size:15px;line-height:1.3}
   .tl-bt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-  .tl-bt button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;border-radius:10px;padding:6px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+  .tl-bt button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;border-radius:var(--r-sm,10px);padding:6px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
   .tl-bt button:first-child{background:#fff;color:#b3261e;border-color:#fff}
   .td-lemb{color:#d93025;font-weight:600}
   @keyframes tlIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}

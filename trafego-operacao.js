@@ -19,20 +19,20 @@ function toEstilo(){if($("#to-style"))return;const st=document.createElement("st
   .to-num span{display:block;font-size:12px;color:var(--muted)}.to-num b{font-size:18px;font-variant-numeric:tabular-nums}
   .to-lin{font-size:13px;color:var(--muted);line-height:1.55}.to-lin b{color:var(--text)}
   .to-lista{display:flex;flex-wrap:wrap;gap:6px}
-  .to-lista button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:99px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+  .to-lista button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
   .to-robo{display:flex;gap:10px;align-items:center}
   .to-luz{width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent);flex:none}
   .to-tab{width:100%;border-collapse:collapse;font-size:13px}
   .to-tab th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
   .to-tab td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
   .to-tab tr.off td{opacity:.5}
-  .to-tab select{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:8px;padding:4px 6px;max-width:220px}
+  .to-tab select{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-xs,8px);padding:4px 6px;max-width:220px}
   .to-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
   .to-quieto .to-card{animation:none}
   .to-sug{display:grid;gap:8px}
   .to-sug .acoes{display:flex;gap:6px}
   .to-ev{margin:0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.6}.to-ev b{color:var(--text)}.to-ev small{opacity:.8}
-  .to-sug .acoes button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .to-sug .acoes button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-sm,10px);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
   .to-sug .acoes button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}`;document.head.appendChild(st)}
 
 async function toCarregar(){const[r,w]=await Promise.all([store.sb.rpc("trafego_operacao"),store.sb.from("trafego_gestor").select("email,whatsapp")]);

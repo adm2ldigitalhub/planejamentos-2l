@@ -1223,7 +1223,7 @@ function novoTemplate(lojaNome) {
       <div><label class="f">Print da arte pronta (referência, opcional)</label><input type="file" id="t_ref" accept="image/*"></div>
       <div><label class="f">Fonte dos textos (já cadastradas)</label><select id="t_fsel">${familiasFonte().map(f => `<option ${f === "Poppins" ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></div>
       <div><label class="f">Fonte nova, só se não estiver na lista (.ttf, .otf)</label><input type="file" id="t_fon" accept=".ttf,.otf,.woff,.woff2" multiple></div>
-      <div class="full" style="grid-column:1/-1"><label class="f">Prévia da fonte</label><div id="t_prev" style="font-size:30px;font-weight:700;line-height:1.3;padding:6px 10px;border:1px solid var(--line,#ddd);border-radius:10px">TOYOTA COROLLA XEI 2.0 · 2021 | 45.000 km · R$ 119.900</div></div>
+      <div class="full" style="grid-column:1/-1"><label class="f">Prévia da fonte</label><div id="t_prev" style="font-size:30px;font-weight:700;line-height:1.3;padding:6px 10px;border:1px solid var(--line,#ddd);border-radius:var(--r-sm,10px)">TOYOTA COROLLA XEI 2.0 · 2021 | 45.000 km · R$ 119.900</div></div>
       <div><label class="f">Versão (só se a loja tiver mais de uma arte do mesmo tipo)</label><input id="t_var" value="padrao"></div>
     </div>
     <div id="t_fontes" style="margin-top:10px"></div>

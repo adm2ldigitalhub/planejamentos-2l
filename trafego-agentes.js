@@ -27,12 +27,12 @@ function taEstilo(){if($("#ta-style"))return;const st=document.createElement("st
   .ta-ag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
   .ta-ev{margin:0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.6}.ta-ev b{color:var(--text)}.ta-ev small{opacity:.8}
   .ta-acoes{display:flex;gap:6px;flex-wrap:wrap}
-  .ta-acoes button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .ta-acoes button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-sm,10px);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
   .ta-acoes button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .ta-acoes button:disabled{opacity:.5;cursor:default}
   .ta-num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .ta-num span{display:block;font-size:11.5px;color:var(--muted)}.ta-num b{font-size:18px;font-variant-numeric:tabular-nums}
-  .ta-modo{font-size:12px;border-radius:99px;padding:3px 10px;border:1px solid var(--c);color:var(--c);white-space:nowrap}
+  .ta-modo{font-size:12px;border-radius:999px;padding:3px 10px;border:1px solid var(--c);color:var(--c);white-space:nowrap}
   .ta-rod{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--muted);display:grid;gap:3px}
   @media(max-width:560px){.ta-num{grid-template-columns:repeat(2,minmax(0,1fr))}}`;document.head.appendChild(st)}
 

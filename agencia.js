@@ -265,7 +265,7 @@ async function eqClickup(dados){
 async function eqConferir(){
   const k=cuoCfg(),PAP=["social","designer","filmmaker","editor"];
   const w=modal(`<h2>Conferir equipe com o ClickUp</h2><p class="sub" style="margin:-10px 0 12px">Lê quem está nas tarefas em <b>${esc(String(k.status||"raiz").toUpperCase())}</b> da lista de cada cliente e compara com a equipe salva aqui.</p>
-    <div id="eqCorpo"><div class="gl-prog on" style="height:4px;border-radius:9px;overflow:hidden;background:var(--surface2)"><i style="display:block;height:100%;width:35%;background:var(--accent);animation:hxShim 1.2s linear infinite"></i></div><p class="hint">Lendo as tarefas do ClickUp (pode levar uns segundos)…</p></div>
+    <div id="eqCorpo"><div class="gl-prog on" style="height:4px;border-radius:var(--r-sm,10px);overflow:hidden;background:var(--surface2)"><i style="display:block;height:100%;width:35%;background:var(--accent);animation:hxShim 1.2s linear infinite"></i></div><p class="hint">Lendo as tarefas do ClickUp (pode levar uns segundos)…</p></div>
     <div class="foot"><button class="btn ghost" id="eqFechar">Fechar</button></div>`);
   $("#eqFechar",w).onclick=()=>w.remove();
   const corpo=$("#eqCorpo",w);
@@ -319,7 +319,7 @@ async function eqConferir(){
       bc.disabled=true;const itens=resultado.flatMap(x=>x.mudar.map(m=>({id:m.id,add:m.add,rem:m.rem})));let feitas=0;const avisos=[];
       const pr=$("#eqProg",w);
       for(let i=0;i<itens.length;i+=40){bc.textContent=`Aplicando… ${Math.round(i*100/itens.length)}%`;
-        pr.innerHTML=`<div style="height:6px;border-radius:9px;background:var(--surface2);overflow:hidden;margin-top:10px"><i style="display:block;height:100%;width:${Math.round(i*100/itens.length)}%;background:var(--accent);transition:width .4s"></i></div><p class="hint">${i} de ${itens.length} tarefas</p>`;
+        pr.innerHTML=`<div style="height:6px;border-radius:var(--r-sm,10px);background:var(--surface2);overflow:hidden;margin-top:10px"><i style="display:block;height:100%;width:${Math.round(i*100/itens.length)}%;background:var(--accent);transition:width .4s"></i></div><p class="hint">${i} de ${itens.length} tarefas</p>`;
         try{const r=await eqClickup({acao:"ajustar",itens:itens.slice(i,i+40)});feitas+=r.alteradas||0;avisos.push(...(r.avisos||[]))}catch(e){avisos.push(e.message||String(e))}}
       pr.innerHTML=`<p class="hint">${feitas} de ${itens.length} tarefas atualizadas no ClickUp.${avisos.length?` ${avisos.length} com problema: ${esc(avisos.slice(0,3).join("; "))}`:""}</p>`;
       bc.textContent=avisos.length?"Terminou com avisos":"Pronto ✓"};
