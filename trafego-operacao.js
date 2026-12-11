@@ -31,6 +31,7 @@ function toEstilo(){if($("#to-style"))return;const st=document.createElement("st
   .to-quieto .to-card{animation:none}
   .to-sug{display:grid;gap:8px}
   .to-sug .acoes{display:flex;gap:6px}
+  .to-ev{margin:0;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.6}.to-ev b{color:var(--text)}.to-ev small{opacity:.8}
   .to-sug .acoes button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
   .to-sug .acoes button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}`;document.head.appendChild(st)}
 
@@ -182,20 +183,40 @@ function toLigaConexoes(c,el){
 }
 
 /* ---------- Agentes ---------- */
+// O Monitor (regras, sem IA) lê as campanhas de madrugada e sugere às 9h05. Nada muda na campanha sozinho.
+const TOACAO={pausar:"Pausar o conjunto",reduzir_orcamento:"Reduzir o orçamento em 20%",trocar_criativo:"Trocar o criativo",
+  corrigir_anuncio:"Corrigir ou trocar o anúncio",ajustar_orcamento:"Ajustar os orçamentos",revisar:"Revisar público e criativos"};
+const toAcao=s=>TOACAO[s.acao]||s.acao||"Revisar";
+function toEvid(e){const m=String(e.metrica||""),v=e.valor;
+  const val=v==null?"—":typeof v==="number"&&/gasto|custo|orçamento|diária|cabe|verba/i.test(m)?trR(v):typeof v==="number"?Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2}):String(v);
+  return`<li>${esc(m)}: <b>${esc(val)}</b>${e.periodo?` <small>(${esc(e.periodo)})</small>`:""}</li>`}
+function toFazer(s){const p=s.proposta||{};
+  if(p.orcamento_sugerido!=null)return`${toAcao(s)}: de ${trR(p.orcamento_atual)} para ${trR(p.orcamento_sugerido)} por dia (no ${p.onde==="campanha"?"orçamento da campanha":"conjunto"})`;
+  if(p.diaria_permitida!=null){
+    if(+p.diaria_permitida<=0)return"A verba do mês acabou: baixar ou pausar os orçamentos, ou combinar verba extra com o cliente";
+    return`${+p.diaria_permitida>+p.soma_atual?"Subir":"Baixar"} os orçamentos para perto de ${trR(p.diaria_permitida)} por dia no total`}
+  return toAcao(s)+(p.sugestao?` (${p.sugestao})`:"")}
 function toAgentes(){
-  const d=TO.d,todas=d.sugestoes||[],pend=todas.filter(s=>!s.decisao),feitas=todas.filter(s=>s.decisao),lider=toLider();
+  const d=TO.d,todas=d.sugestoes||[],pend=todas.filter(s=>!s.decisao),feitas=todas.filter(s=>s.decisao),lider=toLider(),mon=d.monitor;
   const card=(s,i)=>{const cor=s.risco==="alto"?"var(--danger,#d64545)":s.risco==="medio"?"var(--warn)":"var(--ok)";
+    const ev=Array.isArray(s.evidencia)?s.evidencia.filter(e=>e.metrica!=="anúncio"):[],anun=Array.isArray(s.evidencia)?s.evidencia.filter(e=>e.metrica==="anúncio"):[];
     return`<div class="to-card to-sug" style="--c:${s.decisao?"var(--line)":cor};animation-delay:${i*30}ms">
-      <h4><span>${s.client_id?`<a href="#" data-cli="${esc(s.client_id)}">${esc(s.cliente||"")}</a>`:"Geral"}</span>${s.risco?`<em class="tra-pill" style="--c:${cor}">risco ${esc(s.risco)}</em>`:""}</h4>
-      <div><b>${esc(s.acao)}</b></div>
-      ${s.motivo?`<div class="to-lin">${esc(s.motivo)}</div>`:""}
-      <div class="to-lin">${esc(s.origem||"agente")} · ${new Date(s.criada_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${s.valida_ate?` · vale até ${new Date(s.valida_ate).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}`:""}</div>
+      <h4><span>${s.client_id?`<a href="#" data-cli="${esc(s.client_id)}">${esc(s.cliente||"")}</a>`:"Geral"}</span>${s.risco?`<em class="tra-pill" style="--c:${cor}">risco ${esc(s.risco==="medio"?"médio":s.risco)}</em>`:""}</h4>
+      <div><b>${esc(s.titulo||toAcao(s))}</b></div>
+      ${s.conta_nome?`<div class="to-lin">${esc(toUp("conta "+String(s.conta_nome).replace(/^CA\s*-\s*/i,"")))}</div>`:""}
+      <div class="to-lin">O que fazer: <b>${esc(toFazer(s))}</b></div>
+      ${ev.length?`<ul class="to-ev">${ev.map(toEvid).join("")}</ul>`:""}
+      ${anun.length?`<div class="to-lin">Anúncios: ${anun.map(e=>esc(e.valor)).join(" · ")}</div>`:""}
+      ${s.motivo?`<div class="to-lin">Por quê: ${esc(s.motivo)}</div>`:""}
+      <div class="to-lin">${esc(s.origem==="monitor"?"Monitor":s.origem||"agente")}${s.plataforma?` · ${s.plataforma==="google"?"Google":"Meta"}`:""} · desde ${new Date(s.criada_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${!s.decisao&&s.valida_ate?` · vale até ${new Date(s.valida_ate).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}`:""}</div>
       ${s.decisao?`<div class="to-lin">${s.decisao==="aprovada"?"✅ Aprovada":"✖ Recusada"} por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(s.decidido_por):s.decidido_por||"")} em ${new Date(s.decidido_em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}</div>`
         :lider?`<div class="acoes"><button class="pri" data-sug="${esc(s.id)}" data-dec="aprovada">Aprovar (vira demanda)</button><button data-sug="${esc(s.id)}" data-dec="recusada">Recusar</button></div>`
         :`<div class="to-lin">Aguardando o Head/Sênior decidir.</div>`}</div>`};
+  const linhaMon=mon?`<div class="to-lin" style="margin:-4px 0 12px">Monitor: última rodada ${toHa(mon.fim||mon.inicio)}${mon.resumo?` · ${esc(mon.resumo)}`:""}. Roda todo dia às 9h05, depois da leitura das campanhas de madrugada.</div>`:"";
   return`<div class="tra-sec"><h3>Sugestões dos agentes</h3><span>os agentes só leem e sugerem; quem decide é o Head/Sênior, e a mudança na campanha é feita por gente</span></div>
+    ${linhaMon}
     ${pend.length?`<div class="to-grid">${pend.map(card).join("")}</div>`
-      :`<div class="empty"><strong>Nenhuma sugestão esperando</strong>Os agentes de tráfego ainda estão em modo sombra. Quando começarem a sugerir (pausar anúncio, trocar criativo, ajustar verba…), as sugestões aparecem aqui para aprovar ou recusar.</div>`}
+      :`<div class="empty"><strong>Nenhuma sugestão esperando</strong>O Monitor lê as campanhas do Meta de madrugada e sugere às 9h05 (anúncio reprovado, conjunto sem resultado, custo alto, público cansado, orçamento × verba). Quando houver algo, aparece aqui para aprovar ou recusar.</div>`}
     ${feitas.length?`<div class="tra-sec" style="margin-top:18px"><h3>Decididas nos últimos 30 dias</h3></div><div class="to-grid">${feitas.map(card).join("")}</div>`:""}`;
 }
 async function toDecidir(id,dec,el){
@@ -203,9 +224,10 @@ async function toDecidir(id,dec,el){
   const eu=(typeof glEmail==="function"&&glEmail())||null;
   if(dec==="aprovada"){
     const g=((TO.d.clientes||[]).find(k=>k.id===s.client_id)||{}).gestor||eu;
-    const{data,error}=await store.sb.from("trafego_demandas").insert({titulo:s.acao,client_id:s.client_id||null,responsavel:g,
-      prioridade:s.risco==="alto"?"alta":"normal",categoria:"Meta Ads",prazo:tdHoje(),
-      descricao:[s.motivo,`Sugestão do agente (${s.origem||"agente"}) aprovada por ${eu||"Head/Sênior"}.`].filter(Boolean).join("\n\n"),passos:[]}).select().single();
+    const ev=(Array.isArray(s.evidencia)?s.evidencia:[]).map(e=>`• ${e.metrica}: ${e.valor==null?"—":e.valor}${e.periodo?` (${e.periodo})`:""}`).join("\n");
+    const{data,error}=await store.sb.from("trafego_demandas").insert({titulo:(toAcao(s)+": "+(s.alvo_nome&&s.alvo_nome!=="Meta"?s.alvo_nome:s.titulo||"")).slice(0,200),client_id:s.client_id||null,responsavel:g,
+      prioridade:s.risco==="alto"?"alta":"normal",categoria:s.plataforma==="google"?"Google Ads":"Meta Ads",prazo:tdHoje(),
+      descricao:[s.titulo,"O que fazer: "+toFazer(s),ev,s.motivo&&"Por quê: "+s.motivo,`Sugestão do ${s.origem==="monitor"?"Monitor":"agente"} aprovada por ${eu||"Head/Sênior"}. Nada foi alterado na campanha: a mudança é feita pelo gestor.`].filter(Boolean).join("\n\n"),passos:[]}).select().single();
     if(error){toast("Não foi possível criar a demanda: "+error.message,6000);return}
     if(typeof TD!=="undefined"&&TD.lista)TD.lista.push(data);
   }

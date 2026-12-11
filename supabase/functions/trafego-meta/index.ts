@@ -264,6 +264,107 @@ async function sincronizar(b: Record<string, any>) {
   return r;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Ação "estrutura" (para o Monitor): campanhas, conjuntos e anúncios de cada conta, com situação e
+// orçamento, e o desempenho (campanha por dia em 14 dias; conjunto e anúncio somados em 7 dias).
+// SÓ LEITURA. Grava em trafego_objetos e trafego_desempenho (mesma leitura do 2L Hub).
+// Agendada de madrugada em 3 rodadas: cada rodada pula as contas já lidas hoje ({ todas: true } relê tudo).
+// ---------------------------------------------------------------------------------------------
+type Nivel = "campanha" | "conjunto" | "anuncio";
+const MAX_PAG_ESTR = 5; // até ~1.000 itens por nível em cada conta
+const ESTADOS: Record<Nivel, string[]> = {
+  campanha: ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES"],
+  conjunto: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "IN_PROCESS", "WITH_ISSUES"],
+  anuncio: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "IN_PROCESS", "WITH_ISSUES", "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"],
+};
+const filtro = (n: Nivel) => JSON.stringify([{ field: "effective_status", operator: "IN", value: ESTADOS[n] }]);
+const reais = (v: unknown) => (v == null || v === "" || Number(v) === 0 ? null : Number(v) / 100);
+const num = (v: unknown) => (v == null || v === "" ? null : Number(v));
+
+async function emPartes(tabela: string, linhas: Record<string, unknown>[], onConflict: string) {
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await sb.from(tabela).upsert(linhas.slice(i, i + 500), { onConflict });
+    if (error) throw new Error(`gravar ${tabela}: ${error.message}`);
+  }
+}
+
+async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agora: string, janela7: string) {
+  const act = `act_${c.conta_id}`;
+  const base = { plataforma: "meta", client_id: c.client_id, conta_id: c.conta_id, visto_em: agora };
+  const avisos: string[] = [];
+  const lerN = async (caminho: string, params: Record<string, string>, oque: string) => {
+    const l = await ler(token, caminho, { ...params, limit: "200" }, MAX_PAG_ESTR);
+    if (l.length >= MAX_PAG_ESTR * 200) avisos.push(`Mais de ${MAX_PAG_ESTR * 200} ${oque}: só os primeiros foram lidos.`);
+    return l;
+  };
+  const [camp, conj, anun, diasCamp, conj7, anun7] = await Promise.all([
+    lerN(`${act}/campaigns`, { fields: "id,name,status,effective_status,objective,daily_budget,lifetime_budget,budget_remaining,bid_strategy,start_time,stop_time", filtering: filtro("campanha") }, "campanhas"),
+    lerN(`${act}/adsets`, { fields: "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,bid_strategy,bid_amount,optimization_goal,destination_type,start_time,end_time", filtering: filtro("conjunto") }, "conjuntos"),
+    lerN(`${act}/ads`, { fields: "id,name,adset_id,campaign_id,status,effective_status,creative{id},ad_review_feedback", filtering: filtro("anuncio") }, "anúncios"),
+    lerN(`${act}/insights`, { level: "campaign", time_increment: "1", date_preset: "last_14d", fields: "campaign_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
+    lerN(`${act}/insights`, { level: "adset", date_preset: "last_7d", fields: "adset_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
+    lerN(`${act}/insights`, { level: "ad", date_preset: "last_7d", fields: "ad_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
+  ]);
+  const objetos: Record<string, unknown>[] = [
+    ...camp.map((x) => ({ ...base, nivel: "campanha", objeto_id: String(x.id), pai_id: null, campanha_id: String(x.id), nome: x.name ?? null,
+      situacao: x.status ?? null, situacao_efetiva: x.effective_status ?? null, objetivo: x.objective ?? null,
+      orcamento_diario: reais(x.daily_budget), orcamento_total: reais(x.lifetime_budget), estrategia_lance: x.bid_strategy ?? null,
+      detalhe: { restante: reais(x.budget_remaining), inicio: x.start_time ?? null, fim: x.stop_time ?? null } })),
+    ...conj.map((x) => ({ ...base, nivel: "conjunto", objeto_id: String(x.id), pai_id: String(x.campaign_id), campanha_id: String(x.campaign_id), nome: x.name ?? null,
+      situacao: x.status ?? null, situacao_efetiva: x.effective_status ?? null, objetivo: x.optimization_goal ?? null,
+      orcamento_diario: reais(x.daily_budget), orcamento_total: reais(x.lifetime_budget), estrategia_lance: x.bid_strategy ?? null,
+      detalhe: { lance: reais(x.bid_amount), destino: x.destination_type ?? null, inicio: x.start_time ?? null, fim: x.end_time ?? null } })),
+    ...anun.map((x) => ({ ...base, nivel: "anuncio", objeto_id: String(x.id), pai_id: String(x.adset_id), campanha_id: String(x.campaign_id), nome: x.name ?? null,
+      situacao: x.status ?? null, situacao_efetiva: x.effective_status ?? null, objetivo: null,
+      orcamento_diario: null, orcamento_total: null, estrategia_lance: null,
+      detalhe: { criativo_id: x.creative?.id ?? null, ...(x.ad_review_feedback ? { revisao: x.ad_review_feedback } : {}) } })),
+  ];
+  const linha = (nivel: Nivel, id: string, ini: string, fim: string, r: any) => ({
+    plataforma: "meta", client_id: c.client_id, conta_id: c.conta_id, nivel, objeto_id: id, data_inicio: ini, data_fim: fim,
+    gasto: r2(Number(r.spend ?? 0)), impressoes: Number(r.impressions ?? 0), cliques: Number(r.clicks ?? 0), resultados: resultados(r.actions),
+    detalhe: { leads: soma(r.actions, "lead"), conversas: soma(r.actions, "onsite_conversion.messaging_conversation_started_7d"), alcance: num(r.reach), frequencia: num(r.frequency) },
+    buscado_em: agora,
+  });
+  const desempenho = [
+    ...diasCamp.filter((r) => r.campaign_id && r.date_start).map((r) => linha("campanha", String(r.campaign_id), r.date_start, r.date_start, r)),
+    ...conj7.filter((r) => r.adset_id).map((r) => linha("conjunto", String(r.adset_id), r.date_start, r.date_stop, r)),
+    ...anun7.filter((r) => r.ad_id).map((r) => linha("anuncio", String(r.ad_id), r.date_start, r.date_stop, r)),
+  ];
+  await emPartes("trafego_objetos", objetos, "plataforma,nivel,objeto_id");
+  await emPartes("trafego_desempenho", desempenho, "plataforma,nivel,objeto_id,data_inicio,data_fim");
+  // O que não apareceu nesta leitura (nível lido por inteiro) saiu da conta (arquivado/apagado)
+  for (const n of ["campanha", "conjunto", "anuncio"] as Nivel[]) {
+    if (objetos.filter((o) => o.nivel === n).length >= MAX_PAG_ESTR * 200) continue;
+    await sb.from("trafego_objetos").update({ situacao_efetiva: "FORA_DA_LEITURA" })
+      .eq("plataforma", "meta").eq("conta_id", c.conta_id).eq("nivel", n).lt("visto_em", agora);
+  }
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "meta").eq("conta_id", c.conta_id).in("nivel", ["conjunto", "anuncio"]).neq("data_inicio", janela7);
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "meta").eq("conta_id", c.conta_id).eq("nivel", "campanha").lt("data_inicio", somarDias(hojeSP(), -90));
+  await sb.from("trafego_contas").update({ estrutura_em: agora }).eq("id", c.id);
+  return avisos;
+}
+
+async function estrutura(b: Record<string, any>) {
+  const hoje = hojeSP(), agora = new Date().toISOString(), janela7 = somarDias(hoje, -7);
+  const tok = await mapaTokens();
+  const { data: lista, error } = await sb.from("trafego_contas").select("id,conta_id,client_id,nome,estrutura_em")
+    .eq("plataforma", "meta").eq("ativa", true).not("client_id", "is", null)
+    .not("finalidade", "in", "(so_social,ignorada)").order("estrutura_em", { ascending: true, nullsFirst: true });
+  if (error) throw error;
+  const fila = (lista || []).filter((c: any) => b.todas || !c.estrutura_em ||
+    new Date(c.estrutura_em).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) !== hoje);
+  const inicio = Date.now();
+  const r = { contas: fila.length, ok: 0, pendentes: 0, sem_acesso: [] as string[], erros: [] as string[], avisos: [] as string[] };
+  await emParalelo(fila as Conta[], 6, async (c) => {
+    const token = tok.get(c.conta_id);
+    if (!token) { r.sem_acesso.push(c.nome); return; }
+    if (Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
+    try { const av = await lerEstrutura(token, c, agora, janela7); r.ok++; for (const a of av) r.avisos.push(`${c.nome}: ${a}`); }
+    catch (e) { r.erros.push(`${c.nome}: ${(e as Error).message}`.slice(0, 300)); }
+  });
+  return r;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
@@ -271,14 +372,20 @@ Deno.serve(async (req) => {
   if (!quem) return json({ erro: "Sem permissão." }, 403);
   const b = await req.json().catch(() => ({}));
   const { data: ex } = await sb.from("trafego_execucoes").insert({ robo: "meta", acao: String(b.acao || "") }).select("id").single();
-  const fim = (situacao: string, resumo: unknown) =>
-    sb.from("trafego_execucoes").update({ fim: new Date().toISOString(), situacao, erros: resumo, resumo: `por ${quem}` }).eq("id", ex?.id);
+  const fim = (situacao: string, resumo: unknown) => {
+    const x = (resumo ?? {}) as Record<string, any>;
+    const ok = typeof x.ok === "number" ? x.ok : typeof x.vistas === "number" ? x.vistas : null;
+    const erro = (x.erros?.length || 0) + (x.sem_acesso?.length || 0);
+    return sb.from("trafego_execucoes").update({ fim: new Date().toISOString(), situacao, erros: resumo, resumo: `por ${quem}`,
+      ...(ok != null ? { itens_ok: ok, itens_erro: erro } : {}) }).eq("id", ex?.id);
+  };
   try {
     if (tokens().length === 0) { await fim("erro", { erro: "Nenhum META_ACCESS_TOKEN nos Secrets." }); return json({ erro: "Nenhum token do Meta nos Secrets." }, 412); }
     let r: unknown;
     switch (b.acao) {
       case "contas": r = await contas(); break;
       case "sincronizar": r = await sincronizar(b); break;
+      case "estrutura": r = await estrutura(b); break;
       default: await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400);
     }
     const x = r as Record<string, any>;

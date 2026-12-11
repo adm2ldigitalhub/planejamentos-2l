@@ -1,7 +1,7 @@
 /* =================== TRÁFEGO → FINANCEIRO / VERBA ===================
    Saldo pré-pago de cada cliente, ritmo de gasto contra a verba do mês e o atendimento do pedido de depósito.
    Regras vindas do sistema do gestor:
-   - verba líquida = verba do mês − 12,15% de imposto (Meta); diária ideal = líquida ÷ 31 (centavos cortados)
+   - verba líquida = verba do mês − imposto da Meta (settings.trafego.imposto_meta, hoje 12,15%); diária ideal = líquida ÷ dias do mês (centavos cortados)
    - saldo zerado = acabou; até 10% da verba líquida (ou menos de 2 dias) = urgente; até 20% (ou menos de 5 dias) = programar
    - cartão: em dia enquanto roda; urgente quando o pagamento falha
    - atendimento (Avisei, Pix enviado, Aguardando...) se encerra sozinho quando cai um depósito depois dele */
@@ -26,7 +26,7 @@ const TFORD={situacao:["Mais urgente primeiro",(a,b)=>TFSIT[a.s].o-TFSIT[b.s].o|
 const tfCorta=v=>Math.floor(Number((v*100).toFixed(6)))/100;
 
 function tfCalc(c,d){
-  const imp=+d.imposto_meta||12.15,verba=+c.verba_meta||0,liq=verba>0?tfCorta(verba*(1-imp/100)):0,ideal=liq>0?tfCorta(liq/31):0;
+  const imp=+d.imposto_meta||12.15,verba=+c.verba_meta||0,liq=verba>0?tfCorta(verba*(1-imp/100)):0,ideal=liq>0?tfCorta(liq/(+d.dias_mes||31)):0;
   const saldo=c.saldo==null?null:+c.saldo,m7=+c.media7_prepago||0,dias=saldo!=null&&m7>0?saldo/m7:null,pct=saldo!=null&&liq>0?saldo/liq*100:null;
   const ritmo=ideal>0&&+c.media7>0?(+c.media7-ideal)/ideal:null;
   let s;
