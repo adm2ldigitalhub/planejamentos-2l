@@ -123,7 +123,7 @@ function trpPinta(){
         <label>Relatório semanal<select class="in" data-cfg="relatorio_semanal">${opt("true","Sim",String(cfg.relatorio_semanal??true))}${opt("false","Não",String(cfg.relatorio_semanal??true))}</select></label>
       </div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn primary" id="trpSalvar">Salvar configuração</button></div>`:""}</section>
     ${contas.length?`<section class="trp-card"><header><h3>Contas de anúncio</h3><span>${contas.filter(k=>k.ativa).length} em uso</span></header>
-      ${contas.map(k=>{const s=trSaldo(k,f.ate);return`<div class="trp-conta" style="${k.ativa?"":"opacity:.55"}"><div>${esc(k.nome||"")}<br><small>${trPLAT[k.plataforma]||esc(k.plataforma)}${k.ativa&&k.plataforma!=="google"?" · hoje "+trR(k.hoje):""}</small></div>
+      ${contas.map(k=>{const s=trSaldo(k,f.ate);return`<div class="trp-conta" style="${k.ativa?"":"opacity:.55"}"><div><small style="color:var(--muted)">CONTA</small> ${esc(String(k.nome||"").toUpperCase())}<br><small>${trPLAT[k.plataforma]||esc(k.plataforma)}${k.ativa&&k.plataforma!=="google"?" · hoje "+trR(k.hoje):""}</small></div>
         <span class="tr-st ${s.cls}"><i></i>${s.txt}</span></div>`}).join("")}</section>`:""}`;
   const r=p.querySelector(".trp-in");
   r.querySelectorAll("[data-td]").forEach(e=>e.onclick=ev=>{if(ev.target.matches("input"))return;tdAbrir(e.dataset.td)});

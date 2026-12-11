@@ -111,7 +111,7 @@ async function fichaTrafego(c){
     ${plats.length>1?`<p class="tr-sub">${plats.map(p=>`<b>${trPLAT[p.plataforma]||esc(p.plataforma)}</b>: ${trR(p.gasto)} · ${trN(p.resultados)} resultados`).join(" &nbsp;·&nbsp; ")}</p>`:""}
     <div class="trf-dias"><span class="tr-sub" style="display:block;margin:0 0 8px">Resultados por dia em ${esc(trMesNome(d.mes))} · passe o mouse</span>${trColsMes({mes:d.mes,hoje:d.ate,dias:d.dias})}</div>
     <p class="tr-sub" style="margin-top:10px">${esc(mesA.replace(/^./,x=>x.toUpperCase()))} inteiro: ${trR(a.gasto)} investidos · ${trN(a.resultados)} resultados${trCpr(a.gasto,a.resultados)!=null?" · "+trR(trCpr(a.gasto,a.resultados))+" por resultado":""}. Resultado = conversas iniciadas + cadastros.</p>
-    <div class="trf-contas">${contas.map(ct=>{const s=trSaldo(ct,d.ate);return`<div class="${ct.ativa?"":"off"}"><div><b>${esc(ct.nome||"")}</b><small>${trPLAT[ct.plataforma]||esc(ct.plataforma)}${ct.ativa&&ct.plataforma!=="google"?" · hoje "+trR(ct.hoje):""}</small></div>
+    <div class="trf-contas">${contas.map(ct=>{const s=trSaldo(ct,d.ate);return`<div class="${ct.ativa?"":"off"}"><div><b><small style="color:var(--muted);font-weight:500">CONTA</small> ${esc(String(ct.nome||"").toUpperCase())}</b><small>${trPLAT[ct.plataforma]||esc(ct.plataforma)}${ct.ativa&&ct.plataforma!=="google"?" · hoje "+trR(ct.hoje):""}</small></div>
       <span class="tr-st ${s.cls}"><i></i>${s.txt}</span></div>`}).join("")}</div>`;
   const bp=box.querySelector("#trAbrePainel");if(bp)bp.onclick=()=>trPainel(c.id);
   if(typeof iniAnima==="function")iniAnima(box);
