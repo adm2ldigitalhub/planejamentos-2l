@@ -272,7 +272,7 @@ function trPinta(){
   if(!TR.proxima)TR.proxima=trProxima();
   const todos=(d.clientes||[]).filter(c=>+c.contas>0).map(c=>trSituacao(c,hora));
   const hoje=todos.reduce((a,x)=>a+x.hoje,0),ont=todos.reduce((a,x)=>a+x.ont,0),v=ont>0?Math.round((hoje-ont)/ont*100):null;
-  const abas=[["hoje","Hoje"],["vivo","Ao vivo"],["clientes","Clientes"],["financeiro","Financeiro"],["demandas","Demandas"]];
+  const abas=[["hoje","Hoje"],["vivo","Ao vivo"],["clientes","Clientes"],["financeiro","Financeiro"],["demandas","Demandas"],["operacao","Operação"]];
   m.innerHTML=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="trGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" style="stop-color:var(--accent);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs></svg>
     <section class="hx-hero tra-hero"><div>
@@ -295,6 +295,7 @@ function trCorpo(){
   const el=$("#traCorpo");if(!el)return;
   if(TR.aba==="demandas"){el.innerHTML="";if(typeof trTelaDemandas==="function")trTelaDemandas(el);return}
   if(TR.aba==="hoje"){if(typeof trTelaHoje==="function")trTelaHoje(el);return}
+  if(TR.aba==="operacao"){el.classList.remove("hx-on");if(typeof trTelaOperacao==="function")trTelaOperacao(el);return}
   if(TR.aba==="financeiro"){el.classList.remove("hx-on");if(typeof trTelaFinanceiro==="function")trTelaFinanceiro(el);return}
   el.classList.remove("hx-on");
   el.innerHTML=TR.aba==="clientes"?trTelaClientes():trTelaVivo();
