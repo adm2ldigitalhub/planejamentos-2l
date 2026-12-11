@@ -677,3 +677,7 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 -- Agendamentos (pg_cron, horário UTC):
 --   trafego-meta-hora   '27 0-2,10-23 * * *'  → de hora em hora, 7h27 às 23h27 de Brasília
 --   trafego-meta-contas '15 9 * * *'          → 6h15 de Brasília, confere contas novas/sem acesso
+-- (migração trafego_resumo_cliente) Resumo de tráfego por cliente:
+--   trafego_resumo_json(cliente, até, interno)  → uso interno (sem permissão para ninguém chamar direto)
+--   trafego_ficha(cliente)  → ficha do Core; só quem vê tráfego (trafego_ve); até hoje, com contas e saldo
+--   cliente_trafego(t)      → link do cliente (sem login, pelo link_token); só o resumo até ONTEM, sem saldo/contas
