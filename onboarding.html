@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Onboarding · 2L Digital Hub</title>
+<link rel="icon" type="image/png" href="img/2l-marca-branca.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Apresentação da reunião de onboarding. Mesma linha visual da apresentação comercial.
+   Montada pelo pacote do cliente, que vem no endereço (o Core monta o link na ficha):
+   c = nome do cliente · p = plano · v = vídeos · a = artes · t = tem tráfego (1/0) · s = tem social media (1/0)
+   seg = segmento (veiculos muda os textos) · sm = social media · g = gestor de tráfego */
+:root{--orange:#FF6A13;--orange-soft:#ffb27a;--bg:#0a0a0a;--card:#141414;--card2:#1a1a1a;--line:#2b2b2b;--muted:#a8a8a8;--muted2:#7d7d7d;--ok:#3fbf7f}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;font-family:'Poppins',sans-serif;-webkit-font-smoothing:antialiased;touch-action:none}
+body{position:fixed;inset:0}
+.stage{width:1600px;height:900px;background:var(--bg);position:absolute;left:50%;top:50%;overflow:hidden;transform-origin:center;transform:translate(-50%,-50%);color:#fff;box-shadow:0 0 80px rgba(0,0,0,.6)}
+.slide{position:absolute;inset:0;padding:46px 64px 40px;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .5s ease}
+.slide.active{opacity:1;pointer-events:auto;z-index:2}
+.mark-bg{position:absolute;right:-140px;bottom:-140px;width:560px;opacity:.045;pointer-events:none}
+.hd{display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:26px;position:relative;z-index:2}
+.hd img{height:28px;display:block}
+.hd .tag{font-size:11px;letter-spacing:2px;color:var(--muted2);text-transform:uppercase;font-weight:600}
+.ft{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted2);letter-spacing:.5px;position:relative;z-index:2}
+.ft b{color:var(--muted);font-weight:600}
+.kicker{color:var(--orange);font-weight:700;font-size:13px;letter-spacing:3px;text-transform:uppercase;position:relative;z-index:2}
+h1.t{font-size:36px;font-weight:700;letter-spacing:-.3px;margin:6px 0 10px;position:relative;z-index:2;line-height:1.15}
+h1.t em{font-style:normal;color:var(--orange)}
+.sub{font-size:15px;color:var(--muted);margin:0 0 24px;max-width:900px;line-height:1.6;position:relative;z-index:2}
+.ct{position:relative;z-index:2;flex:1;min-height:0}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease;transition-delay:calc(var(--i,0)*90ms)}
+.slide.active .reveal{opacity:1;transform:none}
+
+/* capa */
+.cover{padding:56px 72px}
+.cover .top{display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:2}
+.cover .top img{height:34px}
+.cover .top .meta{text-align:right;font-size:11px;color:var(--muted2);line-height:1.6;letter-spacing:.5px}
+.cover-mark{position:absolute;right:-180px;bottom:-180px;width:820px;opacity:.05}
+.cover .mid{margin-top:auto;margin-bottom:auto;position:relative;z-index:2}
+.cover .mid .kicker{font-size:15px;margin-bottom:18px}
+.cover h1{font-size:66px;line-height:1.06;font-weight:700;margin:0;letter-spacing:-1px;max-width:1150px}
+.cover h1 em{font-style:normal;color:var(--orange)}
+.cover .lead{font-size:18px;color:var(--muted);max-width:760px;line-height:1.6;margin:26px 0 0}
+.cover .bot{display:flex;justify-content:space-between;align-items:flex-end;position:relative;z-index:2;font-size:13px;color:var(--muted2)}
+.cover .bot .slogan{color:#fff;font-weight:600;font-size:16px}
+.cover .bot .slogan b{color:var(--orange)}
+
+/* cartões */
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px 26px;position:relative}
+.card h3{margin:0 0 8px;font-size:19px;font-weight:700}
+.card p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+.card .n{font-size:13px;font-weight:700;color:var(--orange);letter-spacing:2px;margin-bottom:10px;display:block}
+.card.on{border-color:rgba(255,106,19,.55);background:linear-gradient(180deg,rgba(255,106,19,.10),var(--card) 60%)}
+.card.off{opacity:.38}
+.card .badge{position:absolute;top:18px;right:18px;font-size:10.5px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 10px;border-radius:99px;background:rgba(255,106,19,.15);color:var(--orange)}
+.card.off .badge{background:#222;color:var(--muted2)}
+.big{font-size:52px;font-weight:800;line-height:1;margin:6px 0 4px;letter-spacing:-1px}
+.big small{font-size:16px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:6px}
+
+/* lista com check */
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.chk li{display:flex;gap:14px;align-items:flex-start;font-size:15px;line-height:1.5;color:#e9e9e9}
+.chk li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;background:rgba(255,106,19,.15);color:var(--orange);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:-1px}
+.chk li small{display:block;color:var(--muted);font-size:13px}
+.chk.x li::before{content:"!";background:#222;color:var(--muted)}
+
+/* linha do tempo */
+.tl{display:grid;grid-template-columns:1fr 1fr;gap:22px;height:100%}
+.tl .col{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 26px;display:flex;flex-direction:column;min-height:0}
+.tl .col h3{margin:0 0 4px;font-size:18px;display:flex;align-items:center;gap:10px}
+.tl .col h3 span{font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--orange);background:rgba(255,106,19,.15);padding:3px 9px;border-radius:99px;font-weight:700}
+.tl .col>p{margin:0 0 14px;color:var(--muted);font-size:13px}
+.tl ol{list-style:none;margin:0;padding:0;position:relative}
+.tl ol li{display:grid;grid-template-columns:74px 1fr;gap:14px;padding:7px 0;position:relative}
+.tl ol li .d{font-size:12px;font-weight:700;color:var(--orange);letter-spacing:.5px;padding-top:2px;text-align:right}
+.tl ol li .x{border-left:2px solid var(--line);padding-left:16px;position:relative}
+.tl ol li .x::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--orange)}
+.tl ol li b{font-size:14.5px;font-weight:600;display:block}
+.tl ol li small{font-size:12.5px;color:var(--muted);line-height:1.45;display:block}
+
+/* ciclo do mês */
+.ciclo{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:22px}
+.ciclo .card{padding:20px}
+.ciclo .card h3{font-size:16px}
+.ciclo .card p{font-size:13px}
+.nota{font-size:12.5px;color:var(--muted2);margin-top:14px;position:relative;z-index:2}
+
+/* time */
+.pessoa{display:flex;flex-direction:column;gap:6px}
+.pessoa .av{width:54px;height:54px;border-radius:50%;background:rgba(255,106,19,.15);color:var(--orange);display:grid;place-items:center;font-weight:800;font-size:20px;margin-bottom:8px}
+.pessoa .nm{font-size:13px;color:var(--orange);font-weight:600}
+
+/* encerramento */
+.closing{justify-content:center;align-items:center;text-align:center}
+.closing h1{font-size:58px;line-height:1.1;margin:24px 0 18px;letter-spacing:-1px}
+.closing h1 em{font-style:normal;color:var(--orange)}
+.closing .ctt{display:flex;gap:40px;justify-content:center;margin-top:26px;font-size:15px;color:var(--muted)}
+.closing .ctt b{display:block;color:#fff;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--orange);margin-bottom:4px}
+.closing .verse{margin-top:46px;font-size:13px;color:var(--muted2);max-width:760px;line-height:1.6;font-style:italic}
+
+/* navegação */
+:root{--nb:clamp(40px,7vmin,56px)}
+.nav{position:fixed;top:calc(50% - var(--nb)/2);width:var(--nb);height:var(--nb);border-radius:50%;background:rgba(255,106,19,.88);border:0;color:#0a0a0a;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:99;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.nav svg{width:55%;height:55%}
+.nav.off{opacity:.25;pointer-events:none}
+.prev{left:16px}.next{right:16px}
+.dots{position:fixed;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:6px;z-index:99;pointer-events:none}
+.dots i{width:7px;height:7px;border-radius:99px;background:#333;transition:all .3s}
+.dots i.on{width:22px;background:var(--orange)}
+@media print{.nav,.dots{display:none}}
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<button class="nav prev" id="prev" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+<button class="nav next" id="next" aria-label="Avançar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+<div class="dots" id="dots"></div>
+<script>
+(function(){
+const q=new URLSearchParams(location.search);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PLANOS={ // padrão de cada plano (apresentação comercial), usado quando o link não traz os números
+  "Presença":{v:4,a:4,t:0,s:1},"Meta":{v:4,a:4,t:1,s:1},"Performance":{v:8,a:4,t:1,s:1},"Crescimento":{v:12,a:8,t:1,s:1},
+  "Start":{v:0,a:0,t:1,s:1},"Media":{v:4,a:8,t:1,s:1,ed:1},"Master":{v:8,a:8,t:1,s:1,ed:1}};
+const plano=q.get("p")||"",base=PLANOS[plano]||{v:0,a:0,t:1,s:1};
+const num=(k,d)=>{const x=q.get(k);if(x==null||x==="")return d;return x==="∞"?"∞":(+x||0)};
+const C={nome:q.get("c")||"",plano:plano&&plano!=="Personalizado"?plano:"",v:num("v",base.v),a:num("a",base.a),
+  t:q.has("t")?q.get("t")==="1":!!base.t,s:q.has("s")?q.get("s")==="1":!!base.s,ed:!!base.ed,
+  carro:(q.get("seg")||"")==="veiculos",sm:q.get("sm")||"",g:q.get("g")||""};
+const temV=C.v==="∞"||C.v>0,temA=C.a==="∞"||C.a>0;
+const loja=C.carro?"loja":"empresa",prod=C.carro?"veículos":"produtos ou serviços";
+const nomeCli=C.nome?esc(C.nome):"sua empresa";
+const LOGO='<img src="img/2l-logo-branco.png" alt="2L Digital Hub">';
+const MARCA='<img class="mark-bg" src="img/2l-marca-branca.png" alt="">';
+let n=0;const slides=[];
+const S=(corpo,{tag="Onboarding",cls=""}={})=>{slides.push({corpo,tag,cls})};
+const R=(i,html)=>`<div class="reveal" style="--i:${i}">${html}</div>`;
+
+/* 1. capa */
+slides.push({cls:"cover",raw:`<img class="cover-mark" src="img/2l-marca-branca.png" alt="">
+  <div class="top">${LOGO.replace("<img","<img style=\"height:34px\"")}<div class="meta">ONBOARDING${C.plano?" · PLANO "+esc(C.plano.toUpperCase()):""}<br>Londrina · PR · Brasil</div></div>
+  <div class="mid"><div class="kicker reveal">Reunião de onboarding</div>
+    <h1 class="reveal" style="--i:1">Boas-vindas à 2L,<br><em>${nomeCli}</em>.</h1>
+    <p class="lead reveal" style="--i:2">A partir de hoje, o marketing da sua ${loja} tem um time inteiro trabalhando junto. Nesta conversa a gente apresenta quem somos, como vai funcionar, os prazos e o que combinamos daqui para frente.</p></div>
+  <div class="bot"><span class="slogan">É melhor que sejam <b>2</b>.</span><span>2L Digital Hub</span></div>`});
+
+/* 2. quem somos */
+S(`<div class="kicker">Quem somos</div><h1 class="t">Muito além de uma agência: <em>o seu time de marketing.</em></h1>
+  <p class="sub">${C.carro?"Somos especialistas no setor automotivo, da concessionária à loja de bairro.":"Atendemos negócios de todos os tamanhos e levamos para cada segmento o que aprendemos construindo vendas."} Estratégia, criatividade e performance com um foco só: ajudar a sua ${loja} a vender mais.</p>
+  <div class="ct"><div class="grid g4">
+    ${[["01","Estratégia antes da execução","Antes de postar ou anunciar, entendemos o seu negócio, o seu público e a sua concorrência."],
+       ["02","Foco em vendas","Conteúdo bonito é meio, não fim. O que importa é gerar contato e venda."],
+       ["03","Decisões com dados","Acompanhamos números de verdade e ajustamos o que não está funcionando."],
+       ["04","Parceria duradoura","Um time que conhece a sua ${loja} e cresce junto com ela, mês a mês."]]
+      .map(([k,h,p],i)=>R(i,`<div class="card"><span class="n">${k}</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}
+  </div></div>`);
+
+/* 3. seu plano */
+const itens=[];
+if(temV)itens.push({on:1,k:"Vídeos",big:C.v==="∞"?"∞":C.v,u:"por mês",p:C.ed?`Edição dos vídeos que a sua equipe grava, com roteiro, cortes e a identidade da marca.`:`Nosso filmmaker vai até a ${loja} gravar; o editor entrega prontos para postar e anunciar.`});
+if(temA)itens.push({on:1,k:"Artes",big:C.a==="∞"?"∞":C.a,u:"por mês",p:"Planejadas pela social media e produzidas pelo designer, na identidade da marca."});
+itens.push({on:C.s,k:"Social Media",big:"",u:"",p:"Planejamento do mês, legendas e postagens no Instagram, Facebook e TikTok. O perfil nunca fica parado."});
+itens.push({on:C.t,k:"Tráfego Pago",big:"",u:"",p:"Campanhas no Meta Ads e no Google Ads para levar o seu conteúdo a quem está pronto para comprar."});
+S(`<div class="kicker">Seu plano${C.plano?" · "+esc(C.plano):""}</div><h1 class="t">O que está <em>incluído</em> todo mês.</h1>
+  <p class="sub">Tudo começa com a implementação: atualizamos a identidade digital da marca (perfil, capa, destaques, templates${C.carro?" de anunciado e vendido":""} e Google Meu Negócio) antes de produzir o primeiro conteúdo.</p>
+  <div class="ct"><div class="grid g${Math.min(4,itens.length)}">${itens.map((x,i)=>R(i,`<div class="card ${x.on?"on":"off"}"><span class="badge">${x.on?"Incluído":"Não incluído"}</span>
+    <h3>${x.k}</h3>${x.big!==""?`<div class="big">${x.big}<small>${x.u}</small></div>`:'<div style="height:12px"></div>'}<p>${x.p}</p></div>`)).join("")}</div></div>`);
+
+/* 4. como funciona + time */
+const time=[];
+if(C.s||temA)time.push(["Social Media",C.sm,"Planeja o mês, aprova com você, posta e é o seu contato do dia a dia."]);
+if(C.t||C.s)time.push(["Gestor de Tráfego",C.g,C.t?"Cuida dos acessos, das campanhas e dos relatórios de resultado.":"Cuida dos acessos às suas contas para a equipe conseguir postar."]);
+if(temV&&!C.ed)time.push(["Filmmaker","","Vai até a "+loja+" gravar "+(C.carro?"o estoque, o ambiente e a equipe.":"o espaço, os produtos e a equipe.")]);
+if(temV)time.push(["Editor","","Transforma o material gravado em vídeos prontos para vender."]);
+if(temA||C.s)time.push(["Designer","","Produz as artes do planejamento e os templates da marca."]);
+S(`<div class="kicker">Seu time</div><h1 class="t">Quem vai cuidar de você <em>todos os dias</em>.</h1>
+  <p class="sub">Cada parte se conecta com a próxima: produção, postagem e tráfego trabalham juntas. Você não precisa cobrar fornecedor separado: é um time só.</p>
+  <div class="ct"><div class="grid g${Math.min(5,time.length)>4?"3":Math.max(2,time.length)}" style="${time.length>4?"grid-template-columns:repeat(5,1fr)":""}">
+    ${time.map(([f,nm,p],i)=>R(i,`<div class="card pessoa"><div class="av">${esc((nm||f)[0])}</div><h3>${f}</h3>${nm?`<div class="nm">${esc(nm)}</div>`:""}<p>${p}</p></div>`)).join("")}
+  </div>
+  ${R(time.length,`<div class="card" style="margin-top:18px;display:flex;gap:26px;align-items:center"><span class="n" style="margin:0;white-space:nowrap">COM VOCÊ</span>
+    <p style="font-size:15px;color:#e9e9e9">Só duas coisas ficam com a sua ${loja}: <b style="color:var(--orange)">mandar as fotos dos ${prod}</b> e <b style="color:var(--orange)">atender bem quem chega até vocês</b>. O resto é com a gente.</p></div>`)}
+  </div>`);
+
+/* 5. primeiras semanas: implementação + tráfego */
+const impl=[["Hoje","Reunião de onboarding","Apresentação, combinados e pedido dos acessos."],
+  ["Semana 1","Acessos e informações","Instagram, Facebook, TikTok e Google Meu Negócio liberados para a equipe."],
+  ["Semana 1","Identidade digital","Avatar, capa, destaques e templates"+(C.carro?" de anunciado e vendido":"")+"."],
+  ["Semana 1–2","Google Meu Negócio","Perfil revisado: fotos, horário, descrição e categorias."],
+  ["Semana 2","Planejamento do 1º mês","A social media monta o calendário e envia para você aprovar."]];
+if(temV&&!C.ed)impl.push(["Semana 2","Primeira gravação","Dia e frequência de gravação combinados e colocados na agenda."]);
+const traf=C.t?[["Dia 1–3","Acessos do Meta","Portfólio empresarial, página, Instagram e forma de pagamento da empresa."],
+  ["Dia 1–3","Segurança","Tudo em nome da empresa, com verificação em duas etapas."],
+  ["Dia 4–5","Estratégia","Objetivo, verba diária, "+(C.carro?"veículos":"produtos")+" prioritários, público e região."],
+  ["Dia 6–8","Campanhas no ar","Publicação e teste de recebimento dos contatos no WhatsApp."],
+  ["Dia 9","Aviso de início","Mensagem no grupo com o que está rodando."],
+  ["Dia 12","Google e rastreamento","Google Ads (quando fizer parte), conversões e Tag Manager."],
+  ["Dia 16","Check-in de 7 dias","Primeiras impressões dos contatos e ajustes."]]
+ :[["Dia 1–3","Acessos para postar","Portfólio empresarial, página do Facebook e Instagram profissional."],
+  ["Dia 1–3","Segurança","Tudo em nome da empresa, com verificação em duas etapas."],
+  ["Dia 3–4","Equipe liberada","Social media com acesso para publicar e responder."]];
+const col=(t,tag,p,l)=>`<div class="col"><h3>${t}<span>${tag}</span></h3><p>${p}</p><ol>${l.map(([d,b,s],i)=>`<li class="reveal" style="--i:${i}"><span class="d">${d}</span><div class="x"><b>${b}</b><small>${s}</small></div></li>`).join("")}</ol></div>`;
+S(`<div class="kicker">Primeiras semanas</div><h1 class="t">Duas frentes começando <em>juntas</em>.</h1>
+  <div class="ct"><div class="tl">${col("Implementação","Social e produção","A casa em ordem antes do primeiro conteúdo.",impl)}
+    ${col(C.t?"Tráfego":"Acessos","Gestor de tráfego",C.t?"Contado a partir do início do contrato.":"Sem tráfego no plano: o gestor cuida só dos acessos.",traf)}</div></div>`);
+
+/* 6. o mês a mês e prazos */
+const ciclo=[["Planejamento","A social media monta o calendário do mês."],["Aprovação","Você confere e aprova (ou pede ajustes)."],
+  temV&&!C.ed?["Gravação","O filmmaker grava na "+loja+"."]:["Produção","Artes e vídeos produzidos."],["Edição e artes","Tudo pronto na identidade da marca."],["Postagem","Publicamos nos dias combinados."]];
+S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada mês</em> e os prazos.</h1>
+  <p class="sub">Todo mês segue o mesmo ciclo. Quanto antes o planejamento é aprovado e as fotos chegam, mais cedo o conteúdo vai ao ar.</p>
+  <div class="ct"><div class="ciclo">${ciclo.map(([h,p],i)=>R(i,`<div class="card"><span class="n">${String(i+1).padStart(2,"0")}</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}</div>
+  <div class="grid g${C.t?3:2}">
+    ${R(5,`<div class="card"><h3>Conteúdo do mês</h3><p>O que está no plano é produzido e entregue dentro do próprio mês, seguindo o calendário aprovado.</p></div>`)}
+    ${R(6,`<div class="card"><h3>${C.carro?"Anunciado e vendido":"Pedidos do dia a dia"}</h3><p>${C.carro?"Mandou a foto do veículo, a gente monta a arte no template da marca e publica.":"Pedidos fora do planejamento entram na fila e a gente avisa o prazo."}</p></div>`)}
+    ${C.t?R(7,`<div class="card"><h3>Tráfego</h3><p>Campanhas revisadas todos os dias, relatório toda segunda e reunião de resultados todo mês.</p></div>`):""}
+  </div></div>`);
+
+/* 7. tráfego: o que esperar */
+if(C.t)S(`<div class="kicker">Tráfego pago</div><h1 class="t">O que esperar das <em>campanhas</em>.</h1>
+  <p class="sub">Tráfego é construção: as primeiras semanas servem para as plataformas aprenderem quem é o seu cliente. A partir daí a gente ajusta e escala o que funciona.</p>
+  <div class="ct"><div class="grid g2">
+    ${R(0,`<div class="card"><h3>Como funciona</h3><ul class="chk" style="margin-top:12px">
+      <li>Os primeiros 7 a 14 dias são de aprendizado das plataformas.</li>
+      <li>Os contatos chegam no WhatsApp da ${loja}; responder rápido faz toda a diferença.</li>
+      <li>Relatório toda segunda, com investimento, contatos e custo por contato.</li></ul></div>`)}
+    ${R(1,`<div class="card"><h3>A verba dos anúncios</h3><ul class="chk" style="margin-top:12px">
+      <li>É paga direto ao Meta e ao Google, no cartão ou Pix da empresa, separada da mensalidade.</li>
+      <li>A gente acompanha o saldo e avisa antes de acabar, para os anúncios não pararem.</li>
+      <li>O resultado também depende de oferta, preço e atendimento: a gente aponta o que pode melhorar.</li></ul></div>`)}
+  </div></div>`);
+
+/* 8. o que precisamos de você */
+const preciso=[["Acessos","Instagram, Facebook (portfólio empresarial), TikTok"+(C.t?", Google Ads":"")+" e Google Meu Negócio."],
+  ["Identidade da marca","Logo em boa qualidade, cores e qualquer material que vocês já usam."],
+  ["Fotos dos "+prod,C.carro?"Fotos de cada veículo que entra e aviso dos que forem vendidos.":"Fotos dos produtos ou serviços e das novidades."],
+  ["Um responsável","Uma pessoa da "+loja+" para falar com a gente e aprovar o planejamento."]];
+if(C.carro&&C.t)preciso.push(["Estoque em dia","Toda semana a gente confere o estoque com vocês para anunciar o que está disponível."]);
+if(C.t)preciso.push(["Atendimento rápido","Responder os contatos que chegam pelos anúncios o quanto antes."]);
+S(`<div class="kicker">Com você</div><h1 class="t">O que a gente <em>precisa</em> da sua ${loja}.</h1>
+  <p class="sub">Com isso em mãos nos primeiros dias, a implementação anda rápido e o primeiro conteúdo vai ao ar mais cedo.</p>
+  <div class="ct"><div class="grid g3">${preciso.map(([h,p],i)=>R(i,`<div class="card"><span class="n">${String(i+1).padStart(2,"0")}</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}</div></div>`);
+
+/* 9. alinhando expectativas */
+S(`<div class="kicker">Alinhando expectativas</div><h1 class="t">Combinados para a parceria <em>dar certo</em>.</h1>
+  <div class="ct"><div class="grid g2">
+    ${R(0,`<div class="card"><h3>Da nossa parte</h3><ul class="chk" style="margin-top:12px">
+      <li>Entregar o que está no plano, dentro do mês.</li>
+      <li>Manter o perfil ativo e com a cara da marca.</li>
+      ${C.t?"<li>Acompanhar as campanhas todos os dias e mostrar os números com clareza.</li>":""}
+      <li>Avisar quando algo depender de vocês ou quando houver atraso.</li></ul></div>`)}
+    ${R(1,`<div class="card"><h3>Da parte de vocês</h3><ul class="chk" style="margin-top:12px">
+      <li>Aprovar o planejamento e responder pelo grupo do WhatsApp.</li>
+      <li>Mandar fotos e informações com antecedência.</li>
+      ${C.t?"<li>Manter a verba dos anúncios em dia e atender os contatos rápido.</li>":""}
+      <li>Contar pra gente o que está vendendo, o que mudou e o que vem por aí.</li></ul></div>`)}
+  </div>
+  ${R(2,`<p class="nota">Pedidos fora do planejamento são bem-vindos: a gente encaixa no ciclo e avisa o prazo. Resultado em marketing vem com constância, mês após mês.</p>`)}</div>`);
+
+/* 10. próximos passos */
+S(`<div class="kicker">Próximos passos</div><h1 class="t">O que acontece <em>depois desta reunião</em>.</h1>
+  <div class="ct"><div class="grid g2">
+    ${R(0,`<div class="card"><h3>Hoje e amanhã</h3><ul class="chk" style="margin-top:12px">
+      <li>Liberar os acessos combinados nesta reunião.</li><li>Enviar logo, fotos e informações da ${loja}.</li>
+      <li>Grupo do WhatsApp com todo o time 2L.</li></ul></div>`)}
+    ${R(1,`<div class="card"><h3>Nos próximos dias</h3><ul class="chk" style="margin-top:12px">
+      <li>Identidade digital atualizada.</li><li>Planejamento do primeiro mês para aprovação.</li>
+      ${temV&&!C.ed?"<li>Primeira gravação agendada.</li>":""}${C.t?"<li>Primeiras campanhas no ar.</li>":""}</ul></div>`)}
+  </div></div>`);
+
+/* 11. encerramento */
+slides.push({cls:"closing",raw:`<img class="cover-mark" src="img/2l-marca-branca.png" alt="">
+  <div class="reveal" style="position:relative;z-index:2">${LOGO.replace("<img","<img style=\"height:40px\"")}</div>
+  <h1 class="reveal" style="--i:1;position:relative;z-index:2">Seja bem-vindo,<br><em>${nomeCli}</em>.</h1>
+  <div class="ctt reveal" style="--i:2;position:relative;z-index:2"><div><b>Instagram</b>@2ldigitalhub</div><div><b>Site</b>www.2ldigitalhub.com.br</div></div>
+  <p class="verse reveal" style="--i:3;position:relative;z-index:2">“Para que vejam, e saibam, e considerem, e juntamente entendam que a mão do Senhor fez isto.” · Isaías 41:20</p>
+  <p class="reveal" style="--i:4;position:relative;z-index:2;margin-top:18px;font-weight:600">É melhor que sejam <span style="color:var(--orange)">2</span>.</p>`});
+
+/* monta */
+const st=document.getElementById("stage"),tot=slides.length;
+st.innerHTML=slides.map((s,i)=>s.raw!=null?`<section class="slide ${s.cls}">${s.raw}</section>`
+  :`<section class="slide ${s.cls}">${MARCA}<div class="hd">${LOGO}<span class="tag">${esc(s.tag)}${C.nome?" · "+esc(C.nome):""}</span></div>${s.corpo}
+   <div class="ft"><span>2L Digital Hub · Onboarding</span><b>${String(i+1).padStart(2,"0")} / ${String(tot).padStart(2,"0")}</b></div></section>`).join("");
+document.title="Onboarding"+(C.nome?" · "+C.nome:"")+" · 2L Digital Hub";
+const els=[...st.children],dots=document.getElementById("dots");dots.innerHTML=els.map(()=>"<i></i>").join("");
+const go=k=>{n=Math.max(0,Math.min(tot-1,k));els.forEach((e,i)=>e.classList.toggle("active",i===n));[...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
+  document.getElementById("prev").classList.toggle("off",n===0);document.getElementById("next").classList.toggle("off",n===tot-1)};
+document.getElementById("prev").onclick=()=>go(n-1);document.getElementById("next").onclick=()=>go(n+1);
+addEventListener("keydown",e=>{if(["ArrowRight","PageDown"," ","Enter"].includes(e.key)){e.preventDefault();go(n+1)}if(["ArrowLeft","PageUp"].includes(e.key)){e.preventDefault();go(n-1)}if(e.key==="Home")go(0);if(e.key==="End")go(tot-1)});
+let x0=null;addEventListener("touchstart",e=>{x0=e.touches[0].clientX},{passive:true});
+addEventListener("touchend",e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)go(n+(dx<0?1:-1));x0=null});
+const fit=()=>{const s=Math.min(innerWidth/1600,innerHeight/900);st.style.transform=`translate(-50%,-50%) scale(${s})`};
+addEventListener("resize",fit);fit();go(0);
+})();
+</script>
+</body>
+</html>
