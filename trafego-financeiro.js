@@ -13,7 +13,8 @@ const TFSIT={
   programar:{r:"Programar depósito",o:3,cor:"var(--warn)"},
   ok:{r:"Em dia",o:4,cor:"var(--ok)"},
   cartao:{r:"No cartão",o:5,cor:"var(--ok)"},
-  sem_conta:{r:"Sem conta ligada",o:6,cor:"var(--muted)"}};
+  sem_conta:{r:"Sem conta ligada",o:6,cor:"var(--muted)"},
+  pausado:{r:"Cliente pausado",o:7,cor:"var(--muted)"}};
 const TFATEND={avisado:"Avisei o cliente",pix_enviado:"Pix enviado",aguardando:"Aguardando o cliente",prometido:"Prometeu depositar",
   sem_resposta:"Sem resposta",recusou:"Não quer depositar",pausa_acordada:"Pausa combinada",resolvida:"Resolvido"};
 const TFFILTROS=[["urgentes","Urgentes"],["programar","Programar depósito"],["atend","Em atendimento"],["ok","Em dia"],["cartao","No cartão"],["semverba","Sem verba cadastrada"],["todas","Todos"]];
@@ -29,7 +30,8 @@ function tfCalc(c,d){
   const saldo=c.saldo==null?null:+c.saldo,m7=+c.media7_prepago||0,dias=saldo!=null&&m7>0?saldo/m7:null,pct=saldo!=null&&liq>0?saldo/liq*100:null;
   const ritmo=ideal>0&&+c.media7>0?(+c.media7-ideal)/ideal:null;
   let s;
-  if(!+c.contas)s="sem_conta";
+  if(c.fase==="pausado"&&!(+c.media7>0))s="pausado";   // pausado e sem gasto: não pede depósito
+  else if(!+c.contas)s="sem_conta";
   else if(c.falha_em)s="falhou";
   else if(saldo==null)s="cartao";
   else if(saldo<=0)s="acabou";
@@ -46,7 +48,7 @@ function tfPassa(x,f){
     case"atend":return!!x.at;
     case"ok":return x.s==="ok";
     case"cartao":return x.s==="cartao";
-    case"semverba":return!(+x.c.verba_meta>0)&&+x.c.contas>0;
+    case"semverba":return!(+x.c.verba_meta>0)&&+x.c.contas>0&&x.s!=="pausado";
     default:return true;
   }
 }
