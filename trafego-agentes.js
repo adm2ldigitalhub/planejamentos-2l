@@ -141,9 +141,9 @@ async function taDecidir(id,dec,el){
 function taGerenciar(){
   const d=TA.d,lider=taLider(),ags=d.agentes||[];
   if(!ags.length)return`<div class="empty"><strong>Nenhum agente cadastrado</strong></div>`;
-  return`<div class="ta-aviso">Os agentes <b>não aprendem sozinhos</b>. O Monitor segue regras fixas, e os limites dele você muda em "Ajustar limites". As recusas com motivo e as "Instruções" ficam guardadas para calibrar os agentes e para o Analista com IA ler antes de sugerir.</div>
+  return`<div class="ta-aviso">Os agentes <b>não aprendem sozinhos</b>. O Vigia segue regras fixas, e os limites dele você muda em "Ajustar limites". As recusas com motivo e as "Instruções" ficam guardadas para calibrar os agentes e para o Analista com IA ler antes de sugerir.</div>
     <div class="ta-grid">${ags.map((a,i)=>{
-    const modo=!a.pronto?["Em construção","var(--muted)"]:a.modo==="sombra"?[a.chave==="alertas"?"Ligado · só avisa":"Ligado · só sugere","var(--ok)"]:["Desligado","var(--muted)"];
+    const modo=!a.pronto?["Em construção","var(--muted)"]:a.modo==="sombra"?[a.chave==="vigia"?"Ligado · avisa e sugere":"Ligado · só sugere","var(--ok)"]:["Desligado","var(--muted)"];
     const dec=(+a.aprovadas_30d||0)+(+a.recusadas_30d||0),taxa=dec?Math.round(a.aprovadas_30d/dec*100)+"%":"—";
     const u=a.ultima,uok=u&&u.situacao==="ok";
     return`<div class="ta-card" style="--c:${modo[1]};animation-delay:${i*40}ms">
@@ -153,18 +153,18 @@ function taGerenciar(){
       ${a.horario?`<div class="ta-lin">Quando roda: <b>${esc(a.horario)}</b></div>`:""}
       ${taRegras(a).length?`<div class="ta-lin">O que ele olha:</div><ul class="ta-ev">${taRegras(a).map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
       <div class="ta-lin">Instruções da casa: ${a.instrucoes?`<b>${esc(a.instrucoes)}</b>`:"nenhuma ainda"}</div>
-      ${a.chave==="alertas"?`<div class="ta-num">${[1,2,3].map(n=>`<div><span>${TANIV[n][0]}</span><b>${(TA.al||[]).filter(x=>x.nivel===n).length}</b></div>`).join("")}<div><span>Ciente</span><b>${(TA.al||[]).filter(x=>x.ciente_por).length}</b></div></div>`:`<div class="ta-num">
+      ${a.chave==="vigia"?`<div class="ta-num">${[1,2,3].map(n=>`<div><span>${TANIV[n][0]}</span><b>${(TA.al||[]).filter(x=>x.nivel===n).length}</b></div>`).join("")}<div><span>Ciente</span><b>${(TA.al||[]).filter(x=>x.ciente_por).length}</b></div></div>`:""}<div class="ta-num">
         <div><span>Esperando decisão</span><b>${+a.abertas||0}</b></div>
         <div><span>Aprovadas (30 dias)</span><b>${+a.aprovadas_30d||0}</b></div>
         <div><span>Recusadas (30 dias)</span><b>${+a.recusadas_30d||0}</b></div>
-        <div><span>Aprovação</span><b>${taxa}</b></div></div>`}
+        <div><span>Aprovação</span><b>${taxa}</b></div></div>
       ${a.chave==="analista"?taAnalistaInfo(a):""}
       <div class="ta-lin">Última rodada: ${u?`<b style="color:${uok?"var(--ok)":"var(--warn)"}">${taHa(u.fim||u.inicio)}</b>${u.resumo?` · ${esc(u.resumo)}`:""}`:"<b>ainda não rodou</b>"}</div>
       ${(a.rodadas||[]).length>1?`<ul class="ta-rod">${a.rodadas.slice(1).map(r=>`<li>${taDH(r.inicio)} · ${esc(r.resumo||r.situacao||"")}</li>`).join("")}</ul>`:""}
       ${a.atualizado_por?`<div class="ta-lin">Modo mudado por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(a.atualizado_por):a.atualizado_por)} ${taHa(a.atualizado_em)}</div>`:""}
       <div class="ta-acoes">
-        ${a.chave==="alertas"?`<button data-veral="1">Ver alertas abertos (${(TA.al||[]).length})</button>`:`<button data-versug="${esc(a.chave)}">Ver sugestões</button>`}
-        ${lider&&a.pronto?(a.modo==="sombra"?`<button data-ag="${esc(a.chave)}" data-modo="desligado">Desligar</button>`:`<button class="pri" data-ag="${esc(a.chave)}" data-modo="sombra">Ligar (${a.chave==="alertas"?"só avisa":"só sugere"})</button>`):""}
+        ${a.chave==="vigia"?`<button data-veral="1">Ver alertas abertos (${(TA.al||[]).length})</button>`:""}<button data-versug="${esc(a.chave)}">Ver sugestões</button>
+        ${lider&&a.pronto?(a.modo==="sombra"?`<button data-ag="${esc(a.chave)}" data-modo="desligado">Desligar</button>`:`<button class="pri" data-ag="${esc(a.chave)}" data-modo="sombra">Ligar (${a.chave==="vigia"?"avisa e sugere":"só sugere"})</button>`):""}
         ${lider&&a.pronto&&TARODAR[a.chave]?`<button data-rodar="${esc(a.chave)}" ${a.modo!=="sombra"?"disabled":""}>Rodar agora</button>`:""}
         ${lider&&TACFG[a.chave]?`<button data-ajustar="${esc(a.chave)}">Ajustar limites</button>`:""}
         ${lider&&a.chave==="analista"?`<button data-pilotos="1">Pilotos e teto</button>`:""}
@@ -173,36 +173,37 @@ function taGerenciar(){
     ${taRobos()}`;
 }
 function taRegras(a){const c=a.config||{};
-  if(a.chave==="alertas"){const n=(k,p)=>c[k]??p;return[
+  const na=(k,p)=>c[k]??p,al=a.chave!=="vigia"?[]:[
     "🔴 Verba acabou: saldo pré-pago do Meta zerado",
     "🔴 Pagamento falhou: falha de cobrança nos últimos 10 dias, sem regularizar",
     "🟠 Saldo crítico: até 10% da verba líquida ou menos de 2 dias no ritmo dos últimos 7 dias",
-    `🟠 Conta parada: tem anúncio ativo, não gastou hoje nem ontem e gastava antes (a partir das ${n("parada_hora",10)}h)`,
-    `🟡 Gastando sem resultado: campanha que trazia resultado gastou ${taR(n("sem_resultado_2dias_gasto",50))} ou mais desde ontem sem nenhum`,
-    `🟡 Sem resultado hoje: a partir das ${n("sem_resultado_hoje_hora",11)}h, gastou ${taR(n("sem_resultado_hoje_gasto",20))} ou mais sem resultado e a conta costuma trazer`,
-    "Todo alerta fecha sozinho quando o problema some, e avisa no sino do gestor do cliente quando abre"]}
-  if(a.chave!=="monitor")return a.regras||[];
-  const g=+c.gasto_minimo||50,m=+c.multiplo_custo||2,f=+c.frequencia_max||3.5,r=+c.reducao_pct||20,fo=c.folga_verba_pct!=null?+c.folga_verba_pct:5,n=v=>String(v).replace(".",",");
-  return[`Anúncio reprovado ainda ligado → corrigir ou trocar`,
+    `🟠 Conta parada: tem anúncio ativo, não gastou hoje nem ontem e gastava antes (a partir das ${na("parada_hora",10)}h)`,
+    `🟡 Gastando sem resultado: campanha que trazia resultado gastou ${taR(na("sem_resultado_2dias_gasto",50))} ou mais desde ontem sem nenhum`,
+    `🟡 Sem resultado hoje: a partir das ${na("sem_resultado_hoje_hora",11)}h, gastou ${taR(na("sem_resultado_hoje_gasto",20))} ou mais sem resultado e a conta costuma trazer`,
+    "Todo alerta fecha sozinho quando o problema some, e avisa no sino do gestor do cliente quando abre"];
+  if(a.chave!=="vigia")return a.regras||[];
+  const g=+c.gasto_minimo||50,m=+c.multiplo_custo||2,f=+c.frequencia_max||3.5,r=+c.reducao_pct||20,fo=c.folga_verba_pct!=null?+c.folga_verba_pct:5,n=v=>String(v).replace(".",","),mf=c.meta_folga_pct!=null?+c.meta_folga_pct:30;
+  return[...al.map((x,i)=>i<al.length-1?"Aviso urgente · "+x:x),
+    `Custo por resultado da conta ${n(mf)}% ou mais acima da meta cadastrada do cliente (7 dias) → revisar`,`Anúncio reprovado ainda ligado → corrigir ou trocar`,
     `Conjunto que gastou ${taR(2*g)} ou mais em 7 dias sem lead nem conversa → pausar`,
     `Custo por resultado ${n(m)}× ou mais a média da conta (com gasto de ${taR(2*g)} ou mais) → reduzir ${n(r)}% do orçamento`,
     `Frequência ${n(f)} ou mais (com gasto de ${taR(g)} ou mais) → trocar o criativo`,
     `Orçamentos acima ou bem abaixo do que ainda cabe na verba do mês (verba − imposto − ${n(fo)}% de folga − gasto do mês, ÷ dias que faltam) → ajustar`]}
 const TACFG={
-  monitor:[["gasto_minimo","Gasto mínimo (R$)","Base das regras: conjunto sem resultado = 2× este valor em 7 dias; frequência alta precisa de pelo menos este gasto.",50],
+  vigia:[["gasto_minimo","Gasto mínimo (R$)","Base das regras: conjunto sem resultado = 2× este valor em 7 dias; frequência alta precisa de pelo menos este gasto.",50],
     ["multiplo_custo","Custo alto a partir de (× a média da conta)","Ex.: 2 = custo por resultado do conjunto 2 vezes ou mais o da conta.",2],
     ["reducao_pct","Redução sugerida do orçamento (%)","Quanto ele sugere cortar no conjunto caro.",20],
     ["frequencia_max","Frequência máxima","A partir deste número, sugere trocar o criativo.",3.5],
-    ["folga_verba_pct","Folga da verba do mês (%)","Quanto da verba líquida fica de reserva na conta do que ainda cabe por dia.",5]],
-  alertas:[["sem_resultado_hoje_gasto","Sem resultado hoje: gasto mínimo (R$)","Abre o alerta quando a conta gastou pelo menos isso no dia sem nenhum lead ou conversa.",20],
+    ["folga_verba_pct","Folga da verba do mês (%)","Quanto da verba líquida fica de reserva na conta do que ainda cabe por dia.",5],
+    ["meta_folga_pct","Custo acima da meta a partir de (%)","Ex.: 30 = sugere revisar quando o custo por resultado da semana passa 30% da meta do cliente.",30],["sem_resultado_hoje_gasto","Sem resultado hoje: gasto mínimo (R$)","Abre o alerta quando a conta gastou pelo menos isso no dia sem nenhum lead ou conversa.",20],
     ["sem_resultado_hoje_hora","Sem resultado hoje: a partir de que hora","Antes disso é cedo demais para cobrar resultado.",11],
     ["sem_resultado_2dias_gasto","Campanha sem resultado: gasto mínimo em 2 dias (R$)","Campanha que costumava trazer resultado e gastou isso desde ontem sem nenhum.",50],
     ["parada_hora","Conta parada: a partir de que hora","Conta com anúncio ativo que não gastou hoje nem ontem.",10]]};
-const TARODAR={monitor:["trafego_monitor",d=>`Monitor rodou: ${d.novas||0} nova(s), ${d.mantidas||0} mantida(s), ${d.superadas||0} resolvida(s) sozinha(s).`],
+const TARODAR={vigia:["vigia",d=>`Vigia rodou: ${d.al.novos||0} aviso(s) novo(s), ${d.al.abertos||0} aberto(s); ${d.su.novas||0} sugestão(ões) nova(s), ${d.su.mantidas||0} mantida(s).`],
   analista:["fn:trafego-analista",d=>(d.resultado||[]).map(r=>r.ok?`${r.cliente}: ${r.recomendacoes||0} sugestão(ões)${r.custo_usd!=null?` (US$ ${Number(r.custo_usd).toFixed(2)})`:""}`:`${r.cliente}: ${r.erro||"erro"}`).join(" · ")||"Analista rodou."],
-  alertas:["trafego_alertas_rodar",d=>`Alertas conferidos: ${d.novos||0} novo(s), ${d.fechados||0} fechado(s) sozinho(s), ${d.abertos||0} aberto(s).`]};
-const TAROBO={"trafego-alertas":"🔔 Alertas · conferir os números","trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
-  "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para o Monitor)","trafego-monitor":"🤖 Monitor · sugestões",
+};
+const TAROBO={"trafego-alertas":"🔔 Vigia · avisos urgentes","trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
+  "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para os agentes)","trafego-monitor":"🤖 Vigia · sugestões do dia","trafego-analista":"🧠 Analista · análise com IA",
   "trafego-demandas":"Demandas automáticas e resumo no sino","trafego-lembretes":"Lembretes das demandas"};
 function taCron(cr){ // agenda do banco (UTC) → horário de Brasília
   const[mi,ho,dm,me,ds]=String(cr||"").split(/\s+/);if(!ho)return cr||"";
@@ -235,7 +236,7 @@ function taAjustar(chave,el){
 function taInstrucoes(chave,el){
   const a=(TA.d.agentes||[]).find(x=>x.chave===chave);if(!a)return;
   const w=modal(`<h2>Instruções para o ${esc(a.nome)}</h2>
-    <p class="sub" style="margin:-8px 0 14px">${a.motor==="ia"?"O agente lê este texto antes de analisar cada cliente.":"O Monitor segue regras fixas (mude os limites em \"Ajustar limites\"). O texto fica registrado e é lido pelos agentes com IA."}</p>
+    <p class="sub" style="margin:-8px 0 14px">${a.motor==="ia"?"O agente lê este texto antes de analisar cada cliente.":"O Vigia segue regras fixas (mude os limites em \"Ajustar limites\"). O texto fica registrado e é lido pelos agentes com IA."}</p>
     <label class="field"><span>Instruções da casa</span><textarea class="in" id="taTx" rows="7" placeholder="Ex.: Não sugerir pausar campanha de estoque na primeira semana. Em lojas de moto, custo por conversa até R$ 15 é normal.">${esc(a.instrucoes||"")}</textarea></label>
     <div class="foot"><button class="btn ghost" id="taX">Cancelar</button><button class="btn primary" id="taOk">Salvar</button></div>`);
   $("#taX",w).onclick=()=>w.remove();
@@ -253,11 +254,14 @@ async function taRodar(chave,b,el){
   const rr=TARODAR[chave];if(!rr)return;b.disabled=true;b.textContent="Rodando…";
   if(chave==="analista"&&!confirm("Rodar o Analista agora nos clientes piloto? Usa a IA e custa cerca de US$ 0,10 por cliente (entra no teto do mês). Leva cerca de 1 minuto."))
     {b.disabled=false;b.textContent="Rodar agora";return}
-  const{data,error}=rr[0].startsWith("fn:")?await store.sb.functions.invoke(rr[0].slice(3),{body:{}}):await store.sb.rpc(rr[0]);
+  let data,error;
+  if(rr[0]==="vigia"){const a1=await store.sb.rpc("trafego_alertas_rodar"),m1=a1.error?{}:await store.sb.rpc("trafego_monitor");
+    error=a1.error||m1.error;data=error?null:(a1.data&&a1.data.ok===false)?a1.data:{al:a1.data||{},su:m1.data||{}}}
+  else({data,error}=rr[0].startsWith("fn:")?await store.sb.functions.invoke(rr[0].slice(3),{body:{}}):await store.sb.rpc(rr[0]));
   if(!error&&data&&data.erro){toast(data.erro,7000);b.disabled=false;b.textContent="Rodar agora";return}
   if(error){toast("Não foi possível rodar: "+error.message,7000);b.disabled=false;b.textContent="Rodar agora";return}
   if(data&&data.ok===false){toast(data.motivo||"Não rodou.",6000)}
-  else{toast(rr[1](data||{}),6000);if(chave==="alertas")TA.alEm=0}
+  else{toast(rr[1](data||{}),6000);if(chave==="vigia")TA.alEm=0}
   TA.em=0;await taCarregar().catch(()=>{});taPinta(el);
 }
 
