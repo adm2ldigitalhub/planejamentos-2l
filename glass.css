@@ -609,3 +609,11 @@ section.gl-cartoes.gl-fechado{padding-top:16px;padding-bottom:16px}
 section.gl-cartoes.gl-fechado:hover{border-color:var(--accent-line)}
 /* cartões de Postagens e CS com a mesma sombra leve dos outros cartões */
 .pt-k,.pt-card,.pt-det,.cs-col{box-shadow:var(--card-shadow)}
+
+/* filtros: todos em bolinhas, igual ao CS, Tráfego e Postagens (a troca Semana/Mês continua como chave) */
+.seg:not(.seg-modo){display:flex;flex-wrap:wrap;gap:6px;background:none;border:0;padding:0;border-radius:0;overflow:visible}
+.seg:not(.seg-modo) button{height:auto;min-height:32px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500;box-shadow:none;transition:background .15s,color .15s,border-color .15s}
+.seg:not(.seg-modo) button:hover{border-color:var(--accent-line)}
+.seg:not(.seg-modo) button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600;box-shadow:none}
+.seg:not(.seg-modo) button[aria-pressed="true"] b{color:inherit}
+.tools>.seg:not(.seg-modo){flex-basis:100%}

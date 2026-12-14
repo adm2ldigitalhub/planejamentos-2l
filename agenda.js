@@ -166,7 +166,7 @@ async function renderAgenda(force){
   const pode=coord();
   m.innerHTML=`${store.demo?`<div class="banner">Modo demonstração: a agenda é de exemplo.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Agenda de gravações</h1><p class="sub" id="gvSub">Lendo as agendas…</p></div>
-      <div class="seg"><button data-gm="semana" aria-pressed="${GV.modo==="semana"}">Semana</button><button data-gm="mes" aria-pressed="${GV.modo==="mes"}">Mês</button></div>
+      <div class="seg seg-modo"><button data-gm="semana" aria-pressed="${GV.modo==="semana"}">Semana</button><button data-gm="mes" aria-pressed="${GV.modo==="mes"}">Mês</button></div>
       <button class="btn ghost" id="gvAtual">Atualizar</button>${S.admin?`<button class="btn ghost" id="gvHor">Horários</button>`:""}${pode?`<button class="btn primary" id="gvNovo">+ Marcar gravação</button>`:""}</div>
     <div id="gvCorpo">${GV.dados&&!force?"":`<div class="gv-carga"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>`}</div>`;
   m.querySelectorAll("[data-gm]").forEach(b=>b.onclick=()=>{GV.modo=b.dataset.gm;if(GV.modo==="mes"){const r=new Date(GV.ref);GV.ref=new Date(r.getFullYear(),r.getMonth(),1)}else GV.ref=gvSegunda(GV.ref.getMonth()===new Date().getMonth()?new Date():GV.ref);renderAgenda()});
