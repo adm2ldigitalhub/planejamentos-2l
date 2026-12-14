@@ -49,8 +49,14 @@ function gvChaves(c){const g=gvDe(c),out=[];if(g.apelido)out.push(...String(g.ap
 let gvUn=null,gvUnN=-1;
 function gvUnicas(){if(gvUn&&gvUnN===S.clients.length)return gvUn;gvUn={};gvUnN=S.clients.length;
   for(const c of S.clients)for(const w of new Set(semAc(c.name).replace(/[^a-z0-9 ]/g," ").split(/\s+/)))if(w)gvUn[w]=(gvUn[w]||0)+1;return gvUn}
-function gvClienteDo(e){const t=" "+semAc(e.titulo).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ")+" ";
-  let melhor=null,tam=0;for(const c of S.clients){for(const k of gvChaves(c))if(t.includes(" "+k+" ")&&k.length>tam){melhor=c;tam=k.length}}return melhor}
+// memória curta (só durante o desenho de uma tela): as palavras de cada cliente e o cliente de cada título são calculados uma vez só,
+// em vez de milhares de vezes (a lista de Clientes e a Agenda ficavam travadas 1 a 3 s por isso); some sozinha no fim do desenho
+let gvMemo=null;
+function gvMemoria(){if(!gvMemo){gvMemo={lista:S.clients.map(c=>({c,k:gvChaves(c)})),tit:new Map()};setTimeout(()=>{gvMemo=null},0)}return gvMemo}
+function gvClienteDo(e){const M=gvMemoria();if(M.tit.has(e.titulo))return M.tit.get(e.titulo);
+  const t=" "+semAc(e.titulo).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ")+" ";
+  let melhor=null,tam=0;for(const{c,k:ks}of M.lista){for(const k of ks)if(t.includes(" "+k+" ")&&k.length>tam){melhor=c;tam=k.length}}
+  M.tit.set(e.titulo,melhor);return melhor}
 const gvDoCliente=(c,a)=>gvTodos(a).filter(e=>gvClienteDo(e)?.id===c.id).sort((x,y)=>x.ini.localeCompare(y.ini));
 // filmmaker de cada cliente pela agenda: quem tem mais eventos com o nome do cliente (id do ClickUp)
 let gvFilmMapa=null,gvFilmEm=-1;
