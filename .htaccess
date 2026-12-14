@@ -1,0 +1,26 @@
+# AURIA na Hostinger (Apache). O GitHub Pages ignora este arquivo.
+# A Hostinger copia o repositório inteiro para a pasta do site; aqui só fica visível o que é página do sistema.
+
+Options -Indexes
+DirectoryIndex index.html
+
+# sempre https
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# esconder: .git e arquivos ocultos, código do banco, scripts do Google, modelos e textos internos
+RewriteRule ^\.well-known/ - [L]
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(supabase|drive|MODELOS\ DE\ CONTRATO)(/|$) - [F,L]
+RewriteRule \.(sql|md|gs|yml|yaml|ts)$ - [F,L]
+RewriteRule ^CNAME$ - [F,L]
+
+# páginas e scripts novos chegam na hora (os arquivos já levam ?v= de versão)
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
