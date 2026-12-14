@@ -308,7 +308,7 @@ function trPinta(){
       <span class="tra-live"><i></i>AO VIVO</span>
       <h1>Tráfego <span>pago</span></h1>
       <p class="hx-sub">${rb?`Atualizado às ${new Date(rb.fim||rb.inicio).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:"Aguardando a primeira leitura"} · próxima atualização em <b id="traConta">${trMMSS(TR.proxima-Date.now())}</b></p>
-      <p class="hx-hoje" style="margin-top:4px">Meta, de hora em hora · Google entra na próxima etapa</p></div>
+      <p class="hx-hoje" style="margin-top:4px">Meta e Google, de hora em hora</p></div>
       <div class="tra-hero-num"><span>Resultados hoje</span><b data-n="${Math.round(hoje)}">${trN(hoje)}</b>
         <small class="${v==null?"":v>=0?"tra-up":"tra-down"}">${v==null?"":`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% `}<span style="color:var(--muted);font-weight:500">contra ontem até agora (${trN(ont)})</span></small></div></section>
     <div class="tra-abas"><span class="tra-abas-b" id="traAbasB"></span><span class="sp"></span>
