@@ -268,15 +268,23 @@ async function sincronizar(b: Record<string, any>) {
 // Ação "estrutura" (para o Monitor): campanhas, conjuntos e anúncios de cada conta, com situação e
 // orçamento, e o desempenho (campanha por dia em 14 dias; conjunto e anúncio somados em 7 dias).
 // SÓ LEITURA. Grava em trafego_objetos e trafego_desempenho (mesma leitura do 2L Hub).
-// Agendada de madrugada em 3 rodadas: cada rodada pula as contas já lidas hoje ({ todas: true } relê tudo).
+// Agendada de madrugada em 4 rodadas (3h, 4h, 5h, 6h): cada rodada pula as contas já lidas hoje ({ todas: true } relê tudo).
 // ---------------------------------------------------------------------------------------------
 type Nivel = "campanha" | "conjunto" | "anuncio";
 const MAX_PAG_ESTR = 5; // até ~1.000 itens por nível em cada conta
 const ESTADOS: Record<Nivel, string[]> = {
   campanha: ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES"],
-  conjunto: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "IN_PROCESS", "WITH_ISSUES"],
-  anuncio: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "IN_PROCESS", "WITH_ISSUES", "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"],
+  // Conjuntos e anúncios pausados ficam de fora (14/12): o Monitor, os Alertas e o Analista só usam
+  // os ativos e os reprovados, e as contas grandes (WR, Emporium) passavam de 1.000 itens.
+  conjunto: ["ACTIVE", "IN_PROCESS", "WITH_ISSUES"],
+  anuncio: ["ACTIVE", "IN_PROCESS", "WITH_ISSUES", "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"],
 };
+// Leitura mais calma (14/12): 3 contas por vez (eram 6), pausa entre elas; se o Meta disser "limite
+// atingido" ou "serviço indisponível", a rodada para e o resto fica para a próxima tentativa
+// (4 tentativas: 3h, 4h, 5h e 6h, antes do Monitor das 9h05).
+const PARALELO_ESTR = 3, PAUSA_ESTR_MS = 1000;
+const LIMITE_META = /request limit|rate limit|too many calls|temporarily unavailable/i;
+const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const filtro = (n: Nivel) => JSON.stringify([{ field: "effective_status", operator: "IN", value: ESTADOS[n] }]);
 const reais = (v: unknown) => (v == null || v === "" || Number(v) === 0 ? null : Number(v) / 100);
 const num = (v: unknown) => (v == null || v === "" ? null : Number(v));
@@ -354,14 +362,21 @@ async function estrutura(b: Record<string, any>) {
   const fila = (lista || []).filter((c: any) => b.todas || !c.estrutura_em ||
     new Date(c.estrutura_em).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) !== hoje);
   const inicio = Date.now();
-  const r = { contas: fila.length, ok: 0, pendentes: 0, sem_acesso: [] as string[], erros: [] as string[], avisos: [] as string[] };
-  await emParalelo(fila as Conta[], 6, async (c) => {
+  const r = { contas: fila.length, ok: 0, pendentes: 0, sem_acesso: [] as string[], erros: [] as string[], avisos: [] as string[], parou_no_limite: false };
+  await emParalelo(fila as Conta[], PARALELO_ESTR, async (c) => {
     const token = tok.get(c.conta_id);
     if (!token) { r.sem_acesso.push(c.nome); return; }
-    if (Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
+    if (r.parou_no_limite || Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
     try { const av = await lerEstrutura(token, c, agora, janela7); r.ok++; for (const a of av) r.avisos.push(`${c.nome}: ${a}`); }
-    catch (e) { r.erros.push(`${c.nome}: ${(e as Error).message}`.slice(0, 300)); }
+    catch (e) {
+      const msg = (e as Error).message;
+      // Conta não lida hoje continua na fila da próxima tentativa (estrutura_em não muda).
+      if (LIMITE_META.test(msg)) { r.parou_no_limite = true; r.pendentes++; }
+      else r.erros.push(`${c.nome}: ${msg}`.slice(0, 300));
+    }
+    await esperar(PAUSA_ESTR_MS);
   });
+  if (r.parou_no_limite) r.avisos.push("O Meta avisou limite de consultas: a rodada parou e as contas restantes ficam para a próxima tentativa.");
   return r;
 }
 
