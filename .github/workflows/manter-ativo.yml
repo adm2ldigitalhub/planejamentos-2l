@@ -22,13 +22,15 @@ jobs:
         run: |
           URL=$(printf '%s' "$URL" | tr -d '[:space:]'); KEY=$(printf '%s' "$KEY" | tr -d '[:space:]')
           HOST=$(printf '%s' "$URL" | sed -E 's#^https?://([^/]+).*#\1#')
-          PING="$URL/rest/v1/settings?select=id&limit=1"
+          # Pinga uma função pública leve (não uma tabela): o papel sem login não lê tabelas (S2, 14/12/2026).
+          PING="$URL/rest/v1/rpc/onboarding_info"
+          BODY='{"t":"00000000-0000-0000-0000-000000000000"}'
           for i in 1 2 3 4 5; do
-            if curl -fsS --max-time 20 "$PING" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /dev/null; then
+            if curl -fsS --max-time 20 -X POST "$PING" -H "Content-Type: application/json" -d "$BODY" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /dev/null; then
               echo "Supabase acessado."; exit 0
             fi
             IP=$(dig +short @1.1.1.1 "$HOST" A | grep -E '^[0-9.]+$' | head -n 1)
-            if [ -n "$IP" ] && curl -fsS --max-time 20 --resolve "$HOST:443:$IP" "$PING" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /dev/null; then
+            if [ -n "$IP" ] && curl -fsS --max-time 20 --resolve "$HOST:443:$IP" -X POST "$PING" -H "Content-Type: application/json" -d "$BODY" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /dev/null; then
               echo "Supabase acessado (pelo DNS 1.1.1.1)."; exit 0
             fi
             echo "Tentativa $i falhou, tentando de novo em 30 s..."; sleep 30
