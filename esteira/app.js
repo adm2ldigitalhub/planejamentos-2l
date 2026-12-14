@@ -12,10 +12,12 @@ const ok = ({ data, error }) => { if (error) throw error; return data; };
 const S = { email: null, admin: false, lojas: [], tpls: [], cfg: {}, clients: [], fontsReady: false };
 const MESES = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
 const TIPOS = { anuncio: "Anúncio", vendido: "Vendido", comunicado: "Comunicado", imovel: "Imóvel" };
-const STATUS = { novo: "Novo", revisado: "Revisado", salvo: "Salvo no Drive", concluido: "Concluído" };
+const STATUS = { novo: "Novo", revisado: "Revisado", salvo: "Salvo no Drive", concluido: "Concluído", postado: "Postado" };
 // status antigos ("pronto", "erro") contam como novo; a ordem serve para ordenar a lista
 const stDe = s => STATUS[s] ? s : "novo";
-const ST_ORDEM = { novo: 0, revisado: 1, salvo: 2, concluido: 3 };
+const ST_ORDEM = { novo: 0, revisado: 1, salvo: 2, concluido: 3, postado: 4 };
+// concluído e postado saem da lista "em andamento"
+const fim = s => s === "concluido" || s === "postado";
 const CAMPOS_CARRO = [["marca", "Marca"], ["modelo", "Modelo"], ["versao", "Versão"], ["ano", "Ano"], ["km", "KM"], ["valor", "Valor (R$)"],
   ["cambio", "Câmbio"], ["motor", "Motor"], ["combustivel", "Combustível"], ["detalhes", "Detalhe curto (capa)"]];
 const CAMPOS_IMOVEL = [["tipo_imovel", "Tipo (CASA, APTO…)"], ["negocio", "Negócio (Venda/Locação)"], ["valor", "Valor (R$)"], ["bairro", "Bairro"], ["cidade", "Cidade"],
@@ -60,7 +62,7 @@ async function fn(nome, body) {
   if (error) {
     let msg = error.message;
     try { const j = await error.context.json(); msg = j.erro || j.error || msg; } catch (e) {}
-    if (/not found|404|Failed to send/i.test(msg)) msg = (nome === "esteira-ia" ? "A IA" : "O Drive") + " ainda não foi configurado no Supabase (ver LEIA-ME da esteira).";
+    if (/not found|404|Failed to send/i.test(msg)) msg = ({ "esteira-ia": "A IA", "esteira-meta": "A postagem" }[nome] || "O Drive") + " ainda não foi configurado no Supabase (ver LEIA-ME da esteira).";
     throw new Error(msg);
   }
   return data;
@@ -300,6 +302,109 @@ async function salvarNoDrive(P, fs, onProg) {
   return pasta.url;
 }
 
+// ---------------- POSTAR NO INSTAGRAM / FACEBOOK ----------------
+// a loja ligada à página e ao Instagram dela (Templates > Instagram e Facebook)
+const redesDe = loja => lojaObj(loja).meta || {};
+// o Instagram só aceita JPEG: transparência vira fundo branco
+async function paraJpeg(blob) {
+  if (blob.type === "image/jpeg") return blob;
+  const u = URL.createObjectURL(blob);
+  try {
+    const img = await R.loadImage(u), cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(img, 0, 0);
+    return await canvasBlob(cv, "image/jpeg", 0.92);
+  } finally { URL.revokeObjectURL(u); }
+}
+// gera as artes do post, guarda no bucket e posta agora (ou deixa agendado para o robô)
+async function prepararPostagem(P, { ig, fb, quando }, onProg) {
+  const m = redesDe(P.loja), nome = tituloPost(P);
+  if (!ig && !fb) throw new Error(!m.ig_id && !m.pagina_id ? `${nome}: ${lojaLabel(P.loja)} não tem Instagram nem Facebook ligado.` : `${nome}: marque Instagram ou Facebook.`);
+  if (ig && !m.ig_id) throw new Error(`${lojaLabel(P.loja)} não tem Instagram ligado (Templates → Instagram e Facebook).`);
+  if (fb && !m.pagina_id) throw new Error(`${lojaLabel(P.loja)} não tem página do Facebook ligada (Templates → Instagram e Facebook).`);
+  if (!String(P.legenda || "").trim()) throw new Error(`${nome}: falta a legenda.`);
+  if (String(P.legenda).length > 2200) throw new Error(`${nome}: a legenda passa de 2.200 caracteres (limite do Instagram).`);
+  if (P.postagem?.status === "postando" && Date.now() - new Date(P.postagem.pegou_em || 0) < 600000) throw new Error(`${nome}: já está sendo postado.`);
+  const fs = (await arquivosDoPost(P)).filter(f => /\.(png|jpe?g)$/i.test(f.nome) && f.nome !== "site.png").slice(0, 10);
+  const base = `fotos/postagens/${P.id}/${Date.now().toString(36)}`, arquivos = [];
+  for (const [i, f] of fs.entries()) {
+    const path = `${base}-${String(i + 1).padStart(2, "0")}.jpg`;
+    ok(await sb.storage.from("esteira").upload(path, await paraJpeg(f.blob), { upsert: true, contentType: "image/jpeg" }));
+    arquivos.push(path); onProg && onProg(i + 1, fs.length);
+  }
+  // tentativa depois de erro: o que já saiu numa rede não sai de novo
+  const ant = P.postagem?.status === "erro" ? P.postagem : {};
+  const postagem = { status: quando ? "agendado" : "pronto", ig: !!ig, fb: !!fb, arquivos, por: S.email,
+    ig_link: ig ? ant.ig_link || null : null, fb_link: fb ? ant.fb_link || null : null };
+  const postar_em = quando ? new Date(quando).toISOString() : null;
+  ok(await sb.from("esteira_posts").update({ postagem, postar_em }).eq("id", P.id));
+  Object.assign(P, { postagem, postar_em });
+  if (quando) return postagem;
+  const r = await fn("esteira-meta", { acao: "postar", post_id: P.id });
+  P.postagem = r; if (r.status === "postado") { P.status = "postado"; P.postar_em = null; }
+  if (r.status !== "postado") throw new Error(`${nome}: ${r.erro || "não deu para postar."}`);
+  return r;
+}
+async function cancelarAgendamento(P) {
+  const arqs = P.postagem?.arquivos || [];
+  ok(await sb.from("esteira_posts").update({ postagem: null, postar_em: null }).eq("id", P.id).eq("postagem->>status", "agendado"));
+  if (arqs.length) sb.storage.from("esteira").remove(arqs).catch(() => {});
+  P.postagem = null; P.postar_em = null;
+}
+// etiqueta da postagem (lista e editor)
+function pillPostagem(p) {
+  const g = p.postagem; if (!g) return "";
+  if (g.status === "agendado") return `<span class="pill agenda" title="Agendado para postar">📅 ${fmtData(p.postar_em)}</span>`;
+  if (g.status === "postando" || g.status === "pronto") return `<span class="pill agenda">postando…</span>`;
+  if (g.status === "erro") return `<span class="pill erro" title="${esc(g.erro || "")}">falhou ao postar</span>`;
+  return "";
+}
+// janela "Postar": um post (editor) ou vários (seleção da lista)
+function dialogoPostar(posts, onFeito) {
+  const um = posts.length === 1, m1 = redesDe(posts[0].loja);
+  const lojas = [...new Set(posts.map(p => p.loja))];
+  const semIg = lojas.filter(l => !redesDe(l).ig_id), semFb = lojas.filter(l => !redesDe(l).pagina_id);
+  const pad = n => String(n).padStart(2, "0"), d = new Date(Date.now() + 60 * 60000);
+  const sugest = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">${um ? "Postar: " + esc(tituloPost(posts[0])) : `Postar ${posts.length} posts`}</h2>
+    <p class="sub" style="margin-top:-6px">${um ? esc(lojaLabel(posts[0].loja)) : `${lojas.length} loja(s)`}. Sai com as artes do post (até 10 imagens, em carrossel) e a legenda.</p>
+    <div class="card" style="margin-bottom:10px">
+      <label class="small" style="display:block;margin-bottom:6px"><input type="checkbox" id="p_ig" ${semIg.length === lojas.length ? "disabled" : "checked"}> Instagram ${um && m1.ig_usuario ? `<b>@${esc(m1.ig_usuario)}</b>` : ""}</label>
+      <label class="small" style="display:block"><input type="checkbox" id="p_fb" ${semFb.length === lojas.length ? "disabled" : "checked"}> Facebook ${um && m1.pagina_nome ? `<b>${esc(m1.pagina_nome)}</b>` : ""}</label>
+      ${semIg.length || semFb.length ? `<div class="small muted" style="margin-top:8px">${semIg.length ? `Sem Instagram ligado: ${semIg.map(l => esc(lojaLabel(l))).join(", ")}. ` : ""}${semFb.length ? `Sem Facebook ligado: ${semFb.map(l => esc(lojaLabel(l))).join(", ")}. ` : ""}Ligue em Templates → Instagram e Facebook.${um ? "" : " Nessas lojas o post sai só onde estiver ligado."}</div>` : ""}
+    </div>
+    <div class="card" style="margin-bottom:10px">
+      <label class="small" style="display:block;margin-bottom:6px"><input type="radio" name="p_q" value="agora" checked> Postar agora</label>
+      <label class="small row" style="gap:8px"><input type="radio" name="p_q" value="agendar"> Agendar para <input type="datetime-local" id="p_dt" value="${sugest}" style="width:auto"></label>
+      <div class="small muted" style="margin-top:6px">O agendado sai até 5 minutos depois do horário marcado. Dá para cancelar no post enquanto não sair.</div>
+    </div>
+    ${um ? `<details style="margin-bottom:10px"><summary class="small">Ver a legenda (${(posts[0].legenda || "").length} caracteres)</summary><pre class="small" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(posts[0].legenda || "(sem legenda)")}</pre></details>` : ""}
+    <div class="row"><span class="small muted grow" id="p_st"></span><button class="btn primary" id="p_ok">Postar agora</button></div>`);
+  const modo = () => $("input[name=p_q]:checked", el).value;
+  $$("input[name=p_q]", el).forEach(r => r.onchange = () => { $("#p_ok", el).textContent = modo() === "agora" ? "Postar agora" : "Agendar"; });
+  $("#p_dt", el).onfocus = () => { $("input[value=agendar]", el).checked = true; $("#p_ok", el).textContent = "Agendar"; };
+  $("#p_ok", el).onclick = async () => {
+    const ig = $("#p_ig", el).checked, fb = $("#p_fb", el).checked, agendar = modo() === "agendar", quando = agendar ? $("#p_dt", el).value : null;
+    if (!ig && !fb) return toast("Marque Instagram ou Facebook.");
+    if (agendar && (!quando || new Date(quando) < new Date(Date.now() - 60000))) return toast("Escolha um dia e hora no futuro.");
+    const b = $("#p_ok", el); b.disabled = true;
+    let feitos = 0; const falhas = [];
+    for (const [i, P] of posts.entries()) {
+      const m = redesDe(P.loja), st = t => { $("#p_st", el).textContent = `${um ? "" : `${i + 1} de ${posts.length} · `}${t}`; };
+      try {
+        st("Montando as artes…");
+        await prepararPostagem(P, { ig: ig && (um || !!m.ig_id), fb: fb && (um || !!m.pagina_id), quando }, (n, t) => st(`Guardando as artes ${n}/${t}…`));
+        if (!agendar) st("Publicando…");
+        feitos++;
+      } catch (e) { console.error(e); falhas.push(e.message || String(e)); }
+    }
+    b.disabled = false;
+    const verbo = agendar ? "agendado(s)" : "postado(s)";
+    if (falhas.length) { $("#p_st", el).innerHTML = `<span class="erro-txt">${feitos} ${verbo}, ${falhas.length} com problema:<br>${falhas.map(esc).join("<br>")}</span>`; }
+    else { toast(`${feitos} post(s) ${verbo} ✓`, 5000); fechar(); }
+    onFeito && onFeito();
+  };
+}
+
 // ---------------- POSTS (fila) ----------------
 // ordem e filtro da lista ficam guardados nesta aba do navegador; o editor usa a mesma sequência no "próximo"
 const memo = (k, v) => { try { if (v === undefined) return JSON.parse(sessionStorage.getItem("esteira-" + k)); sessionStorage.setItem("esteira-" + k, JSON.stringify(v)); } catch (e) { return null; } };
@@ -323,7 +428,7 @@ async function viewFila(filtroLote) {
       <span class="small muted grow">Clique no post para revisar. Marque vários (Shift marca o intervalo) para mudar o status, baixar ou salvar no Drive.</span></div>
     <nav class="subtabs"><button data-aba="anuncios" class="${com ? "" : "on"}">Anúncios e vendidos</button><button data-aba="comunicados" class="${com ? "on" : ""}">Comunicados</button></nav>
     <div class="row" style="margin-bottom:10px">
-      <select id="fs" style="max-width:220px"><option value="">Em andamento (sem concluídos)</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">Só ${v.toLowerCase()}</option>`).join("")}<option value="*">Todos, com concluídos</option></select>
+      <select id="fs" style="max-width:220px"><option value="">Em andamento (sem concluídos e postados)</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">Só ${v.toLowerCase()}</option>`).join("")}<option value="*">Todos, com concluídos</option></select>
       <select id="fl" style="max-width:240px"><option value="">Todas as lojas</option>${[...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR")).map(l => `<option value="${esc(l.nome)}">${esc(lojaLabel(l.nome))}</option>`).join("")}</select>
       <input id="fq" placeholder="Buscar carro ou loja…" class="search">
       ${filtroLote ? `<span class="pill">só este lote <a href="#fila">×</a></span>` : ""}
@@ -344,7 +449,7 @@ async function viewFila(filtroLote) {
   async function mudarStatus(st, ids) {
     ok(await sb.from("esteira_posts").update({ status: st }).in("id", ids));
     posts.forEach(p => { if (ids.includes(p.id)) p.status = st; });
-    if (st === "concluido") ids.forEach(id => marcados.delete(id));
+    if (fim(st)) ids.forEach(id => marcados.delete(id));
     toast(`${ids.length} post(s): ${STATUS[st]}.`); desenhar();
   }
   function barra() {
@@ -354,7 +459,7 @@ async function viewFila(filtroLote) {
       <select id="sSt" style="width:auto"><option value="">Mudar status para…</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
       <button class="btn small" id="sZip">Baixar (.zip)</button><button class="btn small primary" id="sDrv">Salvar no Drive</button>
       <button class="btn small" id="sConc" title="Marca como concluído e tira da lista">Concluir ✓</button>
-      <button class="btn small ghost" disabled title="Em breve: posta direto no Instagram de cada loja">Postar (em breve)</button>
+      <button class="btn small primary" id="sPost" title="Posta (ou agenda) no Instagram e no Facebook de cada loja">Postar…</button>
       <span class="small muted" id="sProg" style="width:100%"></span></div>` : "";
     if (!n) return;
     $("#sLimpa").onclick = () => { marcados.clear(); desenhar(); };
@@ -362,6 +467,7 @@ async function viewFila(filtroLote) {
     const prog = t => { $("#sProg").textContent = t; };
     $("#sSt").onchange = async e => { const st = e.target.value; if (!st) return; try { await mudarStatus(st, [...marcados]); } catch (err) { erro(err); } };
     $("#sConc").onclick = async () => { try { await mudarStatus("concluido", [...marcados]); } catch (err) { erro(err); } };
+    $("#sPost").onclick = () => { const ps = sel(); if (ps.length > 30) return toast("Escolha até 30 posts por vez."); dialogoPostar(ps, () => carregar()); };
     $("#sZip").onclick = async () => {
       const b = $("#sZip"); b.disabled = true;
       try {
@@ -392,9 +498,9 @@ async function viewFila(filtroLote) {
   function desenhar() {
     const fs = $("#fs").value, fl = $("#fl").value, fq = norm($("#fq").value);
     memo("filtro", { fs, fl, fq: $("#fq").value });
-    vis = ordenarPosts(posts.filter(p => doGrupo(p) && (fs === "*" || (fs ? stDe(p.status) === fs : stDe(p.status) !== "concluido")) && (!fl || p.loja === fl)
+    vis = ordenarPosts(posts.filter(p => doGrupo(p) && (fs === "*" || (fs ? stDe(p.status) === fs : !fim(stDe(p.status)))) && (!fl || p.loja === fl)
       && (!fq || norm(tituloPost(p) + " " + lojaLabel(p.loja)).includes(fq))), ord);
-    const ocultos = fs === "" ? posts.filter(p => doGrupo(p) && stDe(p.status) === "concluido").length : 0;
+    const ocultos = fs === "" ? posts.filter(p => doGrupo(p) && fim(stDe(p.status))).length : 0;
     if (!vis.length) {
       $("#lista").innerHTML = `<div class="empty"><strong>Nada por aqui</strong>${ocultos ? `${ocultos} concluído(s) escondido(s) (<a href="#" id="verConc">mostrar</a>). ` : ""}${com ? "Clique em <b>+ Novo comunicado</b> para escrever um." : "Clique em <b>+ Novo lote</b> e arraste os ZIPs do WhatsApp."}</div>`;
       $("#verConc") && ($("#verConc").onclick = e => { e.preventDefault(); $("#fs").value = "*"; desenhar(); });
@@ -408,7 +514,7 @@ async function viewFila(filtroLote) {
       return `<tr class="click" data-id="${p.id}"><td class="ck"><input type="checkbox" data-ck="${p.id}" ${marcados.has(p.id) ? "checked" : ""}></td>
         <td><img class="thumb" data-path="${esc(p.fotos?.[p.capa || 0]?.path || "")}" ${p.tipo === "comunicado" ? `data-arte="${p.id}"` : ""} alt=""></td>
         <td>${esc(lojaLabel(p.loja))}</td><td><b>${esc(titulo)}</b><div class="small muted">${TIPOS[p.tipo] || p.tipo}</div>${p.erro ? `<div class="small erro-txt" data-erro="${p.id}">⚠ ${esc(p.erro)}</div>` : `<div class="small erro-txt" data-erro="${p.id}"></div>`}</td>
-        <td><span class="pill ${st}">${STATUS[st]}</span>${lock ? ` <span class="pill lock">✎ ${esc(p.editando_por.split("@")[0])}</span>` : ""}</td>
+        <td><span class="pill ${st}">${STATUS[st]}</span> ${pillPostagem(p)}${lock ? ` <span class="pill lock">✎ ${esc(p.editando_por.split("@")[0])}</span>` : ""}</td>
         <td class="small muted">${fmtData(p.updated_at)}${p.atualizado_por ? "<br>" + esc(p.atualizado_por.split("@")[0]) : ""}</td></tr>`;
     }).join("")}</tbody></table>${ocultos ? `<p class="small muted" style="margin-top:8px">${ocultos} concluído(s) escondido(s). <a href="#" id="verConc">Mostrar</a></p>` : ""}`;
     $$("#lista tr.click").forEach(tr => tr.onclick = e => {
@@ -636,7 +742,7 @@ async function viewPost(id) {
   let seq = memo("seq") || [];
   if (!seq.includes(id)) {
     const ps = ok(await sb.from("esteira_posts").select("id,status,loja,tipo,dados,created_at,updated_at").order("created_at", { ascending: false }).limit(400));
-    seq = ordenarPosts(ps.filter(p => (p.tipo === "comunicado") === comunicado && (stDe(p.status) !== "concluido" || p.id === id)), memo("ordem") || { k: "atualizado", dir: -1 }).map(p => p.id);
+    seq = ordenarPosts(ps.filter(p => (p.tipo === "comunicado") === comunicado && (!fim(stDe(p.status)) || p.id === id)), memo("ordem") || { k: "atualizado", dir: -1 }).map(p => p.id);
     memo("seq", seq);
   }
   const pos = Math.max(0, seq.indexOf(id)), ant = seq[pos - 1], prox = seq[pos + 1];
@@ -647,6 +753,7 @@ async function viewPost(id) {
       <select id="st" style="max-width:190px">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${stDe(P.status) === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     ${!tpl ? `<div class="lockbar">Esta loja não tem template liberado para ${TIPOS[P.tipo]}.</div>` : ""}
     <div id="errobar"></div>
+    <div id="postbar"></div>
     <div class="editor">
       <div class="stage">
         <canvas id="cv"></canvas>
@@ -679,6 +786,7 @@ async function viewPost(id) {
       <span class="pos">${pos + 1} de ${seq.length}</span>
       <button class="btn small" id="bcapa">Baixar só a capa</button>
       ${comunicado || P.tipo === "vendido" ? "" : `<button class="btn small" id="bzip">Baixar carrossel (.zip)</button>`}
+      <button class="btn small" id="bpost" title="Posta ou agenda no Instagram e no Facebook da loja">Postar…</button>
       <button class="btn small" id="bdrive">Salvar no Drive</button>
       ${P.drive_url ? `<a class="small" href="${esc(P.drive_url)}" target="_blank" rel="noopener">Pasta no Drive ↗</a>` : ""}
       <span class="small muted grow" id="savest"></span>
@@ -894,6 +1002,29 @@ async function viewPost(id) {
     b.disabled = false; bar.classList.add("hidden");
   };
 
+  // postar no Instagram / Facebook
+  function pintarPostagem() {
+    const g = P.postagem, box = $("#postbar"); if (!box) return;
+    const links = g ? [g.ig_link && `<a href="${esc(g.ig_link)}" target="_blank" rel="noopener">Ver no Instagram ↗</a>`, g.fb_link && `<a href="${esc(g.fb_link)}" target="_blank" rel="noopener">Ver no Facebook ↗</a>`].filter(Boolean).join(" · ") : "";
+    const redes = g ? [g.ig && "Instagram", g.fb && "Facebook"].filter(Boolean).join(" e ") : "";
+    box.innerHTML = !g ? "" :
+      g.status === "agendado" ? `<div class="lockbar">📅 Agendado para <b>${fmtData(P.postar_em)}</b> no ${redes}. Mudou algo no post? Cancele e agende de novo para sair com a versão nova. <button class="btn small ghost" id="pcanc" style="margin-left:6px">Cancelar agendamento</button></div>` :
+      g.status === "postado" ? `<div class="lockbar" style="border-color:#7c3aed">✓ Postado ${g.postado_em ? fmtData(g.postado_em) : ""} no ${redes}. ${links}</div>` :
+      g.status === "erro" ? `<div class="lockbar" style="border-color:var(--bad)">⚠ Não deu para postar: ${esc(g.erro || "erro desconhecido")}${links ? " · Já saiu: " + links : ""} <button class="btn small ghost" id="ptenta" style="margin-left:6px">Tentar de novo</button></div>` :
+      `<div class="lockbar">Postando…</div>`;
+    $("#pcanc") && ($("#pcanc").onclick = async () => { try { await cancelarAgendamento(P); pintarPostagem(); toast("Agendamento cancelado."); } catch (e) { erro(e); } });
+    $("#ptenta") && ($("#ptenta").onclick = () => $("#bpost").click());
+  }
+  pintarPostagem();
+  $("#bpost").onclick = async () => {
+    if (E.travado) return toast("Outra pessoa está editando este post.");
+    if (P.postagem?.status === "postado" && !confirm("Este post já foi postado. Postar de novo?")) return;
+    if (P.postagem?.status === "agendado") return toast("Este post já está agendado. Cancele o agendamento para mudar.");
+    try { await salvar(); } catch (e) { return erro(e); }
+    if (P.postagem?.status === "postado") P.postagem = null;
+    dialogoPostar([P], () => { pintarPostagem(); if (P.status === "postado") $("#st").value = "postado"; });
+  };
+
   // o que a IA viu que faltou na mensagem (aviso para a equipe, fora da legenda)
   function pintarFalta() {
     const f = P.dados?.faltando || [], box = $("#falta"); if (!box) return;
@@ -1018,7 +1149,7 @@ async function viewLojas() {
   const tpLoja = n => S.tpls.filter(t => t.loja === n && t.tipo !== "fundo");
   const lista = [...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const semCli = lista.filter(l => !l.client_id).length;
-  m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
+  m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn ghost" id="redesBt" title="Ligar cada loja à página do Facebook e ao Instagram dela, para postar direto">Instagram e Facebook</button><button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
     <p class="sub">Cada loja é um cliente da AURIA com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.admin ? "" : " Só administradores alteram esta parte."}</p>
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
@@ -1032,11 +1163,11 @@ async function viewLojas() {
     const vis = lista.filter(l => !q || norm(lojaLabel(l.nome) + " " + l.nome).includes(q));
     $("#ll").innerHTML = !S.lojas.length ? `<div class="empty"><strong>Nenhuma loja ainda</strong>Clique em + Template para cadastrar a primeira.</div>`
       : !vis.length ? `<div class="empty">Nenhuma loja com esse nome.</div>`
-      : `<table class="list"><thead><tr><th>Loja</th><th>Artes</th><th>Drive</th><th>Legenda</th></tr></thead><tbody>${vis.map(l => {
+      : `<table class="list"><thead><tr><th>Loja</th><th>Artes</th><th>Drive</th><th>Redes</th><th>Legenda</th></tr></thead><tbody>${vis.map(l => {
         const ts = tpLoja(l.nome), lib = ts.filter(t => t.liberado), falta = lojaUsavel(l) ? faltaArte(l) : [];
         return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim na AURIA">${foraCli(l)}</span>` : ""}${soComunicado(l) ? ` <span class="pill" title="Cliente sem social media no pacote (ficha da AURIA): a loja fica só para comunicado">só comunicado</span>` : ""}</td>
           <td class="small">${esc([...new Set(lib.map(nomeArte))].join(", ")) || "—"}${lib.length < ts.length ? ` <span class="pill erro">${ts.length - lib.length} bloqueada(s)</span>` : ""}${falta.length ? ` <span class="pill erro" title="Suba em + Template">falta ${falta.join(" e ")}</span>` : ""}</td>
-          <td>${l.drive_pasta_id ? "✓" : `<span class="muted">—</span>`}</td><td>${l.legenda_modelo ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
+          <td>${l.drive_pasta_id ? "✓" : `<span class="muted">—</span>`}</td><td class="small">${[l.meta?.ig_id && "IG", l.meta?.pagina_id && "FB"].filter(Boolean).join(" + ") || `<span class="muted">—</span>`}</td><td>${l.legenda_modelo ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
       }).join("")}</tbody></table>`;
     $$("#ll [data-ed]").forEach(tr => tr.onclick = () => editarLoja(tr.dataset.ed));
   }
@@ -1047,7 +1178,59 @@ async function viewLojas() {
     $("#novoTpl").onclick = () => novoTemplate();
     $("#instr").onclick = instrucoesIA;
     $("#fontesBt").onclick = gerenciarFontes;
+    $("#redesBt").onclick = ligarRedes;
   }
+}
+// liga cada loja à página do Facebook e ao Instagram dela (o que o token de postagem enxerga)
+async function ligarRedes() {
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Instagram e Facebook das lojas</h2>
+    <p class="sub" style="margin-top:-6px">Escolha a página de cada loja. O Instagram vem junto, pelo que está ligado à página na Meta. Não achou a página? Ela precisa estar atribuída ao usuário do sistema "Esteira" no BM.</p>
+    <div id="r_box"><p class="muted">Buscando as páginas na Meta…</p></div>`);
+  let r;
+  try { r = await fn("esteira-meta", { acao: "contas" }); }
+  catch (e) { $("#r_box", el).innerHTML = `<div class="lockbar erro">⚠ ${esc(e.message)}</div>`; return; }
+  const pags = r.paginas || [], chave = p => p.token + "|" + p.id;
+  const tira = s => norm(s).replace(/\b(VEICULOS|MULTIMARCAS|AUTOMOVEIS|MOTORS|MOTOS|AUTO|CAR|CARS|SEMINOVOS|LTDA)\b/g, "").replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const sugere = l => {
+    const a = tira(lojaLabel(l.nome)) || tira(l.nome); if (a.length < 3) return null;
+    return pags.find(p => tira(p.nome) === a) || pags.find(p => p.instagram && tira(p.instagram.usuario) === a.replace(/ /g, ""))
+      || pags.find(p => { const b = tira(p.nome); return b.length > 3 && (b.startsWith(a) || a.startsWith(b)); }) || null;
+  };
+  const lojas = [...S.lojas].filter(l => lojaUsavel(l)).sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
+  const escolha = {};
+  for (const l of lojas) {
+    const m = l.meta || {};
+    const atual = m.pagina_id && pags.find(p => p.id === m.pagina_id && (!m.token || p.token === m.token));
+    const sug = !m.pagina_id ? sugere(l) : null;
+    escolha[l.nome] = atual ? chave(atual) : m.pagina_id ? "manter" : sug ? chave(sug) : "";
+    l._sug = !!sug;
+  }
+  const opc = (l) => `<option value="">— nenhuma —</option>${l.meta?.pagina_id && escolha[l.nome] === "manter" ? `<option value="manter">${esc(l.meta.pagina_nome || l.meta.pagina_id)} (não achada agora)</option>` : ""}${pags.map(p => `<option value="${esc(chave(p))}">${esc(p.nome)}${p.instagram ? " · @" + esc(p.instagram.usuario) : " · sem Instagram"}${p.pode_postar ? "" : " · sem permissão de postar"}${p.token !== "META_POSTAGEM_TOKEN" ? " · " + esc(p.token.replace("META_POSTAGEM_TOKEN_", "")) : ""}</option>`).join("")}`;
+  const nSug = lojas.filter(l => l._sug).length;
+  $("#r_box", el).innerHTML = `${(r.avisos || []).map(a => `<div class="lockbar erro">⚠ ${esc(a)}</div>`).join("")}
+    <p class="small muted">${pags.length} página(s) encontrada(s).${nSug ? ` <b>${nSug} sugestão(ões) pelo nome</b> marcadas com ✨: confira antes de salvar.` : ""}</p>
+    <input id="r_q" class="search" placeholder="Buscar loja…" style="margin-bottom:8px">
+    <div style="max-height:52vh;overflow:auto"><table class="list"><thead><tr><th>Loja</th><th>Página do Facebook (e Instagram)</th></tr></thead><tbody>${lojas.map(l => `<tr data-l="${esc(l.nome)}">
+      <td><b>${esc(lojaLabel(l.nome))}</b>${soComunicado(l) ? ` <span class="pill">só comunicado</span>` : ""}${l._sug ? ` <span title="Sugerido pelo nome">✨</span>` : ""}</td>
+      <td><select data-r="${esc(l.nome)}">${opc(l)}</select></td></tr>`).join("")}</tbody></table></div>
+    <div class="row" style="margin-top:12px"><span class="grow small muted" id="r_st"></span><button class="btn primary" id="r_ok">Salvar</button></div>`;
+  $$("[data-r]", el).forEach(sel => { sel.value = escolha[sel.dataset.r]; sel.onchange = () => { escolha[sel.dataset.r] = sel.value; }; });
+  $("#r_q", el).oninput = e => { const q = norm(e.target.value); $$("tr[data-l]", el).forEach(tr => tr.style.display = !q || norm(lojaLabel(tr.dataset.l)).includes(q) ? "" : "none"); };
+  $("#r_ok", el).onclick = async () => {
+    const b = $("#r_ok", el); b.disabled = true; let n = 0;
+    try {
+      for (const l of lojas) {
+        const v = escolha[l.nome]; if (v === "manter") continue;
+        const p = v ? pags.find(x => chave(x) === v) : null;
+        const meta = p ? { pagina_id: p.id, pagina_nome: p.nome, ig_id: p.instagram?.id || null, ig_usuario: p.instagram?.usuario || null, token: p.token } : null;
+        if (JSON.stringify(meta) === JSON.stringify(l.meta || null)) continue;
+        $("#r_st", el).textContent = "Salvando " + lojaLabel(l.nome) + "…";
+        ok(await sb.from("esteira_lojas").update({ meta, updated_at: new Date().toISOString() }).eq("nome", l.nome));
+        l.meta = meta; n++;
+      }
+      toast(n ? `${n} loja(s) atualizada(s) ✓` : "Nada mudou."); fechar(); viewLojas();
+    } catch (e) { b.disabled = false; erro(e); }
+  };
 }
 // fontes das artes: lista, adicionar arquivo novo (substitui a mesma família + peso + itálico) e tirar da lista
 function gerenciarFontes() {
