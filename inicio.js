@@ -11,7 +11,7 @@ const SIS_MANUAL=[
   {k:"smtp",t:"Configurar o envio de e-mails (SMTP)",sub:"Sem isso o convite e o \"esqueci minha senha\" só chegam para quem é da organização no Supabase",
    txt:"No Supabase: Authentication > Emails > SMTP Settings. Ligue o SMTP próprio (ex.: o e-mail da Hostinger ou Google Workspace) com remetente da 2L."},
   {k:"urls",t:"Conferir os endereços de volta do login",sub:"Para o link de primeiro acesso e de nova senha abrirem a AURIA",
-   txt:"No Supabase: Authentication > URL Configuration. Site URL: https://core.2ldigitalhub.com e, em Redirect URLs, https://core.2ldigitalhub.com/**"},
+   txt:"No Supabase: Authentication > URL Configuration. Site URL: https://auria.2ldigitalhub.com e, em Redirect URLs, https://auria.2ldigitalhub.com/**"},
   {k:"cadastro",t:"Fechar o cadastro aberto",sub:"Hoje qualquer pessoa consegue criar conta pela API",
    txt:"No Supabase: Authentication > Sign In / Providers > desligue \"Allow new users to sign up\". Os acessos continuam sendo criados por você em Equipe."},
 ];

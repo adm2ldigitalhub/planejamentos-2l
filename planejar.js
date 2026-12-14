@@ -1,5 +1,5 @@
 /* =================== LINK DO CLIENTE E GERAR PLANEJAMENTOS ===================
-   Cada cliente tem um link fixo (core.2ldigitalhub.com/p/#código, sem login, só leitura) com o planejamento de cada mês.
+   Cada cliente tem um link fixo (auria.2ldigitalhub.com/p/#código, sem login, só leitura) com o planejamento de cada mês.
    Publicar guarda uma cópia pronta da página em plans.pub_html; depois de publicado, cada alteração salva atualiza o link sozinha.
    O link mostra a partir de janeiro de 2027; mês ainda não publicado aparece "a definir".
    Artes: vêm das tarefas de arte da lista do cliente no ClickUp (o nome da tarefa é o nome da arte);

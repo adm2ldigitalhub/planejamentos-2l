@@ -51,9 +51,9 @@ Sem preencher o `config.js`, a página abre em **modo demonstração** (salva s�
 
    Se um dia o Supabase pausar mesmo assim, entre no painel e clique em **Restore project**. Os dados não se perdem. Faça isso em até 90 dias: depois disso o Supabase só libera o backup para baixar.
 
-**Endereço atual: https://core.2ldigitalhub.com** (arquivo `CNAME` na raiz; registro CNAME `core` → `adm2ldigitalhub.github.io` no Cloudflare, com proxy desligado, a nuvem cinza). O endereço antigo do github.io redireciona sozinho.
+**Endereço atual: https://auria.2ldigitalhub.com** (hospedado na Hostinger, que publica sozinha cada envio para a branch `main` pela integração com o GitHub; o domínio e o DNS também estão na Hostinger). O endereço antigo core.2ldigitalhub.com leva sozinho para o novo.
 
-Quer usar outro domínio próprio? Em **Settings > Pages > Custom domain** coloque o endereço e crie um registro **CNAME** no seu provedor de domínio apontando para `seu-usuario.github.io`.
+O arquivo `.htaccess` na raiz força https e esconde da internet o que é interno (`.git`, `supabase/`, `drive/`, arquivos `.sql`, `.md` e outros).
 
 ## 3. Primeiro acesso
 
@@ -185,7 +185,7 @@ Ali também dá para trocar a senha de alguém ou excluir o acesso. Cada pessoa 
 
 **Implementação (ClickUp):** o sistema lê a lista **IMPLEMENTAÇÃO** da pasta PROJETOS a cada 1 hora e liga cada tarefa ao cliente pelo nome. Se não achar, dá para escolher a tarefa no painel rápido. O status aparece no resumo. Quem não tem tarefa conta como concluída; só os clientes em iniciação sem tarefa aparecem como *Sem tarefa no ClickUp*. O administrador marca **Pago** no painel, e isso põe ou tira a etiqueta `pago` na tarefa do ClickUp.
 
-**Link do cliente (planejamento sem login):** cada cliente tem um link fixo, `core.2ldigitalhub.com/p/#código`. Ele fica no painel rápido (*Copiar link do cliente*) e no planejamento (*Copiar link*).
+**Link do cliente (planejamento sem login):** cada cliente tem um link fixo, `auria.2ldigitalhub.com/p/#código`. Ele fica no painel rápido (*Copiar link do cliente*) e no planejamento (*Copiar link*).
 - O cliente abre sem login e só vê. Ali ficam os planejamentos publicados, a partir de janeiro de 2027. Um mês ainda não publicado aparece **a definir**.
 - O botão **Pedir correções** abre o WhatsApp da social media (Camila, +55 43 9128-2063) com o mês e o cliente já escritos. Para trocar o número, use `settings.data.wa_correcoes`.
 - **Publicar no link** (no rodapé do planejamento) guarda a página pronta. Depois de publicado, cada alteração salva já atualiza o link. Clique em *Publicado ✓* para tirar o mês do link.
