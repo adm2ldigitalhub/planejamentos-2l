@@ -76,9 +76,9 @@ function teEstoque(lojas){
   const linha=l=>{const st=l.baixa?`<span class="te-ok">✓ Feita</span> por ${esc(tePessoa(l.baixa.por))} ${teDM(l.baixa.em)}${l.baixa.obs?` · ${esc(l.baixa.obs)}`:""}`
       :!l.dia?"Sem dia definido":l.dia<hd?`<span style="color:var(--danger,#d64545);font-weight:600">Atrasada</span> · era ${TEDIA[l.dia].toLowerCase()}`:l.dia===hd?`<span style="color:var(--warn);font-weight:600">Hoje</span>`:TEDIA[l.dia];
     return`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b><small>${st}${l.gestor?` · ${esc(tePessoa(l.gestor))}`:""}</small></div>
-      <div class="te-bt">${pode?`<button data-carros="${esc(l.id)}">Carros e mensagem</button>`:""}${pode&&!l.baixa?`<button class="pri" data-baixa="${esc(l.id)}">Dar baixa</button>`:""}
+      <div class="te-bt">${pode?`<button data-carros="${esc(l.id)}">Veículos</button>`:""}${pode&&!l.baixa?`<button class="pri" data-baixa="${esc(l.id)}">Dar baixa</button>`:""}
         ${pode&&l.baixa?`<button data-desfaz="${esc(l.id)}">Desfazer</button>`:""}</div></div>
-      ${TE.abre===l.id?`<div class="te-form"><label style="display:block">Observação (opcional)<br><input type="text" id="teObs" placeholder="Ex.: vendeu o Onix, entrou um Corolla" style="width:100%"></label>
+      ${TE.abre===l.id?`<div class="te-form"><label style="display:block">Observação (opcional)<br><input type="text" id="teObs" placeholder="Ex.: vendeu o Onix, entrou uma CB 500" style="width:100%"></label>
         <div class="te-bt" style="justify-content:flex-start"><button class="pri" data-confirma="${esc(l.id)}">Confirmar baixa</button><button data-cancela>Cancelar</button></div></div>`:""}`};
   let corpo="";
   if(TE.evis==="semana"){
@@ -104,7 +104,7 @@ function teEstoque(lojas){
       <div><span>Sem dia</span><b>${semDia.length}</b><small>esperando o Head/Sênior</small></div></div>
     <div class="tf-chips">${evis.map(([k,r])=>`<button data-tee="${k}" aria-pressed="${TE.evis===k}">${r}</button>`).join("")}</div>
     ${corpo}
-    <p class="hint" style="margin-top:12px">Lojas de veículos com tráfego. "Carros e mensagem" mostra os carros que estão nos anúncios, monta a lista para o grupo da loja e marca o carro vendido (abre a demanda para pausar os anúncios dele). Ao dar baixa, a loja é marcada sozinha na rotina "Atualização de estoque" da semana.</p>`;
+    <p class="hint" style="margin-top:12px">Lojas de veículos com tráfego. "Veículos" mostra o estoque cadastrado da loja (que vai para o catálogo do Meta), os veículos que estão nos anúncios, a comparação com o site e a lista para o grupo da loja. "Vendido" tira o veículo do estoque e, se ainda tiver anúncio ativo, abre a demanda para pausar. Ao dar baixa, a loja é marcada sozinha na rotina "Atualização de estoque" da semana.</p>`;
 }
 function teMensagem(){return"Olá! Tudo bem? 🚗\n\nHoje é dia da atualização semanal do estoque aqui da 2L. Para manter os anúncios sempre certinhos, pode me confirmar:\n• algum veículo foi vendido ou saiu do estoque?\n• entrou algum veículo novo que devemos anunciar?\n• teve mudança de preço ou de oferta?\n\nAssim que você responder, já atualizamos as campanhas. Obrigado!"}
 
@@ -200,59 +200,158 @@ function teLiga(c,el){
   });
 }
 
-/* ---------- Carros nos anúncios (agente Estoque) ---------- */
+/* ---------- Veículos da loja (agente Estoque) ----------
+   Estoque = veículos cadastrados na AURIA (pela equipe; depois também pela postagem da social media). É o que vai para o catálogo do Meta.
+   Nos anúncios = veículos lidos dos nomes dos anúncios ativos do Meta.
+   Site = só a balança: mostra o que está a mais ou a menos, não muda nada. */
 function teListaMsg(cs){const h=new Date().getHours(),oi=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
   return`${oi}, pessoal! Tudo bem?\n\nFizemos uma conferência nos anúncios e, abaixo, segue a relação dos veículos identificados nas campanhas:\n\n*VEÍCULOS*\n`
     +cs.map((c,i)=>`${i+1}. ${c.nome}`).join("\n")+`\n\nPor favor, fazer a conferência de todos esses veículos e verificar se está tudo em ordem.`}
+const teReais=v=>v==null||v===""?"":Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
+const teNum=s=>{s=String(s||"").replace(/[^\d,]/g,"").replace(",",".");return s?Math.round(Number(s)):""};
+const teKm=v=>v==null||v===""?"":Number(v).toLocaleString("pt-BR")+" km";
+function teFormVeiculo(v){v=v||{};const op=(id,ls,val)=>`<select class="in" id="${id}">${ls.map(([k,r])=>`<option value="${esc(k)}" ${String(val||"")===k?"selected":""}>${esc(r)}</option>`).join("")}</select>`;
+  const fotos=(v.fotos||[]);
+  return`<div class="te-bloco" id="teVF" style="padding:12px 14px;display:grid;gap:8px">
+    <b>${v.id?"Editar veículo":"Cadastrar veículo"}</b>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">
+      <label class="field"><span>Tipo</span>${op("tvTipo",[["carro","Carro"],["moto","Moto"],["outro","Outro"]],v.tipo||"carro")}</label>
+      <label class="field"><span>Marca</span><input class="in" id="tvMarca" value="${esc(v.marca||"")}" placeholder="Fiat"></label>
+      <label class="field"><span>Modelo *</span><input class="in" id="tvModelo" value="${esc(v.modelo||"")}" placeholder="Argo"></label>
+      <label class="field"><span>Versão</span><input class="in" id="tvVersao" value="${esc(v.versao||"")}" placeholder="Drive 1.0"></label>
+      <label class="field"><span>Ano *</span><input class="in" id="tvAno" inputmode="numeric" value="${esc(v.ano||"")}" placeholder="2022"></label>
+      <label class="field"><span>Preço</span><input class="in" id="tvPreco" inputmode="numeric" value="${v.preco!=null?esc(teReais(v.preco)):""}" placeholder="R$ 62.900"></label>
+      <label class="field"><span>Km</span><input class="in" id="tvKm" inputmode="numeric" value="${v.km!=null?esc(Number(v.km).toLocaleString("pt-BR")):""}" placeholder="45.000"></label>
+      <label class="field"><span>Cor</span><input class="in" id="tvCor" value="${esc(v.cor||"")}" placeholder="Branco"></label>
+      <label class="field"><span>Câmbio</span>${op("tvCambio",[["","—"],["Manual","Manual"],["Automático","Automático"]],v.cambio)}</label>
+      <label class="field"><span>Combustível</span>${op("tvComb",[["","—"],["Flex","Flex"],["Gasolina","Gasolina"],["Diesel","Diesel"],["Elétrico","Elétrico"],["Híbrido","Híbrido"]],v.combustivel)}</label>
+    </div>
+    <label class="field"><span>Descrição (opcional)</span><textarea class="in" id="tvDesc" rows="2">${esc(v.descricao||"")}</textarea></label>
+    <label class="field"><span>Link do post no Instagram (opcional)</span><input class="in" id="tvPost" value="${esc(v.post_url||"")}" placeholder="https://www.instagram.com/p/..."></label>
+    <div class="field"><span>Fotos (a primeira é a capa no catálogo)</span>
+      <div id="tvFotos" style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">${fotos.map((u,i)=>`<span style="position:relative"><img src="${esc(u)}" alt="" style="width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line)"><button data-tvtira="${i}" title="Tirar" style="position:absolute;top:-6px;right:-6px;border:0;border-radius:50%;width:20px;height:20px;cursor:pointer;background:var(--danger,#d64545);color:#fff;font-size:12px;line-height:20px;padding:0">×</button></span>`).join("")||`<small class="sub">Nenhuma foto ainda.</small>`}</div>
+      <input type="file" id="tvArq" accept="image/*" multiple></div>
+    <div class="te-bt" style="justify-content:flex-start"><button class="pri" id="tvSalva">${v.id?"Salvar":"Cadastrar"}</button><button id="tvCancela">Cancelar</button>
+      ${v.id&&!v.catalogo_item?`<button id="tvApaga" style="margin-left:auto">Apagar (cadastrei errado)</button>`:""}</div></div>`}
+
 async function teCarros(id,nome){
-  const w=modal(`<h2>Carros nos anúncios · ${esc(nome)}</h2><div id="teCB"><p class="sub">Lendo os anúncios…</p></div>`);
-  const sheet=$(".sheet",w);if(sheet)sheet.style.width="min(760px,96vw)";
-  const carrega=async()=>{const{data,error}=await store.sb.rpc("trafego_estoque_carros",{p_client:id});if(error)throw error;return data||[]};
-  let cs,busca="",site=null,lendo=false;
+  const w=modal(`<h2>Veículos · ${esc(nome)}</h2><div id="teCB"><p class="sub">Carregando…</p></div>`);
+  const sheet=$(".sheet",w);if(sheet)sheet.style.width="min(820px,96vw)";
+  let est=[],ads=[],site=null,busca="",aba="estoque",lendo=false,form=null,fotos=[];
+  const carrega=async()=>{const{data,error}=await store.sb.rpc("trafego_estoque_veiculos",{p_client:id});if(error)throw error;est=(data&&data.cadastro)||[];ads=(data&&data.anuncios)||[]};
   const carregaSite=async()=>{try{const{data}=await store.sb.from("trafego_estoque_site").select("url,lido_em,erro,carros").eq("client_id",id).maybeSingle();site=data||null}catch(e){site=null}};
-  await carregaSite();
-  try{cs=await carrega()}catch(e){$("#teCB",w).innerHTML=`<p class="sub">Não foi possível ler: ${esc(e.message||e)}</p>`;return}
+  try{await Promise.all([carrega(),carregaSite()])}catch(e){$("#teCB",w).innerHTML=`<p class="sub">Não foi possível abrir: ${esc(e.message||e)}</p>`;return}
+  if(!est.length)aba="anuncios";
   const pinta=()=>{
-    const ativos=cs.filter(c=>!c.vendido&&c.anuncios>0),vend=cs.filter(c=>c.vendido),f=busca.toLowerCase();
-    const temSite=site&&(site.carros||[]).length,cz=temSite?teCruza(ativos.map(c=>({nome:c.nome,c})),site.carros):null;
-    const fora=new Set(cz?cz.semSite.map(x=>x.c.chave):[]);
+    const aVenda=est.filter(v=>v.situacao==="a_venda"),vendEst=est.filter(v=>v.situacao==="vendido");
+    const adsAtivos=ads.filter(c=>!c.vendido&&c.anuncios>0),adsVend=ads.filter(c=>c.vendido);
+    /* estoque x anúncios: qual veículo do estoque tem anúncio e qual anúncio não está no estoque */
+    const ce=teCruza(aVenda.map(v=>({nome:v.nome,v})),adsAtivos.map(a=>({nome:a.nome,ano:teAno(a.nome),a})));
+    const semAnuncio=new Set(ce.semSite.map(x=>x.v.id));
+    const foraEst=new Set(est.length?ce.semAnuncio.map(x=>x.a.chave):[]);
+    /* referência da balança do site: o estoque (se já tem cadastro) ou os anúncios */
+    const ref=est.length?aVenda.map(v=>({nome:v.nome})):adsAtivos.map(c=>({nome:c.nome}));
+    const temSite=site&&(site.carros||[]).length,cz=temSite?teCruza(ref.map(r=>({...r})),site.carros):null;
+    const f=busca.toLowerCase(),filtra=l=>l.filter(c=>!f||String(c.nome).toLowerCase().includes(f));
     const quando=site&&site.lido_em?new Date(site.lido_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
-    const blocoSite=!site?"":`<div class="te-bloco" style="margin-bottom:10px"><h4><span>Site da loja · ${temSite?`${site.carros.length} carros, lido em ${quando}`:"ainda não lido"}</span></h4>
-      ${site.erro?`<div class="te-linha"><small style="color:var(--danger,#d64545)">Última leitura falhou: ${esc(site.erro)}</small></div>`:""}
-      ${cz?`<div class="te-linha"><div><b>${fora.size?`${fora.size} carro${fora.size>1?"s":""} anunciado${fora.size>1?"s":""} que não ${fora.size>1?"estão":"está"} no site`:"Todos os carros anunciados estão no site ✓"}</b>
-        <small>${fora.size?"Pode ter vendido: confira com a loja e, se vendeu, clique em Vendido. Aparecem primeiro na lista abaixo.":"A comparação é pelo modelo e ano; versões muito parecidas podem passar."}</small></div></div>
-        ${cz.semAnuncio.length?`<details class="te-linha" style="display:block"><summary><b>${cz.semAnuncio.length} carro${cz.semAnuncio.length>1?"s":""} no site sem anúncio</b> <small>(entraram e ainda não têm anúncio, ou o nome está bem diferente)</small></summary>
-          <ul style="margin:6px 0 0 18px;padding:0">${cz.semAnuncio.map(c=>`<li><a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.nome)}</a>${c.preco?` · ${esc(c.preco)}`:""}</li>`).join("")}</ul></details>`:""}`:""}
-      <div class="te-linha"><small><a href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">Abrir o site</a> · lido todo dia às 6h30</small><div class="te-bt"><button id="teLeSite" ${lendo?"disabled":""}>${lendo?"Lendo…":"Ler o site agora"}</button></div></div></div>`;
-    const lin=c=>`<div class="te-linha"><div><b>${esc(c.nome)}</b>
-        <small>${fora.has(c.chave)?`<span style="color:var(--warn);font-weight:600">Não está no site</span> · `:""}${c.vendido?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${c.vendido_em?teDM(c.vendido_em):""}${c.vendido_por?" por "+esc(tePessoa(c.vendido_por)):""} · `:""}${c.anuncios?`${c.anuncios} anúncio${c.anuncios>1?"s":""} ativo${c.anuncios>1?"s":""}${c.vendido?" (falta pausar)":""}`:c.vendido?"anúncios já pausados ✓":"sem anúncio ativo"}${(c.campanhas||[]).length>1?` · em ${c.campanhas.length} campanhas`:""}</small></div>
-      <div class="te-bt">${c.vendido?`<button data-volta="${esc(c.chave)}">Voltou à venda</button>`:`<button data-vend="${esc(c.chave)}">Vendido</button>`}</div></div>`;
-    $("#teCB",w).innerHTML=`<p class="sub" style="margin:-6px 0 10px">${ativos.length} carro${ativos.length===1?"":"s"} nos anúncios ativos${vend.length?` · ${vend.length} marcado${vend.length>1?"s":""} como vendido nos últimos 30 dias`:""}. Lido dos nomes dos anúncios do Meta.</p>
-      ${blocoSite}
-      ${ativos.length?`<label class="field"><span>Mensagem da conferência para o grupo da loja</span><textarea class="in" id="teMsgT" rows="6" style="font-size:13px">${esc(teListaMsg(ativos))}</textarea></label>
-      <div class="te-bt" style="justify-content:flex-start;margin:6px 0 12px"><button class="pri" id="teCopia">Copiar mensagem</button></div>`:`<p class="sub">Nenhum carro encontrado nos anúncios ativos (o nome do anúncio precisa ter o ano do carro).</p>`}
-      <input class="in" id="teBusca" placeholder="Buscar carro (ex.: corolla 2019)" value="${esc(busca)}" style="margin-bottom:8px">
-      <div class="te-bloco" style="max-height:44vh;overflow:auto">${[...vend,...ativos.filter(c=>fora.has(c.chave)),...ativos.filter(c=>!fora.has(c.chave))].filter(c=>!f||String(c.nome).toLowerCase().includes(f)).map(lin).join("")||`<div class="te-linha"><small>Nenhum carro.</small></div>`}</div>
-      <p class="hint">Quando o lojista avisar no grupo que vendeu, clique em "Vendido": a AURIA abre a demanda para pausar os anúncios do carro (com a lista) e fecha sozinha quando nenhum estiver mais ativo.</p>
+    const abas=[["estoque",`Estoque${aVenda.length?` <i>${aVenda.length}</i>`:""}`],["anuncios",`Nos anúncios${adsAtivos.length?` <i>${adsAtivos.length}</i>`:""}`],["site",`Site (balança)${cz&&(cz.semSite.length+cz.semAnuncio.length)?` <i>${cz.semSite.length+cz.semAnuncio.length}</i>`:""}`],["msg","Mensagem do grupo"]];
+    let corpo="";
+    if(aba==="estoque"){
+      const lin=v=>`<div class="te-linha"><div style="display:flex;gap:10px;align-items:center">${(v.fotos||[])[0]?`<img src="${esc(v.fotos[0])}" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:6px;flex:none">`:""}<div><b>${esc(v.nome)}</b>${v.tipo==="moto"?` <em class="tra-pill">Moto</em>`:""}
+          <small>${[teReais(v.preco),teKm(v.km),v.cor,v.cambio].filter(Boolean).map(esc).join(" · ")||"Sem preço e km"}</small>
+          <small>${v.situacao==="vendido"?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${v.vendido_em?teDM(v.vendido_em):""}${v.vendido_por?" por "+esc(tePessoa(v.vendido_por)):""}`
+            :`${semAnuncio.has(v.id)?`<span style="color:var(--warn);font-weight:600">Sem anúncio ativo</span>`:`<span class="te-ok">Nos anúncios ✓</span>`}${(v.fotos||[]).length?"":` · <span style="color:var(--warn)">sem foto</span>`}${v.preco==null?` · <span style="color:var(--warn)">sem preço</span>`:""}`}${v.origem==="post"?" · veio do post":""}${v.post_url?` · <a href="${esc(v.post_url)}" target="_blank" rel="noopener noreferrer">post</a>`:""}</small></div></div>
+        <div class="te-bt">${v.situacao==="vendido"?`<button data-evolta="${esc(v.id)}">Voltou à venda</button>`:`<button data-eedita="${esc(v.id)}">Editar</button><button data-evend="${esc(v.id)}">Vendido</button>`}</div></div>`;
+      corpo=`${form?teFormVeiculo(form):`<div class="te-bt" style="justify-content:flex-start;margin-bottom:8px"><button class="pri" id="teNovo">+ Cadastrar veículo</button></div>`}
+        ${est.length?`<input class="in" id="teBusca" placeholder="Buscar veículo (ex.: corolla 2019)" value="${esc(busca)}" style="margin-bottom:8px">
+        <div class="te-bloco" style="max-height:46vh;overflow:auto">${filtra([...aVenda,...vendEst]).map(lin).join("")||`<div class="te-linha"><small>Nenhum veículo.</small></div>`}</div>`
+        :`<p class="sub">Nenhum veículo cadastrado ainda. O estoque cadastrado aqui é o que vai para o catálogo do Meta. Dá para cadastrar um a um ou, na aba "Nos anúncios", usar "Cadastrar" nos veículos que já estão rodando.</p>`}
+        <p class="hint">"Vendido" tira o veículo do estoque na hora. Se ainda tiver anúncio ativo dele, abre a demanda para pausar (e fecha sozinha quando nenhum estiver ativo).</p>`;
+    }else if(aba==="anuncios"){
+      const lin=c=>`<div class="te-linha"><div><b>${esc(c.nome)}</b>
+          <small>${foraEst.has(c.chave)?`<span style="color:var(--warn);font-weight:600">Não está no estoque</span> · `:""}${c.vendido?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${c.vendido_em?teDM(c.vendido_em):""}${c.vendido_por?" por "+esc(tePessoa(c.vendido_por)):""} · `:""}${c.anuncios?`${c.anuncios} anúncio${c.anuncios>1?"s":""} ativo${c.anuncios>1?"s":""}${c.vendido?" (falta pausar)":""}`:c.vendido?"anúncios já pausados ✓":"sem anúncio ativo"}${(c.campanhas||[]).length>1?` · em ${c.campanhas.length} campanhas`:""}</small></div>
+        <div class="te-bt">${!c.vendido&&(foraEst.has(c.chave)||!est.length)?`<button data-ecad="${esc(c.chave)}">Cadastrar</button>`:""}${c.vendido?`<button data-volta="${esc(c.chave)}">Voltou à venda</button>`:`<button data-vend="${esc(c.chave)}">Vendido</button>`}</div></div>`;
+      corpo=`<p class="sub" style="margin:0 0 8px">${adsAtivos.length} veículo${adsAtivos.length===1?"":"s"} nos anúncios ativos do Meta (lidos pelo nome do anúncio, que precisa ter o ano).${est.length&&foraEst.size?` <b>${foraEst.size} não ${foraEst.size>1?"estão":"está"} no estoque cadastrado.</b>`:""}</p>
+        <input class="in" id="teBusca" placeholder="Buscar veículo" value="${esc(busca)}" style="margin-bottom:8px">
+        <div class="te-bloco" style="max-height:50vh;overflow:auto">${filtra([...adsVend,...adsAtivos.filter(c=>foraEst.has(c.chave)),...adsAtivos.filter(c=>!foraEst.has(c.chave))]).map(lin).join("")||`<div class="te-linha"><small>Nenhum veículo nos anúncios.</small></div>`}</div>`;
+    }else if(aba==="site"){
+      const base=est.length?"estoque":"anúncios";
+      corpo=!site?`<p class="sub">O site desta loja ainda não está ligado à AURIA. Para ligar, peça na conversa do agente Estoque (é uma linha nova com o endereço do site).</p>`
+        :`<div class="te-bloco"><div class="te-linha"><div><b>Site da loja · ${temSite?`${site.carros.length} veículos, lido em ${quando}`:"ainda não lido"}</b>
+            <small>Só a balança: compara o site com ${est.length?"o estoque cadastrado":"os veículos dos anúncios (ainda não há estoque cadastrado)"}. Não muda nada sozinho.</small>
+            ${site.erro?`<small style="color:var(--danger,#d64545)">Última leitura falhou: ${esc(site.erro)}</small>`:""}</div>
+            <div class="te-bt"><a href="${esc(site.url)}" target="_blank" rel="noopener noreferrer" style="align-self:center">Abrir o site</a><button id="teLeSite" ${lendo?"disabled":""}>${lendo?"Lendo…":"Ler agora"}</button></div></div>
+          ${cz?`<div class="te-linha" style="display:block"><b>${cz.semAnuncio.length?`${cz.semAnuncio.length} no site e não no ${base}`:`Tudo do site está no ${base} ✓`}</b>
+              ${cz.semAnuncio.length?`<ul style="margin:6px 0 0 18px;padding:0">${cz.semAnuncio.map(c=>`<li><a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.nome)}</a>${c.preco?` · ${esc(c.preco)}`:""}</li>`).join("")}</ul>`:""}</div>
+            <div class="te-linha" style="display:block"><b>${cz.semSite.length?`${cz.semSite.length} no ${base} e não no site`:`Tudo do ${base} está no site ✓`}</b>
+              ${cz.semSite.length?`<small>Pode ter vendido: confira com a loja.</small><ul style="margin:6px 0 0 18px;padding:0">${cz.semSite.map(c=>`<li>${esc(c.nome)}</li>`).join("")}</ul>`:""}</div>`:""}
+          <div class="te-linha"><small>Lido todo dia às 6h30. A comparação é pelo modelo e ano; versões muito parecidas podem passar.</small></div></div>`;
+    }else{
+      const lista=est.length?aVenda:adsAtivos;
+      corpo=lista.length?`<label class="field"><span>Mensagem da conferência para o grupo da loja (${est.length?"estoque cadastrado":"veículos dos anúncios"})</span><textarea class="in" id="teMsgT" rows="10" style="font-size:13px">${esc(teListaMsg(lista))}</textarea></label>
+        <div class="te-bt" style="justify-content:flex-start;margin-top:6px"><button class="pri" id="teCopia">Copiar mensagem</button></div>`:`<p class="sub">Nenhum veículo para listar.</p>`;
+    }
+    $("#teCB",w).innerHTML=`<div class="tf-chips" style="margin-bottom:10px">${abas.map(([k,r])=>`<button data-eaba="${k}" aria-pressed="${aba===k}">${r}</button>`).join("")}</div>${corpo}
       <div class="foot"><button class="btn ghost" id="teFecha">Fechar</button></div>`;
+    liga();
+  };
+  const recarrega=async()=>{try{await carrega()}catch(e){}if(typeof TD!=="undefined")TD.lista=null;pinta()};
+  const liga=()=>{
     $("#teFecha",w).onclick=()=>w.remove();
+    w.querySelectorAll("[data-eaba]").forEach(b=>b.onclick=()=>{aba=b.dataset.eaba;busca="";pinta()});
+    const bu=$("#teBusca",w);if(bu)bu.oninput=e=>{busca=e.target.value;pinta();const n=$("#teBusca",w);n.focus();n.setSelectionRange(busca.length,busca.length)};
+    const cp=$("#teCopia",w);if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($("#teMsgT",w).value);toast("Mensagem copiada. Cole no grupo da loja.")}catch(e){$("#teMsgT",w).select();toast("Selecionei o texto: copie com Ctrl+C.")}};
     const ls=$("#teLeSite",w);if(ls)ls.onclick=async()=>{lendo=true;pinta();
       const{data,error}=await store.sb.functions.invoke("trafego-estoque-site",{body:{cliente_id:id}});
       const r=data&&data.resultado&&data.resultado[0];
-      toast(error?"Não foi possível ler o site: "+error.message:r&&r.ok?`Site lido: ${r.carros} carros.`:"O site não respondeu: "+((r&&r.erro)||"tente de novo"),6000);
+      toast(error?"Não foi possível ler o site: "+error.message:r&&r.ok?`Site lido: ${r.carros} veículos.`:"O site não respondeu: "+((r&&r.erro)||"tente de novo"),6000);
       await carregaSite();lendo=false;pinta()};
-    const cp=$("#teCopia",w);if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($("#teMsgT",w).value);toast("Mensagem copiada. Cole no grupo da loja.")}catch(e){$("#teMsgT",w).select();toast("Selecionei o texto: copie com Ctrl+C.")}};
-    const bu=$("#teBusca",w);bu.oninput=e=>{busca=e.target.value;pinta();const n=$("#teBusca",w);n.focus();n.setSelectionRange(busca.length,busca.length)};
-    w.querySelectorAll("[data-vend],[data-volta]").forEach(b=>b.onclick=async()=>{
-      const vendido=!!b.dataset.vend,ch=b.dataset.vend||b.dataset.volta,c=cs.find(x=>x.chave===ch);
-      if(!vendido&&!confirm(`"${c?c.nome:ch}" voltou a ficar à venda? A demanda de pausar, se aberta, é cancelada.`))return;
-      b.disabled=true;
-      const{data,error}=await store.sb.rpc("trafego_veiculo_marcar",{p_client:id,p_chave:ch,p_vendido:vendido});
-      if(error){b.disabled=false;toast("Não foi possível marcar: "+error.message,6000);return}
-      toast(vendido?(data&&data.demanda?`Marcado vendido. Demanda aberta para pausar ${data.anuncios} anúncio(s).`:"Marcado vendido."):"Voltou à venda.",6000);
-      if(typeof TD!=="undefined")TD.lista=null;
-      try{cs=await carrega()}catch(e){}pinta()});
+    /* formulário */
+    const nv=$("#teNovo",w);if(nv)nv.onclick=()=>{form={};fotos=[];pinta()};
+    w.querySelectorAll("[data-eedita]").forEach(b=>b.onclick=()=>{form=est.find(v=>v.id===b.dataset.eedita)||null;fotos=[...((form&&form.fotos)||[])];pinta()});
+    w.querySelectorAll("[data-ecad]").forEach(b=>b.onclick=()=>{const c=ads.find(x=>x.chave===b.dataset.ecad);if(!c)return;
+      const ano=teAno(c.nome),sem=String(c.nome).replace(/\s*[-–]\s*[^-–]*$/,m=>/\d{4}/.test(m)?m:"").replace(new RegExp("\\b"+ano+"\\b(\\s*/\\s*\\d{2,4})?"),"").replace(/\s+/g," ").trim();
+      const pal=sem.split(" "),marca=TEMARCA.has(String(pal[0]||"").toLowerCase())?pal.shift():"";
+      form={marca,modelo:pal.shift()||"",versao:pal.join(" "),ano,anuncio_chave:c.chave};fotos=[];aba="estoque";pinta()});
+    const fv=$("#teVF",w);if(!fv)return;
+    const pintaFotos=()=>{const keep={};["tvTipo","tvMarca","tvModelo","tvVersao","tvAno","tvPreco","tvKm","tvCor","tvCambio","tvComb","tvDesc","tvPost"].forEach(k=>{const e=$("#"+k,w);if(e)keep[k]=e.value});
+      form={...form,fotos};pinta();Object.entries(keep).forEach(([k,v])=>{const e=$("#"+k,w);if(e)e.value=v})};
+    w.querySelectorAll("[data-tvtira]").forEach(b=>b.onclick=()=>{fotos.splice(+b.dataset.tvtira,1);pintaFotos()});
+    $("#tvArq",w).onchange=async e=>{const arqs=[...e.target.files];if(!arqs.length)return;toast(`Enviando ${arqs.length} foto(s)…`);
+      for(const a of arqs){const ext=(a.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+        const path=`veiculos/${id}/${crypto.randomUUID()}.${ext}`;
+        const{error}=await store.sb.storage.from("artes").upload(path,a,{contentType:a.type||"image/jpeg",cacheControl:"31536000"});
+        if(error){toast("Não foi possível enviar a foto: "+error.message,6000);break}
+        fotos.push(store.sb.storage.from("artes").getPublicUrl(path).data.publicUrl)}
+      pintaFotos()};
+    $("#tvCancela",w).onclick=()=>{form=null;pinta()};
+    const ap=$("#tvApaga",w);if(ap)ap.onclick=async()=>{if(!confirm(`Apagar "${form.nome}" do estoque? Use só se cadastrou errado; se vendeu, use "Vendido".`))return;
+      const{error}=await store.sb.rpc("trafego_veiculo_apagar",{p_id:form.id});if(error){toast("Não foi possível apagar: "+error.message,6000);return}
+      form=null;toast("Veículo apagado.");recarrega()};
+    $("#tvSalva",w).onclick=async ev=>{const g=k=>($("#"+k,w)||{}).value||"";
+      const p={tipo:g("tvTipo"),marca:g("tvMarca"),modelo:g("tvModelo"),versao:g("tvVersao"),ano:teNum(g("tvAno"))||null,preco:teNum(g("tvPreco")),km:teNum(g("tvKm")),
+        cor:g("tvCor"),cambio:g("tvCambio"),combustivel:g("tvComb"),descricao:g("tvDesc"),post_url:g("tvPost"),fotos,anuncio_chave:form.anuncio_chave||""};
+      if(!p.modelo.trim()||!p.ano){toast("Preencha pelo menos o modelo e o ano.");return}
+      if(p.ano<1950||p.ano>new Date().getFullYear()+1){toast("Confira o ano.");return}
+      ev.target.disabled=true;
+      const{error}=await store.sb.rpc("trafego_veiculo_salvar",{p_client:id,p_id:form.id||null,p});
+      if(error){ev.target.disabled=false;toast("Não foi possível salvar: "+error.message,6000);return}
+      toast(form.id?"Veículo atualizado.":"Veículo cadastrado.");form=null;fotos=[];recarrega()};
   };
+  /* vendido / voltou à venda (estoque e anúncios) */
+  w.addEventListener("click",async e=>{const b=e.target.closest("[data-evend],[data-evolta],[data-vend],[data-volta]");if(!b||b.disabled)return;
+    const vendido=!!(b.dataset.evend||b.dataset.vend);let ch,nm,anuncio=null;
+    if(b.dataset.evend||b.dataset.evolta){const v=est.find(x=>x.id===(b.dataset.evend||b.dataset.evolta));if(!v)return;ch=v.chave;nm=v.nome;
+      if(vendido){const casou=ads.filter(c=>!c.vendido&&c.anuncios>0).find(a=>teCruza([{nome:v.nome}],[{nome:a.nome,ano:teAno(a.nome)}]).semSite.length===0);
+        anuncio=v.anuncio_chave||(casou?casou.chave:null)}}
+    else{ch=b.dataset.vend||b.dataset.volta;const c=ads.find(x=>x.chave===ch);nm=c?c.nome:ch}
+    if(vendido&&!confirm(`Marcar "${nm}" como vendido? Sai do estoque na hora${anuncio||b.dataset.vend?" e, se tiver anúncio ativo, abre a demanda para pausar":""}.`))return;
+    if(!vendido&&!confirm(`"${nm}" voltou a ficar à venda? A demanda de pausar, se aberta, é cancelada.`))return;
+    b.disabled=true;
+    const{data,error}=await store.sb.rpc("trafego_veiculo_marcar",{p_client:id,p_chave:ch,p_vendido:vendido,p_anuncio:anuncio});
+    if(error){b.disabled=false;toast("Não foi possível marcar: "+error.message,6000);return}
+    toast(vendido?(data&&data.demanda?`Marcado vendido. Demanda aberta para pausar ${data.anuncios} anúncio(s).`:"Marcado vendido."):"Voltou à venda.",6000);
+    recarrega()});
   pinta();
 }
 
