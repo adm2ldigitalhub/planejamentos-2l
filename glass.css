@@ -585,7 +585,8 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 @media (min-width:640px){.sheet{border-radius:var(--r-lg,24px)}}
 .hx-hero{border-radius:var(--r-lg,24px)}
 .in,.search,select.in,input[type=date].in{border-radius:var(--r-ctl,12px)}
-.d4row button,.artctl button,.rec .x,.addcards,.toggle,.ini-item{border-radius:var(--r-sm,10px)}
+.d4row button,.artctl button,.rec .x,.addcards,.ini-item{border-radius:var(--r-sm,10px)}
+.toggle{border-radius:var(--r-ctl,12px)}
 .cuRole,.docfile,.ctfalta,.sugbox,.drop,.empty,.docnext,.pubsteps li{border-radius:var(--r-md,14px)}
 .pubfim{border-radius:var(--r,18px)}
 /* botõezinhos de linha seguem o mesmo jeito dos botões grandes: borda fina, acende na cor de destaque */
@@ -617,3 +618,20 @@ section.gl-cartoes.gl-fechado:hover{border-color:var(--accent-line)}
 .seg:not(.seg-modo) button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600;box-shadow:none}
 .seg:not(.seg-modo) button[aria-pressed="true"] b{color:inherit}
 .tools>.seg:not(.seg-modo){flex-basis:100%}
+
+/* rodapé das janelas: tudo à direita; à esquerda só o que apaga ou leva para outro lugar.
+   Ordem fixa: [Cancelar/Fechar] [ação principal em destaque]. Um só botão laranja por janela. */
+.sheet .foot{justify-content:flex-end;align-items:center;gap:10px;padding-top:16px;border-top:1px solid var(--line)}
+.sheet .foot .btn{height:42px;padding:0 18px;font-size:14px}
+.sheet .foot .btn.danger{background:none;color:var(--danger,#d64545);border:1px solid color-mix(in srgb,var(--danger,#d64545) 45%,transparent)}
+.sheet .foot .btn.danger:hover{background:color-mix(in srgb,var(--danger,#d64545) 10%,transparent);border-color:var(--danger,#d64545)}
+@media (max-width:560px){
+  .sheet .foot{gap:8px}
+  .sheet .foot .spacer{flex-basis:100%;height:0}
+  .sheet .foot .btn{flex:1 1 0;min-width:0;padding:0 12px}
+}
+/* Ajustes > Agendas: cor e "mostrar" do mesmo tamanho e canto dos campos */
+.ag-fonte .ag-cor{width:42px;height:42px;border-radius:var(--r-ctl,12px);overflow:hidden}
+.ag-fonte .ag-cor::-webkit-color-swatch-wrapper{padding:0}.ag-fonte .ag-cor::-webkit-color-swatch{border:0;border-radius:var(--r-ctl,12px)}
+.ag-fonte .pt-x{flex:none;width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--surface);color:var(--muted)}
+.ag-fonte .pt-x:hover{border-color:var(--accent-line);color:var(--text)}

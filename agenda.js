@@ -360,7 +360,7 @@ function gvEvModal(e){const c=gvClienteDo(e),g=c?gvDe(c):{};
     <p class="sub" style="margin:-8px 0 12px"><i class="gv-dot" style="background:${e.p.cor}"></i>${esc(e.p.nome)} · ${esc(cap(new Date(e.dataIso+"T12:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})))} · ${esc(gvHora(e))}${e.dia?"":" às "+new Date(e.fim).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</p>
     ${e.local?`<p class="hint">Local: ${esc(e.local)}</p>`:""}
     ${c?`<p class="hint">Cliente: <b>${esc(c.name)}</b>${gvCombinadoTxt(g)?` · combinado: ${esc(gvCombinadoTxt(g))}`:""}${g.obs?`<br>Obs.: ${esc(g.obs)}`:""}</p>`:`<p class="hint">Nenhum cliente reconhecido no título. Na ficha do cliente, em Gravações, dá para colocar o "nome na agenda".</p>`}
-    <div class="foot">${c&&(canClients()||can("planejamentos"))?`<button class="btn ghost" id="gvAbrir">Abrir cliente</button>`:""}<button class="btn primary" id="gvF">Fechar</button></div>`);
+    <div class="foot">${c&&(canClients()||can("planejamentos"))?`<button class="btn ghost" id="gvAbrir">Abrir cliente</button>`:""}<span class="spacer"></span><button class="btn ghost" id="gvF">Fechar</button></div>`);
   $("#gvF",w).onclick=()=>w.remove();
   const ab=$("#gvAbrir",w);if(ab)ab.onclick=()=>{w.remove();window.scrollTo(0,0);if(canClients())openFicha(c.id);else openClient(c.id)}}
 // a agenda do Início usa os mesmos dados (um carregamento só)

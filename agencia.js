@@ -24,7 +24,7 @@ function agDadosModal(){
     <div class="form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
       ${AG_CAMPOS.map(([k,t,wide])=>`<label class="field" ${wide?'style="grid-column:1/-1"':""}><span>${t}</span>${ed?`<input class="in" data-ag="${k}" value="${esc(d[k]||"")}">`:`<div class="in" style="min-height:40px;display:flex;align-items:center">${esc(d[k]||"—")}</div>`}</label>`).join("")}
     </div>
-    <div class="foot"><button class="btn ghost" id="agFechar">Fechar</button><span class="spacer"></span><button class="btn ghost" id="agCopiar">Copiar tudo</button>${ed?`<button class="btn primary" id="agSalvar">Salvar</button>`:""}</div>`);
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="agFechar">Fechar</button><button class="btn ghost" id="agCopiar">Copiar tudo</button>${ed?`<button class="btn primary" id="agSalvar">Salvar</button>`:""}</div>`);
   $("#agFechar",w).onclick=()=>w.remove();
   $("#agCopiar",w).onclick=async()=>{const t=agTexto();if(!t)return toast("Ainda não tem dados preenchidos.");if(await copyText(t))toast("Dados da 2L copiados.");else msgModal(t)};
   const sv=$("#agSalvar",w);if(sv)sv.onclick=async()=>{
@@ -189,7 +189,7 @@ settingsModal=function(){
   const box=document.createElement("div");box.className="ag-ajustes";
   box.innerHTML=`<h3>Agendas de gravação</h3><p class="hint" style="margin:-4px 0 10px">No Google Agenda: Configurações da agenda &gt; Integrar agenda &gt; <b>Endereço secreto no formato iCal</b>. Ele funciona como senha: fica guardado no servidor e só o administrador vê aqui.</p>
     <div id="agFontes"><div class="loading">Carregando…</div></div>
-    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:8px"><button type="button" class="btn ghost small" id="agMais">+ pessoa</button><button type="button" class="btn primary small" id="agSalvaF">Salvar agendas</button></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:8px"><button type="button" class="btn ghost small" id="agMais">+ pessoa</button><button type="button" class="btn ghost small" id="agSalvaF">Salvar agendas</button></div>
     <h3 style="margin-top:22px">Dados da 2L</h3><p class="hint" style="margin:-4px 0 10px">CNPJ, endereço (ponto da 2L no mapa) e contatos da agência.</p><button type="button" class="btn ghost small" id="agDadosBtn">Abrir dados da agência</button>`;
   const dados=f.querySelector("h3")?.parentElement===f?null:null;void dados;
   f.appendChild(box);
@@ -428,7 +428,7 @@ function eqPessoaModal(pid){
     <div class="hx-kpis" style="margin-bottom:14px"><div class="hx-kpi"><b>${tot}</b><span>${tot===1?"cliente":"clientes"} ativos e em iniciação</span></div>
       ${blocos.map(b=>`<div class="hx-kpi"><b>${b.cs.length}</b><span>como ${esc(b.rot.toLowerCase())}</span></div>`).join("")}</div>
     ${blocos.map(b=>`<h3 style="margin:12px 0 6px">${esc(b.rot)}</h3><div class="eq-pcs">${b.cs.map(c=>`<button class="eq-pc" data-c="${c.id}"><i style="background:${MP_COR[stOf(c)]}"></i>${esc(c.name)}<small>${esc(STATUS[stOf(c)])}</small></button>`).join("")}</div>`).join("")||`<p class="hint">Nenhum cliente ativo com essa pessoa.</p>`}
-    <div class="foot">${col&&can("contratos")?`<button class="btn ghost" id="eqpFicha">Abrir na Equipe</button>`:""}<button class="btn primary" id="eqpOk">Fechar</button></div>`);
+    <div class="foot">${col&&can("contratos")?`<button class="btn ghost" id="eqpFicha">Abrir na Equipe</button>`:""}<span class="spacer"></span><button class="btn ghost" id="eqpOk">Fechar</button></div>`);
   $("#eqpOk",w).onclick=()=>w.remove();
   const f=$("#eqpFicha",w);if(f)f.onclick=()=>{w.remove();S.view="colab";renderTop();abrirColab(col.id)};
   w.querySelectorAll(".eq-pc").forEach(b=>b.onclick=()=>{w.remove();window.scrollTo(0,0);if(canClients())openFicha(b.dataset.c);else if(can("planejamentos"))openClient(b.dataset.c)});

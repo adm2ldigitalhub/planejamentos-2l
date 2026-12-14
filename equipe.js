@@ -248,7 +248,7 @@ async function renderInventario(){
 function invModal(it){
   const w=modal(`<h2>${it.id?"Item do inventário":"Novo item"}</h2>
     <div class="grid2">${INV_CAMPOS.map(([k,l,o])=>`<label class="field ${o.wide?"wide":""}"><span>${l}</span><input class="in" data-k="${k}" ${o.num||o.money?'inputmode="decimal"':""} value="${esc(it[k]==null?"":o.money?money(it[k]):it[k])}"></label>`).join("")}</div>
-    <div class="foot">${it.id?`<button class="btn danger small" id="ivDel">Excluir</button>`:""}<span class="spacer"></span><button class="btn ghost" id="ivCancel">Cancelar</button><button class="btn primary" id="ivOk">Salvar</button></div>`);
+    <div class="foot">${it.id?`<button class="btn danger" id="ivDel">Excluir</button>`:""}<span class="spacer"></span><button class="btn ghost" id="ivCancel">Cancelar</button><button class="btn primary" id="ivOk">Salvar</button></div>`);
   $("#ivCancel",w).onclick=()=>w.remove();
   $("#ivOk",w).onclick=async()=>{
     const x={...it};w.querySelectorAll("[data-k]").forEach(el=>{const o=INV_CAMPOS.find(c=>c[0]===el.dataset.k)[2],v=el.value.trim();

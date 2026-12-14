@@ -299,7 +299,7 @@ function modelosModal(){
   const w=modal(`<h2>Modelos dos documentos</h2>
     <p class="hint" style="margin:-8px 0 14px">Suba o .docx com os campos no formato <code>\${"nome do campo"}</code>, o mesmo do D4Sign. Para mudar o texto do contrato, edite o Word e suba de novo: os documentos antigos continuam com a versão em que foram gerados. As linhas de assinatura (<code>\${"Contratante":"assinatura"}</code>) ficam em branco para a assinatura do gov.br.</p>
     ${Object.entries(DOC_TIPOS).map(linha).join("")}
-    <div class="foot"><span class="spacer"></span><button class="btn primary" id="mdOk">Fechar</button></div>`);
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="mdOk">Fechar</button></div>`);
   $("#mdOk",w).onclick=()=>w.remove();
   w.querySelectorAll("[data-up]").forEach(inp=>inp.onchange=async()=>{
     const file=inp.files[0];if(!file)return;const tipo=inp.dataset.up;
@@ -470,9 +470,9 @@ function docModal(d){
         <button class="btn danger small" id="dDel">Excluir</button></div>
     </details>
     <div class="foot">
-      ${d.client_id&&S.view!=="ficha"?`<button class="btn ghost small" id="dFicha">Abrir ficha do cliente</button>`:""}
-      ${d.colaborador_id&&S.view!=="colab"?`<button class="btn ghost small" id="dColab">Abrir cadastro do prestador</button>`:""}
-      <span class="spacer"></span><button class="btn primary" id="dOk">Fechar</button></div>`);
+      ${d.client_id&&S.view!=="ficha"?`<button class="btn ghost" id="dFicha">Abrir ficha do cliente</button>`:""}
+      ${d.colaborador_id&&S.view!=="colab"?`<button class="btn ghost" id="dColab">Abrir cadastro do prestador</button>`:""}
+      <span class="spacer"></span><button class="btn ghost" id="dOk">Fechar</button></div>`);
   $(".sheet",w).style.maxWidth="720px";
   const fechar=()=>{w.remove();voltarDeDoc()};
   const salvar=async(msg)=>{try{const n=await DOCS.salvar(d);Object.assign(d,n);CT.docs=[d,...CT.docs.filter(x=>x.id!==d.id)];if(msg)toast(msg)}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000);throw e}};
@@ -572,7 +572,7 @@ function revisarDoContrato(c,lidos,data){
       <p class="sub" style="margin:-10px 0 14px">A IA leu o contrato de ${esc(c.name)}. Marque o que deve ir para a ficha.</p>
       <div class="revlist">${linhas.map((x,i)=>`<label class="revrow"><input type="checkbox" data-i="${i}" checked><span class="k">${esc(x.l)}</span>
         <span class="de">${x.de?esc(mostra(x.k,x.de)):"<i>vazio</i>"}</span><span class="seta">→</span><span class="para">${esc(mostra(x.k,x.para))}</span></label>`).join("")}</div>
-      <div class="foot"><button class="btn ghost" id="rvNao">Não mudar nada</button><span class="spacer"></span><button class="btn primary" id="rvOk">Atualizar a ficha</button></div>`);
+      <div class="foot"><span class="spacer"></span><button class="btn ghost" id="rvNao">Não mudar nada</button><button class="btn primary" id="rvOk">Atualizar a ficha</button></div>`);
     const fim=k=>{w.remove();res(k)};
     w.onclick=e=>{if(e.target===w)fim(0)};
     $("#rvNao",w).onclick=()=>fim(0);
@@ -624,7 +624,7 @@ function anexarModal(pre={}){
     </div>
     ${DOCS.demo?"":`<label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:14px"><input type="checkbox" id="axIA" checked> Ler o contrato e atualizar a ficha com os dados dele</label>
     <p class="hint" style="margin-top:4px">Antes de mudar qualquer coisa, aparece o que o contrato trouxe para você conferir.</p>`}
-    <div class="foot"><button class="btn ghost" id="axNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="axOk">Anexar</button></div>`);
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="axNo">Cancelar</button><button class="btn primary" id="axOk">Anexar</button></div>`);
   const tipoAtual=()=>$("#axTipo",w)?.value||pre.tipo||tipos[0];
   const pinta=()=>{const t=tipoAtual(),et=$("#axEtapa",w),antes=et.value;
     et.innerHTML=anexoEtapas(t).map(([k,l])=>`<option value="${k}" ${k===(antes||"concluido")?"selected":""}>${esc(l)}</option>`).join("");

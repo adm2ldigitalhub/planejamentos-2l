@@ -96,7 +96,7 @@ function respostaModal(r){
         <button class="btn primary small" id="rqLigar">Ligar e copiar os dados</button></div>
       <p class="hint" style="margin:10px 0 6px">Ou, se ainda não existe:</p>
       <button class="btn ghost small" id="rqCriar">${colab?"Criar colaborador com esses dados":"Criar cliente com esses dados"}</button>`}
-    <div class="foot">${ligado?`<button class="btn ghost small" id="rqAbrir">Abrir ficha</button>`:""}<span class="spacer"></span><button class="btn primary" id="rqOk">Fechar</button></div>`);
+    <div class="foot">${ligado?`<button class="btn ghost" id="rqAbrir">Abrir ficha</button>`:""}<span class="spacer"></span><button class="btn ghost" id="rqOk">Fechar</button></div>`);
   if(!r.visto_em)store.salvarResposta({id:r.id,visto_em:new Date().toISOString()}).then(n=>{Object.assign(r,n);atualizarAvisos()}).catch(console.error);
   const fim=()=>{w.remove();if(S.view==="forms")renderFormularios()};
   $("#rqOk",w).onclick=fim;w.onclick=e=>{if(e.target===w)fim()};

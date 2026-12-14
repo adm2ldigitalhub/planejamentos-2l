@@ -18,7 +18,7 @@ Se quiser alguma correção, é só tocar em "Pedir correções" lá dentro.`;
   const w=modal(`<h2>Link do cliente</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · abre sem login e só mostra os planejamentos publicados.</p>
     <div class="form"><label class="field"><span>Link</span><input class="in" id="lkU" readonly value="${esc(u)}"></label>
     <label class="field"><span>Mensagem para o WhatsApp</span><textarea class="in" id="lkM" rows="6">${esc(msg)}</textarea></label></div>
-    <div class="foot"><button class="btn ghost" id="lkX">Fechar</button><span class="spacer"></span><button class="btn ghost" id="lkSo">Copiar só o link</button>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="lkX">Fechar</button><button class="btn ghost" id="lkSo">Copiar só o link</button>
       <button class="btn ghost" id="lkWa">Abrir no WhatsApp</button><button class="btn primary" id="lkMsg">Copiar com a mensagem</button></div>`);
   const cp=async(t,ok)=>{if(await copyText(t)){toast(ok);w.remove()}else toast("Não deu para copiar sozinho: selecione e use Ctrl+C.")};
   $("#lkX",w).onclick=()=>w.remove();

@@ -384,7 +384,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:560px){.brand span{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="glass.css?v=20261214bol">
+<link rel="stylesheet" href="glass.css?v=20261214jan2">
 </head>
 <body>
 <header class="top"><div class="top-in">
@@ -1599,7 +1599,7 @@ function usersModal(){
       <div class="clients">${list.map((u,i)=>`<button class="row" data-i="${i}"><div><div class="name">${esc(u.nome||u.email)}</div>
         <div class="pkg">${u.nome?esc(u.email)+" · ":""}${u.perms.length?u.perms.map(p=>PERM_LABEL[p]||p).join(", "):"Sem acesso a nada"}</div></div>
         <span class="pill">${u.email===eu?"Você":!u.login?"Sem login":u.ultimo?"Entrou "+new Date(u.ultimo).toLocaleDateString("pt-BR"):"Nunca entrou"}</span></button>`).join("")}</div>
-      <div class="foot"><button class="btn ghost" id="uClose">Fechar</button><span class="spacer"></span><button class="btn primary" id="uNew">Novo acesso</button></div>`;
+      <div class="foot"><span class="spacer"></span><button class="btn ghost" id="uClose">Fechar</button><button class="btn primary" id="uNew">Novo acesso</button></div>`;
     box.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>form(list[+b.dataset.i]));
     $("#uClose",box).onclick=()=>w.remove();$("#uNew",box).onclick=()=>form(null);
   };
@@ -1691,7 +1691,7 @@ function settingsModal(){
       <div class="linkbox"><input class="in" id="sPass" type="password" autocomplete="new-password" placeholder="nova senha (mínimo 8 caracteres)"><button class="btn ghost small" id="sPassBtn">Trocar senha</button></div>`}
       <label class="field"><span>Tema desta tela</span><select class="in" id="sTheme"><option value="">Igual ao aparelho</option><option value="light">Claro</option><option value="dark">Escuro</option></select></label>
     </div>
-    <div class="foot">${store.demo?"":`<button class="btn ghost" id="sOut">Sair</button>`}<span class="spacer"></span>${plan?`<button class="btn ghost" id="sCancel">Cancelar</button><button class="btn primary" id="sSave">Salvar</button>`:`<button class="btn primary" id="sCancel">Fechar</button>`}</div>`);
+    <div class="foot">${store.demo?"":`<button class="btn ghost" id="sOut">Sair</button>`}<span class="spacer"></span>${plan?`<button class="btn ghost" id="sCancel">Cancelar</button><button class="btn primary" id="sSave">Salvar</button>`:`<button class="btn ghost" id="sCancel">Fechar</button>`}</div>`);
   themeSelect(w);
   $("#sCancel",w).onclick=()=>w.remove();
   const su=$("#sUsers",w);if(su)su.onclick=()=>{w.remove();usersModal()};
@@ -1973,9 +1973,9 @@ document.addEventListener("DOMContentLoaded",async()=>{
   }else if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261210v"></script>
-<script src="equipe.js?v=20261214bol"></script>
-<script src="formularios.js?v=20261210v"></script>
+<script src="contratos.js?v=20261214jan"></script>
+<script src="equipe.js?v=20261214jan"></script>
+<script src="formularios.js?v=20261214jan"></script>
 <script src="cs.js?v=20261214bol"></script>
 <script src="trafego.js?v=20261214g"></script>
 <script src="trafego-demandas.js?v=20261214bol"></script>
@@ -1985,15 +1985,15 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="trafego-operacao.js?v=20261214bol"></script>
 <script src="trafego-agentes.js?v=20261211analista"></script>
 <script src="trafego-estoque.js?v=20261214bol"></script>
-<script src="trafego-whatsapp.js?v=20261214wa"></script>
-<script src="postagens.js?v=20261214bol"></script>
+<script src="trafego-whatsapp.js?v=20261214jan"></script>
+<script src="postagens.js?v=20261214jan"></script>
 <script src="inicio.js?v=20261211l"></script>
 <script src="clientes.js?v=20261210v"></script>
-<script src="planejar.js?v=20261210v"></script>
+<script src="planejar.js?v=20261214jan"></script>
 <script src="acessos.js?v=20261210v"></script>
 <script src="ui.js?v=20261214bol"></script>
-<script src="agencia.js?v=20261214bol"></script>
-<script src="agenda.js?v=20261214perf"></script>
+<script src="agencia.js?v=20261214jan2"></script>
+<script src="agenda.js?v=20261214jan"></script>
 <script src="onboarding.js?v=20261211c"></script>
 <script src="trafego-lembretes.js?v=20261214bol"></script>
 </body>

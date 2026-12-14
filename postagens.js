@@ -705,7 +705,7 @@ function ptTarefasModal(c,tipo){
     <p class="sub" style="margin:-10px 0 10px">Lista ${esc(c.clickupNome||c.clickup)}. Para mudar algo, abra a tarefa no ClickUp.</p>
     <div class="pt-seg" role="group" aria-label="Tipo" id="ptTTp">${[["","Tudo"],["arte","Artes"],["video","Vídeos"]].map(([k,t])=>`<button data-tt="${k}" aria-pressed="${k===tipo}">${t}</button>`).join("")}</div>
     <div class="pt-tm" id="ptTB"></div>
-    <div class="foot"><span class="spacer"></span><button class="btn primary" id="ptTOk">Fechar</button></div>`);
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ptTOk">Fechar</button></div>`);
   const pinta=()=>{
     const ts=ptCuDe(c.id).filter(t=>!tipo||ptCuTipo(t)===tipo),G={prog:[],sem:[],pronto:[],prod:[],antes:[]};
     for(const t of ts){const f=ptCuFase(t),d=dia(t);
@@ -735,12 +735,12 @@ function ptCuSugerir(c,listas){
 }
 async function ptLigarModal(todos){
   const w=modal(`<h2>Ligar clientes ao ClickUp</h2><div id="ptLBody"><div class="loading">Buscando as listas do ClickUp…</div></div>`);
-  let r;try{r=await PDB.clickup({acao:"listas"})}catch(e){$("#ptLBody",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="ptLNo">Fechar</button></div>`;$("#ptLNo",w).onclick=()=>w.remove();return}
+  let r;try{r=await PDB.clickup({acao:"listas"})}catch(e){$("#ptLBody",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="ptLNo">Fechar</button></div>`;$("#ptLNo",w).onclick=()=>w.remove();return}
   if(r.semToken){$("#ptLBody",w).innerHTML=`<p>O ClickUp ainda não está conectado. Falta cadastrar o token no Supabase:</p>
     <ol style="line-height:1.6"><li>No ClickUp: clique na sua foto &gt; <b>Settings</b> &gt; <b>Apps</b> &gt; <b>API Token</b> &gt; <b>Generate</b> e copie (começa com <code>pk_</code>).</li>
     <li>No Supabase: <b>Edge Functions</b> &gt; <b>Secrets</b> &gt; <b>Add new secret</b>, nome <code>CLICKUP_TOKEN</code>, cole o token e salve.</li>
     <li>Volte aqui e clique em <b>ClickUp</b> de novo.</li></ol>
-    <div class="foot"><span class="spacer"></span><button class="btn primary" id="ptLNo">Fechar</button></div>`;$("#ptLNo",w).onclick=()=>w.remove();PT.cu.estado="sem";return}
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ptLNo">Fechar</button></div>`;$("#ptLNo",w).onclick=()=>w.remove();PT.cu.estado="sem";return}
   const listas=(r.listas||[]).sort((a,b)=>(a.espaco+a.pasta+a.nome).localeCompare(b.espaco+b.pasta+b.nome,"pt-BR"));
   PT.cu.listas=listas;
   const rot=l=>[l.espaco,l.pasta,l.nome].filter(Boolean).join(" › ");
@@ -751,7 +751,7 @@ async function ptLigarModal(todos){
   $("#ptLBody",w).innerHTML=`<p class="sub" style="margin:-10px 0 12px">Escolha a lista de cada cliente. ${nSug?`${ptPlural(nSug,"lista foi sugerida","listas foram sugeridas")} pelo nome (marcadas com <span class="pt-cfg">sugerida</span>); confira antes de salvar.`:""} Isso só lê o ClickUp, nada muda lá.</p>
     <div class="pt-tw" style="max-height:55vh"><table><tbody>${cs.map(c=>`<tr><td class="l"><b>${esc(c.nome)}</b>${sug[c.id]?` <span class="pt-cfg">sugerida</span>`:""}</td>
       <td style="text-align:left"><select class="in" data-lc="${c.id}" style="max-width:420px">${opts(c.clickup||sug[c.id]||"")}</select></td></tr>`).join("")}</tbody></table></div>
-    <div class="foot"><button class="btn ghost" id="ptLNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="ptLOk">Salvar</button></div>`;
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ptLNo">Cancelar</button><button class="btn primary" id="ptLOk">Salvar</button></div>`;
   $("#ptLNo",w).onclick=()=>w.remove();
   $("#ptLOk",w).onclick=async e=>{
     const rows=[];w.querySelectorAll("[data-lc]").forEach(s=>{const cid=s.dataset.lc,v=s.value,antes=PT.cfg[cid]?.clickup_list||"";if(v===antes)return;
@@ -897,15 +897,15 @@ async function ptFichaClickup(c){
 async function cuoApagarModal(c,row,desligar){
   const w=modal(`<h2>Apagar a lista de ${esc(c.name)} no ClickUp</h2><div id="cuAB"><div class="loading">Conferindo a lista…</div></div>`);
   let info;try{info=await PDB.clickup({acao:"apagar",lista:row.clickup_list})}
-  catch(e){$("#cuAB",w).innerHTML=`<div class="banner">Não foi possível conferir: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuANo">Fechar</button></div>`;$("#cuANo",w).onclick=()=>w.remove();return}
+  catch(e){$("#cuAB",w).innerHTML=`<div class="banner">Não foi possível conferir: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuANo">Fechar</button></div>`;$("#cuANo",w).onclick=()=>w.remove();return}
   if(info.naoExiste){
-    $("#cuAB",w).innerHTML=`<p class="hint">Essa lista já não existe no ClickUp. Vou só desvincular aqui no Core.</p><div class="foot"><button class="btn ghost" id="cuANo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuAOk">Desvincular</button></div>`;
+    $("#cuAB",w).innerHTML=`<p class="hint">Essa lista já não existe no ClickUp. Vou só desvincular aqui no Core.</p><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuANo">Cancelar</button><button class="btn primary" id="cuAOk">Desvincular</button></div>`;
     $("#cuANo",w).onclick=()=>w.remove();
     $("#cuAOk",w).onclick=async()=>{try{await desligar();w.remove();toast("Lista desvinculada.");ptFichaClickup(c)}catch(e){toast("Não foi possível: "+(e.message||e),7000)}};return;
   }
   $("#cuAB",w).innerHTML=`<div class="banner">Isso apaga no ClickUp a lista <b>${esc(info.nome)}</b> com <b>${ptPlural(info.tarefas,"tarefa","tarefas")}</b>${info.mais?" (ou mais)":""}, incluindo comentários e anexos delas. Use só se a lista foi criada errada.</div>
     <label class="field" style="margin-top:14px"><span>Para confirmar, digite APAGAR</span><input class="in" id="cuATx" autocomplete="off"></label>
-    <div class="foot"><button class="btn ghost" id="cuANo">Cancelar</button><span class="spacer"></span><button class="btn danger" id="cuAOk" disabled>Apagar lista</button></div>`;
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuANo">Cancelar</button><button class="btn danger" id="cuAOk" disabled>Apagar lista</button></div>`;
   $("#cuANo",w).onclick=()=>w.remove();
   $("#cuATx",w).oninput=e=>{$("#cuAOk",w).disabled=e.target.value.trim().toUpperCase()!=="APAGAR"};
   $("#cuAOk",w).onclick=async e=>{
@@ -919,14 +919,14 @@ async function cuoAjustesModal(depois){
   const k=cuoCfg();
   const w=modal(`<h2>Ajustes do onboarding no ClickUp</h2><div id="cuoB"><div class="loading">Buscando as listas do ClickUp…</div></div>`);
   let listas;try{const r=await PDB.clickup({acao:"listas"});if(r.semToken)throw new Error("o token do ClickUp ainda não foi cadastrado");listas=r.listas||[]}
-  catch(e){$("#cuoB",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuoNo">Fechar</button></div>`;$("#cuoNo",w).onclick=()=>w.remove();return}
+  catch(e){$("#cuoB",w).innerHTML=`<div class="banner">Não foi possível falar com o ClickUp: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuoNo">Fechar</button></div>`;$("#cuoNo",w).onclick=()=>w.remove();return}
   listas.sort((a,b)=>(a.pasta+a.nome).localeCompare(b.pasta+b.nome,"pt-BR"));
   const rot=l=>[l.espaco,l.pasta,l.nome].filter(Boolean).join(" / ");
   const padrao=k.modelo||(listas.find(l=>/^modelo\b/i.test(norm(l.nome)))||listas.find(l=>/2l digital/i.test(norm(l.nome)))||{}).id||"";
   $("#cuoB",w).innerHTML=`<p class="sub" style="margin:-10px 0 14px">Feito uma vez só. A lista nova entra na mesma pasta da lista modelo e copia as visualizações marcadas, com os mesmos filtros.</p>
     <label class="field"><span>Lista modelo</span><select class="in" id="cuoMod"><option value="">Escolher…</option>${listas.map(l=>`<option value="${esc(l.id)}" ${l.id===padrao?"selected":""}>${esc(rot(l))}</option>`).join("")}</select></label>
     <div id="cuoInfo" style="margin-top:14px"></div>
-    <div class="foot"><button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuoOk" disabled>Salvar ajustes</button></div>`;
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuoNo">Cancelar</button><button class="btn primary" id="cuoOk" disabled>Salvar ajustes</button></div>`;
   $("#cuoNo",w).onclick=()=>w.remove();
   let info=null;
   const pinta=trocouModelo=>{
@@ -986,7 +986,7 @@ async function cuoPuxarModal(depois){
   const rows=await cuoRows(),vivos=new Set(S.clients.filter(live).map(c=>c.id));
   const lig=rows.filter(r=>r.clickup_list&&vivos.has(r.client_id));
   let ts;try{const r=await PDB.clickup({acao:"tarefas",listas:[...new Set(lig.map(r=>r.clickup_list))]});ts=r.tarefas||[]}
-  catch(e){$("#cuPB",w).innerHTML=`<div class="banner">Não foi possível ler as tarefas: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuPNo">Fechar</button></div>`;$("#cuPNo",w).onclick=()=>w.remove();return}
+  catch(e){$("#cuPB",w).innerHTML=`<div class="banner">Não foi possível ler as tarefas: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuPNo">Fechar</button></div>`;$("#cuPNo",w).onclick=()=>w.remove();return}
   const idDe=Object.fromEntries(Object.entries(k.nomes||{}).map(([id,n])=>[n,+id]));
   const tipoT=t=>t.tags.some(x=>/v[ií]deo/i.test(x))?"video":t.tags.some(x=>/arte/i.test(x))?"arte":"";
   const props=[];
@@ -1007,11 +1007,11 @@ async function cuoPuxarModal(depois){
   }
   props.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
   const nm=id=>id?esc(cuoNm(k,id)):`<span style="color:var(--muted)">—</span>`;
-  $("#cuPB",w).innerHTML=!props.length?`<p class="hint">Nada para preencher: todos os clientes ligados já têm equipe.</p><div class="foot"><span class="spacer"></span><button class="btn primary" id="cuPNo">Fechar</button></div>`
+  $("#cuPB",w).innerHTML=!props.length?`<p class="hint">Nada para preencher: todos os clientes ligados já têm equipe.</p><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuPNo">Fechar</button></div>`
     :`<p class="sub" style="margin:-10px 0 12px">Designer e editor saem de quem está nas tarefas abertas ou dos últimos 40 dias. Social media vem da aba Postagens e filmmaker da agenda. Confira e desmarque o que estiver errado.</p>
     <div class="pt-tw"><table><thead><tr><th></th><th style="text-align:left">Cliente</th>${CUO_PAPEIS.map(([,r])=>`<th>${r}</th>`).join("")}</tr></thead><tbody>
     ${props.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" checked></td><td style="text-align:left">${esc(x.nome)}</td>${CUO_PAPEIS.map(([p])=>`<td>${nm(x.novo[p])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <div class="foot"><button class="btn ghost" id="cuPNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuPOk">Salvar equipe dos marcados</button></div>`;
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuPNo">Cancelar</button><button class="btn primary" id="cuPOk">Salvar equipe dos marcados</button></div>`;
   $("#cuPNo",w).onclick=()=>{w.remove();depois&&depois()};
   const ok=$("#cuPOk",w);if(ok)ok.onclick=async e=>{
     const sel=[...w.querySelectorAll("[data-i]:checked")].map(x=>props[+x.dataset.i]);if(!sel.length){toast("Nenhum marcado.");return}
@@ -1036,10 +1036,10 @@ function cuoCriarModal(c,k,eq){
     </div>
     ${!a&&!v?`<p class="hint" style="margin-top:12px">O pacote está sem artes e sem vídeos: só a lista e as visualizações serão criadas.</p>`:""}
     <div id="cuoRes"></div>
-    <div class="foot"><button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn primary" id="cuoGo">Criar no ClickUp</button></div>`);
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuoNo">Cancelar</button><button class="btn primary" id="cuoGo">Criar no ClickUp</button></div>`);
   $("#cuoNo",w).onclick=()=>{w.remove();ptFichaClickup(c)};
   const ligar=async l=>{const salvos=await PDB.ligar([{client_id:c.id,clickup_list:l.id,clickup_nome:l.nome}]);cuoGuardar(salvos)};
-  const fim=html=>{$("#cuoRes",w).innerHTML=html;w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuoFim">Fechar</button>`;
+  const fim=html=>{$("#cuoRes",w).innerHTML=html;w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn ghost" id="cuoFim">Fechar</button>`;
     $("#cuoFim",w).onclick=()=>{w.remove();ptFichaClickup(c)}};
   const vai=async mesmoAssim=>{
     const bt=$("#cuoGo",w);if(bt){bt.disabled=true;bt.textContent="Criando… (leva alguns segundos)"}
@@ -1049,7 +1049,7 @@ function cuoCriarModal(c,k,eq){
       if(r.semToken)throw new Error("o token do ClickUp ainda não foi cadastrado");
       if(r.existe){
         $("#cuoRes",w).innerHTML=`<div class="banner" style="margin-top:14px">Já existe a lista <b>${esc(r.existe.nome)}</b> nessa pasta. Quer só ligar o cliente a ela, ou criar outra mesmo assim?</div>`;
-        w.querySelector(".foot").innerHTML=`<button class="btn ghost" id="cuoNo">Cancelar</button><span class="spacer"></span><button class="btn ghost" id="cuoDup">Criar outra</button><button class="btn primary" id="cuoLig">Ligar à que existe</button>`;
+        w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn ghost" id="cuoNo">Cancelar</button><button class="btn ghost" id="cuoDup">Criar outra</button><button class="btn primary" id="cuoLig">Ligar à que existe</button>`;
         $("#cuoNo",w).onclick=()=>{w.remove();ptFichaClickup(c)};
         $("#cuoDup",w).onclick=()=>{w.querySelector(".foot").innerHTML=`<span class="spacer"></span><button class="btn primary" id="cuoGo" disabled>Criando…</button>`;vai(true)};
         $("#cuoLig",w).onclick=async()=>{try{await ligar(r.existe);toast("Cliente ligado à lista do ClickUp.");w.remove();ptFichaClickup(c)}catch(e){toast("Não foi possível ligar: "+(e.message||e),7000)}};

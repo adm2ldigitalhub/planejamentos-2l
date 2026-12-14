@@ -185,7 +185,7 @@ async function twFicha2L(el){
     if(error){toast("Não foi possível abrir: "+error.message);return}TW.d.l2=r=data}
   const lista=TW2L.map(x=>({id:x[0],t:x[1],d:x[2]}));
   const w=modal(`<h2 style="margin:0 0 2px">Lado da 2L</h2><p class="hint" style="margin:0 0 6px">O que precisa estar pronto antes de conectar a primeira loja. Contas, verificação e termos da Meta são feitos pelo dono.</p>
-    <div id="twPassos">${twPassosHtml(lista,r.passos)}</div><div class="foot"><span class="spacer"></span><button class="btn primary" id="twFecha">Fechar</button></div>`);
+    <div id="twPassos">${twPassosHtml(lista,r.passos)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="twFecha">Fechar</button></div>`);
   const liga=()=>w.querySelectorAll("[data-p]").forEach(i=>i.onchange=async()=>{i.disabled=true;
     const ok=await twMarca(r,i.dataset.p,i.checked);if(!ok)i.checked=!i.checked;w.querySelector("#twPassos").innerHTML=twPassosHtml(lista,r.passos);liga()});liga();
   w.querySelector("#twFecha").onclick=()=>{w.remove();twPinta(el)};
