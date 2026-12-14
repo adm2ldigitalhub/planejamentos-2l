@@ -128,13 +128,14 @@ function tfPinta(el){
     <div class="tra-filtros">
       <select class="in" id="tfGestor">${opt("","Todos os gestores",TR.gestor)}${TR.equipe.map(p=>opt(p.email,p.nome,TR.gestor)).join("")}${opt("sem","Sem gestor",TR.gestor)}</select>
       <select class="in" id="tfOrdem">${Object.entries(TFORD).map(([k,[t]])=>opt(k,"Ordenar: "+t,TF.ordem)).join("")}</select>
-      <a href="#" id="tfAtualiza">Atualizar</a></div>
+      <a href="#" id="tfMetas">Metas e verbas</a> <a href="#" id="tfAtualiza">Atualizar</a></div>
     ${lista.length?`<div class="tra-cards trc">${lista.map((x,i)=>tfCartao(x,i,pode,dd)).join("")}</div>`
       :`<div class="empty"><strong>${TF.filtro==="urgentes"?"Nenhuma verba urgente agora":"Nenhum cliente aqui"}</strong>${TF.filtro==="urgentes"?"Todos os saldos pré-pagos estão acima do limite.":"Troque o filtro acima."}</div>`}
     <p class="hint" style="margin-top:14px">Saldo lido do Meta de hora em hora. "Copiar pedido de Pix" copia a mensagem pronta para colar no grupo do cliente; depois registre o passo para todos saberem em que pé está. Quando o depósito cai, o atendimento se encerra sozinho.</p>`;
   el.querySelectorAll("[data-tff]").forEach(b=>b.onclick=()=>{TF.filtro=b.dataset.tff;tfPinta(el)});
   $("#tfGestor").onchange=e=>{TR.gestor=e.target.value;tfPinta(el)};
   $("#tfOrdem").onchange=e=>{TF.ordem=e.target.value;tfPinta(el)};
+  $("#tfMetas").onclick=e=>{e.preventDefault();if(typeof trMetasAbrir==="function")trMetasAbrir()};
   $("#tfAtualiza").onclick=e=>{e.preventDefault();TF.em=0;trTelaFinanceiro(el)};
   el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
   el.querySelectorAll("[data-pix]").forEach(b=>b.onclick=()=>tfCopiarPix(b.dataset.pix));
