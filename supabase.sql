@@ -687,3 +687,8 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 --   ciclo/semana = uma demanda por pessoa com os clientes como itens de check; aparece só perto do prazo
 --   trafego_gerar_demandas() + trafego_avisos_demandas() no cron 'trafego-demandas' (7h05 Brasília)
 --   notificacoes.para + publico 'pessoa'/'trafego'; settings.data.trafego.demandas_desde = virada (começar do zero)
+
+-- (migração whatsapp_conexoes, 14/12/2026) Conexão do WhatsApp Business das lojas (API oficial da Meta, coexistência):
+--   whatsapp_conexoes: uma linha por loja (tipo 'loja', client_id) + uma linha tipo '2l' (checklist do lado da 2L)
+--   passos jsonb {passo: {em, por}}; numero_final = só 4 dígitos; waba_id/phone_number_id/ultima_msg_em para o webhook
+--   RLS: lê e marca passos = trafego_ve(); cria e tira loja = trafego_lider(). Tela: Tráfego › WhatsApp (trafego-whatsapp.js)

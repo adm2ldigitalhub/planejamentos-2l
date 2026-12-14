@@ -266,13 +266,14 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
 // Abas na ordem do dia do gestor. O número vermelho mostra onde tem coisa para resolver:
 // Demandas = atrasadas + vencem hoje (suas; Head/Sênior vê da equipe) · Verba = saldo crítico, acabou ou cartão falhou
 // Estoque = lojas do dia (ou atrasadas) sem baixa · Agentes = sugestões esperando o Head/Sênior decidir.
-const TRABAS=[["hoje","Hoje"],["demandas","Demandas"],["clientes","Clientes"],["financeiro","Verba"],["estoque","Estoque e Google"],["agentes","Agentes"],["operacao","Operação"]];
+const TRABAS=[["hoje","Hoje"],["demandas","Demandas"],["clientes","Clientes"],["financeiro","Verba"],["estoque","Estoque e Google"],["agentes","Agentes"],["whatsapp","WhatsApp"],["operacao","Operação"]];
 function trSelos(){const s={};
   try{if(typeof TD!=="undefined"&&TD.lista){const h=tdHoje(),eu=tdEu(),todos=tdLider();
       s.demandas=TD.lista.filter(d=>tdAberta(d)&&d.status!=="com_cliente"&&d.prazo&&d.prazo<=h&&(!d.aparece_em||d.aparece_em<=h)&&(todos||d.responsavel===eu)).length}}catch(e){}
   try{if(typeof TF!=="undefined"&&TF.d&&typeof tfCalc==="function")s.financeiro=(TF.d.clientes||[]).map(c=>tfCalc(c,TF.d)).filter(x=>tfPassa(x,"urgentes")).length}catch(e){}
   try{if(typeof TE!=="undefined"&&TE.d){const hd=teDiaHoje();s.estoque=(TE.d.lojas||[]).filter(l=>!l.baixa&&l.dia&&l.dia<=hd).length}}catch(e){}
   try{if(typeof TA!=="undefined"&&TA.d&&tdLider())s.agentes=(TA.d.sugestoes||[]).filter(x=>!x.decisao).length}catch(e){}
+  try{if(typeof TW!=="undefined"&&TW.d)s.whatsapp=twSelo()}catch(e){}
   return s}
 function trAbasPinta(){const b=$("#traAbasB");if(!b)return;const s=trSelos();
   b.innerHTML=TRABAS.map(([k,r])=>`<button data-tra="${k}" aria-pressed="${TR.aba===k}">${r}${s[k]?`<i class="tra-selo" title="pede ação">${s[k]}</i>`:""}</button>`).join("");
@@ -326,6 +327,7 @@ function trCorpo(){
   if(TR.aba==="estoque"){el.classList.remove("hx-on");if(typeof trTelaEstoque==="function")trTelaEstoque(el);return}
   if(TR.aba==="agentes"){el.classList.remove("hx-on");if(typeof trTelaAgentes==="function")trTelaAgentes(el);return}
   if(TR.aba==="operacao"){el.classList.remove("hx-on");if(typeof trTelaOperacao==="function")trTelaOperacao(el);return}
+  if(TR.aba==="whatsapp"){el.classList.remove("hx-on");if(typeof trTelaWhatsapp==="function")trTelaWhatsapp(el);return}
   if(TR.aba==="financeiro"){el.classList.remove("hx-on");if(typeof trTelaFinanceiro==="function")trTelaFinanceiro(el);return}
   el.classList.remove("hx-on");
   if(TR.aba!=="clientes"){TR.aba="clientes";TR.cv="hoje"}
