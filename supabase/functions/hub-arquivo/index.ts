@@ -10,10 +10,13 @@ const HUB = "https://siqussfgajgsgcdcxygu.supabase.co";
 const FORA = new Set(["acessos_internos", "acessos_senhas_log", "cliente_acessos", "configuracoes", "cs_config", "pedidos_acesso", "tutoriais_vistos", "midia_objetos"]);
 const COLUNA_SENSIVEL = /senha|password|token|secret|segredo|chave|api_key|apikey/i;
 const cors = {
-  "Access-Control-Allow-Origin": "https://core.2ldigitalhub.com",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
+const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -62,6 +65,7 @@ async function lerTabela(key: string, tabela: string) {
 }
 
 Deno.serve(async (req) => {
+  { const o = req.headers.get("origin") || ""; cors["Access-Control-Allow-Origin"] = ORIGENS.includes(o) ? o : ORIGENS[0]; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!(await autorizado(req))) return json({ erro: "sem permissão" }, 403);
   const key = (Deno.env.get("HUB_SERVICE_KEY") || "").trim();

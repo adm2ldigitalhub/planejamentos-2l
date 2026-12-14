@@ -8,10 +8,13 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const API = "https://graph.facebook.com/v24.0";
 const cors = {
-  "Access-Control-Allow-Origin": "https://core.2ldigitalhub.com",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
+const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -381,6 +384,7 @@ async function estrutura(b: Record<string, any>) {
 }
 
 Deno.serve(async (req) => {
+  { const o = req.headers.get("origin") || ""; cors["Access-Control-Allow-Origin"] = ORIGENS.includes(o) ? o : ORIGENS[0]; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
   const quem = await autorizado(req);
