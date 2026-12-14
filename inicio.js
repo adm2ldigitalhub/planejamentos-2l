@@ -6,11 +6,11 @@
 const INI={pc:null,sis:null};
 /* ---------- pendências do sistema (só administrador) ----------
    O que só o administrador resolve: artes bloqueadas e posts com erro na Esteira, clientes sem loja
-   e configurações que ficam fora do Core (e-mail, cadastro aberto). As de configuração somem com "Já fiz". */
+   e configurações que ficam fora da AURIA (e-mail, cadastro aberto). As de configuração somem com "Já fiz". */
 const SIS_MANUAL=[
   {k:"smtp",t:"Configurar o envio de e-mails (SMTP)",sub:"Sem isso o convite e o \"esqueci minha senha\" só chegam para quem é da organização no Supabase",
    txt:"No Supabase: Authentication > Emails > SMTP Settings. Ligue o SMTP próprio (ex.: o e-mail da Hostinger ou Google Workspace) com remetente da 2L."},
-  {k:"urls",t:"Conferir os endereços de volta do login",sub:"Para o link de primeiro acesso e de nova senha abrirem o Core",
+  {k:"urls",t:"Conferir os endereços de volta do login",sub:"Para o link de primeiro acesso e de nova senha abrirem a AURIA",
    txt:"No Supabase: Authentication > URL Configuration. Site URL: https://core.2ldigitalhub.com e, em Redirect URLs, https://core.2ldigitalhub.com/**"},
   {k:"cadastro",t:"Fechar o cadastro aberto",sub:"Hoje qualquer pessoa consegue criar conta pela API",
    txt:"No Supabase: Authentication > Sign In / Providers > desligue \"Allow new users to sign up\". Os acessos continuam sendo criados por você em Equipe."},
@@ -281,7 +281,7 @@ async function renderInicio(){
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <section class="hx-hero"><div><p class="hx-hoje">${hoje}</p><h1>${sauda}${nome?`, <span>${esc(nome)}</span>`:""}</h1>
-      <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo ao 2L Core"}</p></div>
+      <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo à AURIA"}</p></div>
       <div class="hx-acts">${canClients()&&co?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}${can("planejamentos")?`<button class="btn ghost" id="iniPlan">Gerar planejamentos</button>`:""}</div></section>
     <div class="hx-kpis">${kpis}</div>
     <div class="hx-grid"><div class="hx-main">

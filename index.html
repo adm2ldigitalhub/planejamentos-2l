@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Planejamentos · 2L Digital Hub</title>
+<title>AURIA · 2L Digital Hub</title>
 <meta name="description" content="Sistema interno da 2L Digital Hub: planejamentos, clientes, contratos e equipe.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="2L Digital Hub">
-<meta property="og:title" content="2L Core · 2L Digital Hub">
+<meta property="og:title" content="AURIA · 2L Digital Hub">
 <meta property="og:description" content="Sistema interno da 2L Digital Hub: planejamentos, clientes, contratos e equipe.">
 <meta property="og:image" content="https://core.2ldigitalhub.com/preview.png">
 <meta property="og:image:width" content="1200">
@@ -49,7 +49,10 @@ img{max-width:100%}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 .top-in{max-width:1180px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
-.brand img{height:22px;filter:var(--logo-filter)}
+.brand img{height:17px;filter:var(--logo-filter);opacity:.75}
+.wordmark{font-weight:800;letter-spacing:.14em;font-size:19px;line-height:1;color:var(--text,inherit)}
+.wordmark::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:3px;vertical-align:top}
+.marca{display:grid;justify-items:start;gap:6px;margin-bottom:10px}.marca .wordmark{font-size:30px}.marca small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.marca small img{height:18px;margin:0;opacity:.85}
 .brand span{color:var(--muted);font-size:13px;border-left:1px solid var(--line);padding-left:12px;white-space:nowrap}
 .month{margin-left:auto;display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px}
 .month button{border:0;background:none;width:38px;height:38px;border-radius:999px;font-size:18px;color:var(--muted)}
@@ -310,6 +313,7 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .login{min-height:70vh;display:grid;place-items:center}
 .login form{width:100%;max-width:360px;display:grid;gap:14px}
 .login img{height:28px;filter:var(--logo-filter);margin-bottom:10px}
+.login .marca small img{height:18px;margin:0}
 
 .preview{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
 .preview .bar{display:flex;gap:10px;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:1px solid var(--line)}
@@ -381,14 +385,14 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:520px){.pubsteps li{flex:0 0 auto}.pubsteps li.on{flex:1}.pubsteps li span{display:none}.pubsteps li.on span{display:inline}.pubnav .btn{min-width:0;flex:1}}
 .req{color:var(--accent)}
 @media (max-width:640px){.d4row{grid-template-columns:1fr auto}.d4row code{grid-column:1/-1}}
-@media (max-width:560px){.brand span{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
+@media (max-width:560px){.brand span{display:none}.brand img{display:none}.wordmark{font-size:17px}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="glass.css?v=20261214jan2">
+<link rel="stylesheet" href="glass.css?v=20261214auria">
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="brand"><img id="logo" alt="2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
+  <div class="brand"><b class="wordmark">AURIA</b><img id="logo" alt="por 2L Digital Hub" title="por 2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
   <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="cs">CS</button><button data-tab="trafego">Tráfego</button><button data-tab="postagens">Esteira</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><button data-tab="cofre">Senhas</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
   <div class="month hidden" id="monthBox" aria-label="Mês do planejamento">
     <button id="mPrev" aria-label="Mês anterior">‹</button><strong id="mLabel"></strong><button id="mNext" aria-label="Próximo mês">›</button>
@@ -487,7 +491,7 @@ function makeSupaStore(){
     async session(){const{data}=await sb.auth.getSession();return !!data.session},
     async signIn(email,password){const{error}=await sb.auth.signInWithPassword({email,password});if(error)throw error},
     async signOut(){await sb.auth.signOut()},
-    // e-mail com link para criar senha nova; o link volta para o Core com ?nova-senha=1
+    // e-mail com link para criar senha nova; o link volta para a AURIA com ?nova-senha=1
     async resetPassword(email){const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname+"?nova-senha=1"});if(error)throw error},
     async myPerms(){return ok(await sb.rpc("my_perms"))||[]},
     // logins são criados pela função "usuarios" no Supabase (precisa da chave secreta, que não pode ficar no site)
@@ -720,7 +724,7 @@ function renderTop(){
 }
 function renderLogin(){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="lf"><img src="${LOGO}" alt="2L Digital Hub"><h1>Entrar</h1>
+  $("#main").innerHTML=`<div class="login"><form id="lf"><div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>Entrar</h1>
     <label class="field"><span>E-mail</span><input class="in" type="email" id="le" autocomplete="username" required></label>
     <label class="field"><span>Senha</span><input class="in" type="password" id="lp" autocomplete="current-password" required></label>
     <button class="btn primary" id="lb">Entrar</button>
@@ -737,7 +741,7 @@ function renderLogin(){
 // pede o e-mail e manda o link para criar uma senha nova
 function renderEsqueci(email,primeiro){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="ef"><img src="${LOGO}" alt="2L Digital Hub"><h1>${primeiro?"Primeiro acesso":"Esqueci minha senha"}</h1>
+  $("#main").innerHTML=`<div class="login"><form id="ef"><div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>${primeiro?"Primeiro acesso":"Esqueci minha senha"}</h1>
     <p class="hint" style="margin:-6px 0 14px">${primeiro?"Digite o e-mail que o administrador cadastrou para você. Vamos mandar um link para você criar sua senha.":"Digite o e-mail do seu acesso. Vamos mandar um link para você criar uma senha nova."}</p>
     <label class="field"><span>E-mail</span><input class="in" type="email" id="ee" autocomplete="username" required value="${esc(email||"")}"></label>
     <button class="btn primary" id="eb">Enviar link</button>
@@ -746,8 +750,8 @@ function renderEsqueci(email,primeiro){
   $("#ef").onsubmit=async e=>{
     e.preventDefault();const b=$("#eb");b.disabled=true;b.textContent="Enviando…";
     try{await store.resetPassword($("#ee").value.trim());
-      $("#ef").innerHTML=`<img src="${LOGO}" alt="2L Digital Hub"><h1>Confira seu e-mail</h1>
-        <p class="hint">Se esse e-mail estiver cadastrado no 2L Core, o link para criar a senha chega em alguns minutos. Olhe também o spam. Se não chegar, peça ao administrador o link de acesso.</p>
+      $("#ef").innerHTML=`<div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>Confira seu e-mail</h1>
+        <p class="hint">Se esse e-mail estiver cadastrado na AURIA, o link para criar a senha chega em alguns minutos. Olhe também o spam. Se não chegar, peça ao administrador o link de acesso.</p>
         <button class="btn ghost" type="button" id="evolta2">Voltar para entrar</button>`;
       $("#evolta2").onclick=()=>renderLogin()}
     catch(err){const m=String(err?.message||err);
@@ -758,7 +762,7 @@ function renderEsqueci(email,primeiro){
 // chegou pelo link do e-mail: já está logado só para trocar a senha
 function renderNovaSenha(){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="nf"><img src="${LOGO}" alt="2L Digital Hub"><h1>Criar senha nova</h1>
+  $("#main").innerHTML=`<div class="login"><form id="nf"><div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>Criar senha nova</h1>
     <label class="field"><span>Senha nova (mínimo 8 caracteres)</span><input class="in" type="password" id="n1" autocomplete="new-password" minlength="8" required></label>
     <label class="field"><span>Repita a senha</span><input class="in" type="password" id="n2" autocomplete="new-password" minlength="8" required></label>
     <button class="btn primary" id="nb">Salvar e entrar</button></form></div>`;
@@ -1460,7 +1464,7 @@ function abrirParte(id){const s=$("#"+id);if(!s)return;if(s.tagName==="DETAILS")
 
 /* ---- formulário que o cliente preenche (abre pelo link, sem login) ---- */
 async function renderPublicForm(token){
-  document.title="Cadastro · 2L Digital Hub";$("#brandSub").textContent="Cadastro";renderTop();
+  document.title="Cadastro · AURIA";$("#brandSub").textContent="Cadastro";renderTop();
   const m=$("#main");m.innerHTML=`<div class="loading">Carregando…</div>`;
   let info=null;try{info=await store.formInfo(token)}catch(e){console.error(e)}
   const done=(t,s)=>{m.innerHTML=`<div class="pub"><div class="empty"><strong>${t}</strong>${s}</div></div>`};
@@ -1973,28 +1977,28 @@ document.addEventListener("DOMContentLoaded",async()=>{
   }else if(await store.session())loadAll();else renderLogin();
 });
 </script>
-<script src="contratos.js?v=20261214jan"></script>
+<script src="contratos.js?v=20261214auria"></script>
 <script src="equipe.js?v=20261214jan"></script>
 <script src="formularios.js?v=20261214jan"></script>
-<script src="cs.js?v=20261214bol"></script>
-<script src="trafego.js?v=20261214g"></script>
-<script src="trafego-demandas.js?v=20261214bol"></script>
-<script src="trafego-painel.js?v=20261214bol"></script>
-<script src="trafego-financeiro.js?v=20261214metas"></script>
+<script src="cs.js?v=20261214auria"></script>
+<script src="trafego.js?v=20261214auria"></script>
+<script src="trafego-demandas.js?v=20261214auria"></script>
+<script src="trafego-painel.js?v=20261214auria"></script>
+<script src="trafego-financeiro.js?v=20261214auria"></script>
 <script src="trafego-metas.js?v=20261214metas"></script>
 <script src="trafego-operacao.js?v=20261214bol"></script>
 <script src="trafego-agentes.js?v=20261214estoque"></script>
-<script src="trafego-estoque.js?v=20261214site"></script>
-<script src="trafego-whatsapp.js?v=20261214jan"></script>
-<script src="postagens.js?v=20261214jan"></script>
-<script src="inicio.js?v=20261211l"></script>
+<script src="trafego-estoque.js?v=20261214auria"></script>
+<script src="trafego-whatsapp.js?v=20261214auria"></script>
+<script src="postagens.js?v=20261214auria"></script>
+<script src="inicio.js?v=20261214auria"></script>
 <script src="clientes.js?v=20261210v"></script>
 <script src="planejar.js?v=20261214jan"></script>
 <script src="acessos.js?v=20261210v"></script>
-<script src="ui.js?v=20261214bol"></script>
-<script src="agencia.js?v=20261214jan2"></script>
-<script src="agenda.js?v=20261214jan"></script>
-<script src="onboarding.js?v=20261211c"></script>
-<script src="trafego-lembretes.js?v=20261214bol"></script>
+<script src="ui.js?v=20261214auria"></script>
+<script src="agencia.js?v=20261214auria"></script>
+<script src="agenda.js?v=20261214auria"></script>
+<script src="onboarding.js?v=20261214auria"></script>
+<script src="trafego-lembretes.js?v=20261214auria"></script>
 </body>
 </html>

@@ -100,7 +100,7 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
   $("#main").addEventListener("click",e=>{const s=e.target.closest("section.gl-fechado");if(s&&e.target.closest(".sechead button"))s.classList.remove("gl-fechado")},true);
 })();
 
-// a Esteira abre aqui dentro (mesmo login), sem sair do Core
+// a Esteira abre aqui dentro (mesmo login), sem sair da AURIA
 function renderEsteira(tela){
   flushTimers();S.view="esteira";renderTop();$("#layer").innerHTML="";
   $("#main").innerHTML=`<iframe class="gl-est" id="glEst" title="Esteira de posts" src="esteira/?embed=1${typeof tela==="string"&&/^[a-z]+$/.test(tela)?"#"+tela:""}"></iframe>`;

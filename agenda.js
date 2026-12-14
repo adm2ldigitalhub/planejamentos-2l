@@ -264,7 +264,7 @@ function gvOcorrencias(d,rep,vezes){const out=[d];if(!rep)return out;
 function gvLinkGoogle(o){   // plano B: abre o Google Agenda já preenchido, com o filmmaker convidado
   const f=x=>new Date(x).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
   const rr=o.rep?`RRULE:FREQ=${o.rep==="mes"?"MONTHLY":"WEEKLY"}${o.rep==="mes"?"":`;INTERVAL=${Math.round(o.rep/7)}`};COUNT=${o.vezes}`:"";
-  const u=new URLSearchParams({action:"TEMPLATE",text:o.titulo,dates:`${f(o.ini)}/${f(o.fim)}`,details:(o.obs||"")+"\n\nMarcado pelo 2L Core",location:o.local||"",ctz:"America/Sao_Paulo"});
+  const u=new URLSearchParams({action:"TEMPLATE",text:o.titulo,dates:`${f(o.ini)}/${f(o.fim)}`,details:(o.obs||"")+"\n\nMarcado pela AURIA",location:o.local||"",ctz:"America/Sao_Paulo"});
   if(o.email)u.set("add",o.email);if(rr)u.set("recur",rr);return"https://calendar.google.com/calendar/render?"+u}
 function gvMarcar(pre){
   const a=GV.dados||{pessoas:[]},lig=(a.pessoas||[]).filter(p=>p.ligada);
@@ -330,7 +330,7 @@ function gvMarcar(pre){
       else{   // cria pelo Google do criativo (o mesmo login dos lembretes do CS); a agenda do filmmaker está compartilhada com ele
         if(!f.email)throw new Error("Não achei o e-mail da agenda de "+f.nome+".");
         let t;try{t=await csGToken()}catch(e){throw new Error("O Google não liberou o acesso (entre com "+CS_AGENDA+").")}
-        const ev={summary:titulo,location:o.local||undefined,description:[o.obs,"Marcado pelo 2L Core"].filter(Boolean).join("\n\n"),
+        const ev={summary:titulo,location:o.local||undefined,description:[o.obs,"Marcado pela AURIA"].filter(Boolean).join("\n\n"),
           start:{dateTime:o.ini,timeZone:"America/Sao_Paulo"},end:{dateTime:o.fim,timeZone:"America/Sao_Paulo"}};
         if(rep)ev.recurrence=[`RRULE:FREQ=${rep==="mes"?"MONTHLY":"WEEKLY"}${rep==="mes"?"":";INTERVAL="+Math.round(+rep/7)};COUNT=${vezes}`];
         try{await csGcal(t,"POST",`calendars/${encodeURIComponent(f.email)}/events`,ev)}

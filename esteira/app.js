@@ -75,7 +75,7 @@ async function loadBase() {
     sb.from("clients").select("id,name,status,interno,social").order("name")
   ]);
   S.lojas = ok(lojas) || []; S.tpls = ok(tpls) || []; S.cfg = (ok(cfg) || {}).data || {}; S.clients = ok(clients) || [];
-  // quem tem social media: só o que está marcado no pacote do cliente (ficha do Core). O "Responsável" da aba
+  // quem tem social media: só o que está marcado no pacote do cliente (ficha da AURIA). O "Responsável" da aba
   // Postagens não conta: cliente sem social media com conteúdo também tem uma social media para enviar o material.
   S.social = new Set(S.clients.filter(c => c.social).map(c => c.id));
   if (!S.social.size) S.social = null;   // sem dado nenhum, não restringe
@@ -89,11 +89,11 @@ function tplDo(loja, tipo, variacao = "padrao") {
 }
 const variacoes = (loja, tipo) => [...new Set(S.tpls.filter(t => t.loja === loja && t.tipo === tipo && t.liberado).map(t => t.variacao))];
 const tiposDaLoja = loja => Object.keys(TIPOS).filter(t => tplDo(loja, t));
-// loja fora da esteira: desligada à mão ("Usar na esteira: Não") ou cliente encerrado/em pausa no 2L Core
+// loja fora da esteira: desligada à mão ("Usar na esteira: Não") ou cliente encerrado/em pausa na AURIA
 const CLI_FORA = { encerrado: "cliente inativo", pausado: "cliente em pausa" };
 const foraCli = l => { const c = l.client_id && S.clients.find(c => c.id === l.client_id); return c ? CLI_FORA[c.status] || "" : ""; };
 const lojaUsavel = l => l.ativo !== false && !foraCli(l);
-// cliente sem social media no Core: a loja fica só para comunicado (não entra em lotes de anúncio/vendido)
+// cliente sem social media na AURIA: a loja fica só para comunicado (não entra em lotes de anúncio/vendido)
 const soComunicado = l => !!(S.social && l.client_id && !S.social.has(l.client_id));
 const lojasCom = tipo => S.lojas.filter(l => lojaUsavel(l) && (tipo === "comunicado" || !soComunicado(l)) && tplDo(l.nome, tipo));
 // artes que a loja precisa ter liberadas: comunicado sempre; com social media, também a do post (anúncio ou imóvel)
@@ -103,7 +103,7 @@ function faltaArte(l) {
   if (!tplDo(l.nome, "comunicado")) f.push("comunicado");
   return f;
 }
-// todo cliente ativo ou em iniciação do Core ganha a loja sozinho (administrador, ao abrir a esteira)
+// todo cliente ativo ou em iniciação da AURIA ganha a loja sozinho (administrador, ao abrir a esteira)
 async function criarLojasQueFaltam() {
   // esteira_config.sem_esteira: clientes que não usam a esteira nem para comunicado (ex.: só recebem conteúdo)
   const comLoja = new Set(S.lojas.map(l => l.client_id).filter(Boolean)), nomes = new Set(S.lojas.map(l => l.nome)), fora = new Set(S.cfg.sem_esteira || []);
@@ -121,7 +121,7 @@ async function boot() {
   const { data } = await sb.auth.getSession();
   if (!data.session) return viewLogin();
   S.email = data.session.user.email;
-  // permissões do 2L Core (Ajustes > Acessos): "esteira" para usar, "acessos" para configurar lojas e templates
+  // permissões da AURIA (Ajustes > Acessos): "esteira" para usar, "acessos" para configurar lojas e templates
   let perms = [];
   try { perms = ok(await sb.rpc("my_perms")) || []; } catch (e) { console.error(e); }
   S.admin = perms.includes("acessos");
@@ -1019,7 +1019,7 @@ async function viewLojas() {
   const lista = [...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const semCli = lista.filter(l => !l.client_id).length;
   m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
-    <p class="sub">Cada loja é um cliente do 2L Core com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.admin ? "" : " Só administradores alteram esta parte."}</p>
+    <p class="sub">Cada loja é um cliente da AURIA com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.admin ? "" : " Só administradores alteram esta parte."}</p>
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
     <div id="ll"></div>
@@ -1034,7 +1034,7 @@ async function viewLojas() {
       : !vis.length ? `<div class="empty">Nenhuma loja com esse nome.</div>`
       : `<table class="list"><thead><tr><th>Loja</th><th>Artes</th><th>Drive</th><th>Legenda</th></tr></thead><tbody>${vis.map(l => {
         const ts = tpLoja(l.nome), lib = ts.filter(t => t.liberado), falta = lojaUsavel(l) ? faltaArte(l) : [];
-        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim no 2L Core">${foraCli(l)}</span>` : ""}${soComunicado(l) ? ` <span class="pill" title="Cliente sem social media no pacote (ficha do 2L Core): a loja fica só para comunicado">só comunicado</span>` : ""}</td>
+        return `<tr class="click" data-ed="${esc(l.nome)}"><td><b>${esc(lojaLabel(l.nome))}</b>${!l.client_id ? ` <span class="pill erro">sem cliente</span>` : ""}${l.ativo === false ? ` <span class="pill">inativa</span>` : ""}${foraCli(l) ? ` <span class="pill" title="Some da esteira enquanto o cliente estiver assim na AURIA">${foraCli(l)}</span>` : ""}${soComunicado(l) ? ` <span class="pill" title="Cliente sem social media no pacote (ficha da AURIA): a loja fica só para comunicado">só comunicado</span>` : ""}</td>
           <td class="small">${esc([...new Set(lib.map(nomeArte))].join(", ")) || "—"}${lib.length < ts.length ? ` <span class="pill erro">${ts.length - lib.length} bloqueada(s)</span>` : ""}${falta.length ? ` <span class="pill erro" title="Suba em + Template">falta ${falta.join(" e ")}</span>` : ""}</td>
           <td>${l.drive_pasta_id ? "✓" : `<span class="muted">—</span>`}</td><td>${l.legenda_modelo ? "✓" : `<span class="muted">—</span>`}</td></tr>`;
       }).join("")}</tbody></table>`;
@@ -1123,9 +1123,9 @@ function editarLoja(nome) {
   const l = lojaObj(nome), d = l.dados || {}, dis = S.admin ? "" : "disabled";
   const ts = S.tpls.filter(t => t.loja === nome && t.tipo !== "fundo").sort((a, b) => nomeArte(a).localeCompare(nomeArte(b)));
   const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">${esc(lojaLabel(nome))}</h2>
-    ${!l.client_id ? `<p class="small muted" style="margin-top:-6px">Nome no pacote de templates: ${esc(nome)}. Escolha abaixo qual cliente do 2L Core é esta loja.</p>` : ""}
+    ${!l.client_id ? `<p class="small muted" style="margin-top:-6px">Nome no pacote de templates: ${esc(nome)}. Escolha abaixo qual cliente da AURIA é esta loja.</p>` : ""}
     <div class="grid2" style="margin:8px 0 10px">
-      <div><label class="f">Cliente do 2L Core</label><select id="e_cli" ${dis}><option value="">— escolha —</option>${clientesOrdenados().map(c => `<option value="${c.id}" ${c.id === l.client_id ? "selected" : ""}>${esc(c.name)}${c.status === "encerrado" ? " (encerrado)" : ""}</option>`).join("")}</select></div>
+      <div><label class="f">Cliente da AURIA</label><select id="e_cli" ${dis}><option value="">— escolha —</option>${clientesOrdenados().map(c => `<option value="${c.id}" ${c.id === l.client_id ? "selected" : ""}>${esc(c.name)}${c.status === "encerrado" ? " (encerrado)" : ""}</option>`).join("")}</select></div>
       <div><label class="f">Usar na esteira</label><select id="e_at" ${dis}><option value="1" ${l.ativo !== false ? "selected" : ""}>Sim</option><option value="0" ${l.ativo === false ? "selected" : ""}>Não</option></select></div>
       <div><label class="f">Pasta do Drive da loja (cole o link ou o código)</label><input id="e_drv" value="${esc(l.drive_pasta_id || "")}" ${dis} placeholder="https://drive.google.com/drive/folders/…"></div>
       <div><label class="f">Subpastas dos carros ({MES_NUM}, {MES_NOME}, {ANO}, {CARRO})</label><input id="e_pad" value="${esc(l.drive_padrao || "")}" ${dis}></div>

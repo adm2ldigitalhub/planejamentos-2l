@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Apresentação da reunião de onboarding. Mesma linha visual da apresentação comercial.
-   Montada pelo pacote do cliente, que vem no endereço (o Core monta o link na ficha):
+   Montada pelo pacote do cliente, que vem no endereço (a AURIA monta o link na ficha):
    c = nome do cliente · p = plano · v = vídeos · a = artes · t = tem tráfego (1/0) · s = tem social media (1/0)
    seg = segmento (veiculos muda os textos) · sm = social media · g = gestor de tráfego */
 :root{--orange:#ff6b1a;--bg:#0b0b0d;--bg2:#131316;--card:rgba(38,38,42,.55);--card2:rgba(120,120,128,.16);--line:rgba(255,255,255,.08);--muted:#9b9ba1;--muted2:#77777d;--ok:#34c77b;
@@ -243,7 +243,7 @@ S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada m
     ${C.t?R(7,`<div class="card"><h3>Tráfego</h3><p>Campanhas revisadas todos os dias, relatório toda segunda e reunião de resultados todo mês.</p></div>`):""}
   </div></div>`);
 
-/* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado no Core neste navegador) */
+/* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado na AURIA neste navegador) */
 S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
   <p class="sub">${C.carro?"Anunciado, vendido, chamada final e comunicado: ":"Posts e comunicados: "}cada cliente tem templates próprios, na identidade da marca. Estes são posts reais feitos pela nossa equipe.</p>
   <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte" loading="lazy"></iframe></div>`);

@@ -1,4 +1,4 @@
-/* Área de Tráfego no Core.
+/* Área de Tráfego na AURIA.
    - Bloco "Tráfego" na ficha do cliente (administrador, coordenação e quem tem Tráfego).
    Os números vêm do robô do Meta (de hora em hora) pela função do banco trafego_ficha. */
 
@@ -69,7 +69,7 @@ function trEstilo(){if($("#tr-style"))return;const st=document.createElement("st
 // situação do saldo de uma conta: dias que o saldo dura no ritmo dos últimos 7 dias
 function trSaldo(ct,ate){
   if(!ct.ativa)return{cls:"ne",txt:esc(ct.situacao||"Fora de uso")};
-  if(ct.plataforma==="google")return{cls:"ne",txt:"Google: saldo ainda não é lido pelo Core"};
+  if(ct.plataforma==="google")return{cls:"ne",txt:"Google: saldo ainda não é lido pela AURIA"};
   if(ct.situacao&&ct.situacao!=="Ativa")return{cls:"cr",txt:esc(ct.situacao)};
   if(ct.modo==="pre_pago"){
     if(ct.saldo==null)return{cls:"ne",txt:"Saldo não lido"};
@@ -93,7 +93,7 @@ async function fichaTrafego(c){
   trEstilo();
   if(!d||!d.tem_contas){
     if(!c.traffic){box.remove();return}
-    box.innerHTML=`<div class="sechead"><h2>Tráfego</h2></div><p class="hint">Nenhuma conta de anúncio ligada a este cliente ainda. O gestor de tráfego liga a conta pelo Core.</p>`;return}
+    box.innerHTML=`<div class="sechead"><h2>Tráfego</h2></div><p class="hint">Nenhuma conta de anúncio ligada a este cliente ainda. O gestor de tráfego liga a conta pela AURIA.</p>`;return}
   const a=d.anterior||{},mesA=trMesNome(a.mes),contas=d.contas||[];
   const cpr=trCpr(d.gasto,d.resultados),cprA=trCpr(a.gasto_periodo,a.resultados_periodo);
   const ativas=contas.filter(x=>x.ativa&&x.modo==="pre_pago"&&x.saldo!=null);

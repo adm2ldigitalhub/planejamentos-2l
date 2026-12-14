@@ -2,7 +2,7 @@
    Abre por cima da tela (vem da direita) quando se clica num cliente no Ao vivo, Hoje ou Clientes.
    Mostra só o que é de tráfego: hoje hora a hora, o mês, contas e saldo, demandas do cliente,
    onboarding (o que falta configurar) e as rotinas da semana/mês em que ele aparece.
-   "Ficha completa" leva para a ficha do cliente no Core. */
+   "Ficha completa" leva para a ficha do cliente na AURIA. */
 function trpEstilo(){if($("#trp-style"))return;const st=document.createElement("style");st.id="trp-style";st.textContent=`
   .trp-fundo{position:fixed;inset:0;z-index:18;background:rgba(0,0,0,.42);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s}
   .trp-fundo.on{opacity:1}

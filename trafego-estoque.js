@@ -233,7 +233,7 @@ async function teCarros(id,nome){
       <div class="te-bt" style="justify-content:flex-start;margin:6px 0 12px"><button class="pri" id="teCopia">Copiar mensagem</button></div>`:`<p class="sub">Nenhum carro encontrado nos anúncios ativos (o nome do anúncio precisa ter o ano do carro).</p>`}
       <input class="in" id="teBusca" placeholder="Buscar carro (ex.: corolla 2019)" value="${esc(busca)}" style="margin-bottom:8px">
       <div class="te-bloco" style="max-height:44vh;overflow:auto">${[...vend,...ativos.filter(c=>fora.has(c.chave)),...ativos.filter(c=>!fora.has(c.chave))].filter(c=>!f||String(c.nome).toLowerCase().includes(f)).map(lin).join("")||`<div class="te-linha"><small>Nenhum carro.</small></div>`}</div>
-      <p class="hint">Quando o lojista avisar no grupo que vendeu, clique em "Vendido": o Core abre a demanda para pausar os anúncios do carro (com a lista) e fecha sozinha quando nenhum estiver mais ativo.</p>
+      <p class="hint">Quando o lojista avisar no grupo que vendeu, clique em "Vendido": a AURIA abre a demanda para pausar os anúncios do carro (com a lista) e fecha sozinha quando nenhum estiver mais ativo.</p>
       <div class="foot"><button class="btn ghost" id="teFecha">Fechar</button></div>`;
     $("#teFecha",w).onclick=()=>w.remove();
     const ls=$("#teLeSite",w);if(ls)ls.onclick=async()=>{lendo=true;pinta();

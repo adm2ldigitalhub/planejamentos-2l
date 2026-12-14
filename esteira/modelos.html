@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Modelos de arte · 2L</title>
+<title>Modelos de arte · AURIA</title>
 <link rel="icon" href="../img/2l-marca-branca.png">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
@@ -108,7 +108,7 @@ function fundoDe(t) {
 async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (!data?.session) {
-    $("#main").innerHTML = `<div class="msg">Entre no <a href="../">2L Core</a> neste navegador e abra esta página de novo.</div>`; return;
+    $("#main").innerHTML = `<div class="msg">Entre na <a href="../">AURIA</a> neste navegador e abra esta página de novo.</div>`; return;
   }
   try {
     const [tpls, lojas, cfg, posts, cli] = await Promise.all([

@@ -370,7 +370,7 @@ ${resp.length?`<h2>O que o cliente falou</h2>${resp.map(q=>{const r=x.respostas[
 ${x.nps!=null?`<h2>Indicação</h2><div>Nota ${x.nps} de 10</div>`:""}
 ${x.obs?`<h2>Observações</h2><div>${br(x.obs)}</div>`:""}
 ${!at&&x.retorno_em?`<h2>Retorno</h2><div>${new Date(x.retorno_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</div>`:""}
-<div class="foot">2L Digital Hub · gerado pelo 2L Core em ${new Date().toLocaleDateString("pt-BR")}</div>
+<div class="foot">2L Digital Hub · gerado pela AURIA em ${new Date().toLocaleDateString("pt-BR")}</div>
 </div></body></html>`;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([html],{type:"text/html"}));
   a.download=`CS - ${c.name.replace(/[\/:*?"<>|]/g,"")} - ${dia.replace(/\//g,"-")}.html`;
@@ -402,7 +402,7 @@ function csEvento(c,f,k){
   const ini=new Date(f.retorno_em),fim=new Date(ini.getTime()+15*60000),tel=csTel(k.contato_tel);
   const ev={summary:`📞 Ligar para ${c.name} (CS)`,
     description:[`${CS_RES[f.resultado]||""} na ligação de ${new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}.`,
-      f.obs&&`Obs.: ${f.obs}`,k.contato_nome&&`Falar com: ${k.contato_nome}`,tel&&`WhatsApp: https://wa.me/${tel}`,`2L Core: ${location.origin}${location.pathname}`].filter(Boolean).join("\n"),
+      f.obs&&`Obs.: ${f.obs}`,k.contato_nome&&`Falar com: ${k.contato_nome}`,tel&&`WhatsApp: https://wa.me/${tel}`,`AURIA: ${location.origin}${location.pathname}`].filter(Boolean).join("\n"),
     start:{dateTime:ini.toISOString(),timeZone:"America/Sao_Paulo"},end:{dateTime:fim.toISOString(),timeZone:"America/Sao_Paulo"},
     reminders:{useDefault:false,overrides:[{method:"popup",minutes:10}]}};
   return ev}

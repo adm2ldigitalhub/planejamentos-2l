@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Briefing de identidade · 2L</title>
+<title>Briefing de identidade · AURIA</title>
 <link rel="icon" href="img/2l-marca-branca.png">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
@@ -294,7 +294,7 @@ async function iniciar() {
     if (logado && B.podeSalvar) await listaClientes();
     $("#ed").hidden = false; $("#editar").textContent = "Fechar edição"; montar(); return;
   }
-  if (!logado) { $("#out").innerHTML = `<div class="msg">Entre no <a href="./">2L Core</a> neste navegador e abra o briefing de novo.</div>`; $("#editar").hidden = true; return; }
+  if (!logado) { $("#out").innerHTML = `<div class="msg">Entre na <a href="./">AURIA</a> neste navegador e abra o briefing de novo.</div>`; $("#editar").hidden = true; return; }
   const [c, b] = await Promise.all([
     sb.from("clients").select("id,name").eq("id", B.c).maybeSingle(),
     sb.from("cliente_briefing").select("texto,atualizado_por,atualizado_em").eq("client_id", B.c).maybeSingle()

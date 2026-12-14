@@ -118,7 +118,7 @@ function tfPinta(el){
   el.innerHTML=`
     ${acab.length?`<div class="tf-faixa">⚠ <span><b>${acab.length} cliente${acab.length>1?"s":""}</b> com verba acabada ou pagamento falhando: ${acab.slice(0,6).map(x=>esc(x.c.nome)).join(", ")}${acab.length>6?"…":""}</span></div>`:""}
     <div class="tf-kp">
-      <div><span>Verba Meta do mês</span><b>${liq>0?trR(verba):"—"}</b><small>${liq>0?`${trR(liq)} líquida · ${comVerba.length} clientes`:"Verbas ainda não cadastradas no Core"}</small></div>
+      <div><span>Verba Meta do mês</span><b>${liq>0?trR(verba):"—"}</b><small>${liq>0?`${trR(liq)} líquida · ${comVerba.length} clientes`:"Verbas ainda não cadastradas na AURIA"}</small></div>
       <div><span>Gasto Meta no mês</span><b>${trR(gasto)}</b><small>${usado!=null?`${Math.round(usado)}% da verba · ${Math.round(mesPct)}% do mês passou`:`dia ${dia} de ${dm}`}</small>
         ${usado!=null?`<div class="tf-barra" data-tip="Barra: quanto da verba líquida já foi gasto. Traço: quanto do mês já passou."><i style="width:${Math.min(100,usado).toFixed(0)}%"></i><em style="left:${mesPct.toFixed(0)}%"></em></div>`:""}</div>
       <div><span>Ritmo por dia</span><b>${trR(real)}</b><small>${ideal>0?`ideal ${trR(ideal)} por dia${real>ideal*1.1?` · <span class="tf-up">acima</span>`:real<ideal*.9?` · <span class="tf-down">abaixo</span>`:" · no ritmo"}`:"média dos últimos 7 dias"}</small></div>

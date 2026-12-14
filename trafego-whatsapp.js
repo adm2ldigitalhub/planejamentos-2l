@@ -1,6 +1,6 @@
 /* =================== TRÁFEGO → WHATSAPP ===================
-   Acompanha a conexão do WhatsApp Business de cada loja ao Core (API oficial da Meta, com coexistência:
-   a loja continua usando o app no celular; o Core só LÊ as conversas, nunca envia).
+   Acompanha a conexão do WhatsApp Business de cada loja à AURIA (API oficial da Meta, com coexistência:
+   a loja continua usando o app no celular; a AURIA só LÊ as conversas, nunca envia).
    - "Lado da 2L": o que a 2L precisa ter pronto antes da primeira loja (verificação, Tech Provider…).
    - Uma ficha por loja com o passo a passo de toda conexão; cada passo marcado guarda quem e quando.
    - A situação da loja sai dos passos marcados (ou de "Com problema / Pausada / Desligada", escolhidos à mão).
@@ -13,7 +13,7 @@ const TW2L=[
   ["app","Produto WhatsApp no app da Meta","developers.facebook.com › Meus apps › app da 2L › Adicionar produto › WhatsApp."],
   ["tech","2L como provedora de tecnologia (Tech Provider)","No painel do app: WhatsApp › Primeiros passos › seguir o caminho de Tech Provider."],
   ["permissoes","Permissões aprovadas pela Meta","Acesso avançado a whatsapp_business_management e whatsapp_business_messaging (análise do app pela Meta, com vídeo)."],
-  ["webhook","Endereço do Core que recebe as conversas","Função no Supabase do Core que confere a assinatura da Meta e grava as conversas. Feita pela equipe técnica."],
+  ["webhook","Endereço da AURIA que recebe as conversas","Função no Supabase da AURIA que confere a assinatura da Meta e grava as conversas. Feita pela equipe técnica."],
   ["pagina","Página de conexão pronta","Página só da equipe, com o botão \"Conectar WhatsApp\" (cadastro incorporado da Meta, com coexistência ligada)."],
   ["aditivo","Modelo do aditivo de LGPD pronto","Texto que a loja assina autorizando a 2L a ler as conversas para qualificar leads, com prazo de guarda."]
 ];
@@ -21,20 +21,20 @@ const TW2L=[
 const TWFASES=[["antes","Antes do dia"],["dia","No dia, com o celular da loja"],["sinc","Primeiras 24 horas"],["fim","Para fechar"]];
 const TWPASSOS=[
   ["antes","aditivo","Aditivo de LGPD assinado pela loja","Sem o aditivo assinado, não conecte."],
-  ["antes","avisada","Loja avisada de como funciona","O app continua no celular, igual. O Core só lê. Mudam algumas coisas no app: mensagens temporárias, visualização única e localização em tempo real ficam desligadas; listas de transmissão ficam só para leitura; grupos não entram no Core."],
+  ["antes","avisada","Loja avisada de como funciona","O app continua no celular, igual. A AURIA só lê. Mudam algumas coisas no app: mensagens temporárias, visualização única e localização em tempo real ficam desligadas; listas de transmissão ficam só para leitura; grupos não entram na AURIA."],
   ["antes","versao","WhatsApp Business atualizado no celular da loja","Versão 2.24.17 ou mais nova (Play Store / App Store › atualizar)."],
   ["antes","acesso","Quem administra a loja no Facebook vai estar junto","Precisa entrar com o Facebook de quem administra o Gerenciador de Negócios DA LOJA (ou a 2L já ser administradora dele)."],
   ["antes","aparelhos","Anotados os aparelhos ligados ao WhatsApp da loja","Na conexão, WhatsApp Web e outros aparelhos ligados são desconectados e precisam ser ligados de novo. WhatsApp para Windows não funciona junto; use o WhatsApp Web no navegador."],
   ["antes","agenda","Dia e hora marcados com a loja","Celular da loja em mãos, carregado e com internet. Reserve uns 20 minutos."],
-  ["dia","abrir","Abrir a página de conexão do Core e clicar em \"Conectar WhatsApp\"",""],
+  ["dia","abrir","Abrir a página de conexão da AURIA e clicar em \"Conectar WhatsApp\"",""],
   ["dia","login","Entrar com o Facebook e escolher o portfólio DA LOJA","Cuidado para não escolher o portfólio da 2L. Escolha (ou crie) a conta do WhatsApp da loja."],
   ["dia","numero","Digitar o número que a loja já usa no app e copiar o código","Use o mesmo número do WhatsApp Business do celular. A tela mostra um código: copie."],
   ["dia","celular","No celular: aceitar a conexão e colar o código","No WhatsApp Business chega uma mensagem da conta oficial do Facebook Business: tocar em Conectar › Conectar à Plataforma Business › confirmar o compartilhamento do histórico › colar o código."],
   ["dia","concluido","Tela de \"concluído\" apareceu","Anote o final do número (4 dígitos) na ficha desta loja."],
   ["sinc","aberto","App aberto no celular até a sincronização terminar","Contatos e até 6 meses de histórico precisam ser puxados em até 24 horas; se passar disso, a conexão tem que ser refeita do zero."],
   ["sinc","religar","Aparelhos da loja ligados de novo","WhatsApp Web e os outros aparelhos anotados antes (até 4)."],
-  ["sinc","historico","Contatos e histórico chegaram ao Core","Confira nesta ficha: \"Última conversa recebida\" precisa aparecer."],
-  ["sinc","teste","Mensagem de teste apareceu no Core","Alguém da equipe manda \"teste\" do próprio celular para a loja e confere se chegou. O Core nunca envia nada."],
+  ["sinc","historico","Contatos e histórico chegaram à AURIA","Confira nesta ficha: \"Última conversa recebida\" precisa aparecer."],
+  ["sinc","teste","Mensagem de teste apareceu na AURIA","Alguém da equipe manda \"teste\" do próprio celular para a loja e confere se chegou. A AURIA nunca envia nada."],
   ["fim","orientada","Loja orientada sobre o dia a dia","Se o celular ficar uns 14 dias sem abrir o WhatsApp Business, a conexão cai. Para desligar: no app, Configurações › Conta › Plataforma Business."],
   ["fim","ok","Conexão conferida e encerrada","Marque quando tudo acima estiver certo. A loja passa a aparecer como Conectada."]
 ];
@@ -97,7 +97,7 @@ function twPinta(el){
   const bf=TW.busca.trim().toLowerCase(),lojas=d.lojas.filter(c=>(!bf||twNome(c).toLowerCase().includes(bf)||String(c.rotulo||"").toLowerCase().includes(bf))&&(!TW.so||twStatus(c).k===TW.so));
   const cont={};d.lojas.forEach(c=>{const k=twStatus(c).k;cont[k]=(cont[k]||0)+1});
   const chip=(k,t)=>`<button data-so="${k}" aria-pressed="${TW.so===k}">${t}${cont[k]?` · ${cont[k]}`:""}</button>`;
-  el.innerHTML=`<div class="tra-sec" style="margin-top:4px"><h3>WhatsApp das lojas</h3><span>conexão oficial pela Meta · o Core só lê as conversas, nunca envia</span></div>
+  el.innerHTML=`<div class="tra-sec" style="margin-top:4px"><h3>WhatsApp das lojas</h3><span>conexão oficial pela Meta · a AURIA só lê as conversas, nunca envia</span></div>
     <div class="to-grid">
       <div class="to-card" style="--c:${f2===TW2L.length?"var(--ok)":"var(--warn)"}">
         <h4><span>Lado da 2L</span><em class="tra-pill" style="--c:${f2===TW2L.length?"var(--ok)":"var(--warn)"}">${f2} de ${TW2L.length}</em></h4>

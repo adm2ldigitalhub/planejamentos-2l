@@ -2,7 +2,7 @@
    O gestor anota o que o cliente pediu ("lembrar dia 15 de pausar a campanha do cliente X") com dia e hora.
    Na hora marcada:
    - o banco (tarefa a cada 5 min, trafego_lembretes) manda a notificação para o sino de quem vai fazer;
-   - com o Core aberto, aparece um aviso vermelho fixo na tela (e a notificação do navegador, se liberada),
+   - com a AURIA aberta, aparece um aviso vermelho fixo na tela (e a notificação do navegador, se liberada),
      com "Feito", "Adiar 1 hora" e "Abrir". O aviso só some quando a pessoa resolve ou adia.
    Quem recebe: o responsável da demanda; sem responsável, quem criou. */
 
@@ -28,7 +28,7 @@ function tlPinta(ls){
     <div class="tl-bt"><button data-tl="feito">Feito</button><button data-tl="adiar">Adiar 1 hora</button><button data-tl="abrir">Abrir</button></div></div>`).join("");
   // notificação do navegador, uma vez por lembrete
   ls.forEach(d=>{if(TL.vistos[d.id])return;TL.vistos[d.id]=1;
-    try{if("Notification"in window&&Notification.permission==="granted")new Notification("Lembrete: "+d.titulo,{body:nome(d.client_id)||"2L Core",tag:"tl-"+d.id,requireInteraction:true})}catch(e){}});
+    try{if("Notification"in window&&Notification.permission==="granted")new Notification("Lembrete: "+d.titulo,{body:nome(d.client_id)||"AURIA",tag:"tl-"+d.id,requireInteraction:true})}catch(e){}});
   box.querySelectorAll("[data-tl]").forEach(b=>b.onclick=async()=>{
     const id=b.closest(".tl-it").dataset.id,acao=b.dataset.tl;
     if(acao==="abrir"){if(typeof renderTrafego==="function"){await renderTrafego("demandas");if(typeof tdAbrir==="function")tdAbrir(id)}return}

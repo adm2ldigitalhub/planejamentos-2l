@@ -220,7 +220,7 @@ GL_GRUPOS.clientes.views.push("mapa");
 {const it=GL_GRUPOS.clientes.itens;GL_GRUPOS.clientes.itens=()=>[...it(),...(coord()?[["mapa","Mapa",()=>renderMapa()]]:[])]}
 
 /* ---------- intro na entrada: logo da 2L, "Bom dia, fulano" e o sistema aparece ----------
-   Aparece quando abre o Core numa aba nova (não ao atualizar a página), quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
+   Aparece quando abre a AURIA numa aba nova (não ao atualizar a página), quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
 const agHomeOrig=home;
 const agPeriodo=()=>{const h=new Date().getHours();return h<12?"manha":h<18?"tarde":"noite"};
 const agChaveIntro=()=>"intro:"+((typeof glEmail==="function"&&glEmail())||"demo");

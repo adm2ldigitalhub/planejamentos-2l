@@ -83,7 +83,7 @@ function obLinha(c,d){
   const hoje=isoDe(new Date()),fe=ps.filter(p=>p.status==="feito"||p.status==="nao_se_aplica").length;
   const quem=d.gestor?obNome(d.gestor):"";
   const sem=!d.inicio?"Defina a data de início do cliente para os prazos aparecerem."
-    :!d.gerado?"Cliente começou antes do tráfego entrar no Core: os passos abaixo são a referência (o robô não cria as demandas)."
+    :!d.gerado?"Cliente começou antes do tráfego entrar na AURIA: os passos abaixo são a referência (o robô não cria as demandas)."
     :"";
   return`<div class="ob-tl">
     <div class="ob-tl-h"><b>Tráfego</b><span class="hint">${fe} de ${ps.length} feitos${quem?` · gestor ${esc(quem)}`:" · sem gestor definido"}${!c.traffic?" · só acessos (cliente sem tráfego)":""}</span>

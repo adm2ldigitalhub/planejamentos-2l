@@ -202,7 +202,7 @@ function tdForm(cliente,lembrete){
   const clis=S.clients.filter(c=>["ativo","onboarding","pausado"].includes(c.status)).sort((a,b)=>a.name.localeCompare(b.name));
   const amanha9=(()=>{const d=new Date(Date.now()+864e5);d.setHours(9,0,0,0);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)})();
   const w=modal(`<h2>${lembrete?"Novo lembrete":"Nova demanda"}</h2>
-    ${lembrete?`<p class="sub" style="margin:-8px 0 12px">Anote o que o cliente pediu. No dia e hora marcados, o Core avisa na hora: aviso vermelho na tela e no sino.</p>`:""}
+    ${lembrete?`<p class="sub" style="margin:-8px 0 12px">Anote o que o cliente pediu. No dia e hora marcados, a AURIA avisa na hora: aviso vermelho na tela e no sino.</p>`:""}
     <label class="field"><span>O que precisa ser feito</span><input class="in" id="tnTit" maxlength="160" ${lembrete?`placeholder="Ex.: pausar a campanha do cliente X"`:""}></label>
     <label class="field td-lemb-f" style="margin-top:10px"><span>⏰ Me lembrar em ${lembrete?"":"(opcional)"}</span><input class="in" type="datetime-local" id="tnLemb" value="${lembrete?amanha9:""}"></label>
     <div class="td-grid2" style="margin-top:10px">

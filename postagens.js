@@ -1,7 +1,7 @@
 /* =================== POSTAGENS (controle semanal da social media) ===================
    Uma linha por cliente, caixinhas para ticar artes e vídeos postados na semana, estoque de "prontos",
    produção do mês e resumos por dia e por responsável. Trazido do "Controle de Postagens" da social media.
-   Clientes: os ativos e em iniciação do Core. A meta de cada um vem do pacote (artes/vídeos por mês) até alguém configurar.
+   Clientes: os ativos e em iniciação da AURIA. A meta de cada um vem do pacote (artes/vídeos por mês) até alguém configurar.
    Acesso: permissão "postagens". Tabelas: post_clientes, post_marcas, post_prontos.
    ClickUp: cada cliente pode ser ligado a uma lista; a função "clickup" traz as tarefas (guardadas 5 min para todos; "Atualizar" busca de novo). */
 
@@ -112,7 +112,7 @@ async function ptCarregar(){
 }
 
 /* ---------- ClickUp como fonte das postagens ----------
-   Cliente ligado a uma lista do ClickUp não precisa ticar nada: o Core conta pelas tarefas.
+   Cliente ligado a uma lista do ClickUp não precisa ticar nada: a AURIA conta pelas tarefas.
    concluído ou programado = postado (na data de entrega da tarefa; data futura = programado)
    pronto para postar = pronto. Tag "• arte" / "• vídeo" diz o tipo; tag do mês (dezembro…) diz o pacote.
    A última leitura fica guardada no navegador e é atualizada a cada 10 minutos ou no botão Atualizar. */
@@ -155,7 +155,7 @@ function ptCuAuto(){
 }
 
 /* ---------- meta de cada cliente ----------
-   Sem configuração: usa o pacote do Core (artes e vídeos por mês) dividido por semana. */
+   Sem configuração: usa o pacote da AURIA (artes e vídeos por mês) dividido por semana. */
 function ptMetaPadrao(qtd){qtd=+qtd||0;if(!qtd)return null;const sem=Math.max(1,Math.round(qtd/4.3));return{min:sem,per:"sem",mensal:qtd}}
 // primeiro pacote do cliente: o que fecha no primeiro vencimento (pelo menos 30 dias depois da entrada).
 // Antes dele não tem meta (só conta) e tudo o que sair antes entra nesse primeiro pacote.
@@ -420,7 +420,7 @@ function ptUpdHTML(){
   const hh=em?`${ptIso(em)!==ptHoje()?ptDM(ptIso(em))+" ":""}${pad(em.getHours())}:${pad(em.getMinutes())}`:"";
   const t=PT.cu.busy?`<span><span class="pt-spin"></span>Atualizando o ClickUp…${hh?` (mostrando ${hh})`:""}</span>`
     :PT.cu.erro?`<span><span class="r" title="${esc(PT.cu.erro)}">ClickUp não respondeu.</span>${hh?` Mostrando a leitura de ${hh}`:""}</span>`
-    :hh?`<span title="O Core lê o ClickUp sozinho a cada ${PT_CU_MIN} minutos enquanto esta aba está aberta">Última atualização <b>${hh}</b></span>`:`<span>Ainda não leu o ClickUp</span>`;
+    :hh?`<span title="A AURIA lê o ClickUp sozinho a cada ${PT_CU_MIN} minutos enquanto esta aba está aberta">Última atualização <b>${hh}</b></span>`:`<span>Ainda não leu o ClickUp</span>`;
   return`${t}<button class="btn ghost small" id="ptAtualizar" ${PT.cu.busy?"disabled":""}>Atualizar</button><button class="btn ghost small" id="ptCU" title="Escolher a lista do ClickUp de cada cliente">Listas</button>`;
 }
 function ptBindUpd(){
@@ -660,7 +660,7 @@ function ptConfigModal(c,resps){
       <label class="field"><span>Frequência</span><select class="in" id="${p}Per">${[["sem","por semana"],["quinz","a cada 15 dias"],["mes","por mês"]].map(([k,t])=>`<option value="${k}" ${(cfg&&cfg.per||"sem")===k?"selected":""}>${t}</option>`).join("")}</select></label>
       <label class="field"><span>Total no mês</span><input class="in" type="number" min="1" max="99" id="${p}Mes" value="${cfg&&cfg.mensal||""}"></label></div></fieldset>`;
   const w=modal(`<h2>${esc(c.nome)}</h2>
-    <p class="sub" style="margin:-10px 0 12px">${c.padrao?"Meta tirada do pacote do Core. Ajuste e salve.":"Metas de postagem deste cliente."} ${c.venc?`Vence dia ${c.venc}: pacote atual ${ptCicloTxt(ptCicloDoDia(c.venc,ptHoje()))}.`:"Sem dia de vencimento na ficha: o pacote segue o mês."}</p>
+    <p class="sub" style="margin:-10px 0 12px">${c.padrao?"Meta tirada do pacote da AURIA. Ajuste e salve.":"Metas de postagem deste cliente."} ${c.venc?`Vence dia ${c.venc}: pacote atual ${ptCicloTxt(ptCicloDoDia(c.venc,ptHoje()))}.`:"Sem dia de vencimento na ficha: o pacote segue o mês."}</p>
     <div class="grid2"><label class="field"><span>Responsável</span><input class="in" id="ptResp" list="ptRespList" value="${esc(c.resp)}" placeholder="Vitória, Bruna…"><datalist id="ptRespList">${resps.filter(r=>r!=="Sem responsável").map(r=>`<option value="${esc(r)}">`).join("")}</datalist></label>
       <label class="field"><span>Observação (opcional)</span><input class="in" id="ptObs" value="${esc(c.obs)}" placeholder="Ex.: não postamos, só entregamos"></label></div>
     ${grupo("a",c.arte,false)}${grupo("v",c.video,true)}
@@ -899,7 +899,7 @@ async function cuoApagarModal(c,row,desligar){
   let info;try{info=await PDB.clickup({acao:"apagar",lista:row.clickup_list})}
   catch(e){$("#cuAB",w).innerHTML=`<div class="banner">Não foi possível conferir: ${esc(e.message||e)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuANo">Fechar</button></div>`;$("#cuANo",w).onclick=()=>w.remove();return}
   if(info.naoExiste){
-    $("#cuAB",w).innerHTML=`<p class="hint">Essa lista já não existe no ClickUp. Vou só desvincular aqui no Core.</p><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuANo">Cancelar</button><button class="btn primary" id="cuAOk">Desvincular</button></div>`;
+    $("#cuAB",w).innerHTML=`<p class="hint">Essa lista já não existe no ClickUp. Vou só desvincular aqui na AURIA.</p><div class="foot"><span class="spacer"></span><button class="btn ghost" id="cuANo">Cancelar</button><button class="btn primary" id="cuAOk">Desvincular</button></div>`;
     $("#cuANo",w).onclick=()=>w.remove();
     $("#cuAOk",w).onclick=async()=>{try{await desligar();w.remove();toast("Lista desvinculada.");ptFichaClickup(c)}catch(e){toast("Não foi possível: "+(e.message||e),7000)}};return;
   }
@@ -953,7 +953,7 @@ async function cuoAjustesModal(depois){
       <p class="hint" style="margin-top:8px">A tag tem que ser escrita igual à do ClickUp (com o ponto: • arte, • vídeo), senão o ClickUp cria uma tag nova.</p>
       <h3 style="margin:16px 0 6px;font-size:15px">Em todas as tarefas</h3><div>${pessoas("fixos")}</div>
       ${CUO_PAPEIS.map(([p,r,f])=>`<h3 style="margin:14px 0 6px;font-size:15px">${r} <small style="color:var(--muted);font-weight:400">(${f})</small></h3><div>${pessoas(p)}</div>`).join("")}
-      <p class="hint" style="margin-top:8px">Marque quem pode fazer cada papel. Na ficha de cada cliente você escolhe a pessoa, e o Core sugere quem está com menos clientes.</p>`;
+      <p class="hint" style="margin-top:8px">Marque quem pode fazer cada papel. Na ficha de cada cliente você escolhe a pessoa, e a AURIA sugere quem está com menos clientes.</p>`;
     $("#cuoOk",w).disabled=!info.pasta;
     const tv=()=>{$("#cuoVw",w).style.display=$("#cuoTpl",w).value?"none":""};$("#cuoTpl",w).onchange=tv;tv();
   };
@@ -974,13 +974,13 @@ async function cuoAjustesModal(depois){
     e.target.disabled=true;
     try{const data={...S.settings,clickupOnb:novo};await store.saveSettings(data);S.settings=data;w.remove();toast("Ajustes do onboarding salvos.");
       const faltam=(await cuoRows()).filter(r=>r.clickup_list&&!r.equipe).length;
-      if(faltam&&confirm(`${ptPlural(faltam,"cliente já ligado ao ClickUp ainda não tem","clientes já ligados ao ClickUp ainda não têm")} a equipe definida no Core. Quer puxar a equipe de cada um pelas tarefas do ClickUp agora? (Você confere antes de salvar.)`))cuoPuxarModal(depois);
+      if(faltam&&confirm(`${ptPlural(faltam,"cliente já ligado ao ClickUp ainda não tem","clientes já ligados ao ClickUp ainda não têm")} a equipe definida na AURIA. Quer puxar a equipe de cada um pelas tarefas do ClickUp agora? (Você confere antes de salvar.)`))cuoPuxarModal(depois);
       else depois&&depois()}
     catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false}
   };
 }
 
-// lê quem está nas tarefas recentes (abertas ou com prazo nos últimos 40 dias) de cada cliente e acerta a equipe no Core
+// lê quem está nas tarefas recentes (abertas ou com prazo nos últimos 40 dias) de cada cliente e acerta a equipe na AURIA
 async function cuoPuxarModal(depois){
   const k=cuoCfg(),w=modal(`<h2>Atualizar equipe pelo ClickUp</h2><div id="cuPB"><div class="loading">Lendo as tarefas do ClickUp…</div></div>`);
   const rows=await cuoRows(),vivos=new Set(S.clients.filter(live).map(c=>c.id));

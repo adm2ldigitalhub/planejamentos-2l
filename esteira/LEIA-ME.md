@@ -1,6 +1,6 @@
 # Esteira de posts: como ligar
 
-A esteira é uma área do 2L Core (aba **Esteira**, ou `/esteira/`). Ela usa o mesmo login e o mesmo
+A esteira é uma área da AURIA (aba **Esteira**, ou `/esteira/`). Ela usa o mesmo login e o mesmo
 Supabase. Só aparece para quem tem **Esteira de posts** marcado em **Ajustes > Gerenciar acessos**. Configurar
 lojas e templates é só para quem tem **Administrador**. A montagem das artes acontece no navegador, sem custo.
 Só a leitura das mensagens e as legendas usam a IA, que é paga à parte e não sai do plano do Claude.

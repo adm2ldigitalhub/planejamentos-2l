@@ -47,7 +47,7 @@ const DOC_TIPOS={
     ["CPF do responsável","CPF do representante",{req:1,mask:"cpf"}],
     ["data de celebração do contrato original","Data do contrato original",{req:1,date:1}],
     ["data efetiva do encerramento","Data do encerramento",{req:1,date:1}]]},
-  // itens: o modelo tem UMA linha de tabela com ${"equipamento"} ${"modelo ou série"} ${"valor"}; o Core repete a linha para cada item
+  // itens: o modelo tem UMA linha de tabela com ${"equipamento"} ${"modelo ou série"} ${"valor"}; a AURIA repete a linha para cada item
   comodato:{nome:"Termo de comodato de equipamentos",parte:"colaborador",
     lista:{campo:"itens",tokens:{"equipamento":"item","modelo ou série":"serie","valor":"valor"}},campos:[
     ["nome do prestador","Nome ou razão social do prestador",{req:1,wide:1}],
@@ -452,7 +452,7 @@ function docModal(d){
     <div class="docfiles">
       ${assinado?`<div class="docfile"><span class="ic">PDF</span><div><b>${d.status==="concluido"?"Contrato assinado":"Última versão assinada"}</b><small>${esc(nomesEtapa[assinado.etapa]||DOC_ST[assinado.etapa]||"")} · ${new Date(assinado.em).toLocaleDateString("pt-BR")}</small></div>
         <button class="btn ghost small" data-dl="${esc(assinado.path)}" data-nm="${esc(assinado.nome)}">Baixar</button></div>`:""}
-      ${docx||pdf?`<div class="docfile"><span class="ic">${pdf?"PDF":"DOC"}</span><div><b>Documento para assinar</b><small>${d.campos?.anexado?"Anexado (feito fora do sistema)":"Gerado pelo Core"}${docx?` · ${new Date(docx.em).toLocaleDateString("pt-BR")}`:""}</small></div>
+      ${docx||pdf?`<div class="docfile"><span class="ic">${pdf?"PDF":"DOC"}</span><div><b>Documento para assinar</b><small>${d.campos?.anexado?"Anexado (feito fora do sistema)":"Gerado pela AURIA"}${docx?` · ${new Date(docx.em).toLocaleDateString("pt-BR")}`:""}</small></div>
         <div class="rowbtns">${pdf?`<button class="btn ghost small" data-dl="${esc(pdf.path)}" data-nm="${esc(pdf.nome)}">Baixar PDF</button>`:docx?`<button class="btn ghost small" id="dPdf">Gerar PDF</button>`:""}
         ${docx?`<button class="btn ghost small" data-dl="${esc(docx.path)}" data-nm="${esc(docx.nome)}">Word</button>`:""}</div></div>`:""}
       ${cancel?"":`<div class="rowbtns" style="margin-top:4px"><button class="btn ghost small" id="dMsg">Copiar mensagem do WhatsApp</button>
@@ -614,7 +614,7 @@ function anexarModal(pre={}){
   const fixo=pre.client_id||pre.colaborador_id;
   const tipos=Object.keys(ANEXO_TIPOS).filter(t=>!pre.tipos||pre.tipos.includes(t));
   const w=modal(`<h2>Anexar contrato feito fora do sistema</h2>
-    <p class="sub" style="margin:-10px 0 14px">Para contrato feito no D4Sign, no papel ou em outro modelo. Ele entra na etapa em que está e continua daqui, igual aos gerados no Core.</p>
+    <p class="sub" style="margin:-10px 0 14px">Para contrato feito no D4Sign, no papel ou em outro modelo. Ele entra na etapa em que está e continua daqui, igual aos gerados na AURIA.</p>
     <div class="grid2">
       ${tipos.length>1?`<label class="field"><span>Documento</span><select class="in" id="axTipo">${tipos.map(t=>`<option value="${t}" ${t===pre.tipo?"selected":""}>${ANEXO_TIPOS[t]}</option>`).join("")}</select></label>`:""}
       ${fixo?"":`<label class="field"><span id="axQuemL">Cliente</span><select class="in" id="axQuem"></select></label>`}
