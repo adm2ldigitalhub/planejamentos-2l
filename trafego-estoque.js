@@ -208,21 +208,39 @@ async function teCarros(id,nome){
   const w=modal(`<h2>Carros nos anúncios · ${esc(nome)}</h2><div id="teCB"><p class="sub">Lendo os anúncios…</p></div>`);
   const sheet=$(".sheet",w);if(sheet)sheet.style.width="min(760px,96vw)";
   const carrega=async()=>{const{data,error}=await store.sb.rpc("trafego_estoque_carros",{p_client:id});if(error)throw error;return data||[]};
-  let cs,busca="";
+  let cs,busca="",site=null,lendo=false;
+  const carregaSite=async()=>{try{const{data}=await store.sb.from("trafego_estoque_site").select("url,lido_em,erro,carros").eq("client_id",id).maybeSingle();site=data||null}catch(e){site=null}};
+  await carregaSite();
   try{cs=await carrega()}catch(e){$("#teCB",w).innerHTML=`<p class="sub">Não foi possível ler: ${esc(e.message||e)}</p>`;return}
   const pinta=()=>{
     const ativos=cs.filter(c=>!c.vendido&&c.anuncios>0),vend=cs.filter(c=>c.vendido),f=busca.toLowerCase();
+    const temSite=site&&(site.carros||[]).length,cz=temSite?teCruza(ativos.map(c=>({nome:c.nome,c})),site.carros):null;
+    const fora=new Set(cz?cz.semSite.map(x=>x.c.chave):[]);
+    const quando=site&&site.lido_em?new Date(site.lido_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+    const blocoSite=!site?"":`<div class="te-bloco" style="margin-bottom:10px"><h4><span>Site da loja · ${temSite?`${site.carros.length} carros, lido em ${quando}`:"ainda não lido"}</span></h4>
+      ${site.erro?`<div class="te-linha"><small style="color:var(--danger,#d64545)">Última leitura falhou: ${esc(site.erro)}</small></div>`:""}
+      ${cz?`<div class="te-linha"><div><b>${fora.size?`${fora.size} carro${fora.size>1?"s":""} anunciado${fora.size>1?"s":""} que não ${fora.size>1?"estão":"está"} no site`:"Todos os carros anunciados estão no site ✓"}</b>
+        <small>${fora.size?"Pode ter vendido: confira com a loja e, se vendeu, clique em Vendido. Aparecem primeiro na lista abaixo.":"A comparação é pelo modelo e ano; versões muito parecidas podem passar."}</small></div></div>
+        ${cz.semAnuncio.length?`<details class="te-linha" style="display:block"><summary><b>${cz.semAnuncio.length} carro${cz.semAnuncio.length>1?"s":""} no site sem anúncio</b> <small>(entraram e ainda não têm anúncio, ou o nome está bem diferente)</small></summary>
+          <ul style="margin:6px 0 0 18px;padding:0">${cz.semAnuncio.map(c=>`<li><a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.nome)}</a>${c.preco?` · ${esc(c.preco)}`:""}</li>`).join("")}</ul></details>`:""}`:""}
+      <div class="te-linha"><small><a href="${esc(site.url)}" target="_blank" rel="noopener noreferrer">Abrir o site</a> · lido todo dia às 6h30</small><div class="te-bt"><button id="teLeSite" ${lendo?"disabled":""}>${lendo?"Lendo…":"Ler o site agora"}</button></div></div></div>`;
     const lin=c=>`<div class="te-linha"><div><b>${esc(c.nome)}</b>
-        <small>${c.vendido?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${c.vendido_em?teDM(c.vendido_em):""}${c.vendido_por?" por "+esc(tePessoa(c.vendido_por)):""} · `:""}${c.anuncios?`${c.anuncios} anúncio${c.anuncios>1?"s":""} ativo${c.anuncios>1?"s":""}${c.vendido?" (falta pausar)":""}`:c.vendido?"anúncios já pausados ✓":"sem anúncio ativo"}${(c.campanhas||[]).length>1?` · em ${c.campanhas.length} campanhas`:""}</small></div>
+        <small>${fora.has(c.chave)?`<span style="color:var(--warn);font-weight:600">Não está no site</span> · `:""}${c.vendido?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${c.vendido_em?teDM(c.vendido_em):""}${c.vendido_por?" por "+esc(tePessoa(c.vendido_por)):""} · `:""}${c.anuncios?`${c.anuncios} anúncio${c.anuncios>1?"s":""} ativo${c.anuncios>1?"s":""}${c.vendido?" (falta pausar)":""}`:c.vendido?"anúncios já pausados ✓":"sem anúncio ativo"}${(c.campanhas||[]).length>1?` · em ${c.campanhas.length} campanhas`:""}</small></div>
       <div class="te-bt">${c.vendido?`<button data-volta="${esc(c.chave)}">Voltou à venda</button>`:`<button data-vend="${esc(c.chave)}">Vendido</button>`}</div></div>`;
     $("#teCB",w).innerHTML=`<p class="sub" style="margin:-6px 0 10px">${ativos.length} carro${ativos.length===1?"":"s"} nos anúncios ativos${vend.length?` · ${vend.length} marcado${vend.length>1?"s":""} como vendido nos últimos 30 dias`:""}. Lido dos nomes dos anúncios do Meta.</p>
+      ${blocoSite}
       ${ativos.length?`<label class="field"><span>Mensagem da conferência para o grupo da loja</span><textarea class="in" id="teMsgT" rows="6" style="font-size:13px">${esc(teListaMsg(ativos))}</textarea></label>
       <div class="te-bt" style="justify-content:flex-start;margin:6px 0 12px"><button class="pri" id="teCopia">Copiar mensagem</button></div>`:`<p class="sub">Nenhum carro encontrado nos anúncios ativos (o nome do anúncio precisa ter o ano do carro).</p>`}
       <input class="in" id="teBusca" placeholder="Buscar carro (ex.: corolla 2019)" value="${esc(busca)}" style="margin-bottom:8px">
-      <div class="te-bloco" style="max-height:44vh;overflow:auto">${[...vend,...ativos].filter(c=>!f||String(c.nome).toLowerCase().includes(f)).map(lin).join("")||`<div class="te-linha"><small>Nenhum carro.</small></div>`}</div>
+      <div class="te-bloco" style="max-height:44vh;overflow:auto">${[...vend,...ativos.filter(c=>fora.has(c.chave)),...ativos.filter(c=>!fora.has(c.chave))].filter(c=>!f||String(c.nome).toLowerCase().includes(f)).map(lin).join("")||`<div class="te-linha"><small>Nenhum carro.</small></div>`}</div>
       <p class="hint">Quando o lojista avisar no grupo que vendeu, clique em "Vendido": o Core abre a demanda para pausar os anúncios do carro (com a lista) e fecha sozinha quando nenhum estiver mais ativo.</p>
       <div class="foot"><button class="btn ghost" id="teFecha">Fechar</button></div>`;
     $("#teFecha",w).onclick=()=>w.remove();
+    const ls=$("#teLeSite",w);if(ls)ls.onclick=async()=>{lendo=true;pinta();
+      const{data,error}=await store.sb.functions.invoke("trafego-estoque-site",{body:{cliente_id:id}});
+      const r=data&&data.resultado&&data.resultado[0];
+      toast(error?"Não foi possível ler o site: "+error.message:r&&r.ok?`Site lido: ${r.carros} carros.`:"O site não respondeu: "+((r&&r.erro)||"tente de novo"),6000);
+      await carregaSite();lendo=false;pinta()};
     const cp=$("#teCopia",w);if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($("#teMsgT",w).value);toast("Mensagem copiada. Cole no grupo da loja.")}catch(e){$("#teMsgT",w).select();toast("Selecionei o texto: copie com Ctrl+C.")}};
     const bu=$("#teBusca",w);bu.oninput=e=>{busca=e.target.value;pinta();const n=$("#teBusca",w);n.focus();n.setSelectionRange(busca.length,busca.length)};
     w.querySelectorAll("[data-vend],[data-volta]").forEach(b=>b.onclick=async()=>{
@@ -236,4 +254,41 @@ async function teCarros(id,nome){
       try{cs=await carrega()}catch(e){}pinta()});
   };
   pinta();
+}
+
+/* ---------- Site x anúncios: compara pelo modelo e ano (os nomes são escritos de jeitos diferentes) ---------- */
+const TEMARCA=new Set("chevrolet gm fiat volkswagen vw ford honda hyundai toyota bmw audi mercedes benz renault nissan jeep peugeot citroen mitsubishi kia chery caoa land rover ram dodge mini volvo suzuki yamaha kawasaki triumph harley davidson porsche jaguar gwm byd jac lifan chrysler subaru lexus sea doo".split(" "));
+const TEGEN=new Set("flex manual automatico automatica aut automatizado tiptronic cvt tb turbo bi biturbo mpi mi msi mpfi tsi tdi tfsi tgdi cgi thp evo fire 8v 12v 16v 24v 4p 2p 3p 5p cd cs ce gasolina diesel die total totalflex 4x4 4x2 4motion 4matic quattro awd hatch sedan na de da do com km cv prata branco preto cinza vermelho azul garantia fabrica".split(" "));
+function teTokens(s){
+  const t=String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/×/g,"x")
+    .replace(/\b([a-z]{3,})[\s-]+(\d{1,2})\b(?![.,]\d)/g,"$1$2")   /* "tiggo 8" vira "tiggo8"; "1.6" não */
+    .replace(/[^a-z0-9]+/g," ").trim().split(" ").filter(Boolean);
+  const out=new Set();
+  t.forEach((w,i)=>{if(/^(19[5-9]\d|20[0-3]\d)$/.test(w))return;if(/^\d{1,2}$/.test(w))return;
+    const n=t[i+1];if(n&&/^[a-z]{1,2}$/.test(w)&&!TEMARCA.has(w)&&/^[a-z]+$/.test(n)&&!TEGEN.has(n))out.add(w+n);  /* "t cross", "cr v" */
+    if(!TEGEN.has(w))out.add(w)});
+  return out;
+}
+function teAno(s){const m=String(s||"").match(/(?:^|\D)(19[5-9]\d|20[0-3]\d)(?!\d)/g);return m?+m[m.length-1].replace(/\D/g,""):null}
+function teParecido(a,b){if(a===b)return true;const n=Math.min(a.length,b.length);return n>=5&&/[a-z]/.test(a)&&(a.startsWith(b)||b.startsWith(a))}
+function teModelo(t){for(const x of t)if(/[a-z]/.test(x)&&!TEMARCA.has(x)&&x.length>1)return x;return null}
+const teTem=(t,x)=>{for(const y of t)if(teParecido(x,y))return true;return false};
+function teNota(ta,aa,tb,ab){
+  if(aa&&ab&&Math.abs(aa-ab)>1)return 0;
+  const ma=teModelo(ta),mb=teModelo(tb);
+  if(!(ma&&teTem(tb,ma))&&!(mb&&teTem(ta,mb)))return 0;
+  let modelo=0,num=0,marca=0;
+  for(const x of ta){let ok=false;for(const y of tb)if(teParecido(x,y)){ok=true;break}
+    if(!ok)continue;if(TEMARCA.has(x))marca++;else if(/[a-z]/.test(x))modelo++;else num++}
+  if(!modelo&&!(num&&marca))return 0;
+  return modelo*2+num+marca*0.5+(aa&&ab&&aa===ab?1:0);
+}
+/* liga cada carro dos anúncios ao carro mais parecido do site; o que sobra dos dois lados é o que importa */
+function teCruza(anuncios,site){
+  const S=site.map(c=>({c,t:teTokens(c.nome),a:c.ano||teAno(c.nome),usado:false}));
+  const semSite=[];
+  for(const ad of anuncios){const t=teTokens(ad.nome),a=teAno(ad.nome);let best=null,bn=0;
+    for(const s of S){const n=teNota(t,a,s.t,s.a);if(n>bn||n===bn&&n>0&&best&&best.usado&&!s.usado){bn=n;best=s}}
+    if(best){best.usado=true;ad.site=best.c}else semSite.push(ad)}
+  return{semSite,semAnuncio:S.filter(s=>!s.usado).map(s=>s.c)};
 }
