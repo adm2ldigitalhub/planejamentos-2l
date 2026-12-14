@@ -35,7 +35,8 @@ async function renderFormularios(origem){
   const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo);
   const linkBox=(tipo,label)=>{const g=geral(tipo);return`<div class="sec" style="padding:14px;margin:0">
     <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Para quem ainda não está cadastrado. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
-    ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn ghost small" data-cp="${esc(urlForm(g.token))}">Copiar</button>${tipo==="cliente"?`<button class="btn primary small" data-bv="${esc(urlForm(g.token))}">Copiar com mensagem</button>`:""}</div>`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
+    ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn ghost small" data-cp="${esc(urlForm(g.token))}">Copiar</button>${tipo==="cliente"?`<button class="btn primary small" data-bv="${esc(urlForm(g.token))}">Copiar com mensagem</button>`:`<button class="btn primary small" data-bvc="${esc(urlForm(g.token))}">Copiar com mensagem</button>`}</div>
+    ${tipo==="colaborador"?`<button class="btn ghost small" style="margin-top:8px" data-ctc="1">Mensagem para enviar o contrato</button>`:""}`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
   const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
   m.innerHTML=`
     <button class="back" id="back">‹ ${FR.voltar==="contratos"?"Contratos":FR.voltar==="inicio"?"Início":"Clientes"}</button>
@@ -52,6 +53,8 @@ async function renderFormularios(origem){
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{FR.filtro=b.dataset.f;renderFormularios()});
   m.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast("Link copiado.")));
   m.querySelectorAll("[data-bv]").forEach(b=>b.onclick=()=>boasVindasModal(null,b.dataset.bv));
+  m.querySelectorAll("[data-bvc]").forEach(b=>b.onclick=()=>msgColabModal("boas",b.dataset.bvc));
+  m.querySelectorAll("[data-ctc]").forEach(b=>b.onclick=()=>msgColabModal("contrato"));
   m.querySelectorAll("[data-novo]").forEach(b=>b.onclick=async()=>{try{const f=await store.createLink({tipo:b.dataset.novo,geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),f];renderFormularios()}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}});
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>respostaModal(all.find(r=>r.id===b.dataset.id)));
 }
@@ -131,8 +134,45 @@ async function bindLinkColab(c){
   if(!FR.links)try{FR.links=await store.listLinks()}catch(e){}
   const box=$("#colabForm");if(!box)return;box.innerHTML=linkColabHTML(c);
   const cp=$("#cfCopy");if(cp)cp.onclick=()=>{const f=FR.links.filter(x=>x.colaborador_id===c.id).pop();
-    navigator.clipboard.writeText(`Olá, ${c.nome.split(" ")[0].charAt(0)+c.nome.split(" ")[0].slice(1).toLowerCase()}! Para prepararmos o seu contrato, preencha seus dados neste link (leva uns 3 minutos):\n${urlForm(f.token)}`).then(()=>toast("Mensagem com o link copiada."))};
+    navigator.clipboard.writeText(msgColabTexto("boas",primeiroNome(c.nome),urlForm(f.token))).then(()=>toast("Mensagem com o link copiada."))};
   const nv=$("#cfNovo");if(nv)nv.onclick=async()=>{try{const f=await store.createLink({tipo:"colaborador",colaborador_id:c.id});FR.links=[...(FR.links||[]),f];bindLinkColab(c)}catch(e){toast("Não foi possível criar o link: "+(e.message||e),7000)}};
+}
+
+/* ---------- mensagens para colaborador (Formulários > Link geral de colaborador) ----------
+   "boas": primeira mensagem, com o link do formulário de cadastro.
+   "contrato": para mandar junto com o contrato (quando o contrato não está na AURIA; se estiver, a mensagem sai do próprio contrato). */
+const primeiroNome=n=>{const p=String(n||"").trim().split(/\s+/)[0]||"";return p?p.charAt(0).toUpperCase()+p.slice(1).toLowerCase():""};
+function msgColabTexto(tipo,nome,link){
+  const ola=`Olá${nome?", "+nome:""}!`;
+  if(tipo==="contrato")return mensagemDoc({tipo:"prestador"}).replace(/^Olá!/,ola);
+  return`${ola} Seja bem-vindo(a) à 2L Digital Hub 🚀
+
+Pra gente dar início ao seu cadastro, preciso que preencha esse formulário rapidinho com seus dados:
+
+🔗 ${link||"[link do formulário]"}
+
+Qualquer dúvida, é só chamar!`}
+function msgColabModal(tipo,link){
+  const w=modal(`<h2>Mensagem para colaborador</h2>
+    <p class="sub" style="margin:-8px 0 14px">Para mandar no WhatsApp da pessoa. Ajuste o que precisar e copie.</p>
+    <div class="grid2">
+      <label class="field"><span>Mensagem</span><select class="in" id="mcT"><option value="boas">Boas-vindas (cadastro)</option><option value="contrato">Envio do contrato</option></select></label>
+      <label class="field"><span>Nome da pessoa</span><input class="in" id="mcN" placeholder="Ex.: Leandro"></label>
+    </div>
+    <label class="field" style="margin-top:10px"><span>Texto</span><textarea class="in" id="mcX" rows="10"></textarea></label>
+    <p class="hint" id="mcH" style="margin-top:6px"></p>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="mcF">Fechar</button><button class="btn primary" id="mcOk">Copiar mensagem</button></div>`);
+  const $w=s=>w.querySelector(s);let mexeu=false;
+  $w("#mcT").value=tipo;
+  const monta=()=>{const t=$w("#mcT").value;
+    $w("#mcH").textContent=t==="contrato"?"Mande junto com o PDF do contrato. Se o contrato foi gerado na AURIA, a mensagem também sai dele (Contratos › abrir o contrato).":"As respostas do formulário chegam aqui em Formulários e você liga à pessoa na Equipe.";
+    if(!mexeu)$w("#mcX").value=msgColabTexto(t,primeiroNome($w("#mcN").value),link)};
+  $w("#mcT").onchange=()=>{mexeu=false;monta()};
+  $w("#mcN").addEventListener("input",()=>{mexeu=false;monta()});
+  $w("#mcX").addEventListener("input",()=>mexeu=true);
+  monta();
+  $w("#mcF").onclick=()=>w.remove();
+  $w("#mcOk").onclick=async()=>{if(await copyText($w("#mcX").value)){toast("Mensagem copiada.");w.remove()}else{$w("#mcX").select();toast("Selecionei o texto, use Ctrl+C.")}};
 }
 
 /* ---------- mensagem de boas-vindas para o grupo do cliente ----------
