@@ -203,7 +203,7 @@ const TARODAR={vigia:["vigia",d=>`Vigia rodou: ${d.al.novos||0} aviso(s) novo(s)
   analista:["fn:trafego-analista",d=>(d.resultado||[]).map(r=>r.ok?`${r.cliente}: ${r.recomendacoes||0} sugestão(ões)${r.custo_usd!=null?` (US$ ${Number(r.custo_usd).toFixed(2)})`:""}`:`${r.cliente}: ${r.erro||"erro"}`).join(" · ")||"Analista rodou."],
 };
 const TAROBO={"trafego-alertas":"🔔 Vigia · avisos urgentes","trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
-  "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para os agentes)","trafego-monitor":"🤖 Vigia · sugestões do dia","trafego-analista":"🧠 Analista · análise com IA",
+  "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para os agentes)","trafego-monitor":"🤖 Vigia · sugestões do dia","trafego-analista":"🧠 Analista · análise com IA","trafego-estoque":"🚗 Estoque · fechar demandas de carro vendido",
   "trafego-demandas":"Demandas automáticas e resumo no sino","trafego-lembretes":"Lembretes das demandas"};
 function taCron(cr){ // agenda do banco (UTC) → horário de Brasília
   const[mi,ho,dm,me,ds]=String(cr||"").split(/\s+/);if(!ho)return cr||"";

@@ -76,7 +76,7 @@ function teEstoque(lojas){
   const linha=l=>{const st=l.baixa?`<span class="te-ok">✓ Feita</span> por ${esc(tePessoa(l.baixa.por))} ${teDM(l.baixa.em)}${l.baixa.obs?` · ${esc(l.baixa.obs)}`:""}`
       :!l.dia?"Sem dia definido":l.dia<hd?`<span style="color:var(--danger,#d64545);font-weight:600">Atrasada</span> · era ${TEDIA[l.dia].toLowerCase()}`:l.dia===hd?`<span style="color:var(--warn);font-weight:600">Hoje</span>`:TEDIA[l.dia];
     return`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b><small>${st}${l.gestor?` · ${esc(tePessoa(l.gestor))}`:""}</small></div>
-      <div class="te-bt">${pode&&!l.baixa?`<button data-msg="${esc(l.id)}">Copiar mensagem</button><button class="pri" data-baixa="${esc(l.id)}">Dar baixa</button>`:""}
+      <div class="te-bt">${pode?`<button data-carros="${esc(l.id)}">Carros e mensagem</button>`:""}${pode&&!l.baixa?`<button class="pri" data-baixa="${esc(l.id)}">Dar baixa</button>`:""}
         ${pode&&l.baixa?`<button data-desfaz="${esc(l.id)}">Desfazer</button>`:""}</div></div>
       ${TE.abre===l.id?`<div class="te-form"><label style="display:block">Observação (opcional)<br><input type="text" id="teObs" placeholder="Ex.: vendeu o Onix, entrou um Corolla" style="width:100%"></label>
         <div class="te-bt" style="justify-content:flex-start"><button class="pri" data-confirma="${esc(l.id)}">Confirmar baixa</button><button data-cancela>Cancelar</button></div></div>`:""}`};
@@ -104,7 +104,7 @@ function teEstoque(lojas){
       <div><span>Sem dia</span><b>${semDia.length}</b><small>esperando o Head/Sênior</small></div></div>
     <div class="tf-chips">${evis.map(([k,r])=>`<button data-tee="${k}" aria-pressed="${TE.evis===k}">${r}</button>`).join("")}</div>
     ${corpo}
-    <p class="hint" style="margin-top:12px">Lojas de veículos com tráfego. "Copiar mensagem" copia o pedido padrão de conferência para colar no grupo da loja. Ao dar baixa, a loja é marcada sozinha na rotina "Atualização de estoque" da semana.</p>`;
+    <p class="hint" style="margin-top:12px">Lojas de veículos com tráfego. "Carros e mensagem" mostra os carros que estão nos anúncios, monta a lista para o grupo da loja e marca o carro vendido (abre a demanda para pausar os anúncios dele). Ao dar baixa, a loja é marcada sozinha na rotina "Atualização de estoque" da semana.</p>`;
 }
 function teMensagem(){return"Olá! Tudo bem? 🚗\n\nHoje é dia da atualização semanal do estoque aqui da 2L. Para manter os anúncios sempre certinhos, pode me confirmar:\n• algum veículo foi vendido ou saiu do estoque?\n• entrou algum veículo novo que devemos anunciar?\n• teve mudança de preço ou de oferta?\n\nAssim que você responder, já atualizamos as campanhas. Obrigado!"}
 
@@ -147,6 +147,7 @@ function teLiga(c,el){
   c.querySelectorAll("[data-tee]").forEach(b=>b.onclick=()=>{TE.evis=b.dataset.tee;TE.abre=null;re()});
   c.querySelectorAll("[data-teg]").forEach(b=>b.onclick=()=>{TE.gf=b.dataset.teg;TE.abre=null;re()});
   c.querySelectorAll("[data-cancela]").forEach(b=>b.onclick=()=>{TE.abre=null;re()});
+  c.querySelectorAll("[data-carros]").forEach(b=>b.onclick=()=>{const l=acha(b.dataset.carros);teCarros(b.dataset.carros,l?l.nome:"")});
   c.querySelectorAll("[data-msg]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(teMensagem());toast("Mensagem copiada. Cole no grupo da loja.")}catch(e){toast("Não foi possível copiar.")}});
   c.querySelectorAll("[data-baixa]").forEach(b=>b.onclick=()=>{TE.abre=b.dataset.baixa;re();setTimeout(()=>{const i=$("#teObs");if(i)i.focus()},30)});
   c.querySelectorAll("[data-confirma]").forEach(b=>b.onclick=async()=>{
@@ -197,4 +198,42 @@ function teLiga(c,el){
     const g=(TE.d.gmn||[]).find(x=>x.id===id);if(g)g.perfis=[...(g.perfis||[]),{id:data.id,titulo,endereco}];
     TE.abre=null;toast("Perfil ligado.");re();
   });
+}
+
+/* ---------- Carros nos anúncios (agente Estoque) ---------- */
+function teListaMsg(cs){const h=new Date().getHours(),oi=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
+  return`${oi}, pessoal! Tudo bem?\n\nFizemos uma conferência nos anúncios e, abaixo, segue a relação dos veículos identificados nas campanhas:\n\n*VEÍCULOS*\n`
+    +cs.map((c,i)=>`${i+1}. ${c.nome}`).join("\n")+`\n\nPor favor, fazer a conferência de todos esses veículos e verificar se está tudo em ordem.`}
+async function teCarros(id,nome){
+  const w=modal(`<h2>Carros nos anúncios · ${esc(nome)}</h2><div id="teCB"><p class="sub">Lendo os anúncios…</p></div>`);
+  const sheet=$(".sheet",w);if(sheet)sheet.style.width="min(760px,96vw)";
+  const carrega=async()=>{const{data,error}=await store.sb.rpc("trafego_estoque_carros",{p_client:id});if(error)throw error;return data||[]};
+  let cs,busca="";
+  try{cs=await carrega()}catch(e){$("#teCB",w).innerHTML=`<p class="sub">Não foi possível ler: ${esc(e.message||e)}</p>`;return}
+  const pinta=()=>{
+    const ativos=cs.filter(c=>!c.vendido&&c.anuncios>0),vend=cs.filter(c=>c.vendido),f=busca.toLowerCase();
+    const lin=c=>`<div class="te-linha"><div><b>${esc(c.nome)}</b>
+        <small>${c.vendido?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${c.vendido_em?teDM(c.vendido_em):""}${c.vendido_por?" por "+esc(tePessoa(c.vendido_por)):""} · `:""}${c.anuncios?`${c.anuncios} anúncio${c.anuncios>1?"s":""} ativo${c.anuncios>1?"s":""}${c.vendido?" (falta pausar)":""}`:c.vendido?"anúncios já pausados ✓":"sem anúncio ativo"}${(c.campanhas||[]).length>1?` · em ${c.campanhas.length} campanhas`:""}</small></div>
+      <div class="te-bt">${c.vendido?`<button data-volta="${esc(c.chave)}">Voltou à venda</button>`:`<button data-vend="${esc(c.chave)}">Vendido</button>`}</div></div>`;
+    $("#teCB",w).innerHTML=`<p class="sub" style="margin:-6px 0 10px">${ativos.length} carro${ativos.length===1?"":"s"} nos anúncios ativos${vend.length?` · ${vend.length} marcado${vend.length>1?"s":""} como vendido nos últimos 30 dias`:""}. Lido dos nomes dos anúncios do Meta.</p>
+      ${ativos.length?`<label class="field"><span>Mensagem da conferência para o grupo da loja</span><textarea class="in" id="teMsgT" rows="6" style="font-size:13px">${esc(teListaMsg(ativos))}</textarea></label>
+      <div class="te-bt" style="justify-content:flex-start;margin:6px 0 12px"><button class="pri" id="teCopia">Copiar mensagem</button></div>`:`<p class="sub">Nenhum carro encontrado nos anúncios ativos (o nome do anúncio precisa ter o ano do carro).</p>`}
+      <input class="in" id="teBusca" placeholder="Buscar carro (ex.: corolla 2019)" value="${esc(busca)}" style="margin-bottom:8px">
+      <div class="te-bloco" style="max-height:44vh;overflow:auto">${[...vend,...ativos].filter(c=>!f||String(c.nome).toLowerCase().includes(f)).map(lin).join("")||`<div class="te-linha"><small>Nenhum carro.</small></div>`}</div>
+      <p class="hint">Quando o lojista avisar no grupo que vendeu, clique em "Vendido": o Core abre a demanda para pausar os anúncios do carro (com a lista) e fecha sozinha quando nenhum estiver mais ativo.</p>
+      <div class="foot"><button class="btn ghost" id="teFecha">Fechar</button></div>`;
+    $("#teFecha",w).onclick=()=>w.remove();
+    const cp=$("#teCopia",w);if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText($("#teMsgT",w).value);toast("Mensagem copiada. Cole no grupo da loja.")}catch(e){$("#teMsgT",w).select();toast("Selecionei o texto: copie com Ctrl+C.")}};
+    const bu=$("#teBusca",w);bu.oninput=e=>{busca=e.target.value;pinta();const n=$("#teBusca",w);n.focus();n.setSelectionRange(busca.length,busca.length)};
+    w.querySelectorAll("[data-vend],[data-volta]").forEach(b=>b.onclick=async()=>{
+      const vendido=!!b.dataset.vend,ch=b.dataset.vend||b.dataset.volta,c=cs.find(x=>x.chave===ch);
+      if(!vendido&&!confirm(`"${c?c.nome:ch}" voltou a ficar à venda? A demanda de pausar, se aberta, é cancelada.`))return;
+      b.disabled=true;
+      const{data,error}=await store.sb.rpc("trafego_veiculo_marcar",{p_client:id,p_chave:ch,p_vendido:vendido});
+      if(error){b.disabled=false;toast("Não foi possível marcar: "+error.message,6000);return}
+      toast(vendido?(data&&data.demanda?`Marcado vendido. Demanda aberta para pausar ${data.anuncios} anúncio(s).`:"Marcado vendido."):"Voltou à venda.",6000);
+      if(typeof TD!=="undefined")TD.lista=null;
+      try{cs=await carrega()}catch(e){}pinta()});
+  };
+  pinta();
 }
