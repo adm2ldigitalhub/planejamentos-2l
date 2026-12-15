@@ -1,6 +1,7 @@
 // Robô do catálogo de veículos (agente Estoque) da área de Tráfego.
-// Por enquanto SÓ LÊ. Ação "achar": catálogos usados pelos anúncios das lojas de veículos. Ação "permissoes" confere, para cada token do Meta, se ele tem permissão de catálogo
-// (catalog_management) e quais catálogos as BMs já têm. Não cria nem altera nada.
+// Ação "criar" (clientes: ids das lojas, até 5): cria catálogo de veículos vazio na BM da 2L e guarda em trafego_catalogos.
+// As outras só leem. Ação "achar": catálogos usados pelos anúncios das lojas de veículos. Ação "permissoes" confere, para cada token do Meta, se ele tem permissão de catálogo
+// (catalog_management) e quais catálogos as BMs já têm.
 // Tokens: META_CATALOGO_TOKEN (catálogo) e os META_ACCESS_TOKEN* de leitura. O token vai só no cabeçalho.
 // Quem pode chamar: o agendador do banco (x-cron-secret, conferido no cofre) ou login "Tráfego (Head/Sênior)"/administrador.
 // Publicado com verify_jwt = false porque o agendador não tem login; a checagem é feita aqui.
@@ -144,6 +145,57 @@ async function achar() {
   return { contas_lidas: (contas || []).length - semAcesso.length, sem_acesso: semAcesso, catalogos };
 }
 
+async function gravar(token: string, caminho: string, params: Record<string, string>) {
+  const r = await fetch(`${API}/${caminho}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j?.error) throw new Error(String(j?.error?.error_user_msg || j?.error?.message || `Código ${r.status}`).slice(0, 300));
+  return j;
+}
+
+// Descobre o id da BM da 2L pela conta de anúncio dela (tokens de leitura).
+async function bm2L(): Promise<string> {
+  const { data } = await sb.from("trafego_contas").select("conta_id").eq("plataforma", "meta").ilike("bm", "BM - 2L Digital Hub%");
+  for (const c of data || []) {
+    for (const t of tokens().filter((x) => x.rotulo !== "CATALOGO")) {
+      try {
+        const [a] = await ler(t.token, `act_${c.conta_id}`, { fields: "business{id,name}" });
+        if (a?.business?.id) return a.business.id;
+      } catch { /* próximo */ }
+    }
+  }
+  throw new Error("Não achei a BM da 2L.");
+}
+
+// Cria um catálogo do tipo veículos na BM da 2L para cada loja pedida (no máximo 5 por vez).
+// Não mexe em anúncio nenhum: o catálogo nasce vazio e parado.
+async function criar(clientes: string[], quem: string) {
+  const cat = tokens().find((t) => t.rotulo === "CATALOGO");
+  if (!cat) throw new Error("Falta o META_CATALOGO_TOKEN nos Secrets.");
+  if (!Array.isArray(clientes) || !clientes.length || clientes.length > 5) throw new Error("Mande de 1 a 5 lojas.");
+  const bm = await bm2L();
+  const saida: Record<string, unknown>[] = [];
+  for (const id of clientes) {
+    const { data: cl } = await sb.from("clients").select("id, name, segmento").eq("id", id).maybeSingle();
+    if (!cl) { saida.push({ client_id: id, erro: "loja não encontrada" }); continue; }
+    if (cl.segmento !== "veiculos") { saida.push({ loja: cl.name, erro: "não é loja de veículos" }); continue; }
+    const { data: ja } = await sb.from("trafego_catalogos").select("catalogo_id").eq("client_id", id).maybeSingle();
+    if (ja) { saida.push({ loja: cl.name, catalogo_id: ja.catalogo_id, aviso: "já tinha catálogo" }); continue; }
+    const nome = `AURIA · ${cl.name} · Veículos`;
+    try {
+      const r = await gravar(cat.token, `${bm}/owned_product_catalogs`, { name: nome, vertical: "vehicles" });
+      await sb.from("trafego_catalogos").insert({ client_id: id, catalogo_id: r.id, nome, bm_id: bm, criado_por: quem });
+      let confere: unknown = null;
+      try { const [c] = await ler(cat.token, r.id, { fields: "name,vertical,product_count" }); confere = c; } catch (e) { confere = { erro: (e as Error).message }; }
+      saida.push({ loja: cl.name, catalogo_id: r.id, nome, confere });
+    } catch (e) { saida.push({ loja: cl.name, erro: (e as Error).message }); }
+  }
+  return { bm, catalogos: saida };
+}
+
 Deno.serve(async (req) => {
   { const o = req.headers.get("origin") || ""; cors["Access-Control-Allow-Origin"] = ORIGENS.includes(o) ? o : ORIGENS[0]; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -156,8 +208,8 @@ Deno.serve(async (req) => {
     sb.from("trafego_execucoes").update({ fim: new Date().toISOString(), situacao, erros: r, resumo: `por ${quem}` }).eq("id", ex?.id);
   try {
     if (!tokens().length) { await fim("erro", { erro: "Nenhum META_ACCESS_TOKEN nos Secrets." }); return json({ erro: "Nenhum token do Meta." }, 412); }
-    if (b.acao !== "permissoes" && b.acao !== "achar") { await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400); }
-    const r = b.acao === "achar" ? await achar() : await permissoes();
+    if (!["permissoes", "achar", "criar"].includes(b.acao)) { await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400); }
+    const r = b.acao === "criar" ? await criar(b.clientes, quem) : b.acao === "achar" ? await achar() : await permissoes();
     await fim("ok", r);
     return json(r);
   } catch (e) {
