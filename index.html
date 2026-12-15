@@ -1315,11 +1315,13 @@ function renderClients(){
 }
 
 async function openFicha(id){
-  flushTimers();if(S.fichaId!==id)S.unlocked.clear();S.view="ficha";S.fichaId=id;window.scrollTo(0,0);
+  flushTimers();if(S.fichaId!==id)S.unlocked.clear();S.view="ficha";S.fichaId=id;S._fichaRen=null;window.scrollTo(0,0);
   if(coord()){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
   if(S.view==="ficha"&&S.fichaId===id)renderFicha();
 }
 function renderFicha(){
+  // redesenhar a mesma ficha (ex.: depois de salvar) mantém a rolagem e as partes abertas
+  const mesma=S._fichaRen===S.fichaId,y0=window.scrollY,chave=d=>(d.querySelector("summary")||{}).textContent?.trim().slice(0,40)||"",abertas=mesma?new Map([...document.querySelectorAll("#main details")].map(d=>[chave(d),d.open])):null;
   renderTop();$("#layer").innerHTML="";
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c){renderClients();return}
   const p=S.priv[c.id]||{},st=stOf(c),admin=S.admin,co=coord();
@@ -1411,6 +1413,8 @@ function renderFicha(){
   if(typeof fichaTrafego==="function")fichaTrafego(c);
   if(admin&&typeof fichaContratos==="function")fichaContratos(c);
   if(co&&typeof ptFichaClickup==="function")ptFichaClickup(c);
+  S._fichaRen=S.fichaId;
+  if(mesma){document.querySelectorAll("#main details").forEach(d=>{const k=chave(d);if(abertas.has(k))d.open=abertas.get(k)});window.scrollTo(0,y0)}
 }
 // status no título das partes que abrem e fecham (Valores e condições / Dados da empresa)
 function pintaFold(c){
@@ -1432,7 +1436,6 @@ function bindFicha(c){
   $("#kDue").onchange=chg(()=>{c.due_day=+$("#kDue").value||null},true);
   $("#kVid").oninput=chg(()=>{c.videos=Math.max(0,+$("#kVid").value||0)});
   $("#kArt").oninput=chg(()=>{c.arts=Math.max(0,+$("#kArt").value||0)});
-  $("#kVid").onchange=$("#kArt").onchange=()=>renderFicha();
   $("#kVidU").onchange=chg(()=>{c.videos_unl=$("#kVidU").checked},true);
   $("#kArtU").onchange=chg(()=>{c.arts_unl=$("#kArtU").checked},true);
   $("#kFirst").onchange=chg(()=>{const v=$("#kFirst").value||null;c.first_due=v&&v!==primeiroVencAuto(c)?v:null},true);
