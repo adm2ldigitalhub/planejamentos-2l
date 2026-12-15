@@ -401,13 +401,13 @@ function dialogoPostar(posts, onFeito) {
     <div class="row" style="gap:18px;margin-bottom:10px">
       <label class="small"><input type="checkbox" id="p_ig" ${algumIg ? "checked" : "disabled"}> Instagram</label>
       <label class="small"><input type="checkbox" id="p_fb" ${algumFb ? "checked" : "disabled"}> Facebook</label></div>
-    <div id="p_res" style="max-height:46vh;overflow:auto;margin-bottom:10px"></div>
-    <div class="card" style="margin-bottom:10px">
-      <label class="small" style="display:block;margin-bottom:6px"><input type="radio" name="p_q" value="agora" checked> Postar agora</label>
+    <div id="p_res" style="margin-bottom:10px"></div>
+    <div class="row" style="gap:14px;flex-wrap:wrap;align-items:center;padding-top:10px;border-top:1px solid var(--line)">
+      <label class="small"><input type="radio" name="p_q" value="agora" checked> Postar agora</label>
       <label class="small row" style="gap:8px"><input type="radio" name="p_q" value="agendar"> Agendar para <input type="datetime-local" id="p_dt" value="${sugest}" style="width:auto"></label>
-      <div class="small muted" style="margin-top:6px">O agendado sai até 5 minutos depois do horário marcado. Dá para cancelar no post enquanto não sair.</div>
-    </div>
-    <div class="row"><span class="small muted grow" id="p_st"></span><button class="btn primary" id="p_ok">Postar agora</button></div>`);
+      <span class="small muted grow" id="p_st" title="O agendado sai até 5 minutos depois do horário marcado. Dá para cancelar no post enquanto não sair."></span>
+      <button class="btn primary" id="p_ok">Postar agora</button></div>`);
+  el.classList.add("sheet-postar");
   const destinos = l => { const m = redesDe(l), ig = $("#p_ig", el).checked, fb = $("#p_fb", el).checked;
     return [ig && m.ig_id ? `Instagram <b>@${esc(m.ig_usuario || "")}</b>` : ig ? `<span class="erro-txt">sem Instagram ligado</span>` : "",
       fb && m.pagina_id ? `Facebook <b>${esc(m.pagina_nome || "")}</b>` : fb ? `<span class="erro-txt">sem Facebook ligado</span>` : ""].filter(Boolean).join(" · ") || `<span class="erro-txt">nenhuma rede</span>`; };
@@ -436,6 +436,7 @@ function dialogoPostar(posts, onFeito) {
     const n = vai.size, ag = modo() === "agendar";
     $("#p_ok", el).textContent = (ag ? "Agendar" : "Postar agora") + (um ? "" : ` (${n})`);
     $("#p_ok", el).disabled = !n;
+    $("#p_st", el).textContent = ag ? "Sai até 5 min depois do horário. Dá para cancelar no post." : "";
   }
   resumo();
   $("#p_ig", el).onchange = $("#p_fb", el).onchange = resumo;
