@@ -95,13 +95,16 @@ function eqClientesHTML(c){
   const k=cuoCfg(),{ids,auto}=eqContas(c),l=eqClientes(c),fixa=ids.some(id=>k.papeis.fixos.map(Number).includes(id));
   const todos=Object.keys(k.nomes||{}).map(Number).sort((a,b)=>cuoNm(k,a).localeCompare(cuoNm(k,b),"pt-BR"));
   const chips=ids.map(id=>`<span class="eq-chip">${esc(cuoNm(k,id))}<button data-cudel="${id}" title="Desligar esta conta" aria-label="Desligar">×</button></span>`).join("");
-  return`<section class="sec">
-    <style>.eq-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface2);margin:0 6px 6px 0;font-size:13px}
+  return`<details class="sec eq-clis" id="eqClis" ${CT.eqCliAberto?"open":""}>
+    <style>.eq-clis>summary{list-style:none;cursor:pointer}.eq-clis>summary::-webkit-details-marker{display:none}
+      .eq-clis>summary .sechead{margin:0}.eq-clis[open]>summary .sechead{margin-bottom:12px}
+      .eq-clis>summary h2::after{content:" ▸";color:var(--muted);font-size:.8em}.eq-clis[open]>summary h2::after{content:" ▾"}
+      .eq-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface2);margin:0 6px 6px 0;font-size:13px}
       .eq-chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}
       .eq-cl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px}
       .eq-cl button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,10px);background:var(--surface);color:var(--text);cursor:pointer}
       .eq-cl button:hover{border-color:var(--accent,#f26b1d)}.eq-cl small{display:block;color:var(--muted);margin-top:2px}</style>
-    <div class="sechead"><h2>Clientes</h2><span class="count">${l.length?`${l.length} cliente${l.length>1?"s":""}`:""}</span></div>
+    <summary><div class="sechead"><h2>Clientes</h2><span class="count">${l.length?`${l.length} cliente${l.length>1?"s":""}`:""}</span></div></summary>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
       <span class="hint" style="margin:0 6px 6px 0">Conta no ClickUp${auto&&ids.length?" (achada pelo nome)":""}:</span>${chips||`<span class="hint" style="margin:0 8px 6px 0">nenhuma ligada</span>`}
       <select class="in" id="eqCuAdd" style="width:auto;height:34px;margin-bottom:6px"><option value="">${ids.length?"Ligar outra conta…":"Ligar conta do ClickUp…"}</option>${todos.filter(id=>!ids.includes(id)).map(id=>`<option value="${id}">${esc(cuoNm(k,id))}</option>`).join("")}</select></div>
@@ -109,10 +112,11 @@ function eqClientesHTML(c){
     ${l.length?`<div class="eq-cl">${l.map(x=>`<button data-cli="${x.c.id}"><b>${esc(x.c.name)}</b><small>${esc(x.papeis.join(" · "))}${stOf(x.c)==="onboarding"?" · em iniciação":""}</small></button>`).join("")}</div>`
       :ids.length&&!fixa?`<p class="hint">Nenhum cliente com essa pessoa na equipe. A equipe de cada cliente é definida na ficha, em ClickUp e equipe.</p>`
       :!ids.length?`<p class="hint">Ligue a conta do ClickUp desta pessoa para ver os clientes dela.</p>`:""}
-  </section>`;
+  </details>`;
 }
 function eqBindClientes(c,salvar){
   const m=$("#main"),{ids}=eqContas(c);
+  const dt=$("#eqClis",m);if(dt)dt.ontoggle=()=>{CT.eqCliAberto=dt.open};
   const grava=novo=>{c.dados={...c.dados,clickup_ids:novo};salvar();renderColab()};
   const add=$("#eqCuAdd",m);if(add)add.onchange=e=>{const v=+e.target.value;if(v)grava([...ids,v])};
   m.querySelectorAll("[data-cudel]").forEach(b=>b.onclick=()=>grava(ids.filter(id=>id!==+b.dataset.cudel)));
@@ -157,7 +161,6 @@ function renderColab(){
     <button class="back" id="back">‹ Toda a equipe</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.nome)}</h1>
       <p class="sub">${esc(c.cargo||"sem cargo")} · ${COL_ST[c.status]||c.status}${c.admissao?` · desde ${brDate(c.admissao)}`:""}</p></div></div>
-    ${eqClientesHTML(c)}
     <section class="sec" data-lock="cad">
       <div class="sechead"><h2>Cadastro e contrato</h2><span class="lock">Só administrador</span></div>
       <div class="grid2">
@@ -183,6 +186,7 @@ function renderColab(){
       ${docs.length?`<div class="clients">${docs.map(x=>`<button class="row" data-doc="${x.id}"><div><div class="name">${esc(DOC_TIPOS[x.tipo]?.nome||x.tipo)}</div><div class="pkg">atualizado ${quando(x.atualizado_em)}${parado(x)?" · ⚠ parado":""}${x.campos?.anexado?" · anexado":""}</div></div><div class="rowr">${pillDoc(x)}</div></button>`).join("")}</div>`
         :`<p class="hint">${d.contrato_fora?"Tem contrato assinado fora do sistema: use <b>Anexar contrato já assinado</b> para guardar o PDF aqui.":"Nenhum documento ainda."}</p>`}
     </section>
+    ${eqClientesHTML(c)}
     <div class="foot" style="display:flex;gap:10px"><button class="btn danger small" id="cDel">Excluir cadastro</button></div>`;
   const m=$("#main");
   const salvar=()=>saveSoon("colab:"+c.id,async()=>{const n=await DOCS.salvarColab({...c});c.atualizado_em=n.atualizado_em});
