@@ -635,3 +635,13 @@ section.gl-cartoes.gl-fechado:hover{border-color:var(--accent-line)}
 .ag-fonte .ag-cor::-webkit-color-swatch-wrapper{padding:0}.ag-fonte .ag-cor::-webkit-color-swatch{border:0;border-radius:var(--r-ctl,12px)}
 .ag-fonte .pt-x{flex:none;width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--surface);color:var(--muted)}
 .ag-fonte .pt-x:hover{border-color:var(--accent-line);color:var(--text)}
+
+/* sub-abas (dentro de uma aba): trilho cinza com a escolhida "levantada", igual a Clientes | CS | Mapa.
+   As abas principais continuam em bolinhas maiores; filtros continuam em bolinhas pequenas. */
+.tr-subbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px}
+.tr-sub{display:inline-flex;gap:2px;background:var(--surface2);border-radius:var(--r-ctl,12px);padding:4px;max-width:100%;overflow-x:auto;scrollbar-width:none;vertical-align:middle}
+.tr-sub button{border:0;background:none;border-radius:var(--r-sm,10px);height:32px;padding:0 14px;font:inherit;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:background .18s,color .18s}
+.tr-sub button:hover{color:var(--text)}
+.tr-sub button[aria-pressed="true"]{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08),0 4px 10px -4px rgba(0,0,0,.18)}
+.tr-sub button i{font-style:normal;font-size:11px;font-weight:700;min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:inline-grid;place-items:center;background:var(--surface);color:var(--muted)}
+.tr-sub button[aria-pressed="true"] i{background:var(--accent-soft);color:var(--accent)}

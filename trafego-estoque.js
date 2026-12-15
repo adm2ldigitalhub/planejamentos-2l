@@ -4,7 +4,7 @@
    Head/Sênior organiza os dias (ou distribui automático, equilibrando a semana).
    Meu Negócio: perfis do Google de cada cliente. Registrar a atualização (com os itens feitos) marca a rotina do Google;
    "Atualizado" fica em dia por 90 dias e depois volta para "Revisar". */
-const TE={d:null,carregando:false,em:0,vis:"estoque",evis:"hoje",gf:"acao",abre:null};
+const TE={d:null,carregando:false,em:0,vis:"estoque",evis:"hoje",gf:"acao",abre:null,ord:"az"};
 const TEDIA={1:"Segunda",2:"Terça",3:"Quarta",4:"Quinta",5:"Sexta",6:"Sábado"};
 const TEGSIT={pegar_acesso:"Pegar acesso",precisa_inserir_fotos:"Precisa inserir fotos",a_atualizar:"A atualizar",atualizado:"Atualizado"};
 const TEGEST={sem_perfil:{r:"Ligar o perfil",o:0,cor:"var(--danger,#d64545)"},pegar_acesso:{r:"Pegar acesso",o:1,cor:"var(--danger,#d64545)"},
@@ -30,8 +30,17 @@ function teEstilo(){if($("#te-style"))return;const st=document.createElement("st
   .te-bt button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-sm,10px);padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
   .te-bt button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .te-ok{color:var(--ok);font-weight:600}
-  .te-semana{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-  @media(max-width:900px){.te-semana{grid-template-columns:1fr}}
+  .te-semana{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:start}
+  .te-semana .te-linha{grid-template-columns:1fr;gap:7px;padding:10px 12px}
+  .te-semana .te-bt{justify-content:flex-start}
+  .te-semana .te-bloco>h4.hj{background:var(--accent-soft,var(--surface2));color:var(--accent)}
+  .te-barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+  .te-barra .tr-sub{margin:0}
+  .te-barra label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin-left:auto}
+  .te-barra select{width:auto;min-height:36px}
+  .te-alerta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,var(--surface));border-radius:var(--r-md,14px);padding:10px 14px;margin:0 0 12px;font-size:13px}
+  .te-alerta>div{flex:1;min-width:220px}.te-alerta b{color:var(--text)}.te-alerta small{display:block;color:var(--muted);margin-top:2px}
+  .te-semdia{font-style:normal;font-size:12px;font-weight:600;color:color-mix(in srgb,var(--warn) 75%,var(--text));background:color-mix(in srgb,var(--warn) 16%,transparent);border-radius:999px;padding:2px 9px;display:inline-block;margin-top:3px}
   .te-dias{display:flex;gap:4px}
   .te-dias button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-xs,8px);padding:5px 8px;font:inherit;font-size:12px;cursor:pointer;min-width:38px}
   .te-dias button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -55,8 +64,8 @@ function teFiltra(l){const f=TR.filtro.trim().toLowerCase();return l.filter(c=>(
 function tePinta(el){
   const d=TE.d,lojas=teFiltra(d.lojas||[]),hd=teDiaHoje();
   const pend=lojas.filter(l=>!l.baixa&&l.dia&&l.dia<=hd).length,gm=teFiltra(d.gmn||[]).map(teGEstado),acao=gm.filter(x=>x.e!=="em_dia").length;
-  el.innerHTML=`<div class="tf-chips"><button data-tev="estoque" aria-pressed="${TE.vis==="estoque"}">Estoque${pend?`<i>${pend}</i>`:""}</button>
-      <button data-tev="gmn" aria-pressed="${TE.vis==="gmn"}">Meu Negócio (Google)${acao?`<i>${acao}</i>`:""}</button>
+  el.innerHTML=`<div class="tr-subbar"><div class="tr-sub" role="tablist"><button data-tev="estoque" aria-pressed="${TE.vis==="estoque"}">Estoque${pend?`<i>${pend}</i>`:""}</button>
+      <button data-tev="gmn" aria-pressed="${TE.vis==="gmn"}">Meu Negócio (Google)${acao?`<i>${acao}</i>`:""}</button></div>
       <select class="in" id="teGestor" style="margin-left:auto;max-width:220px"><option value="">Todos os gestores</option>${TR.equipe.map(p=>`<option value="${esc(p.email)}" ${TR.gestor===p.email?"selected":""}>${esc(p.nome)}</option>`).join("")}<option value="sem" ${TR.gestor==="sem"?"selected":""}>Sem gestor</option></select>
       <a href="#" id="teAtualiza" style="align-self:center">Atualizar</a></div><div id="teCorpo"></div>`;
   el.querySelectorAll("[data-tev]").forEach(b=>b.onclick=()=>{TE.vis=b.dataset.tev;TE.abre=null;tePinta(el)});
@@ -80,29 +89,42 @@ function teEstoque(lojas){
         ${pode&&l.baixa?`<button data-desfaz="${esc(l.id)}">Desfazer</button>`:""}</div></div>
       ${TE.abre===l.id?`<div class="te-form"><label style="display:block">Observação (opcional)<br><input type="text" id="teObs" placeholder="Ex.: vendeu o Onix, entrou uma CB 500" style="width:100%"></label>
         <div class="te-bt" style="justify-content:flex-start"><button class="pri" data-confirma="${esc(l.id)}">Confirmar baixa</button><button data-cancela>Cancelar</button></div></div>`:""}`};
+  // ordem escolhida pela pessoa (A a Z, por dia, pendentes primeiro, por gestor, sem dia primeiro)
+  const az=(a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR");
+  const ordena=ls=>[...ls].sort((a,b)=>TE.ord==="dia"?((a.dia||9)-(b.dia||9))||az(a,b)
+    :TE.ord==="semdia"?((!!a.dia)-(!!b.dia))||((a.dia||9)-(b.dia||9))||az(a,b)
+    :TE.ord==="pend"?((!!a.baixa)-(!!b.baixa))||az(a,b)
+    :TE.ord==="gestor"?String(tePessoa(a.gestor)||"~").localeCompare(String(tePessoa(b.gestor)||"~"),"pt-BR")||az(a,b)
+    :az(a,b));
+  const ords=TE.evis==="organizar"?[["az","A a Z"],["dia","Por dia"],["semdia","Sem dia primeiro"],["gestor","Por gestor"]]
+    :[["az","A a Z"],["pend","Pendentes primeiro"],["gestor","Por gestor"]];
+  if(!ords.some(o=>o[0]===TE.ord))TE.ord="az";
+  const alerta=semDia.length?`<div class="te-alerta"><span aria-hidden="true">⚠️</span><div><b>${semDia.length} loja${semDia.length>1?"s":""} sem dia para conferir o estoque</b>
+      <small>${semDia.map(l=>esc(l.nome)).join(", ")}</small></div>${lider&&TE.evis!=="organizar"?`<div class="te-bt"><button data-tee="organizar">Definir os dias</button></div>`:lider?"":`<small>O Head/Sênior escolhe o dia.</small>`}</div>`:"";
   let corpo="";
   if(TE.evis==="semana"){
-    corpo=`<div class="te-semana">${[1,2,3,4,5].map(k=>{const ls=comDia.filter(l=>l.dia===k);return`<div class="te-bloco"><h4><span>${TEDIA[k]}${k===hd?" · hoje":""}</span><span>${ls.filter(l=>l.baixa).length}/${ls.length}</span></h4>
+    corpo=`${alerta}<div class="te-semana">${[1,2,3,4,5].map(k=>{const ls=ordena(comDia.filter(l=>l.dia===k));return`<div class="te-bloco"><h4${k===hd?' class="hj"':""}><span>${TEDIA[k]}${k===hd?" · hoje":""}</span><span>${ls.filter(l=>l.baixa).length}/${ls.length}</span></h4>
       ${ls.map(linha).join("")||`<div class="te-linha"><small>Nenhuma loja</small></div>`}</div>`}).join("")}</div>
-      ${comDia.some(l=>l.dia===6)?`<div class="te-bloco"><h4><span>Sábado</span></h4>${comDia.filter(l=>l.dia===6).map(linha).join("")}</div>`:""}`;
+      ${comDia.some(l=>l.dia===6)?`<div class="te-bloco"><h4><span>Sábado</span></h4>${ordena(comDia.filter(l=>l.dia===6)).map(linha).join("")}</div>`:""}`;
   }else if(TE.evis==="organizar"&&lider){
     const cont=k=>lojas.filter(l=>l.dia===k).length;
-    corpo=`<div class="tra-sec"><h3>Organizar os dias</h3><span>${[1,2,3,4,5].map(k=>`${TEDIA[k].slice(0,3)} ${cont(k)}`).join(" · ")}${semDia.length?` · <b>${semDia.length} sem dia</b>`:""}</span></div>
+    corpo=`${alerta}<div class="tra-sec"><h3>Organizar os dias</h3><span>${[1,2,3,4,5].map(k=>`${TEDIA[k].slice(0,3)} ${cont(k)}`).join(" · ")}${semDia.length?` · <b>${semDia.length} sem dia</b>`:""}</span></div>
       ${semDia.length?`<div class="te-bt" style="justify-content:flex-start;margin-bottom:10px"><button class="pri" id="teDistribui">Distribuir as ${semDia.length} lojas sem dia (equilibra a semana)</button></div>`:""}
-      <div class="te-bloco">${lojas.map(l=>`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b><small>${l.dia?TEDIA[l.dia]:"Sem dia"}</small></div>
+      <div class="te-bloco">${ordena(lojas).map(l=>`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b>${l.dia?`<small>${TEDIA[l.dia]}${l.gestor?` · ${esc(tePessoa(l.gestor))}`:""}</small>`:`<em class="te-semdia">⚠ Sem dia para conferir</em>`}</div>
         <div class="te-dias">${[1,2,3,4,5,6].map(k=>`<button data-dia="${k}" data-loja="${esc(l.id)}" aria-pressed="${l.dia===k}">${TEDIA[k].slice(0,3)}</button>`).join("")}</div></div>`).join("")}</div>`;
   }else{
     const lista=[...atras,...hoje].sort((a,b)=>(!!a.baixa-!!b.baixa)||a.dia-b.dia||String(a.nome).localeCompare(b.nome));
     corpo=`<div class="te-bloco"><h4><span>${hd>6?"Domingo: sem estoque hoje":"Para atualizar hoje"}${atras.length?` + ${atras.length} atrasada${atras.length>1?"s":""} da semana`:""}</span><span>${hoje.filter(l=>l.baixa).length}/${hoje.length} de hoje</span></h4>
       ${lista.map(linha).join("")||`<div class="te-linha"><small>Nada para hoje. ${hd<=5?"":"Bom descanso!"}</small></div>`}</div>
-      ${semDia.length?`<div class="te-bloco"><h4><span>Sem dia definido</span><span>${semDia.length}</span></h4><div class="te-linha"><small>${lider?'Escolha o dia em "Organizar dias".':"O Head/Sênior escolhe o dia de cada loja."} ${semDia.map(l=>esc(l.nome)).join(", ")}</small></div></div>`:""}`;
+      ${alerta}`;
   }
   return`<div class="tf-kp">
       <div><span>Hoje</span><b>${hoje.length}</b><small>${hoje.filter(l=>l.baixa).length} feita${hoje.filter(l=>l.baixa).length===1?"":"s"}</small></div>
       <div><span>Atrasadas</span><b style="${atras.length?"color:var(--danger,#d64545)":""}">${atras.length}</b><small>desta semana</small></div>
       <div><span>Feitas na semana</span><b>${feitas.length}</b><small>de ${comDia.length} lojas com dia</small></div>
       <div><span>Sem dia</span><b>${semDia.length}</b><small>esperando o Head/Sênior</small></div></div>
-    <div class="tf-chips">${evis.map(([k,r])=>`<button data-tee="${k}" aria-pressed="${TE.evis===k}">${r}</button>`).join("")}</div>
+    <div class="te-barra"><div class="tr-sub">${evis.map(([k,r])=>`<button data-tee="${k}" aria-pressed="${TE.evis===k}">${r}</button>`).join("")}</div>
+      ${TE.evis!=="hoje"?`<label>Ordenar <select class="in" id="teOrd">${ords.map(([k,r])=>`<option value="${k}" ${TE.ord===k?"selected":""}>${r}</option>`).join("")}</select></label>`:""}</div>
     ${corpo}
     <p class="hint" style="margin-top:12px">Lojas de veículos com tráfego. "Veículos" mostra o estoque cadastrado da loja (que vai para o catálogo do Meta), os veículos que estão nos anúncios, a comparação com o site e a lista para o grupo da loja. "Vendido" tira o veículo do estoque e, se ainda tiver anúncio ativo, abre a demanda para pausar. Ao dar baixa, a loja é marcada sozinha na rotina "Atualização de estoque" da semana.</p>`;
 }
@@ -145,6 +167,7 @@ function teFormPerfil(c){return`<div class="te-form">
 function teLiga(c,el){
   const re=()=>tePinta(el),acha=id=>(TE.d.lojas||[]).find(l=>l.id===id);
   c.querySelectorAll("[data-tee]").forEach(b=>b.onclick=()=>{TE.evis=b.dataset.tee;TE.abre=null;re()});
+  const ord=c.querySelector("#teOrd");if(ord)ord.onchange=e=>{TE.ord=e.target.value;re()};
   c.querySelectorAll("[data-teg]").forEach(b=>b.onclick=()=>{TE.gf=b.dataset.teg;TE.abre=null;re()});
   c.querySelectorAll("[data-cancela]").forEach(b=>b.onclick=()=>{TE.abre=null;re()});
   c.querySelectorAll("[data-carros]").forEach(b=>b.onclick=()=>{const l=acha(b.dataset.carros);teCarros(b.dataset.carros,l?l.nome:"")});
@@ -291,7 +314,7 @@ async function teCarros(id,nome){
       corpo=lista.length?`<label class="field"><span>Mensagem da conferência para o grupo da loja (${est.length?"estoque cadastrado":"veículos dos anúncios"})</span><textarea class="in" id="teMsgT" rows="10" style="font-size:13px">${esc(teListaMsg(lista))}</textarea></label>
         <div class="te-bt" style="justify-content:flex-start;margin-top:6px"><button class="pri" id="teCopia">Copiar mensagem</button></div>`:`<p class="sub">Nenhum veículo para listar.</p>`;
     }
-    $("#teCB",w).innerHTML=`<div class="tf-chips" style="margin-bottom:10px">${abas.map(([k,r])=>`<button data-eaba="${k}" aria-pressed="${aba===k}">${r}</button>`).join("")}</div>${corpo}
+    $("#teCB",w).innerHTML=`<div class="tr-sub" style="margin-bottom:12px">${abas.map(([k,r])=>`<button data-eaba="${k}" aria-pressed="${aba===k}">${r}</button>`).join("")}</div>${corpo}
       <div class="foot"><button class="btn ghost" id="teFecha">Fechar</button></div>`;
     liga();
   };

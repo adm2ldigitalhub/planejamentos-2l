@@ -19,7 +19,7 @@ const taDH=iso=>new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-dig
 function taEstilo(){if($("#ta-style"))return;const st=document.createElement("style");st.id="ta-style";st.textContent=`
   .ta-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
   .ta-chips button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}
-  .ta-chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ta-chips button[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}
   .ta-chips button i{font-style:normal;margin-left:6px;font-size:12px;opacity:.85}
   .ta-aviso{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:10px 14px;font-size:13px;color:var(--muted);margin:0 0 14px}
   .ta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
@@ -37,6 +37,14 @@ function taEstilo(){if($("#ta-style"))return;const st=document.createElement("st
   .ta-num span{display:block;font-size:11.5px;color:var(--muted)}.ta-num b{font-size:18px;font-variant-numeric:tabular-nums}
   .ta-modo{font-size:12px;border-radius:999px;padding:3px 10px;border:1px solid var(--c);color:var(--c);white-space:nowrap}
   .ta-rod{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--muted);display:grid;gap:3px}
+  .ta-mais{border-top:1px solid var(--line);padding-top:8px}
+  .ta-mais>summary{list-style:none;cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);display:flex;align-items:center;gap:6px}
+  .ta-mais>summary::-webkit-details-marker{display:none}
+  .ta-mais>summary::after{content:"›";transition:transform .2s var(--ease)}
+  .ta-mais[open]>summary::after{transform:rotate(90deg)}
+  .ta-mais[open]>summary{margin-bottom:8px}
+  .ta-mais>div{display:grid;gap:8px}
+  .ta-papel{font-size:13px;color:var(--muted);line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   @media(max-width:560px){.ta-num{grid-template-columns:repeat(2,minmax(0,1fr))}}`;document.head.appendChild(st)}
 
 async function taCarregar(){const r=await store.sb.rpc("trafego_agentes_painel");if(r.error)throw r.error;TA.d=r.data||{};TA.em=Date.now();
@@ -54,11 +62,11 @@ function trTelaAgentes(el){
 }
 function taPinta(el){
   const d=TA.d,ags=d.agentes||[],todas=d.sugestoes||[],pend=todas.filter(s=>!s.decisao);
-  el.innerHTML=`<div class="ta-chips">
+  el.innerHTML=`<div class="tr-subbar"><div class="tr-sub" role="tablist">
       <button data-tav="sugestoes" aria-pressed="${TA.vis==="sugestoes"}">Sugestões${pend.length?`<i>${pend.length}</i>`:""}</button>
-      <button data-tav="gerenciar" aria-pressed="${TA.vis==="gerenciar"}">Gerenciar agentes<i>${ags.length}</i></button>
+      <button data-tav="gerenciar" aria-pressed="${TA.vis==="gerenciar"}">Gerenciar agentes<i>${ags.length}</i></button></div>
       <a href="#" id="taAtualiza" style="margin-left:auto">Atualizar</a></div>
-    <div class="ta-aviso">Os agentes só <b>leem</b> as contas e <b>sugerem</b>. Nenhum deles mexe em campanha: quem decide é o Head/Sênior e quem faz a mudança é o gestor.</div>
+    <div class="ta-aviso">🔒 Os agentes só <b>leem e sugerem</b>: o Head/Sênior decide e o gestor faz a mudança.</div>
     <div id="taCorpo"></div>`;
   el.querySelectorAll("[data-tav]").forEach(b=>b.onclick=()=>{TA.vis=b.dataset.tav;taPinta(el)});
   $("#taAtualiza").onclick=e=>{e.preventDefault();TA.em=0;trTelaAgentes(el)};
@@ -95,11 +103,13 @@ function taCard(s,i,lider){
     <div><b>${esc(s.titulo||taAcao(s))}</b></div>
     ${s.conta_nome?`<div class="ta-lin">${esc(("CONTA "+String(s.conta_nome).replace(/^CA\s*-\s*/i,"")).toUpperCase())}</div>`:""}
     <div class="ta-lin">O que fazer: <b>${esc(taFazer(s))}</b></div>
+    ${ev.length||anun.length||s.motivo||(s.proposta&&(s.proposta.criterio_sucesso||s.proposta.criterio_reversao))?`<details class="ta-mais"><summary>Ver números e motivo</summary><div>
     ${ev.length?`<ul class="ta-ev">${ev.map(taEvid).join("")}</ul>`:""}
     ${anun.length?`<div class="ta-lin">Anúncios: ${anun.map(e=>esc(e.valor)).join(" · ")}</div>`:""}
     ${s.motivo?`<div class="ta-lin">Por quê: ${esc(s.motivo)}</div>`:""}
     ${s.proposta&&s.proposta.criterio_sucesso?`<div class="ta-lin">Deu certo se: <b>${esc(s.proposta.criterio_sucesso)}</b>${s.proposta.observar_dias?` <small>(olhar em ${esc(s.proposta.observar_dias)} dias)</small>`:""}</div>`:""}
     ${s.proposta&&s.proposta.criterio_reversao?`<div class="ta-lin">Desfazer se: ${esc(s.proposta.criterio_reversao)}</div>`:""}
+    </div></details>`:""}
     <div class="ta-lin">desde ${taDH(s.criada_em)}${!s.decisao&&s.valida_ate?` · vale até ${new Date(s.valida_ate).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}`:""}</div>
     ${s.decisao?`<div class="ta-lin">${s.decisao==="aprovada"?"✅ Aprovada (virou demanda)":"✖ Recusada"} por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(s.decidido_por):s.decidido_por||"")} em ${new Date(s.decidido_em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}${s.motivo_decisao?` · “${esc(s.motivo_decisao)}”`:""}</div>`
       :lider?`<div class="ta-acoes"><button class="pri" data-sug="${esc(s.id)}" data-dec="aprovada">Aprovar (vira demanda)</button><button data-sug="${esc(s.id)}" data-dec="recusada">Recusar</button></div>`
@@ -141,27 +151,30 @@ async function taDecidir(id,dec,el){
 function taGerenciar(){
   const d=TA.d,lider=taLider(),ags=d.agentes||[];
   if(!ags.length)return`<div class="empty"><strong>Nenhum agente cadastrado</strong></div>`;
-  return`<div class="ta-aviso">Os agentes <b>não aprendem sozinhos</b>. O Vigia segue regras fixas, e os limites dele você muda em "Ajustar limites". As recusas com motivo e as "Instruções" ficam guardadas para calibrar os agentes e para o Analista com IA ler antes de sugerir.</div>
+  return`<div class="ta-aviso">Os agentes <b>não aprendem sozinhos</b>: os limites mudam em "Ajustar limites", e as recusas com motivo e as "Instruções" calibram as próximas sugestões.</div>
     <div class="ta-grid">${ags.map((a,i)=>{
     const modo=!a.pronto?["Em construção","var(--muted)"]:a.modo==="sombra"?[a.chave==="vigia"?"Ligado · avisa e sugere":"Ligado · só sugere","var(--ok)"]:["Desligado","var(--muted)"];
     const dec=(+a.aprovadas_30d||0)+(+a.recusadas_30d||0),taxa=dec?Math.round(a.aprovadas_30d/dec*100)+"%":"—";
     const u=a.ultima,uok=u&&u.situacao==="ok";
     return`<div class="ta-card" style="--c:${modo[1]};animation-delay:${i*40}ms">
       <h4><span>🤖 ${esc(a.nome)}</span><em class="ta-modo" style="--c:${modo[1]}">${modo[0]}</em></h4>
-      <div class="ta-lin"><b>${esc(a.papel||"")}</b>${a.modelo?` · ${esc(a.modelo)}`:""}${a.teto_mes_usd?` · teto de US$ ${esc(a.teto_mes_usd)}/mês`:""}</div>
-      <div class="ta-lin">${esc(a.descricao||"")}</div>
-      ${a.horario?`<div class="ta-lin">Quando roda: <b>${esc(a.horario)}</b></div>`:""}
-      ${taRegras(a).length?`<div class="ta-lin">O que ele olha:</div><ul class="ta-ev">${taRegras(a).map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
-      <div class="ta-lin">Instruções da casa: ${a.instrucoes?`<b>${esc(a.instrucoes)}</b>`:"nenhuma ainda"}</div>
+      <div class="ta-papel"><b style="color:var(--text)">${esc(a.papel||"")}</b>${a.horario?` · roda ${esc(a.horario)}`:""}</div>
       ${a.chave==="vigia"?`<div class="ta-num">${[1,2,3].map(n=>`<div><span>${TANIV[n][0]}</span><b>${(TA.al||[]).filter(x=>x.nivel===n).length}</b></div>`).join("")}<div><span>Ciente</span><b>${(TA.al||[]).filter(x=>x.ciente_por).length}</b></div></div>`:""}<div class="ta-num">
         <div><span>Esperando decisão</span><b>${+a.abertas||0}</b></div>
         <div><span>Aprovadas (30 dias)</span><b>${+a.aprovadas_30d||0}</b></div>
         <div><span>Recusadas (30 dias)</span><b>${+a.recusadas_30d||0}</b></div>
         <div><span>Aprovação</span><b>${taxa}</b></div></div>
+      <div class="ta-lin">Última rodada: ${u?`<b style="color:${uok?"var(--ok)":"var(--warn)"}">${taHa(u.fim||u.inicio)}</b>`:"<b>ainda não rodou</b>"}</div>
+      <details class="ta-mais"><summary>Ver como ele funciona</summary><div>
+      ${a.descricao?`<div class="ta-lin">${esc(a.descricao)}</div>`:""}
+      ${a.modelo||a.teto_mes_usd?`<div class="ta-lin">${a.modelo?`Modelo: <b>${esc(a.modelo)}</b>`:""}${a.teto_mes_usd?`${a.modelo?" · ":""}teto de US$ ${esc(a.teto_mes_usd)}/mês`:""}</div>`:""}
+      ${taRegras(a).length?`<div class="ta-lin">O que ele olha:</div><ul class="ta-ev">${taRegras(a).map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
+      <div class="ta-lin">Instruções da casa: ${a.instrucoes?`<b>${esc(a.instrucoes)}</b>`:"nenhuma ainda"}</div>
       ${a.chave==="analista"?taAnalistaInfo(a):""}${a.chave==="criativos"?taFormatosInfo(a):""}
-      <div class="ta-lin">Última rodada: ${u?`<b style="color:${uok?"var(--ok)":"var(--warn)"}">${taHa(u.fim||u.inicio)}</b>${u.resumo?` · ${esc(u.resumo)}`:""}`:"<b>ainda não rodou</b>"}</div>
+      ${u&&u.resumo?`<div class="ta-lin">Última rodada: ${esc(u.resumo)}</div>`:""}
       ${(a.rodadas||[]).length>1?`<ul class="ta-rod">${a.rodadas.slice(1).map(r=>`<li>${taDH(r.inicio)} · ${esc(r.resumo||r.situacao||"")}</li>`).join("")}</ul>`:""}
       ${a.atualizado_por?`<div class="ta-lin">Modo mudado por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(a.atualizado_por):a.atualizado_por)} ${taHa(a.atualizado_em)}</div>`:""}
+      </div></details>
       <div class="ta-acoes">
         ${a.chave==="vigia"?`<button data-veral="1">Ver alertas abertos (${(TA.al||[]).length})</button>`:""}<button data-versug="${esc(a.chave)}">Ver sugestões</button>
         ${lider&&a.pronto?(a.modo==="sombra"?`<button data-ag="${esc(a.chave)}" data-modo="desligado">Desligar</button>`:`<button class="pri" data-ag="${esc(a.chave)}" data-modo="sombra">Ligar (${a.chave==="vigia"?"avisa e sugere":"só sugere"})</button>`):""}

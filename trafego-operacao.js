@@ -64,7 +64,7 @@ function toPinta(el){
   const d=TO.d,sug=(d.sugestoes||[]).filter(s=>!s.decisao),cont=d.contas||[];
   const prob=cont.filter(c=>c.ativa&&c.plataforma==="meta"&&c.situacao&&c.situacao!=="Ativa").length+(d.sem_conta||[]).length;
   const vis=[["equipe","Equipe",0],["conexoes","Conexões",prob]];if(TO.vis==="agentes")TO.vis="equipe";
-  el.innerHTML=`<div class="tf-chips">${vis.map(([k,r,n])=>`<button data-tov="${k}" aria-pressed="${TO.vis===k}">${r}${n?`<i>${n}</i>`:""}</button>`).join("")}
+  el.innerHTML=`<div class="tr-subbar"><div class="tr-sub" role="tablist">${vis.map(([k,r,n])=>`<button data-tov="${k}" aria-pressed="${TO.vis===k}">${r}${n?`<i>${n}</i>`:""}</button>`).join("")}</div>
       ${sug.length?`<a href="#" id="toVaiAg" style="align-self:center">🤖 ${sug.length} sugestão(ões) dos agentes →</a>`:""}
       <a href="#" id="toAtualiza" style="margin-left:auto;align-self:center">Atualizar</a></div><div id="toCorpo"></div>`;
   const va=$("#toVaiAg");if(va)va.onclick=e=>{e.preventDefault();TR.aba="agentes";trPinta()};
