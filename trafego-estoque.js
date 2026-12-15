@@ -1,4 +1,4 @@
-/* =================== TRÁFEGO → ESTOQUE E GOOGLE ===================
+/* =================== TRÁFEGO → ESTOQUE e TRÁFEGO → GOOGLE (duas abas, mesmo arquivo) ===================
    Estoque (lojas de veículos com tráfego): cada loja tem um dia da semana para conferir o estoque com o cliente.
    O gestor copia a mensagem padrão para o grupo, confere e "dá baixa" — a loja é marcada sozinha na rotina da semana.
    Head/Sênior organiza os dias (ou distribui automático, equilibrando a semana).
@@ -54,21 +54,22 @@ function trTelaEstoque(el){
   teEstilo();if(typeof tfEstilo==="function")tfEstilo();if(typeof toEstilo==="function")toEstilo();
   if(!TE.d||Date.now()-TE.em>5*60e3){
     if(!TE.d)el.innerHTML=`<div class="empty"><strong>Carregando…</strong></div>`;
-    if(!TE.carregando){TE.carregando=true;teCarregar().then(()=>{TE.carregando=false;if(S.view==="trafego"&&TR.aba==="estoque")trCorpo()})
-      .catch(e=>{TE.carregando=false;if(S.view==="trafego"&&TR.aba==="estoque")el.innerHTML=`<div class="empty"><strong>Não foi possível abrir</strong>${esc(String(e&&e.message||e))}</div>`})}
+    if(!TE.carregando){TE.carregando=true;teCarregar().then(()=>{TE.carregando=false;if(S.view==="trafego"&&teAba())trCorpo()})
+      .catch(e=>{TE.carregando=false;if(S.view==="trafego"&&teAba())el.innerHTML=`<div class="empty"><strong>Não foi possível abrir</strong>${esc(String(e&&e.message||e))}</div>`})}
     if(!TE.d)return;
   }
   tePinta(el);
 }
 function teFiltra(l){const f=TR.filtro.trim().toLowerCase();return l.filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))}
+// a aba "Estoque" mostra o estoque e a aba "Google" mostra os perfis do Meu Negócio
+const teAba=()=>TR.aba==="estoque"||TR.aba==="google";
 function tePinta(el){
-  const d=TE.d,lojas=teFiltra(d.lojas||[]),hd=teDiaHoje();
-  const pend=lojas.filter(l=>!l.baixa&&l.dia&&l.dia<=hd).length,gm=teFiltra(d.gmn||[]).map(teGEstado),acao=gm.filter(x=>x.e!=="em_dia").length;
-  el.innerHTML=`<div class="tr-subbar"><div class="tr-sub" role="tablist"><button data-tev="estoque" aria-pressed="${TE.vis==="estoque"}">Estoque${pend?`<i>${pend}</i>`:""}</button>
-      <button data-tev="gmn" aria-pressed="${TE.vis==="gmn"}">Meu Negócio (Google)${acao?`<i>${acao}</i>`:""}</button></div>
+  const d=TE.d,lojas=teFiltra(d.lojas||[]);
+  TE.vis=TR.aba==="google"?"gmn":"estoque";
+  const gm=teFiltra(d.gmn||[]).map(teGEstado);
+  el.innerHTML=`<div class="tr-subbar">
       <select class="in" id="teGestor" style="margin-left:auto;max-width:220px"><option value="">Todos os gestores</option>${TR.equipe.map(p=>`<option value="${esc(p.email)}" ${TR.gestor===p.email?"selected":""}>${esc(p.nome)}</option>`).join("")}<option value="sem" ${TR.gestor==="sem"?"selected":""}>Sem gestor</option></select>
       <a href="#" id="teAtualiza" style="align-self:center">Atualizar</a></div><div id="teCorpo"></div>`;
-  el.querySelectorAll("[data-tev]").forEach(b=>b.onclick=()=>{TE.vis=b.dataset.tev;TE.abre=null;tePinta(el)});
   $("#teGestor").onchange=e=>{TR.gestor=e.target.value;tePinta(el)};
   $("#teAtualiza").onclick=e=>{e.preventDefault();TE.em=0;trTelaEstoque(el)};
   const c=$("#teCorpo");c.innerHTML=TE.vis==="gmn"?teGmn(gm):teEstoque(lojas);
