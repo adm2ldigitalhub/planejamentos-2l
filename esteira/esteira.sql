@@ -144,3 +144,4 @@ create policy "esteira apaga"    on storage.objects for delete to authenticated
 -- esteira_posts.veiculo_id → trafego_veiculos; funções esteira_catalogo_ver(uuid[]) e esteira_catalogo_salvar(uuid, jsonb)
 -- (só equipe da Esteira). O anúncio entra no estoque da loja (origem 'post') ou atualiza o carro que já está lá;
 -- o robô do agente Estoque leva o estoque para o catálogo da Meta. Fotos do carro vão para artes/veiculos/esteira/ (público).
+-- 15/12/2026 · migration "esteira_catalogo_falta_completo": o aviso "Não vai para o catálogo" confere marca, modelo, ano, preço e foto (o que o catálogo da Meta exige).
