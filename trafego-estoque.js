@@ -261,8 +261,8 @@ function teFormVeiculo(v){v=v||{};const op=(id,ls,val)=>`<select class="in" id="
 async function teCarros(id,nome){
   const w=modal(`<h2>Veículos · ${esc(nome)}</h2><div id="teCB"><p class="sub">Carregando…</p></div>`);
   const sheet=$(".sheet",w);if(sheet)sheet.style.width="min(820px,96vw)";
-  let est=[],ads=[],site=null,busca="",aba="estoque",lendo=false,form=null,fotos=[];
-  const carrega=async()=>{const{data,error}=await store.sb.rpc("trafego_estoque_veiculos",{p_client:id});if(error)throw error;est=(data&&data.cadastro)||[];ads=(data&&data.anuncios)||[]};
+  let est=[],ads=[],cat=null,site=null,busca="",aba="estoque",lendo=false,form=null,fotos=[];
+  const carrega=async()=>{const{data,error}=await store.sb.rpc("trafego_estoque_veiculos",{p_client:id});if(error)throw error;est=(data&&data.cadastro)||[];ads=(data&&data.anuncios)||[];cat=(data&&data.catalogo)||null};
   const carregaSite=async()=>{try{const{data}=await store.sb.from("trafego_estoque_site").select("url,lido_em,erro,carros").eq("client_id",id).maybeSingle();site=data||null}catch(e){site=null}};
   try{await Promise.all([carrega(),carregaSite()])}catch(e){$("#teCB",w).innerHTML=`<p class="sub">Não foi possível abrir: ${esc(e.message||e)}</p>`;return}
   if(!est.length)aba="anuncios";
@@ -284,7 +284,7 @@ async function teCarros(id,nome){
       const lin=v=>`<div class="te-linha"><div style="display:flex;gap:10px;align-items:center">${(v.fotos||[])[0]?`<img src="${esc(v.fotos[0])}" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:6px;flex:none">`:""}<div><b>${esc(v.nome)}</b>${v.tipo==="moto"?` <em class="tra-pill">Moto</em>`:""}
           <small>${[teReais(v.preco),teKm(v.km),v.cor,v.cambio].filter(Boolean).map(esc).join(" · ")||"Sem preço e km"}</small>
           <small>${v.situacao==="vendido"?`<span style="color:var(--danger,#d64545);font-weight:600">Vendido</span> ${v.vendido_em?teDM(v.vendido_em):""}${v.vendido_por?" por "+esc(tePessoa(v.vendido_por)):""}`
-            :`${semAnuncio.has(v.id)?`<span style="color:var(--warn);font-weight:600">Sem anúncio ativo</span>`:`<span class="te-ok">Nos anúncios ✓</span>`}${(v.fotos||[]).length?"":` · <span style="color:var(--warn)">sem foto</span>`}${v.preco==null?` · <span style="color:var(--warn)">sem preço</span>`:""}`}${v.origem==="post"?" · veio do post":""}${v.post_url?` · <a href="${esc(v.post_url)}" target="_blank" rel="noopener noreferrer">post</a>`:""}</small></div></div>
+            :`${semAnuncio.has(v.id)?`<span style="color:var(--warn);font-weight:600">Sem anúncio ativo</span>`:`<span class="te-ok">Nos anúncios ✓</span>`}${(v.fotos||[]).length?"":` · <span style="color:var(--warn)">sem foto</span>`}${v.preco==null?` · <span style="color:var(--warn)">sem preço</span>`:""}`}${v.situacao!=="vendido"&&cat?(v.catalogo_item&&!v.catalogo_erro?` · <span class="te-ok">No catálogo ✓</span>`:v.catalogo_erro?` · <span style="color:var(--warn)" title="${esc(v.catalogo_erro)}">Catálogo: ${esc(v.catalogo_erro)}</span>`:` · <span style="color:var(--muted,#888)">indo para o catálogo…</span>`):""}${v.origem==="post"?" · veio do post":""}${v.post_url?` · <a href="${esc(v.post_url)}" target="_blank" rel="noopener noreferrer">post</a>`:""}</small></div></div>
         <div class="te-bt">${v.situacao==="vendido"?`<button data-evolta="${esc(v.id)}">Voltou à venda</button>`:`<button data-eedita="${esc(v.id)}">Editar</button><button data-evend="${esc(v.id)}">Vendido</button>`}</div></div>`;
       corpo=`${form?teFormVeiculo(form):`<div class="te-bt" style="justify-content:flex-start;margin-bottom:8px"><button class="pri" id="teNovo">+ Cadastrar veículo</button></div>`}
         ${est.length?`<input class="in" id="teBusca" placeholder="Buscar veículo (ex.: corolla 2019)" value="${esc(busca)}" style="margin-bottom:8px">
