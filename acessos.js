@@ -33,9 +33,9 @@ async function renderCofre(){
   const grupos=CF_GRUPOS.map(g=>[g,vis.filter(a=>cfGrupo(a)===g)]).filter(([,l])=>l.length);
   m.innerHTML=`<div class="listhead"><div class="grow"><h1>Senhas</h1>
       <p class="sub">Logins das contas da 2L. ${adm?"Cada senha mostra quem vê: só administrador, toda a equipe ou só uma função (Tráfego, Social media, Coordenação).":"Estas são as contas liberadas para a sua função."} Toda vez que alguém vê ou copia uma senha, fica registrado.</p></div>
-      ${adm?`<button class="btn ghost" id="cfImp">Importar do ClickUp</button><button class="btn primary" id="cfNovo">Nova senha</button>`:""}</div>
+      ${adm?`<button class="btn ghost" id="cfImp">Importar arquivo</button><button class="btn primary" id="cfNovo">Nova senha</button>`:""}</div>
     ${CF.lista.length?`<div class="tools"><input class="search" id="cfq" type="search" placeholder="Buscar conta ou e-mail" value="${esc(CF.q)}"></div>`:""}
-    ${!CF.lista.length?`<div class="empty"><strong>Nenhuma senha guardada ainda</strong>${adm?"Clique em <b>Importar do ClickUp</b> e escolha os arquivos exportados, ou em <b>Nova senha</b>.":"O administrador ainda não liberou nenhuma."}</div>`:""}
+    ${!CF.lista.length?`<div class="empty"><strong>Nenhuma senha guardada ainda</strong>${adm?"Clique em <b>Importar arquivo</b> e escolha o documento de acessos que você exportou, ou em <b>Nova senha</b>.":"O administrador ainda não liberou nenhuma."}</div>`:""}
     ${grupos.map(([g,l])=>`<h2 class="cf-h">${esc(g)} <span class="pill">${l.length}</span></h2><div class="clients">${l.map(linha).join("")}</div>`).join("")}
     ${CF.lista.length&&!vis.length?`<div class="empty">Nada com esse nome.</div>`:""}`;
   const qi=$("#cfq");if(qi)qi.oninput=e=>{CF.q=e.target.value;const p=e.target.selectionStart;renderCofre();const n=$("#cfq");n.focus();n.setSelectionRange(p,p)};
@@ -121,7 +121,7 @@ function cfLerDoc(html,doArquivoPrivado){
   return itens;
 }
 function cfImportar(){
-  const w=modal(`<h2>Importar do ClickUp</h2><p class="hint" style="margin:-6px 0 12px">Escolha os documentos exportados do ClickUp (HTML). Já sugiro o grupo e quem vê cada conta: o que vem do documento <b>PRIVADOS</b>, contas-mestre, contratos, pagamentos, hospedagem e anúncios com cartão ficam só com o administrador; logins de cada função vão para a função certa. Confira antes de salvar: dá para mudar cada uma.</p>
+  const w=modal(`<h2>Importar arquivo de acessos</h2><p class="hint" style="margin:-6px 0 12px">Escolha o documento de acessos que você exportou (HTML). A AURIA só lê o arquivo no seu computador: não se conecta ao ClickUp, e depois de salvar você pode apagar tudo de lá e o arquivo baixado. Já sugiro o grupo e quem vê cada conta: o que vem do documento <b>PRIVADOS</b>, contas-mestre, contratos, pagamentos, hospedagem e anúncios com cartão ficam só com o administrador; logins de cada função vão para a função certa. Confira antes de salvar: dá para mudar cada uma.</p>
     <input type="file" id="iArq" accept=".html,.htm" multiple><div id="iLista" style="margin-top:12px"></div>
     <div class="foot"><span class="hint" id="iSt"></span><span class="spacer"></span><button class="btn ghost" id="iBack">Cancelar</button><button class="btn primary" id="iSave" disabled>Salvar no cofre</button></div>`);
   $(".sheet",w).style.maxWidth="760px";
