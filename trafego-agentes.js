@@ -111,7 +111,7 @@ function taSugestoes(){
   const filtro=`<div class="ta-chips"><button data-taag="" aria-pressed="${!TA.ag}">Todos os agentes<i>${n("")}</i></button>${ags.map(a=>`<button data-taag="${esc(a.chave)}" aria-pressed="${TA.ag===a.chave}">${esc(a.nome)}<i>${n(a.chave)}</i></button>`).join("")}</div>`;
   return`${filtro}
     ${pend.length?`<div class="ta-grid">${pend.map((s,i)=>taCard(s,i,lider)).join("")}</div>`
-      :`<div class="empty"><strong>Nenhuma sugestão esperando</strong>Quando um agente achar algo (anúncio reprovado, conjunto sem resultado, custo alto, público cansado, orçamento × verba), a sugestão aparece aqui com o nome do agente.</div>`}
+      :`<div class="empty"><strong>Nenhuma sugestão esperando</strong>Quando um agente achar algo (anúncio reprovado, conjunto sem resultado, custo alto, anúncio cansado, orçamento × verba), a sugestão aparece aqui com o nome do agente.</div>`}
     ${feitas.length?`<div class="tra-sec" style="margin-top:18px"><h3>Decididas nos últimos 30 dias</h3></div><div class="ta-grid">${feitas.map((s,i)=>taCard(s,i,lider)).join("")}</div>`:""}`;
 }
 async function taDecidir(id,dec,el){
@@ -190,18 +190,16 @@ function taRegras(a){const c=a.config||{};
       `Formato: pelo nome do anúncio ([IMG] foto, [CAR] carrossel, [VID] vídeo). O melhor formato da loja é o de menor custo por resultado em 14 dias (com ${taR(na("formato_gasto_minimo",100))} ou mais de gasto) e ${n(na("formato_vantagem_pct",20))}% mais barato que o segundo`,
       "Loja que só usa um formato: sugere testar outro"]}
   if(a.chave!=="vigia")return a.regras||[];
-  const g=+c.gasto_minimo||50,m=+c.multiplo_custo||2,f=+c.frequencia_max||3.5,r=+c.reducao_pct||20,fo=c.folga_verba_pct!=null?+c.folga_verba_pct:5,n=v=>String(v).replace(".",","),mf=c.meta_folga_pct!=null?+c.meta_folga_pct:30;
+  const g=+c.gasto_minimo||50,m=+c.multiplo_custo||2,r=+c.reducao_pct||20,fo=c.folga_verba_pct!=null?+c.folga_verba_pct:5,n=v=>String(v).replace(".",","),mf=c.meta_folga_pct!=null?+c.meta_folga_pct:30;
   return[...al.map((x,i)=>i<al.length-1?"Aviso urgente · "+x:x),
     `Custo por resultado da conta ${n(mf)}% ou mais acima da meta cadastrada do cliente (7 dias) → revisar`,`Anúncio reprovado ainda ligado → corrigir ou trocar`,
     `Conjunto que gastou ${taR(2*g)} ou mais em 7 dias sem lead nem conversa → pausar`,
     `Custo por resultado ${n(m)}× ou mais a média da conta (com gasto de ${taR(2*g)} ou mais) → reduzir ${n(r)}% do orçamento`,
-    `Frequência ${n(f)} ou mais (com gasto de ${taR(g)} ou mais) → trocar o criativo`,
     `Orçamentos acima ou bem abaixo do que ainda cabe na verba do mês (verba − imposto − ${n(fo)}% de folga − gasto do mês, ÷ dias que faltam) → ajustar`]}
 const TACFG={
-  vigia:[["gasto_minimo","Gasto mínimo (R$)","Base das regras: conjunto sem resultado = 2× este valor em 7 dias; frequência alta precisa de pelo menos este gasto.",50],
+  vigia:[["gasto_minimo","Gasto mínimo (R$)","Base das regras: conjunto sem resultado = 2× este valor em 7 dias.",50],
     ["multiplo_custo","Custo alto a partir de (× a média da conta)","Ex.: 2 = custo por resultado do conjunto 2 vezes ou mais o da conta.",2],
     ["reducao_pct","Redução sugerida do orçamento (%)","Quanto ele sugere cortar no conjunto caro.",20],
-    ["frequencia_max","Frequência máxima","A partir deste número, sugere trocar o criativo.",3.5],
     ["folga_verba_pct","Folga da verba do mês (%)","Quanto da verba líquida fica de reserva na conta do que ainda cabe por dia.",5],
     ["meta_folga_pct","Custo acima da meta a partir de (%)","Ex.: 30 = sugere revisar quando o custo por resultado da semana passa 30% da meta do cliente.",30],["sem_resultado_hoje_gasto","Sem resultado hoje: gasto mínimo (R$)","Abre o alerta quando a conta gastou pelo menos isso no dia sem nenhum lead ou conversa.",20],
     ["sem_resultado_hoje_hora","Sem resultado hoje: a partir de que hora","Antes disso é cedo demais para cobrar resultado.",11],
