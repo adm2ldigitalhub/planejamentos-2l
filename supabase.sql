@@ -504,6 +504,8 @@ grant execute on function cliente_link(uuid) to anon, authenticated;
 --   (sem valores, inadimplência nem observações internas). Próximas gravações: função "agenda" com { link: token }, sem login.
 -- (migração cliente_link_nome) Nome no endereço do link: /p/miguel-veiculos#token (p/pagina.php) e capa /p/capa/<nome>.png (p/capa/img.php)
 --   link_slug(nome) → "miguel-veiculos" (o planejar.js usa a mesma regra); cliente_capa(slug) → só o nome do cliente ativo
+-- (migrações clientes_logo, clientes_logo_fundo) Logo do cliente: clients.logo (endereço) e clients.logo_fundo (cor do selo);
+--   bucket público "logos" (envia/troca/apaga: planejamentos ou clientes); cliente_capa_info(slug) → nome, logo e cor; cliente_resumo traz logo
 
 -- ===== Clientes: ilimitados, primeiro vencimento, aviso prévio e tarefa de implementação =====
 alter table clients add column if not exists arts_unl boolean default false;

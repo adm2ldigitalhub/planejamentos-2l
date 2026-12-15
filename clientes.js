@@ -103,8 +103,8 @@ function clResumo(c){
 }
 function clLinha(c,pend){
   const st=stOf(c),ab=S.cOpen===c.id,r=clResumo(c);
-  return`<div class="cl-item ${ab?"open":""}"><button class="row" data-id="${c.id}" aria-expanded="${ab}"><div><div class="name">${esc(c.name)}</div>
-      <div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div>${r?`<div class="pkg cl-res">${r}</div>`:""}</div>
+  return`<div class="cl-item ${ab?"open":""}"><button class="row" data-id="${c.id}" aria-expanded="${ab}"><div class="cl-id">${typeof clLogo==="function"?clLogo(c,40):""}<div><div class="name">${esc(c.name)}</div>
+      <div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div>${r?`<div class="pkg cl-res">${r}</div>`:""}</div></div>
     <div class="rowr">${pend?`<span class="pill semct" title="Nenhum contrato assinado no sistema. Gere ou anexe o PDF na ficha.">Contrato pendente</span>`:""}${S.admin&&c.parceiro?`<span class="pill parc" title="Atendido sem cobrança">Não pagante</span>`:""}<span class="pill ${st}">${STATUS[st]}</span><span class="cl-seta" aria-hidden="true">▾</span></div></button>
     ${ab?clPainel(c):""}</div>`;
 }

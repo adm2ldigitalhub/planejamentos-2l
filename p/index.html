@@ -20,7 +20,10 @@ html,body{margin:0;height:100%;background:#0a0a0a;color:#f3f3f1;font:15px/1.5 Po
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1080px;margin:0 auto}
 .brand{font-weight:800;letter-spacing:-.02em;font-size:15px}
 .brand b{color:var(--o)}
-.cli{color:#9a9a94;font-size:13px;margin-left:auto;text-align:right}
+.cli{color:#9a9a94;font-size:13px;margin-left:auto;text-align:right;display:flex;align-items:center;gap:12px}
+.lg{flex:0 0 auto;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;overflow:hidden;border:1px solid #2a2a2a}
+.lg[hidden]{display:none}.lg img{max-width:80%;max-height:80%;object-fit:contain}
+.lg.cheio img{max-width:100%;max-height:100%}
 .cli strong{display:block;color:#f3f3f1;font-size:15px}
 .meses{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;max-width:1080px;margin:10px auto 0;padding-bottom:2px}
 .meses::-webkit-scrollbar{display:none}
@@ -99,7 +102,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 </head>
 <body>
 <header class="top" id="top" hidden>
-  <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli">Planejamento de<strong id="nome"></strong></div></div>
+  <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div>Planejamento de<strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
   <div class="fixo" id="fixo" hidden aria-label="Seu plano e andamento"></div>
   <nav class="abas" id="abas" hidden><button class="aba" data-a="plan">Planejamento</button><button class="aba" data-a="tr">Leads do tráfego</button></nav>
   <nav class="meses" id="meses" aria-label="Meses"></nav>
@@ -216,6 +219,10 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
     var fecha=function(){f.hidden=true;document.removeEventListener("keydown",esc1)},esc1=function(ev){if(ev.key==="Escape")fecha()};
     document.addEventListener("keydown",esc1);f.onclick=function(ev){if(ev.target===f||ev.target.closest(".fx"))fecha()};
     var alvo=document.getElementById("f-"+foco);if(alvo&&foco!=="plano")alvo.scrollIntoView({block:"start"})};
+  // logo do cliente no topo, num selo com a cor gravada na ficha (branco, escuro ou a cor do fundo da própria imagem)
+  var mostraLogo=function(r){if(!r||!r.logo||!/^https:\/\//.test(r.logo))return;var b=$("#lg"),i=b.querySelector("img");
+    var cor=/^#[0-9a-f]{6}$/i.test(r.logo_fundo||"")?r.logo_fundo:"#ffffff";b.style.background=cor;b.classList.toggle("cheio",cor!=="#ffffff"&&cor!=="#151515");
+    i.onload=function(){b.hidden=false;if(window.onresize)window.onresize()};i.alt="Logo "+(r.nome||"");i.src=r.logo};
   var token=(location.hash||"").replace(/^#\/?/,"").trim();
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
@@ -254,7 +261,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
       var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr);ligaDicas();anima()};
       if(tr&&!pub[mesAtual]&&!pub[soma(mesAtual,1)])mostraTrafego();else mostra(sel);
       // o quadro fixo chega depois (não segura a abertura do planejamento)
-      resumo.then(function(r){pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,g,tr)})});
+      resumo.then(function(r){mostraLogo(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,g,tr)})});
     })
     .catch(function(){erro("Não foi possível abrir","Confira a internet e tente de novo em instantes.")});
 })();
