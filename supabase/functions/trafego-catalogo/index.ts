@@ -1,5 +1,5 @@
 // Robô do catálogo de veículos (agente Estoque) da área de Tráfego.
-// Por enquanto SÓ LÊ: ação "permissoes" confere, para cada token do Meta, se ele tem permissão de catálogo
+// Por enquanto SÓ LÊ. Ação "achar": catálogos usados pelos anúncios das lojas de veículos. Ação "permissoes" confere, para cada token do Meta, se ele tem permissão de catálogo
 // (catalog_management) e quais catálogos as BMs já têm. Não cria nem altera nada.
 // Tokens: META_CATALOGO_TOKEN (catálogo) e os META_ACCESS_TOKEN* de leitura. O token vai só no cabeçalho.
 // Quem pode chamar: o agendador do banco (x-cron-secret, conferido no cofre) ou login "Tráfego (Head/Sênior)"/administrador.
@@ -101,6 +101,49 @@ async function permissoes() {
   return { tokens: saida };
 }
 
+// Acha os catálogos que os anúncios das lojas de veículos usam (conjuntos com promoted_object.product_catalog_id)
+// e confere se o token do catálogo consegue ler cada um. Só lê.
+async function achar() {
+  const lista = tokens();
+  const cat = lista.find((t) => t.rotulo === "CATALOGO");
+  const leitura = lista.filter((t) => t.rotulo !== "CATALOGO");
+  const { data: contas } = await sb.from("trafego_contas")
+    .select("conta_id, client_id, clients!inner(name, segmento)")
+    .eq("plataforma", "meta").eq("clients.segmento", "veiculos");
+  const achados: Record<string, { lojas: Set<string>; contas: Set<string> }> = {};
+  const semAcesso: string[] = [];
+  const fila = [...(contas || [])];
+  async function uma(c: any) {
+    for (const t of leitura) {
+      try {
+        const sets = await ler(t.token, `act_${c.conta_id}/adsets`, { fields: "promoted_object", limit: "200" }, 3);
+        for (const s of sets) {
+          const id = s.promoted_object?.product_catalog_id;
+          if (!id) continue;
+          achados[id] ??= { lojas: new Set(), contas: new Set() };
+          achados[id].lojas.add(c.clients?.name);
+          achados[id].contas.add(c.conta_id);
+        }
+        return;
+      } catch { /* tenta o próximo token */ }
+    }
+    semAcesso.push(`${c.clients?.name} (${c.conta_id})`);
+  }
+  while (fila.length) await Promise.all(fila.splice(0, 8).map(uma));
+  const catalogos: Record<string, unknown>[] = [];
+  for (const [id, a] of Object.entries(achados)) {
+    const x: Record<string, unknown> = { id, lojas: [...a.lojas], contas: [...a.contas] };
+    if (cat) {
+      try {
+        const [c] = await ler(cat.token, id, { fields: "name,vertical,product_count,business{id,name}" });
+        Object.assign(x, { nome: c.name, tipo: c.vertical, itens: c.product_count, bm: c.business?.name, token_catalogo_le: true });
+      } catch (e) { x.token_catalogo_le = false; x.erro = (e as Error).message; }
+    }
+    catalogos.push(x);
+  }
+  return { contas_lidas: (contas || []).length - semAcesso.length, sem_acesso: semAcesso, catalogos };
+}
+
 Deno.serve(async (req) => {
   { const o = req.headers.get("origin") || ""; cors["Access-Control-Allow-Origin"] = ORIGENS.includes(o) ? o : ORIGENS[0]; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -113,8 +156,8 @@ Deno.serve(async (req) => {
     sb.from("trafego_execucoes").update({ fim: new Date().toISOString(), situacao, erros: r, resumo: `por ${quem}` }).eq("id", ex?.id);
   try {
     if (!tokens().length) { await fim("erro", { erro: "Nenhum META_ACCESS_TOKEN nos Secrets." }); return json({ erro: "Nenhum token do Meta." }, 412); }
-    if (b.acao !== "permissoes") { await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400); }
-    const r = await permissoes();
+    if (b.acao !== "permissoes" && b.acao !== "achar") { await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400); }
+    const r = b.acao === "achar" ? await achar() : await permissoes();
     await fim("ok", r);
     return json(r);
   } catch (e) {
