@@ -506,6 +506,10 @@ grant execute on function cliente_link(uuid) to anon, authenticated;
 --   link_slug(nome) → "miguel-veiculos" (o planejar.js usa a mesma regra); cliente_capa(slug) → só o nome do cliente ativo
 -- (migrações clientes_logo, clientes_logo_fundo) Logo do cliente: clients.logo (endereço) e clients.logo_fundo (cor do selo);
 --   bucket público "logos" (envia/troca/apaga: planejamentos ou clientes); cliente_capa_info(slug) → nome, logo e cor; cliente_resumo traz logo
+-- (migrações cliente_mes_auto, agenda_foto_cron) Planejamento automático do link: cliente_gravacoes (foto da agenda por cliente,
+--   do dia 1º do mês atual ao fim do mês que vem), gravada pela função agenda (acao "foto") todo dia às 6h (cron agenda-foto, 9h UTC,
+--   agenda_foto_disparar com x-cron-secret do cofre). cliente_mes(token) → gravações da foto, folgas (settings.data.folgas: [{de, ate, nome}]),
+--   e as artes do mês atual e do próximo (plans.arts) com o status da tarefa no ClickUp (clickup_cache 'tarefas').
 
 -- ===== Clientes: ilimitados, primeiro vencimento, aviso prévio e tarefa de implementação =====
 alter table clients add column if not exists arts_unl boolean default false;

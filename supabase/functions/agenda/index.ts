@@ -2,6 +2,8 @@
 // Os endereços ficam na tabela agenda_fontes (só o administrador vê). Quem chama precisa estar na equipe; o endereço nunca volta para o site.
 // Sem login, com { link: <token do cliente> }: só as próximas gravações daquele cliente (para o link do cliente).
 // O resultado fica guardado 3 minutos na memória da função ("force" lê de novo na hora). Lê de 120 dias atrás até 62 dias à frente.
+// Foto do dia (acao "foto"): todo dia às 6h o agendador do banco (x-cron-secret) grava em cliente_gravacoes as gravações de cada cliente,
+// do dia 1º do mês atual até o fim do mês que vem; o link do cliente lê dessa foto. Alguém da equipe também pode pedir a foto na hora.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const cors = {
@@ -92,6 +94,13 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     // link do cliente (sem login): só as próximas gravações DAQUELE cliente — data, hora e primeiro nome do filmmaker
     if (body?.link) return json(await doLink(String(body.link)));
+    const cron = req.headers.get("x-cron-secret");
+    if (cron) {
+      const { data: ok } = await sb.rpc("trafego_cron_ok", { p: cron });
+      if (ok !== true) return json({ erro: "Chave errada." }, 401);
+      if (body?.acao === "foto") return json(await doFoto());
+      return json({ erro: "Ação desconhecida." }, 400);
+    }
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await sb.auth.getUser(jwt);
     const email = (u?.user?.email || "").toLowerCase();
@@ -99,6 +108,7 @@ Deno.serve(async (req) => {
     const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
     if (!t) return json({ erro: "Sem acesso." }, 403);
     const perms: string[] = t.perms || [];
+    if (body?.acao === "foto") return json(await doFoto(true));
     if (body?.acao === "marcar") {
       // marca a gravação direto na agenda do filmmaker pelo script do Google da conta adm (precisa da agenda compartilhada com o adm)
       if (!perms.includes("coordenacao") && !perms.includes("contratos")) return json({ erro: "Só administrador ou coordenação marcam gravações." }, 403);
@@ -169,20 +179,54 @@ function chaves(c: Cli, unicas: Record<string, number>): string[] {
   for (const w of fortes.slice(1)) if (w.length >= 5 && unicas[w] === 1) out.push(w);
   return [...new Set(out)];
 }
-async function doLink(token: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(token)) return { gravacoes: [] };
-  const { data: eu } = await sb.from("clients").select("id,status").eq("link_token", token).maybeSingle();
-  if (!eu || ["inativo", "encerrado"].includes(String(eu.status || ""))) return { gravacoes: [] };
-  const { data: todos } = await sb.from("clients").select("id,name,gravacao");
-  const cs = (todos || []) as Cli[], unicas: Record<string, number> = {};
+// qual cliente é o evento (o nome mais comprido que aparece no título ganha)
+function casador(cs: Cli[]) {
+  const unicas: Record<string, number> = {};
   for (const c of cs) for (const w of new Set(semAc(c.name).replace(/[^a-z0-9 ]/g, " ").split(/\s+/))) if (w) unicas[w] = (unicas[w] || 0) + 1;
   const lista = cs.map((c) => ({ c, k: chaves(c, unicas) }));
-  const doEvento = (titulo: string) => {
+  return (titulo: string) => {
     const t = " " + semAc(titulo).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
     let melhor: Cli | null = null, tam = 0;
     for (const { c, k } of lista) for (const x of k) if (t.includes(" " + x + " ") && x.length > tam) { melhor = c; tam = x.length; }
     return melhor;
   };
+}
+// foto do dia: gravações de cada cliente do dia 1º do mês atual até o fim do mês que vem
+async function doFoto(force = false) {
+  const { data: todos } = await sb.from("clients").select("id,name,gravacao,status");
+  const cs = (todos || []) as (Cli & { status?: string })[];
+  const doEvento = casador(cs);
+  const br = new Date(Date.now() - 3 * 36e5);
+  const y = br.getUTCFullYear(), m = br.getUTCMonth();
+  const ini = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  const fim = new Date(Date.UTC(y, m + 2, 0)).toISOString().slice(0, 10);   // último dia do mês que vem
+  const hoje = new Date(br); hoje.setUTCHours(0, 0, 0, 0);
+  const pessoas = await lerAgendas(force, new Date(hoje.getTime() + 3 * 36e5));
+  const erros = pessoas.filter((p) => p.ligada && p.erro).map((p) => p.nome);
+  const por: Record<string, { ini: string; dia: boolean; filmmaker: string }[]> = {};
+  for (const p of pessoas) for (const e of p.eventos) {
+    const d = e.dia ? e.ini.slice(0, 10) : new Date(new Date(e.ini).getTime() - 3 * 36e5).toISOString().slice(0, 10);
+    if (d < ini || d > fim || /reuni|onboarding/i.test(e.titulo)) continue;
+    const c = doEvento(e.titulo); if (!c) continue;
+    (por[c.id] ||= []).push({ ini: e.ini, dia: e.dia, filmmaker: p.nome.split(" ")[0] });
+  }
+  const em = new Date().toISOString();
+  // se alguma agenda não abriu, não apaga o que já estava gravado para os clientes dela: só atualiza quem tem evento
+  const linhas = cs.filter((c) => !["inativo", "encerrado"].includes(String(c.status || "")))
+    .filter((c) => !erros.length || por[c.id])
+    .map((c) => ({ client_id: c.id, gravacoes: (por[c.id] || []).sort((a, b) => a.ini.localeCompare(b.ini)), em }));
+  for (let i = 0; i < linhas.length; i += 200) {
+    const { error } = await sb.from("cliente_gravacoes").upsert(linhas.slice(i, i + 200));
+    if (error) throw error;
+  }
+  return { ok: true, clientes: linhas.length, com_gravacao: Object.keys(por).length, de: ini, ate: fim, agendas_com_erro: erros, em };
+}
+async function doLink(token: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return { gravacoes: [] };
+  const { data: eu } = await sb.from("clients").select("id,status").eq("link_token", token).maybeSingle();
+  if (!eu || ["inativo", "encerrado"].includes(String(eu.status || ""))) return { gravacoes: [] };
+  const { data: todos } = await sb.from("clients").select("id,name,gravacao");
+  const doEvento = casador((todos || []) as Cli[]);
   const hoje = new Date(Date.now() - 3 * 36e5); hoje.setUTCHours(0, 0, 0, 0);
   const de0 = new Date(hoje.getTime() + 3 * 36e5), ate = new Date(de0.getTime() + 62 * 864e5).toISOString();
   const hojeIso = de0.toISOString().slice(0, 10);

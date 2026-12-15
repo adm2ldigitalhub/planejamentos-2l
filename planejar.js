@@ -1,7 +1,9 @@
 /* =================== LINK DO CLIENTE E GERAR PLANEJAMENTOS ===================
    Cada cliente tem um link fixo (auria.2ldigitalhub.com/p/nome-do-cliente#código, sem login, só leitura) com o planejamento de cada mês.
    Publicar guarda uma cópia pronta da página em plans.pub_html; depois de publicado, cada alteração salva atualiza o link sozinha.
-   O link mostra a partir de janeiro de 2027; mês ainda não publicado aparece "a definir".
+   O link monta sozinho o mês atual e o próximo: gravações (foto da agenda todo dia às 6h; feriado/recesso aparece "a combinar"),
+   pacote do cliente e as artes que a equipe sobe aqui no planejamento (status pelo ClickUp: postada, programada, pronta).
+   Publicar (a partir de janeiro de 2027) acrescenta o documento completo do mês ("Ver o planejamento completo").
    Artes: vêm das tarefas de arte da lista do cliente no ClickUp (o nome da tarefa é o nome da arte);
    a imagem é o link do Drive que fica nos comentários da tarefa (pastas de artes abertas para quem tem o link). */
 const PL_INICIO="2027-01";
@@ -20,7 +22,7 @@ function plCopiarLink(c,mes){
 ${u}
 
 Se quiser alguma correção, é só tocar em "Pedir correções" lá dentro.`;
-  const w=modal(`<h2>Link do cliente</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · abre sem login e só mostra os planejamentos publicados.</p>
+  const w=modal(`<h2>Link do cliente</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · abre sem login: mês atual e o próximo, com as gravações da agenda, o pacote e as artes que já subiram.</p>
     <div class="form"><label class="field"><span>Link</span><input class="in" id="lkU" readonly value="${esc(u)}"></label>
     <label class="field"><span>Mensagem para o WhatsApp</span><textarea class="in" id="lkM" rows="6">${esc(msg)}</textarea></label></div>
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="lkX">Fechar</button><button class="btn ghost" id="lkSo">Copiar só o link</button>

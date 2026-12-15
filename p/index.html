@@ -98,6 +98,28 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .etapas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
 .etapas div{border-top:4px solid #2a2a2a;padding-top:6px;font-size:12px;color:#8f8f89}
 .etapas div.ok{border-color:#4cc38a;color:#cfcfc9}.etapas div.vez{border-color:var(--o);color:#f3f3f1;font-weight:600}
+/* planejamento do mês (montado sozinho: agenda da foto das 6h, pacote e artes) */
+.pm{max-width:1080px;margin:0 auto;padding:clamp(18px,4vw,40px) clamp(14px,4vw,40px) 120px}
+.pm .kpi b small{font-size:14px;color:#a9a9a3;font-weight:500}
+.gl{list-style:none;margin:0;padding:0}
+.gl li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #1e1e1e;font-size:14px}
+.gl li:last-child{border-bottom:0}.gl li span{color:#8f8f89;text-align:right}
+.gl li.feita b{color:#8f8f89;font-weight:500}.gl li.feita span{color:#4cc38a}
+.gl li.fer span{color:#ffb27f}.gl li.fer b{text-decoration:line-through;text-decoration-color:rgba(255,178,127,.6);color:#cfcfc9}
+.aviso{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:rgba(255,107,26,.10);border:1px solid rgba(255,107,26,.25);color:#ffcfae;font-size:13.5px}
+.vaz{color:#8f8f89;font-size:14px;margin:0}
+.artes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.arte{all:unset;cursor:pointer;display:block;background:#101010;border:1px solid #262626;border-radius:14px;overflow:hidden;position:relative}
+.arte:hover{border-color:#3a3a3a}.arte img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;background:#1a1a1a}
+.arte .n{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px}
+.arte .st{display:block;padding:8px 10px;font-size:12px;font-weight:600}
+.st.ok{color:#4cc38a}.st.prog{color:#7cc4ff}.st.pronta{color:#f3f3f1}.st.vez{color:var(--o)}.st.prod{color:#8f8f89}
+.completo{display:inline-flex;margin-top:16px;border:1px solid #3a3a3a;background:transparent;color:#f3f3f1;border-radius:999px;padding:9px 18px;font:600 13px Poppins,system-ui,sans-serif;cursor:pointer}
+.voltar{max-width:1080px;margin:0 auto;padding:8px clamp(14px,4vw,40px)}.voltar button{border:0;background:transparent;color:#cfcfc9;font:600 13px Poppins,system-ui,sans-serif;cursor:pointer;padding:4px 0}
+.lb{position:fixed;inset:0;z-index:7;background:rgba(0,0,0,.92);display:flex;flex-direction:column;overflow-y:auto;padding:calc(14px + env(safe-area-inset-top,0px)) 14px 30px}
+.lb[hidden]{display:none}.lb .fx{position:fixed;right:14px;top:calc(8px + env(safe-area-inset-top,0px));border:0;background:rgba(0,0,0,.6);color:#fff;font-size:30px;width:44px;height:44px;border-radius:50%;cursor:pointer;line-height:1}
+.lb .im{max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.lb img{width:100%;border-radius:12px;display:block}.lb p{white-space:pre-wrap;color:#cfcfc9;font-size:14px;margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -107,6 +129,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
   <nav class="abas" id="abas" hidden><button class="aba" data-a="plan">Planejamento</button><button class="aba" data-a="tr">Leads do tráfego</button></nav>
   <nav class="meses" id="meses" aria-label="Meses"></nav>
 </header>
+<div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Arte"><button class="fx" aria-label="Fechar">×</button><div class="im" id="lbIm"></div></div>
 <div class="folha" id="folha" hidden role="dialog" aria-modal="true" aria-label="Seu plano e andamento"><div class="cx" id="folhaCx"></div></div>
 <main id="main"><div class="vazio"><p>Carregando…</p></div></main>
 <a class="wa" id="wa" hidden target="_blank" rel="noopener">
@@ -116,7 +139,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 <script>
 (function(){
   var CFG=window.APP_CONFIG||{},MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
-  var INICIO="2027-01";   // o link mostra a partir do planejamento de janeiro de 2027
+  var INICIO="2027-01";   // planejamento publicado (documento completo) vale a partir de janeiro de 2027; o resumo automático vale para o mês atual e o próximo
   var $=function(s){return document.querySelector(s)};
   var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
   var nomeMes=function(k){var n=MESES[+k.slice(5)-1];return n.charAt(0).toUpperCase()+n.slice(1)+" "+k.slice(0,4)};
@@ -164,6 +187,23 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
     [].forEach.call(document.querySelectorAll(".cols [data-d]"),function(g){
       var mostra=function(e){var p=e.touches?e.touches[0]:e;dica.textContent=g.dataset.d;dica.style.left=p.clientX+"px";dica.style.top=p.clientY+"px";dica.hidden=false};
       g.addEventListener("mousemove",mostra);g.addEventListener("touchstart",mostra,{passive:true});g.addEventListener("mouseleave",function(){dica.hidden=true})})};
+  // ---------- feriados nacionais e recesso (gravação marcada nesses dias aparece "a combinar") ----------
+  var HOJE=new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
+  var ymd=function(d){return d.toISOString().slice(0,10)};
+  var pascoa=function(y){var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),x=h+l-7*m+114;
+    return new Date(Date.UTC(y,Math.floor(x/31)-1,x%31+1))};
+  var FOLGAS={};   // "2026-12-25" → "Natal"; as folgas da 2L (settings.folgas: [{de, ate, nome}]) valem antes do calendário
+  var folga=function(iso){var y=+String(iso).slice(0,4);if(!FOLGAS["_"+y]){FOLGAS["_"+y]=1;var p=pascoa(y),mv=function(n){var d=new Date(p);d.setUTCDate(d.getUTCDate()+n);return ymd(d)},f={};
+      [["01-01","Ano-Novo"],["04-21","Tiradentes"],["05-01","Dia do Trabalho"],["09-07","Independência"],["10-12","Nossa Senhora Aparecida"],["11-02","Finados"],["11-15","Proclamação da República"],["11-20","Consciência Negra"],["12-24","véspera de Natal"],["12-25","Natal"],["12-31","véspera de Ano-Novo"]].forEach(function(x){f[y+"-"+x[0]]=x[1]});
+      f[mv(-48)]="Carnaval";f[mv(-47)]="Carnaval";f[mv(-2)]="Sexta-feira Santa";f[mv(60)]="Corpus Christi";
+      for(var k in f)if(!FOLGAS[k])FOLGAS[k]=f[k]}
+    return FOLGAS[String(iso).slice(0,10)]||""};
+  var addFolgas=function(l){(Array.isArray(l)?l:[]).forEach(function(x){var re=/^\d{4}-\d{2}-\d{2}$/;if(!x||!re.test(x.de||""))return;
+    var d=new Date(x.de+"T12:00:00Z"),a=new Date((re.test(x.ate||"")?x.ate:x.de)+"T12:00:00Z");for(var i=0;i<62&&d<=a;i++){FOLGAS[ymd(d)]=x.nome||"recesso";d.setUTCDate(d.getUTCDate()+1)}})};
+  var diaBR=function(g){return g.dia?String(g.ini).slice(0,10):new Date(g.ini).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})};
+  // a agenda às vezes tem o mesmo evento duas vezes: fica um por horário
+  var limpa=function(l){var vis={};return(l||[]).filter(function(g){if(!g||!g.ini||vis[g.ini])return false;vis[g.ini]=1;return true}).map(function(g){g.fer=folga(diaBR(g));return g})};
+  var futuras=function(l){var r=(l||[]).filter(function(g){return diaBR(g)>=HOJE&&(g.dia||new Date(g.ini).getTime()>Date.now()-3*36e5)});r.erro=l&&l.erro;return r};
   // ---------- quadro fixo do topo: plano, gravações, onboarding e implementação ----------
   var SEM=["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
   var FREQ={semanal:"Toda semana",quinzenal:"A cada 15 dias",mensal:"Uma vez por mês",esporadico:"Sem data fixa"};
@@ -190,7 +230,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
     out.push(r.contrato==="assinado"?{ok:1,t:"Contrato",s:"Assinado"}:{t:"Contrato",s:r.contrato==="andamento"?"Aguardando assinatura":"Em preparação",vez:r.contrato==="andamento"});
     out.push(rn&&rn.feita?{ok:1,t:"Reunião de onboarding",s:"Feita"}:rn&&rn.em?{t:"Reunião de onboarding",s:"Marcada para "+quando({ini:rn.em}),vez:true}:{t:"Reunião de onboarding",s:"A marcar"});
     if(e)out.push(e.n===4?{ok:1,t:"Implementação",s:"Concluída"}:{t:"Implementação",s:e.txt,vez:e.vez});
-    if(tem)out.push(grv.length||(r.gravacao&&r.gravacao.agendado)?{ok:1,t:"Gravações agendadas",s:grv.length?"Primeira: "+quando(grv[0]):combTxt(r.gravacao)||"Na agenda"}:{t:"Gravações agendadas",s:lendo?"Lendo a agenda…":"A agendar"});
+    if(tem)out.push(grv.length||(r.gravacao&&r.gravacao.agendado)?{ok:1,t:"Gravações agendadas",s:grv.length?"Próxima: "+quando(grv.filter(function(g){return!g.fer})[0]||grv[0]):combTxt(r.gravacao)||"Na agenda"}:{t:"Gravações agendadas",s:lendo?"Lendo a agenda…":"A agendar"});
     if(r.trafego)out.push(tr?{ok:1,t:"Anúncios no ar",s:"Já dá para ver os leads na aba Leads do tráfego"}:{t:"Anúncios no ar",s:"Em configuração"});
     return out};
   var pintaFixo=function(r,grv,tr){
@@ -200,7 +240,8 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
     ch.push('<button class="chip" data-f="plano"><span>Seu plano</span><b>'+esc(r.plano||"Personalizado")+"</b></button>");
     if(r.situacao==="onboarding")ch.push('<button class="chip'+(feitos===ps.length?" ok":"")+'" data-f="onb"><span>Onboarding</span><b>'+feitos+" de "+ps.length+" etapas</b></button>");
     else ch.push('<button class="chip ok" data-f="onb"><span>Situação</span><b>'+(r.situacao==="pausado"?"Em pausa":"Ativo"+(r.inicio?" desde "+String(r.inicio).slice(5,7)+"/"+String(r.inicio).slice(0,4):""))+"</b></button>");
-    if(tem)ch.push('<button class="chip" data-f="grv"><span>Próxima gravação</span><b>'+(lendo?"…":grv.length?esc(quando(grv[0])):grv.erro?"—":"A agendar")+"</b></button>");
+    var prox=grv.filter(function(g){return!g.fer})[0];
+    if(tem)ch.push('<button class="chip" data-f="grv"><span>Próxima gravação</span><b>'+(lendo?"…":prox?esc(quando(prox)):grv.erro?"—":"A agendar")+"</b></button>");
     if(e&&(r.situacao==="onboarding"||e.n<4))ch.push('<button class="chip'+(e.n===4?" ok":e.vez?" vez":"")+'" data-f="impl"><span>Implementação</span><b>'+esc(e.txt)+"</b></button>");
     box.innerHTML=ch.join("");box.hidden=false;
     [].forEach.call(box.querySelectorAll(".chip"),function(b){b.onclick=function(){abreFolha(r,grv,tr,ps,b.dataset.f,lendo)}});
@@ -210,7 +251,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
     h.push('<button class="fx" aria-label="Fechar">×</button><h3 id="f-plano">SEU PLANO</h3><div class="pl">'+esc(r.plano||"Personalizado")+"<small>"+esc(pacote(r).join(" · ")||"—")+"</small></div>");
     if(tem){h.push('<h3 id="f-grv">PRÓXIMAS GRAVAÇÕES</h3>');var cb=combTxt(r.gravacao);
       if(cb)h.push('<p style="margin:0 0 6px;color:#cfcfc9;font-size:14px">Combinado: <b>'+esc(cb)+"</b></p>");
-      h.push(grv.length?'<ul class="grv">'+grv.map(function(g){return"<li><b>"+esc(quando(g).replace(/^./,function(c){return c.toUpperCase()}))+"</b><span>"+esc(g.filmmaker?"com "+g.filmmaker:"")+"</span></li>"}).join("")+"</ul>"
+      h.push(grv.length?'<ul class="grv">'+grv.slice(0,8).map(function(g){return"<li"+(g.fer?' class="fer"':"")+"><b>"+esc(quando(g).replace(/^./,function(c){return c.toUpperCase()}))+"</b><span>"+esc(g.fer?"A combinar ("+g.fer+")":g.filmmaker?"com "+g.filmmaker:"")+"</span></li>"}).join("")+"</ul>"
         :'<p style="margin:0;color:#8f8f89;font-size:14px">'+(lendo?"Lendo a agenda…":grv.erro?"Não deu para ler a agenda agora. Tente de novo mais tarde.":"Ainda sem data marcada. A 2L vai combinar com você.")+"</p>")}
     h.push('<h3 id="f-onb">'+(r.situacao==="onboarding"?"ONBOARDING":"ANDAMENTO")+'</h3><ul class="passos">'+ps.map(function(x){return'<li class="'+(x.ok?"ok":x.vez?"vez":"")+'"><i>'+(x.ok?"✓":"")+"</i><div><b>"+esc(x.t)+"</b><small>"+esc(x.s)+"</small></div></li>"}).join("")+"</ul>");
     if(e)h.push('<h3 id="f-impl">IMPLEMENTAÇÃO</h3><div class="etapas">'+IMPL.map(function(n,i){return'<div class="'+(e.n===4||i<e.n?"ok":i===e.n?"vez":"")+'">'+esc(n)+"</div>"}).join("")+
@@ -227,41 +268,93 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
   var resumo=rpc("cliente_resumo").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
-  var gravs=fetch(CFG.SUPABASE_URL+"/functions/v1/agenda",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({link:token})})
-    .then(function(r){return r.ok?r.json():null}).then(function(j){var g=(j&&j.gravacoes)||[];if(!j)g.erro=true;return g}).catch(function(){var g=[];g.erro=true;return g});
+  var mesP=rpc("cliente_mes").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
+  // gravações: a foto que a agenda tira todo dia às 6h (do dia 1º até o fim do mês que vem); sem foto ainda, lê a agenda na hora
+  var gravs=mesP.then(function(m){if(m)addFolgas(m.folgas);
+    if(m&&m.grav_em)return limpa(m.gravacoes);
+    return fetch(CFG.SUPABASE_URL+"/functions/v1/agenda",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({link:token})})
+      .then(function(r){return r.ok?r.json():null}).then(function(j){var g=limpa((j&&j.gravacoes)||[]);if(!j)g.erro=true;return g}).catch(function(){var g=[];g.erro=true;return g})});
   var trafego=rpc("cliente_trafego").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
+  // ---------- planejamento do mês: montado sozinho (agenda, pacote e artes); a social media só sobe as artes ----------
+  var STA=function(a){var s=String(a.status||"").toLowerCase();
+    if(a.tipo==="closed"||a.tipo==="done"||/conclu|postad/.test(s))return{c:"ok",t:"✓ Postada"};
+    if(/programad|agendad/.test(s))return{c:"prog",t:a.prazo?"Programada para "+dm(new Date(+a.prazo-3*36e5).toISOString()):"Programada"};
+    if(/pronto/.test(s))return{c:"pronta",t:"Pronta para postar"};
+    if(/aprova/.test(s))return{c:"vez",t:"Para sua aprovação"};
+    if(s)return{c:"prod",t:"Em produção"};
+    return{c:"pronta",t:"Pronta"}};
+  var ARTES=[];
+  var abreArte=function(i){var a=ARTES[i];if(!a)return;var lb=$("#lb"),st=STA(a);
+    $("#lbIm").innerHTML=[a.url].concat(a.cards||[]).map(function(u){return'<img src="'+esc(u)+'" alt="" loading="lazy">'}).join("")+
+      '<p><b class="st '+st.c+'" style="padding:0">'+esc(st.t)+"</b>"+((a.cards||[]).length?" · carrossel com "+((a.cards||[]).length+1)+" imagens":"")+"</p>"+(a.legenda?"<p>"+esc(a.legenda)+"</p>":"");
+    lb.hidden=false;lb.scrollTop=0;var fecha=function(){lb.hidden=true;document.removeEventListener("keydown",k)},k=function(e){if(e.key==="Escape")fecha()};
+    document.addEventListener("keydown",k);lb.onclick=function(e){if(e.target===lb||e.target.closest(".fx"))fecha()}};
+  var telaMes=function(k,mm,r,todas,quandoFoto,temPub){
+    var nm=nomeMes(k).split(" "),tem=r?(r.videos>0||r.videos_unl):true,temArte=r?(r.artes>0||r.artes_unl||r.social):true;
+    var gm=(todas||[]).filter(function(g){return diaBR(g).slice(0,7)===k}),ok=gm.filter(function(g){return!g.fer});
+    var artes=(mm&&mm.artes)||[];ARTES=artes;
+    var postadas=artes.filter(function(a){return STA(a).c==="ok"}).length;
+    var y=+k.slice(0,4),mo=+k.slice(5,7),ult=new Date(y,mo,0).getDate(),fers=[];
+    for(var d=1;d<=ult;d++){var iso=k+"-"+String(d).padStart(2,"0"),f=folga(iso);if(f&&!/^véspera/.test(f))fers.push(dm(iso)+" "+f)}
+    var h=[];
+    h.push('<section class="pm"><div class="hero"><div><span class="selo"><i></i>PLANEJAMENTO DO MÊS</span><h1>'+esc(nm[0])+" <span>"+esc(nm[1])+'</span></h1><p class="sub">'+
+      (quandoFoto?"A agenda de gravações é conferida todo dia às 6h. Última conferência: "+dm(new Date(quandoFoto).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}))+" às "+hhmm(new Date(quandoFoto))+".":"As datas de gravação vêm direto da agenda da 2L.")+"</p></div></div>");
+    var pk=r?pacote(r):[];
+    h.push('<div class="kpis"><div class="kpi"><span>Seu plano</span><b>'+esc((r&&r.plano)||"Personalizado")+"</b><small>"+esc(pk.join(" · ")||"—")+"</small></div>");
+    if(tem)h.push('<div class="kpi"><span>Gravações no mês</span><b>'+ok.length+(r&&r.videos>0?' <small>para '+r.videos+" vídeo"+(r.videos>1?"s":"")+"</small>":"")+"</b><small>"+(ok.length?"Datas abaixo":"Datas a definir")+"</small></div>");
+    if(temArte)h.push('<div class="kpi"><span>Artes prontas</span><b>'+artes.length+(r&&r.artes>0?' <small>de '+r.artes+"</small>":"")+"</b><small>"+(artes.length?postadas+" já postada"+(postadas===1?"":"s"):"Aparecem aqui conforme ficam prontas")+"</small></div>");
+    h.push("</div>");
+    if(tem){var cb=combTxt(r&&r.gravacao);
+      h.push('<div class="cart"><h2>Gravações '+(cb?"<small>Combinado: "+esc(cb)+"</small>":"")+"</h2>");
+      h.push(gm.length?'<ul class="gl">'+gm.map(function(g){var dia=diaBR(g),passou=dia<HOJE,t=esc(quando(g).replace(/^./,function(c){return c.toUpperCase()}));
+          if(g.fer)return'<li class="fer"><b>'+t+"</b><span>A combinar por conta do feriado ("+esc(g.fer)+")</span></li>";
+          if(passou)return'<li class="feita"><b>'+t+"</b><span>✓ Gravação feita</span></li>";
+          return"<li><b>"+t+"</b><span>"+esc(g.filmmaker?"com "+g.filmmaker:"")+"</span></li>"}).join("")+"</ul>"
+        :'<p class="vaz">'+(todas&&todas.erro?"Não deu para ler a agenda agora. Tente de novo mais tarde.":"Ainda sem data marcada neste mês. A 2L vai combinar com você.")+"</p>");
+      if(gm.some(function(g){return g.fer}))h.push('<p class="aviso">Gravação que caiu em feriado ou recesso vai ser remarcada. A 2L combina a nova data com você.</p>');
+      else if(fers.length)h.push('<p class="aviso">Feriados no mês: '+esc(fers.join(" · "))+". Não marcamos gravação nesses dias.</p>");
+      h.push("</div>")}
+    if(temArte){h.push('<div class="cart"><h2>Artes do mês <small>'+(artes.length?"toque para ver em tamanho grande":"")+"</small></h2>");
+      h.push(artes.length?'<div class="artes">'+artes.map(function(a,i){var st=STA(a),n=(a.cards||[]).length;
+          return'<button class="arte" data-i="'+i+'"><img src="'+esc(a.url)+'" alt="'+esc(a.nome||"Arte")+'" loading="lazy">'+(n?'<span class="n">1/'+(n+1)+"</span>":"")+'<span class="st '+st.c+'">'+esc(st.t)+"</span></button>"}).join("")+"</div>"
+        :'<p class="vaz">'+(r&&r.artes>0?"Previstas "+r.artes+" arte"+(r.artes>1?"s":"")+" neste mês. ":"")+"Conforme ficarem prontas, elas aparecem aqui com o dia em que vão ser postadas.</p>");
+      h.push("</div>")}
+    if(temPub)h.push('<button class="completo" id="completo">Ver o planejamento completo do mês ›</button>');
+    h.push("</section>");return h.join("")};
   rpc("cliente_link")
     .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .then(function(d){return trafego.then(function(tr){d.tr=tr;return d})})
+    .then(function(d){return Promise.all([trafego,mesP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1]}return d})})
     .then(function(d){
       if(!d){erro("Link não encontrado","Fale com a 2L para receber o link certo.");return}
       var pub={};(d.meses||[]).forEach(function(m){if(m.mes>=INICIO&&m.html)pub[m.mes]=m});
-      // de janeiro/2027 até o mês que vem (ou o último publicado); o que não está pronto aparece "a definir"
-      var fim=soma(mesAtual<INICIO?INICIO:mesAtual,mesAtual<INICIO?0:1),ks=Object.keys(pub).sort();
-      if(ks.length&&ks[ks.length-1]>fim)fim=ks[ks.length-1];
-      var lista=[];for(var k=INICIO;k<=fim;k=soma(k,1))lista.push(k);
+      var MM={};((d.mm&&d.mm.meses)||[]).forEach(function(m){MM[m.mes]=m});
+      var prox=soma(mesAtual,1),vis={},lista=[mesAtual,prox].concat(Object.keys(pub)).filter(function(k){if(vis[k])return false;vis[k]=1;return true}).sort();
       $("#nome").textContent=d.nome;document.title="Planejamento · "+d.nome;$("#top").hidden=false;
-      var sel=pub[mesAtual]?mesAtual:pub[soma(mesAtual,1)]?soma(mesAtual,1):ks.length?ks[ks.length-1]:lista[0];
-      var wa=$("#wa");wa.hidden=false;
-      var mostra=function(k){sel=k;aba="plan";pintaAbas();$("#meses").hidden=false;wa.hidden=false;
-        $("#meses").innerHTML=lista.map(function(m){return'<button class="mes'+(m===k?" on":"")+'" data-m="'+m+'">'+esc(nomeMes(m))+(pub[m]?"":"<small>a definir</small>")+"</button>"}).join("");
+      var sel=mesAtual,wa=$("#wa");wa.hidden=false;
+      var completo=function(k){window.scrollTo(0,0);$("#main").innerHTML='<div class="voltar"><button id="volta">‹ Voltar ao resumo de '+esc(nomeMes(k).split(" ")[0])+"</button></div>";
+        $("#volta").onclick=function(){mostra(k)};
+        var f=document.createElement("iframe");f.title="Planejamento de "+nomeMes(k);f.setAttribute("sandbox","allow-scripts allow-popups");f.srcdoc=pub[k].html;
+        var alto=function(){f.style.height=(window.innerHeight-$("#top").offsetHeight-40)+"px"};alto();window.onresize=alto;$("#main").appendChild(f)};
+      var mostra=function(k){sel=k;aba="plan";pintaAbas();$("#meses").hidden=false;wa.hidden=false;window.onresize=null;
+        $("#meses").innerHTML=lista.map(function(m){return'<button class="mes'+(m===k?" on":"")+'" data-m="'+m+'">'+esc(nomeMes(m))+(m===mesAtual?"<small>este mês</small>":m===prox?"<small>próximo</small>":"")+"</button>"}).join("");
         [].forEach.call(document.querySelectorAll(".mes"),function(b){b.onclick=function(){mostra(b.dataset.m)}});
         var on=document.querySelector(".mes.on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});
         $("#waTxt").textContent="Pedir correções";wa.href="https://wa.me/"+String(d.wa||"").replace(/\D/g,"")+"?text="+encodeURIComponent("Olá, Camila! Sobre o planejamento de "+nomeMes(k).toLowerCase()+" da "+d.nome+", gostaria de pedir uma correção: ");
-        if(!pub[k]){$("#main").innerHTML='<div class="vazio"><span class="tag">A definir</span><h1>'+esc(nomeMes(k).replace(/^./,function(c){return c.toUpperCase()}))+'</h1><p>O planejamento deste mês ainda está sendo preparado. Assim que ficar pronto, ele aparece aqui, neste mesmo link.</p></div>';return}
-        $("#main").innerHTML="";var f=document.createElement("iframe");f.title="Planejamento de "+nomeMes(k);
-        f.setAttribute("sandbox","allow-scripts allow-popups");f.srcdoc=pub[k].html;
-        var alto=function(){f.style.height=(window.innerHeight-$("#top").offsetHeight)+"px"};alto();window.onresize=alto;
-        $("#main").appendChild(f);
-      };
+        // mês fora da janela automática (já passou): só o planejamento publicado
+        if(!MM[k]&&pub[k]&&k!==mesAtual&&k!==prox){completo(k);return}
+        $("#main").innerHTML='<div class="vazio"><p>Carregando…</p></div>';
+        Promise.all([resumo,gravs]).then(function(x){if(sel!==k||aba!=="plan")return;
+          $("#main").innerHTML=telaMes(k,MM[k],x[0],x[1],d.mm&&d.mm.grav_em,!!pub[k]);
+          [].forEach.call(document.querySelectorAll(".arte"),function(b){b.onclick=function(){abreArte(+b.dataset.i)}});
+          var c=$("#completo");if(c)c.onclick=function(){completo(k)}})};
       // aba de leads do tráfego (só para quem tem conta de anúncio ligada)
       var aba="plan",tr=d.tr&&d.tr.tem_contas?d.tr:null;
       var pintaAbas=function(){[].forEach.call(document.querySelectorAll(".aba"),function(b){b.classList.toggle("on",b.dataset.a===aba)})};
       if(tr){$("#abas").hidden=false;[].forEach.call(document.querySelectorAll(".aba"),function(b){b.onclick=function(){if(b.dataset.a==="tr")mostraTrafego();else mostra(sel)}})}
       var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr);ligaDicas();anima()};
-      if(tr&&!pub[mesAtual]&&!pub[soma(mesAtual,1)])mostraTrafego();else mostra(sel);
+      mostra(sel);
       // o quadro fixo chega depois (não segura a abertura do planejamento)
-      resumo.then(function(r){mostraLogo(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,g,tr)})});
+      resumo.then(function(r){mostraLogo(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,futuras(g),tr)})});
     })
     .catch(function(){erro("Não foi possível abrir","Confira a internet e tente de novo em instantes.")});
 })();
