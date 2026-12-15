@@ -158,7 +158,7 @@ function taGerenciar(){
         <div><span>Aprovadas (30 dias)</span><b>${+a.aprovadas_30d||0}</b></div>
         <div><span>Recusadas (30 dias)</span><b>${+a.recusadas_30d||0}</b></div>
         <div><span>Aprovação</span><b>${taxa}</b></div></div>
-      ${a.chave==="analista"?taAnalistaInfo(a):""}
+      ${a.chave==="analista"?taAnalistaInfo(a):""}${a.chave==="criativos"?taFormatosInfo(a):""}
       <div class="ta-lin">Última rodada: ${u?`<b style="color:${uok?"var(--ok)":"var(--warn)"}">${taHa(u.fim||u.inicio)}</b>${u.resumo?` · ${esc(u.resumo)}`:""}`:"<b>ainda não rodou</b>"}</div>
       ${(a.rodadas||[]).length>1?`<ul class="ta-rod">${a.rodadas.slice(1).map(r=>`<li>${taDH(r.inicio)} · ${esc(r.resumo||r.situacao||"")}</li>`).join("")}</ul>`:""}
       ${a.atualizado_por?`<div class="ta-lin">Modo mudado por ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(a.atualizado_por):a.atualizado_por)} ${taHa(a.atualizado_em)}</div>`:""}
@@ -181,6 +181,14 @@ function taRegras(a){const c=a.config||{};
     `🟡 Gastando sem resultado: campanha que trazia resultado gastou ${taR(na("sem_resultado_2dias_gasto",50))} ou mais desde ontem sem nenhum`,
     `🟡 Sem resultado hoje: a partir das ${na("sem_resultado_hoje_hora",11)}h, gastou ${taR(na("sem_resultado_hoje_gasto",20))} ou mais sem resultado e a conta costuma trazer`,
     "Todo alerta fecha sozinho quando o problema some, e avisa no sino do gestor do cliente quando abre"];
+  if(a.chave==="criativos"){const n=v=>String(v).replace(".",",");
+    return[`Compara cada anúncio ativo do Meta nos últimos 7 dias com os 7 dias anteriores (só anúncios com ${taR(na("gasto_minimo",30))} ou mais de gasto na semana)`,
+      `⬆ Frequência subindo: ${n(na("frequencia_min",2.5))} ou mais e ${n(na("frequencia_subida_pct",20))}% acima da semana anterior`,
+      `⬇ Taxa de clique caindo: ${n(na("ctr_queda_pct",25))}% ou mais abaixo da semana anterior`,
+      `⬆ Custo por resultado subindo: ${n(na("custo_subida_pct",30))}% ou mais acima da semana anterior`,
+      `Com ${na("sinais_minimos",2)} ou mais desses sinais, o anúncio está cansado → "este veículo precisa de foto ou vídeo novo" (o mesmo veículo em várias campanhas vira uma sugestão só)`,
+      `Formato: pelo nome do anúncio ([IMG] foto, [CAR] carrossel, [VID] vídeo). O melhor formato da loja é o de menor custo por resultado em 14 dias (com ${taR(na("formato_gasto_minimo",100))} ou mais de gasto) e ${n(na("formato_vantagem_pct",20))}% mais barato que o segundo`,
+      "Loja que só usa um formato: sugere testar outro"]}
   if(a.chave!=="vigia")return a.regras||[];
   const g=+c.gasto_minimo||50,m=+c.multiplo_custo||2,f=+c.frequencia_max||3.5,r=+c.reducao_pct||20,fo=c.folga_verba_pct!=null?+c.folga_verba_pct:5,n=v=>String(v).replace(".",","),mf=c.meta_folga_pct!=null?+c.meta_folga_pct:30;
   return[...al.map((x,i)=>i<al.length-1?"Aviso urgente · "+x:x),
@@ -198,12 +206,21 @@ const TACFG={
     ["meta_folga_pct","Custo acima da meta a partir de (%)","Ex.: 30 = sugere revisar quando o custo por resultado da semana passa 30% da meta do cliente.",30],["sem_resultado_hoje_gasto","Sem resultado hoje: gasto mínimo (R$)","Abre o alerta quando a conta gastou pelo menos isso no dia sem nenhum lead ou conversa.",20],
     ["sem_resultado_hoje_hora","Sem resultado hoje: a partir de que hora","Antes disso é cedo demais para cobrar resultado.",11],
     ["sem_resultado_2dias_gasto","Campanha sem resultado: gasto mínimo em 2 dias (R$)","Campanha que costumava trazer resultado e gastou isso desde ontem sem nenhum.",50],
-    ["parada_hora","Conta parada: a partir de que hora","Conta com anúncio ativo que não gastou hoje nem ontem.",10]]};
+    ["parada_hora","Conta parada: a partir de que hora","Conta com anúncio ativo que não gastou hoje nem ontem.",10]],
+  criativos:[["gasto_minimo","Gasto mínimo do anúncio na semana (R$)","Anúncio que gastou menos que isso nos últimos 7 dias fica de fora (pouco número para comparar).",30],
+    ["frequencia_min","Frequência a partir de","A frequência só conta como sinal a partir deste número.",2.5],
+    ["frequencia_subida_pct","Frequência subindo (%)","Quanto a frequência precisa subir em relação à semana anterior.",20],
+    ["ctr_queda_pct","Taxa de clique caindo (%)","Quanto a taxa de clique precisa cair em relação à semana anterior.",25],
+    ["custo_subida_pct","Custo por resultado subindo (%)","Quanto o custo por resultado precisa subir em relação à semana anterior.",30],
+    ["sinais_minimos","Sinais para avisar (1 a 3)","Quantos dos 3 sinais precisam aparecer juntos para dizer que o anúncio cansou.",2],
+    ["formato_gasto_minimo","Formato: gasto mínimo na loja (R$, 14 dias)","Formato com menos gasto que isso não entra na comparação da loja.",100],
+    ["formato_vantagem_pct","Formato: vantagem para ser o melhor (%)","Quanto mais barato o formato precisa ser que o segundo para virar a recomendação.",20]]};
 const TARODAR={vigia:["vigia",d=>`Vigia rodou: ${d.al.novos||0} aviso(s) novo(s), ${d.al.abertos||0} aberto(s); ${d.su.novas||0} sugestão(ões) nova(s), ${d.su.mantidas||0} mantida(s).`],
+  criativos:["trafego_criativos_rodar",d=>`Criativos rodou: ${d.anuncios_cansados||0} anúncio(s) cansado(s); ${d.novas||0} sugestão(ões) nova(s), ${d.mantidas||0} mantida(s), ${d.superadas||0} resolvida(s).`],
   analista:["fn:trafego-analista",d=>(d.resultado||[]).map(r=>r.ok?`${r.cliente}: ${r.recomendacoes||0} sugestão(ões)${r.custo_usd!=null?` (US$ ${Number(r.custo_usd).toFixed(2)})`:""}`:`${r.cliente}: ${r.erro||"erro"}`).join(" · ")||"Analista rodou."],
 };
 const TAROBO={"trafego-alertas":"🔔 Vigia · avisos urgentes","trafego-meta-hora":"Robô do Meta · números e saldo","trafego-meta-contas":"Robô do Meta · conferir contas",
-  "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para os agentes)","trafego-monitor":"🤖 Vigia · sugestões do dia","trafego-analista":"🧠 Analista · análise com IA","trafego-estoque":"🚗 Estoque · fechar demandas de carro vendido",
+  "trafego-meta-estrutura":"Robô do Meta · ler campanhas (para os agentes)","trafego-monitor":"🤖 Vigia · sugestões do dia","trafego-analista":"🧠 Analista · análise com IA","trafego-estoque":"🚗 Estoque · fechar demandas de carro vendido","trafego-criativos":"🎨 Criativos · anúncios cansados e formato por loja",
   "trafego-demandas":"Demandas automáticas e resumo no sino","trafego-lembretes":"Lembretes das demandas"};
 function taCron(cr){ // agenda do banco (UTC) → horário de Brasília
   const[mi,ho,dm,me,ds]=String(cr||"").split(/\s+/);if(!ho)return cr||"";
@@ -284,6 +301,14 @@ function taAlertasLiga(el,repinta){
     if(error){toast("Não foi possível: "+error.message,6000);b.disabled=false;return}
     const a=(TA.al||[]).find(x=>x.id===b.dataset.alci);if(a){a.ciente_por=(typeof glEmail==="function"&&glEmail())||"você";a.ciente_em=new Date().toISOString()}
     toast("Marcado como ciente. O alerta some sozinho quando o problema for resolvido.");repinta()})}
+
+/* ---------- Criativos: qual formato funciona em cada loja (14 dias) ---------- */
+const TAFMT={IMG:"🖼 foto",CAR:"🎞 carrossel",VID:"🎬 vídeo"};
+function taFormatosInfo(a){const l=a.formatos||[];if(!l.length)return"";
+  const com=l.filter(x=>x.melhor),sem=l.filter(x=>!x.melhor);
+  const linha=x=>`<li><b>${esc(x.cliente)}</b>${x.melhor?` → <b style="color:var(--ok)">${TAFMT[x.melhor]||x.melhor}</b>`:""}<br><small>${(x.formatos||[]).map(f=>`${TAFMT[f.formato]||f.formato} ${f.cpr!=null?taR(f.cpr):"sem resultado"} <span style="opacity:.75">(${taR(f.gasto)}, ${f.anuncios} anúnc.${f.valido?"":", pouco dado"})</span>`).join(" · ")}</small></li>`;
+  return`<details><summary class="ta-lin" style="cursor:pointer">Formato que funciona em cada loja (custo por resultado, 14 dias): <b>${com.length}</b> loja(s) com um formato claramente melhor</summary>
+    <ul class="ta-ev" style="margin-top:6px">${com.map(linha).join("")}${sem.length?`<li style="list-style:none;margin:6px 0 2px -18px;opacity:.85">Sem diferença clara (ou só um formato):</li>${sem.map(linha).join("")}`:""}</ul></details>`}
 
 /* ---------- Analista (IA): pilotos, teto e diagnósticos ---------- */
 function taAnalistaInfo(a){

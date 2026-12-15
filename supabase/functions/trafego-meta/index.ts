@@ -299,7 +299,7 @@ async function emPartes(tabela: string, linhas: Record<string, unknown>[], onCon
   }
 }
 
-async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agora: string, janela7: string) {
+async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agora: string, janela7: string, janelaAnt: string) {
   const act = `act_${c.conta_id}`;
   const base = { plataforma: "meta", client_id: c.client_id, conta_id: c.conta_id, visto_em: agora };
   const avisos: string[] = [];
@@ -308,13 +308,17 @@ async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agor
     if (l.length >= MAX_PAG_ESTR * 200) avisos.push(`Mais de ${MAX_PAG_ESTR * 200} ${oque}: só os primeiros foram lidos.`);
     return l;
   };
-  const [camp, conj, anun, diasCamp, conj7, anun7] = await Promise.all([
+  // Semana anterior por anúncio (8 a 14 dias atrás): o agente Criativos compara com os últimos 7 dias
+  // para ver frequência subindo, clique caindo e custo subindo (anúncio cansado).
+  const fimAnt = somarDias(janela7, -1);
+  const [camp, conj, anun, diasCamp, conj7, anun7, anunAnt] = await Promise.all([
     lerN(`${act}/campaigns`, { fields: "id,name,status,effective_status,objective,daily_budget,lifetime_budget,budget_remaining,bid_strategy,start_time,stop_time", filtering: filtro("campanha") }, "campanhas"),
     lerN(`${act}/adsets`, { fields: "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,bid_strategy,bid_amount,optimization_goal,destination_type,start_time,end_time", filtering: filtro("conjunto") }, "conjuntos"),
-    lerN(`${act}/ads`, { fields: "id,name,adset_id,campaign_id,status,effective_status,creative{id},ad_review_feedback", filtering: filtro("anuncio") }, "anúncios"),
+    lerN(`${act}/ads`, { fields: "id,name,adset_id,campaign_id,status,effective_status,creative{id,object_type},ad_review_feedback", filtering: filtro("anuncio") }, "anúncios"),
     lerN(`${act}/insights`, { level: "campaign", time_increment: "1", date_preset: "last_14d", fields: "campaign_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
     lerN(`${act}/insights`, { level: "adset", date_preset: "last_7d", fields: "adset_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
     lerN(`${act}/insights`, { level: "ad", date_preset: "last_7d", fields: "ad_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
+    lerN(`${act}/insights`, { level: "ad", time_range: JSON.stringify({ since: janelaAnt, until: fimAnt }), fields: "ad_id,spend,impressions,clicks,reach,frequency,actions" }, "linhas"),
   ]);
   const objetos: Record<string, unknown>[] = [
     ...camp.map((x) => ({ ...base, nivel: "campanha", objeto_id: String(x.id), pai_id: null, campanha_id: String(x.id), nome: x.name ?? null,
@@ -328,7 +332,7 @@ async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agor
     ...anun.map((x) => ({ ...base, nivel: "anuncio", objeto_id: String(x.id), pai_id: String(x.adset_id), campanha_id: String(x.campaign_id), nome: x.name ?? null,
       situacao: x.status ?? null, situacao_efetiva: x.effective_status ?? null, objetivo: null,
       orcamento_diario: null, orcamento_total: null, estrategia_lance: null,
-      detalhe: { criativo_id: x.creative?.id ?? null, ...(x.ad_review_feedback ? { revisao: x.ad_review_feedback } : {}) } })),
+      detalhe: { criativo_id: x.creative?.id ?? null, criativo_tipo: x.creative?.object_type ?? null, ...(x.ad_review_feedback ? { revisao: x.ad_review_feedback } : {}) } })),
   ];
   const linha = (nivel: Nivel, id: string, ini: string, fim: string, r: any) => ({
     plataforma: "meta", client_id: c.client_id, conta_id: c.conta_id, nivel, objeto_id: id, data_inicio: ini, data_fim: fim,
@@ -340,6 +344,7 @@ async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agor
     ...diasCamp.filter((r) => r.campaign_id && r.date_start).map((r) => linha("campanha", String(r.campaign_id), r.date_start, r.date_start, r)),
     ...conj7.filter((r) => r.adset_id).map((r) => linha("conjunto", String(r.adset_id), r.date_start, r.date_stop, r)),
     ...anun7.filter((r) => r.ad_id).map((r) => linha("anuncio", String(r.ad_id), r.date_start, r.date_stop, r)),
+    ...anunAnt.filter((r) => r.ad_id).map((r) => linha("anuncio", String(r.ad_id), r.date_start, r.date_stop, r)),
   ];
   await emPartes("trafego_objetos", objetos, "plataforma,nivel,objeto_id");
   await emPartes("trafego_desempenho", desempenho, "plataforma,nivel,objeto_id,data_inicio,data_fim");
@@ -349,14 +354,16 @@ async function lerEstrutura(token: string, c: Conta & { conta_id: string }, agor
     await sb.from("trafego_objetos").update({ situacao_efetiva: "FORA_DA_LEITURA" })
       .eq("plataforma", "meta").eq("conta_id", c.conta_id).eq("nivel", n).lt("visto_em", agora);
   }
-  await sb.from("trafego_desempenho").delete().eq("plataforma", "meta").eq("conta_id", c.conta_id).in("nivel", ["conjunto", "anuncio"]).neq("data_inicio", janela7);
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "meta").eq("conta_id", c.conta_id).eq("nivel", "conjunto").neq("data_inicio", janela7);
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "meta").eq("conta_id", c.conta_id).eq("nivel", "anuncio")
+    .not("data_inicio", "in", `(${janela7},${janelaAnt})`);
   await sb.from("trafego_desempenho").delete().eq("plataforma", "meta").eq("conta_id", c.conta_id).eq("nivel", "campanha").lt("data_inicio", somarDias(hojeSP(), -90));
   await sb.from("trafego_contas").update({ estrutura_em: agora }).eq("id", c.id);
   return avisos;
 }
 
 async function estrutura(b: Record<string, any>) {
-  const hoje = hojeSP(), agora = new Date().toISOString(), janela7 = somarDias(hoje, -7);
+  const hoje = hojeSP(), agora = new Date().toISOString(), janela7 = somarDias(hoje, -7), janelaAnt = somarDias(hoje, -14);
   const tok = await mapaTokens();
   const { data: lista, error } = await sb.from("trafego_contas").select("id,conta_id,client_id,nome,estrutura_em")
     .eq("plataforma", "meta").eq("ativa", true).not("client_id", "is", null)
@@ -370,7 +377,7 @@ async function estrutura(b: Record<string, any>) {
     const token = tok.get(c.conta_id);
     if (!token) { r.sem_acesso.push(c.nome); return; }
     if (r.parou_no_limite || Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
-    try { const av = await lerEstrutura(token, c, agora, janela7); r.ok++; for (const a of av) r.avisos.push(`${c.nome}: ${a}`); }
+    try { const av = await lerEstrutura(token, c, agora, janela7, janelaAnt); r.ok++; for (const a of av) r.avisos.push(`${c.nome}: ${a}`); }
     catch (e) {
       const msg = (e as Error).message;
       // Conta não lida hoje continua na fila da próxima tentativa (estrutura_em não muda).
