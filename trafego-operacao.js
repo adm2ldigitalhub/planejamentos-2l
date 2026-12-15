@@ -40,7 +40,7 @@ async function toCarregar(){const[r,w]=await Promise.all([store.sb.rpc("trafego_
 const toWaFmt=v=>{const d=String(v||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");return d.length>=10?`(${d.slice(0,2)}) ${d.slice(2,-4)}-${d.slice(-4)}`:v||""};
 async function toEditarWa(email,nome,el){
   const atual=(TO.wa||{})[email]||"";const w=modal(`<h2>WhatsApp de ${esc(nome)}</h2>
-    <p class="sub" style="margin:-8px 0 14px">É o número que o cliente chama pelo botão da aba "Resultados do tráfego" no link do cliente.</p>
+    <p class="sub" style="margin:-8px 0 14px">É o número que o cliente chama pelo botão da aba "Leads do tráfego" no link do cliente.</p>
     <label class="field"><span>Número com DDD</span><input class="in" id="toWaN" type="tel" value="${esc(toWaFmt(atual))}" placeholder="(43) 99999-9999"></label>
     <div class="foot"><button class="btn ghost" id="toWaX">Cancelar</button><button class="btn primary" id="toWaOk">Salvar</button></div>`);
   $("#toWaX",w).onclick=()=>w.remove();

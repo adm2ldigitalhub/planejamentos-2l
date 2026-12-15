@@ -271,7 +271,7 @@ S(`<div class="ct"><div class="lk"><div>
       ${C.t?R(1,`<div class="card"><span class="n">RESULTADOS DO TRÁFEGO</span><h3>Números atualizados</h3><p>Investimento, conversas no WhatsApp e custo por conversa, dia a dia, sem precisar esperar o relatório.</p></div>`):""}
     </div></div>
   ${R(2,`<div class="phone"><div class="scr"><div class="bar"><img src="img/2l-logo-branco.png" alt=""><span>${nomeCli}</span></div>
-    <div class="abas"><i class="on">Planejamento</i>${C.t?"<i>Resultados do tráfego</i>":""}</div>
+    <div class="abas"><i class="on">Planejamento</i>${C.t?"<i>Leads do tráfego</i>":""}</div>
     <h4>Janeiro</h4>
     ${[["Seg 05","Vídeo · "+(C.carro?"tour pelo estoque":"bastidores")],["Qua 07","Arte · "+(C.carro?"oferta da semana":"novidade")],["Sex 09","Vídeo · depoimento"],["Seg 12","Arte · institucional"]].map(([d,t])=>`<div class="dia"><span class="th"></span><div><b>${d}</b><small>${t}</small></div></div>`).join("")}
     ${C.t?`<div class="kp"><div><small>Conversas</small><b>—</b></div><div><small>Custo por conversa</small><b>—</b></div></div><div class="bars">${[30,45,38,60,52,70,64,80,72,90].map(h=>`<i style="height:${h}%"></i>`).join("")}</div>`:""}
