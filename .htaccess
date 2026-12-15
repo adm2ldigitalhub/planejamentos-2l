@@ -16,6 +16,14 @@ RewriteRule ^(supabase|drive|MODELOS\ DE\ CONTRATO)(/|$) - [F,L]
 RewriteRule \.(sql|md|gs|yml|yaml|ts)$ - [F,L]
 RewriteRule ^CNAME$ - [F,L]
 
+# link do cliente com o nome no endereço: /p/miguel-veiculos#<token> e a capa da prévia /p/capa/miguel-veiculos.png
+RewriteRule ^p/capa/(Poppins-[A-Za-z]+\.ttf|cliente\.php)$ - [F,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^p/capa/([a-z0-9-]+)\.png$ p/capa/img.php?c=$1 [L,QSA]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^p/([a-z0-9-]+)/?$ p/pagina.php?c=$1 [L,QSA]
+
 # páginas e scripts novos chegam na hora (os arquivos já levam ?v= de versão)
 <IfModule mod_headers.c>
   <FilesMatch "\.(html)$">

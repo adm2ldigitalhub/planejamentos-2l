@@ -1,5 +1,5 @@
 /* =================== LINK DO CLIENTE E GERAR PLANEJAMENTOS ===================
-   Cada cliente tem um link fixo (auria.2ldigitalhub.com/p/#código, sem login, só leitura) com o planejamento de cada mês.
+   Cada cliente tem um link fixo (auria.2ldigitalhub.com/p/nome-do-cliente#código, sem login, só leitura) com o planejamento de cada mês.
    Publicar guarda uma cópia pronta da página em plans.pub_html; depois de publicado, cada alteração salva atualiza o link sozinha.
    O link mostra a partir de janeiro de 2027; mês ainda não publicado aparece "a definir".
    Artes: vêm das tarefas de arte da lista do cliente no ClickUp (o nome da tarefa é o nome da arte);
@@ -7,7 +7,12 @@
 const PL_INICIO="2027-01";
 const plDriveImg=id=>`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w1600`;
 const plLink=c=>{if(!c.link_token){c.link_token=crypto.randomUUID?crypto.randomUUID():rid("t");if(store.demo)saveClientSoon(c,0)}
-  return`${location.origin}${location.pathname.replace(/[^/]*$/,"")}p/#${c.link_token}`};
+  // no site da AURIA o endereço leva o nome do cliente (/p/miguel-veiculos#código), com capa própria na prévia do WhatsApp;
+  // fora dele (teste local, sem PHP) fica o formato antigo /p/#código, que continua valendo
+  const nm=/2ldigitalhub\.com$/.test(location.hostname)?plSlug(c.name):"";
+  return`${location.origin}${location.pathname.replace(/[^/]*$/,"")}p/${nm}#${c.link_token}`};
+// mesma regra da função link_slug do Supabase: "MIGUEL VEÍCULOS" → "miguel-veiculos"
+const plSlug=n=>String(n||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
 // copiar o link: só o link ou já com a mensagem pronta para o WhatsApp
 function plCopiarLink(c,mes){
   const u=plLink(c),m=mes||S.month,nm=`${monthName(m)} de ${m.split("-")[0]}`;
