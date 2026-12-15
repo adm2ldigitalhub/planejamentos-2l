@@ -1,7 +1,7 @@
 // Robô do catálogo de veículos (agente Estoque) da área de Tráfego.
 // Por enquanto SÓ LÊ: ação "permissoes" confere, para cada token do Meta, se ele tem permissão de catálogo
 // (catalog_management) e quais catálogos as BMs já têm. Não cria nem altera nada.
-// Tokens: segredos que começam com META_ACCESS_TOKEN (os mesmos do robô trafego-meta). O token vai só no cabeçalho.
+// Tokens: META_CATALOGO_TOKEN (catálogo) e os META_ACCESS_TOKEN* de leitura. O token vai só no cabeçalho.
 // Quem pode chamar: o agendador do banco (x-cron-secret, conferido no cofre) ou login "Tráfego (Head/Sênior)"/administrador.
 // Publicado com verify_jwt = false porque o agendador não tem login; a checagem é feita aqui.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -22,14 +22,18 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 });
 
 type Token = { rotulo: string; token: string };
+// Token do catálogo (META_CATALOGO_TOKEN, usuário do sistema "AURIA ESTEIRA" com catalog_management).
+// Os META_ACCESS_TOKEN* são os de leitura das campanhas; entram só na conferência de permissões.
 function tokens(): Token[] {
-  return Object.entries(Deno.env.toObject())
+  const cat = (Deno.env.get("META_CATALOGO_TOKEN") || "").trim();
+  const leitura = Object.entries(Deno.env.toObject())
     .filter(([n, v]) => n.startsWith("META_ACCESS_TOKEN") && v.trim())
     .map(([n, v]) => {
       const resto = n.replace(/^META_ACCESS_TOKEN_?/, "");
       return { rotulo: resto ? resto.replace(/_/g, " ") : "Principal", token: v.trim() };
     })
     .sort((a, b) => a.rotulo.localeCompare(b.rotulo));
+  return [...(cat ? [{ rotulo: "CATALOGO", token: cat }] : []), ...leitura];
 }
 
 async function ler(token: string, caminho: string, params: Record<string, string> = {}, maxPaginas = 10) {
@@ -73,6 +77,12 @@ async function permissoes() {
       const perms = await ler(t.token, "me/permissions");
       r.concedidas = perms.filter((p) => p.status === "granted").map((p) => p.permission);
       r.catalogo = (r.concedidas as string[]).includes("catalog_management");
+      if (eu?.id) {
+        try {
+          const cats = await ler(t.token, `${eu.id}/assigned_product_catalogs`, { fields: "id,name,vertical,product_count,business{id,name}", limit: "100" });
+          r.catalogos_atribuidos = cats.map((c) => ({ id: c.id, nome: c.name, tipo: c.vertical, itens: c.product_count, bm: c.business?.name, bm_id: c.business?.id }));
+        } catch (e) { r.erro_catalogos = (e as Error).message; }
+      }
       try {
         const bms = await ler(t.token, "me/businesses", { fields: "id,name", limit: "100" });
         r.bms = [];
