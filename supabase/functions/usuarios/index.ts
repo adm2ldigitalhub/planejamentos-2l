@@ -44,8 +44,8 @@ Deno.serve(async (req) => {
     const findUser = async (e: string) => (await allUsers()).find((u) => (u.email || "").toLowerCase() === e);
     const okEmail = /^\S+@\S+\.\S+$/.test(email);
     const okSenha = senha.length >= 8;
-    // para onde o link de primeiro acesso volta (só o próprio Core)
-    const volta = /^https:\/\/(core|auria)\.2ldigitalhub\.com\/|^http:\/\/localhost(:\d+)?\//.test(String(b.volta || "")) ? String(b.volta) : "https://core.2ldigitalhub.com/?nova-senha=1";
+    // para onde o link de primeiro acesso volta (só a própria AURIA)
+    const volta = /^https:\/\/auria\.2ldigitalhub\.com\/|^http:\/\/localhost(:\d+)?\//.test(String(b.volta || "")) ? String(b.volta) : "https://auria.2ldigitalhub.com/?nova-senha=1";
 
     switch (b.acao) {
       case "listar": {

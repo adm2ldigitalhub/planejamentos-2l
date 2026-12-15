@@ -1,5 +1,5 @@
-// Cópia de segurança do sistema do gestor de tráfego (2L Hub) dentro do Core. SÓ LÊ o Hub; nunca altera nada lá.
-// Chave: segredo HUB_SERVICE_KEY (Supabase do Core > Edge Functions > Secrets), colado pelo dono. Nunca vai para código nem chat.
+// Cópia de segurança do sistema do gestor de tráfego (2L Hub) dentro da AURIA. SÓ LÊ o Hub; nunca altera nada lá.
+// Chave: segredo HUB_SERVICE_KEY (Supabase da AURIA > Edge Functions > Secrets), colado pelo dono. Nunca vai para código nem chat.
 // Guarda cada linha em public.hub_arquivo (tabela, dados) com o dia da cópia (lote). Rodar de novo no mesmo dia substitui a cópia daquele dia.
 // Fica de fora: tabelas de senhas/acessos/configuração e qualquer coluna com nome de senha, token, segredo ou chave.
 // Quem pode chamar: o banco (x-cron-secret, como os robôs do tráfego) ou um login de administrador.
@@ -15,8 +15,8 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+// o sistema (AURIA) abre em auria.2ldigitalhub.com
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (!(await autorizado(req))) return json({ erro: "sem permissão" }, 403);
   const key = (Deno.env.get("HUB_SERVICE_KEY") || "").trim();
-  if (!key) return json({ erro: "Falta o segredo HUB_SERVICE_KEY no Core." }, 400);
+  if (!key) return json({ erro: "Falta o segredo HUB_SERVICE_KEY na AURIA." }, 400);
   const body = await req.json().catch(() => ({}));
   const lote = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const inicio = Date.now();
@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       await sb.from("hub_arquivo").delete().eq("lote", lote).eq("tabela", t);
       for (let i = 0; i < linhas.length; i += 500) {
         const { error } = await sb.from("hub_arquivo").insert(linhas.slice(i, i + 500).map((d) => ({ lote, tabela: t, dados: d })));
-        if (error) throw new Error(`Core: ${error.message} (${t})`);
+        if (error) throw new Error(`AURIA: ${error.message} (${t})`);
       }
       feitas[t] = linhas.length;
     }

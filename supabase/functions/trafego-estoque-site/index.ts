@@ -12,8 +12,8 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+// o sistema (AURIA) abre em auria.2ldigitalhub.com
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {

@@ -1,4 +1,4 @@
-// Função do Supabase: lê um contrato em PDF (feito fora do 2L Core) e devolve os dados para preencher a ficha.
+// Função do Supabase: lê um contrato em PDF (feito fora da AURIA) e devolve os dados para preencher a ficha.
 // Segredo necessário: ANTHROPIC_API_KEY (o mesmo da esteira). Opcional: CONTRATO_MODELO (padrão claude-opus-5-5).
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";

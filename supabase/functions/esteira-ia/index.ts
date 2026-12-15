@@ -73,7 +73,7 @@ async function instrucoesAgencia() {
   return String(data?.data?.instrucoes_legenda || "").trim();
 }
 
-// só quem tem a permissão "esteira" no 2L Core (Ajustes > Acessos) usa esta função
+// só quem tem a permissão "esteira" na AURIA (Ajustes > Acessos) usa esta função
 async function podeUsar(req: Request) {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");

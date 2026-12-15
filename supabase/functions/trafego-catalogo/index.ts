@@ -7,7 +7,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const API = "https://graph.facebook.com/v24.0";
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const cors: Record<string, string> = {
   "Access-Control-Allow-Origin": ORIGENS[0],
   "Vary": "Origin",

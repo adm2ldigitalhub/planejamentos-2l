@@ -14,7 +14,7 @@ const json = (b: unknown, status = 200) =>
 const client = new Anthropic();
 const MODELO = Deno.env.get("CS_MODELO") || "claude-opus-5-5";
 
-// só quem tem a permissão "cs" no 2L Core usa esta função
+// só quem tem a permissão "cs" na AURIA usa esta função
 async function podeUsar(req: Request) {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");

@@ -1,5 +1,6 @@
 // Função do Supabase: lê as agendas de gravação (Google Agenda, endereço secreto no formato iCal) e devolve os próximos dias.
 // Os endereços ficam na tabela agenda_fontes (só o administrador vê). Quem chama precisa estar na equipe; o endereço nunca volta para o site.
+// Sem login, com { link: <token do cliente> }: só as próximas gravações daquele cliente (para o link do cliente).
 // O resultado fica guardado 3 minutos na memória da função ("force" lê de novo na hora). Lê de 120 dias atrás até 62 dias à frente.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -88,16 +89,16 @@ function eventos(ics: string, de: Date, ate: Date): Ev[] {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    const body = await req.json().catch(() => ({}));
+    // link do cliente (sem login): só as próximas gravações DAQUELE cliente — data, hora e primeiro nome do filmmaker
+    if (body?.link) return json(await doLink(String(body.link)));
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await sb.auth.getUser(jwt);
     const email = (u?.user?.email || "").toLowerCase();
     if (!email) return json({ erro: "Faça login." }, 401);
     const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
     if (!t) return json({ erro: "Sem acesso." }, 403);
-    const body = await req.json().catch(() => ({}));
     const perms: string[] = t.perms || [];
-    // e-mail da agenda (está no próprio endereço iCal: .../ical/<e-mail>/private-.../basic.ics). Não é segredo; o endereço é.
-    const emailDe = (u: string) => { try { return decodeURIComponent((u.match(/\/ical\/([^/]+)\//) || [])[1] || ""); } catch { return ""; } };
     if (body?.acao === "marcar") {
       // marca a gravação direto na agenda do filmmaker pelo script do Google da conta adm (precisa da agenda compartilhada com o adm)
       if (!perms.includes("coordenacao") && !perms.includes("contratos")) return json({ erro: "Só administrador ou coordenação marcam gravações." }, 403);
@@ -122,13 +123,25 @@ Deno.serve(async (req) => {
     const de0 = new Date(hoje.getTime() + 3 * 36e5);
     const de = new Date(de0.getTime() - antes * 864e5);
     const ate = new Date(de0.getTime() + dias * 864e5);
+    const pessoas = await lerAgendas(!!body?.force, de0);
+    const lim = ate.toISOString();
+    return json({ de: de.toISOString(), ate: lim, pessoas: pessoas.map((p) => ({ ...p, eventos: p.eventos.filter((e: Ev) => (e.dia ? e.ini + "T23:59:59-03:00" : e.fim) >= de.toISOString() && e.ini <= lim) })) });
+  } catch (e) {
+    return json({ erro: String((e as Error).message || e) }, 500);
+  }
+});
+
+// e-mail da agenda (está no próprio endereço iCal: .../ical/<e-mail>/private-.../basic.ics). Não é segredo; o endereço é.
+const emailDe = (u: string) => { try { return decodeURIComponent((u.match(/\/ical\/([^/]+)\//) || [])[1] || ""); } catch { return ""; } };
+type Pessoa = { nome: string; cor: string; email?: string; ligada: boolean; eventos: Ev[]; erro?: string };
+async function lerAgendas(force: boolean, de0: Date): Promise<Pessoa[]> {
     const { data: fontes, error } = await sb.from("agenda_fontes").select("id,nome,cor,ical_url,ordem").order("ordem");
     if (error) throw error;
-    const pessoas = await Promise.all((fontes || []).map(async (f) => {
+    return await Promise.all((fontes || []).map(async (f) => {
       if (!f.ical_url) return { nome: f.nome, cor: f.cor, ligada: false, eventos: [] };
       const email = emailDe(f.ical_url);
       const c = cache.get(f.id);
-      if (c && !body?.force && Date.now() - c.em < 3 * 60000) return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: c.evs, erro: c.erro };
+      if (c && !force && Date.now() - c.em < 3 * 60000) return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: c.evs, erro: c.erro };
       try {
         const url = f.ical_url.replace(/^webcal:/i, "https:");
         if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(url)) throw new Error("Endereço precisa ser o iCal do Google Agenda.");
@@ -142,9 +155,41 @@ Deno.serve(async (req) => {
         return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: [], erro: String((e as Error).message || e) };
       }
     }));
-    const lim = ate.toISOString();
-    return json({ de: de.toISOString(), ate: lim, pessoas: pessoas.map((p) => ({ ...p, eventos: p.eventos.filter((e: Ev) => (e.dia ? e.ini + "T23:59:59-03:00" : e.fim) >= de.toISOString() && e.ini <= lim) })) });
-  } catch (e) {
-    return json({ erro: String((e as Error).message || e) }, 500);
-  }
-});
+}
+
+/* ---------- link do cliente: qual cliente é cada evento (mesma regra do agenda.js do site) ---------- */
+const semAc = (x: string) => String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const COMUNS = new Set("de da do das dos e a o ltda me eireli epp sa s/a grupo loja lojas comercio veiculos veiculo imoveis imobiliaria auto autos motors multimarcas semijoias clinica studio estudio protecao veicular".split(" "));
+type Cli = { id: string; name: string; gravacao: { apelido?: string } | null };
+function chaves(c: Cli, unicas: Record<string, number>): string[] {
+  const out: string[] = [];
+  if (c.gravacao?.apelido) out.push(...String(c.gravacao.apelido).split(",").map(semAc).filter(Boolean));
+  const n = semAc(c.name).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); if (n) out.push(n);
+  const fortes = n.split(" ").filter((w) => w.length >= 4 && !COMUNS.has(w)); if (fortes[0]) out.push(fortes[0]);
+  for (const w of fortes.slice(1)) if (w.length >= 5 && unicas[w] === 1) out.push(w);
+  return [...new Set(out)];
+}
+async function doLink(token: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return { gravacoes: [] };
+  const { data: eu } = await sb.from("clients").select("id,status").eq("link_token", token).maybeSingle();
+  if (!eu || ["inativo", "encerrado"].includes(String(eu.status || ""))) return { gravacoes: [] };
+  const { data: todos } = await sb.from("clients").select("id,name,gravacao");
+  const cs = (todos || []) as Cli[], unicas: Record<string, number> = {};
+  for (const c of cs) for (const w of new Set(semAc(c.name).replace(/[^a-z0-9 ]/g, " ").split(/\s+/))) if (w) unicas[w] = (unicas[w] || 0) + 1;
+  const lista = cs.map((c) => ({ c, k: chaves(c, unicas) }));
+  const doEvento = (titulo: string) => {
+    const t = " " + semAc(titulo).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
+    let melhor: Cli | null = null, tam = 0;
+    for (const { c, k } of lista) for (const x of k) if (t.includes(" " + x + " ") && x.length > tam) { melhor = c; tam = x.length; }
+    return melhor;
+  };
+  const hoje = new Date(Date.now() - 3 * 36e5); hoje.setUTCHours(0, 0, 0, 0);
+  const de0 = new Date(hoje.getTime() + 3 * 36e5), ate = new Date(de0.getTime() + 62 * 864e5).toISOString();
+  const hojeIso = de0.toISOString().slice(0, 10);
+  const pessoas = await lerAgendas(false, de0);
+  const gravacoes = pessoas.flatMap((p) => p.eventos
+      .filter((e) => (e.dia ? e.ini >= hojeIso : e.fim >= new Date().toISOString()) && e.ini <= ate && !/reuni|onboarding/i.test(e.titulo) && doEvento(e.titulo)?.id === eu.id)
+      .map((e) => ({ ini: e.ini, dia: e.dia, filmmaker: p.nome.split(" ")[0] })))
+    .sort((a, b) => a.ini.localeCompare(b.ini)).slice(0, 8);
+  return { gravacoes };
+}

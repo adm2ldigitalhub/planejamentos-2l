@@ -13,8 +13,8 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+// o sistema (AURIA) abre em auria.2ldigitalhub.com
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -101,7 +101,7 @@ async function contas() {
     await sb.from("trafego_contas").update({ bm: v.bm ? `${v.bm} · ${v.token}` : v.token, situacao: v.situacao, atualizado_em: new Date().toISOString() }).eq("id", c.id);
   }
   const novas = [...porConta.entries()].filter(([id]) => !conhecidas.has(id)).map(([id, v]) => `${v.nome} [${id}] · ${v.bm || v.token} · ${v.situacao}`);
-  return { tokens: resumoTokens, contas_meta_no_core: (nossas || []).length, vistas, ativas_nao_vistas: naoVistas, novas_nao_cadastradas: novas };
+  return { tokens: resumoTokens, contas_meta_na_auria: (nossas || []).length, vistas, ativas_nao_vistas: naoVistas, novas_nao_cadastradas: novas };
 }
 
 // ---------------------------------------------------------------------------------------------

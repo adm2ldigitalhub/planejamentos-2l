@@ -190,7 +190,7 @@ create policy "artes envia" on storage.objects for insert to authenticated with 
 create policy "artes apaga" on storage.objects for delete to authenticated using (bucket_id = 'artes' and (public.has_perm('planejamentos') or public.is_admin()));
 update storage.buckets set allowed_mime_types = array['image/jpeg','image/png','image/webp'], file_size_limit = 10485760 where id = 'artes';
 
--- ===== CONTRATOS (gerados pelo Core, assinados pelo gov.br) =====
+-- ===== CONTRATOS (gerados pela AURIA, assinados pelo gov.br) =====
 -- doc_modelos: cada .docx enviado em Contratos > Modelos (versões ficam guardadas)
 -- documentos: cada contrato/termo gerado, com a situação e os PDFs assinados
 create table if not exists doc_modelos (
@@ -409,7 +409,7 @@ create policy "cs gravacoes" on storage.objects for all to authenticated
   using (bucket_id = 'cs' and has_perm('cs')) with check (bucket_id = 'cs' and has_perm('cs'));
 
 -- ===================== POSTAGENS (controle semanal da social media) =====================
--- Metas e responsável por cliente; sem linha aqui, o Core usa o pacote do cliente (artes/vídeos por mês).
+-- Metas e responsável por cliente; sem linha aqui, a AURIA usa o pacote do cliente (artes/vídeos por mês).
 create table if not exists post_clientes (
   client_id text primary key references clients(id) on delete cascade,
   resp text default '', obs text default '',
@@ -498,6 +498,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function cliente_link(uuid) from public;
 grant execute on function cliente_link(uuid) to anon, authenticated;
+-- (migração cliente_resumo_link, 14/12/2026) Quadro fixo do topo do link do cliente:
+--   impl_nome(texto) → nome limpo para achar a tarefa na lista IMPLEMENTAÇÃO (clickup_cache 'implantacao'), como o implNm do site
+--   cliente_resumo(t) → plano, pacote, situação, combinado de gravação, contrato, reunião de onboarding e etapa da implementação
+--   (sem valores, inadimplência nem observações internas). Próximas gravações: função "agenda" com { link: token }, sem login.
 
 -- ===== Clientes: ilimitados, primeiro vencimento, aviso prévio e tarefa de implementação =====
 alter table clients add column if not exists arts_unl boolean default false;
@@ -586,7 +590,7 @@ alter table clients add column if not exists inadimplente boolean not null defau
 alter table clients add column if not exists gravacao jsonb;
 
 -- ===================== ÁREA DE TRÁFEGO (Etapa 0, 10/12/2026) =====================
--- Plano completo em "Agente 2L Core\trafego\ARQUITETURA.md". Robôs gravam com a chave de servidor (ignora RLS).
+-- Plano completo em "Agente AURIA\trafego\ARQUITETURA.md". Robôs gravam com a chave de servidor (ignora RLS).
 -- Permissões: "trafego" (gestores) e "trafego_lider" (Head e Sênior). Coordenação e admin também veem.
 create or replace function public.trafego_ve() returns boolean language sql stable security definer set search_path = public as $$
   select has_perm('trafego') or has_perm('trafego_lider') or has_perm('coordenacao') or is_admin()
@@ -679,7 +683,7 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 --   trafego-meta-contas '15 9 * * *'          → 6h15 de Brasília, confere contas novas/sem acesso
 -- (migração trafego_resumo_cliente) Resumo de tráfego por cliente:
 --   trafego_resumo_json(cliente, até, interno)  → uso interno (sem permissão para ninguém chamar direto)
---   trafego_ficha(cliente)  → ficha do Core; só quem vê tráfego (trafego_ve); até hoje, com contas e saldo
+--   trafego_ficha(cliente)  → ficha da AURIA; só quem vê tráfego (trafego_ve); até hoje, com contas e saldo
 --   cliente_trafego(t)      → link do cliente (sem login, pelo link_token); só o resumo até ONTEM, sem saldo/contas
 -- (migrações trafego_painel*) trafego_painel() → aba Tráfego: todos os clientes, hoje hora a hora, mês, saldo. Só quem vê tráfego.
 -- (migrações trafego_demandas_base, trafego_processos_modelos, trafego_gerar_demandas*, trafego_equipe) Demandas do tráfego:

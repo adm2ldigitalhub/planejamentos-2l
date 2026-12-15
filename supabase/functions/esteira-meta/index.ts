@@ -3,7 +3,7 @@
 //   META_POSTAGEM_TOKEN = usuário do sistema "Esteira" do BM Agência.
 //   META_POSTAGEM_TOKEN_<NOME> = outro BM (ex.: _DUQUE). Pode ser token de usuário do sistema ou de uma Página só.
 // Quem pode chamar: o agendador do banco (cabeçalho x-cron-secret, conferido no cofre)
-// ou um login com a permissão "esteira" no 2L Core (Ajustes > Acessos).
+// ou um login com a permissão "esteira" na AURIA (Ajustes > Acessos).
 // Publicado com verify_jwt = false porque o agendador não tem login; a checagem é feita aqui.
 // Ações:
 //   contas:    Páginas e Instagrams que cada token enxerga (só leitura).
@@ -12,7 +12,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const API = "https://graph.facebook.com/v24.0";
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });

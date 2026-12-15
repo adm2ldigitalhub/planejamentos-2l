@@ -104,7 +104,7 @@ language sql security invoker set search_path = public as $$
    where id = pid and editando_por = (auth.jwt() ->> 'email')
 $$;
 
--- Segurança: só quem tem a permissão "esteira" (2L Core > Ajustes > Acessos). Lojas e templates: só administrador altera.
+-- Segurança: só quem tem a permissão "esteira" (AURIA > Ajustes > Acessos). Lojas e templates: só administrador altera.
 alter table esteira_lojas     enable row level security;
 alter table esteira_templates enable row level security;
 alter table esteira_config    enable row level security;

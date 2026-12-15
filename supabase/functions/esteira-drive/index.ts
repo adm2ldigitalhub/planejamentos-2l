@@ -28,7 +28,7 @@ async function script(body: Record<string, unknown>, jwt: string, chave = "drive
   return j;
 }
 
-// só quem tem a permissão "esteira" no 2L Core (Ajustes > Acessos) usa esta função
+// só quem tem a permissão "esteira" na AURIA (Ajustes > Acessos) usa esta função
 const jwtDe = (req: Request) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
 async function permsDe(req: Request): Promise<string[]> {
   const sb = admin();
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   const perms = await permsDe(req);
   try {
     const b = await req.json();
-    // contratos (aba Contratos do 2L Core): .docx -> PDF e arquivo do PDF assinado no Drive do adm
+    // contratos (aba Contratos da AURIA): .docx -> PDF e arquivo do PDF assinado no Drive do adm
     if (b.acao === "pdf" || b.acao === "arquivar") {
       if (!perms.includes("contratos")) return json({ erro: "Seu login não tem acesso a contratos." }, 403);
       const corpo = b.acao === "pdf"

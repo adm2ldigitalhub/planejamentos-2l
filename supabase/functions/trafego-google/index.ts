@@ -6,7 +6,7 @@
 // Os segredos ficam em Supabase > Edge Functions > Secrets, colados pelo dono. Nunca no código nem no chat.
 // Quem pode chamar: o agendador do banco (x-cron-secret, conferido no cofre) ou um login Head/Sênior do tráfego ou administrador.
 // Ações:
-//   { "acao": "testar" }       confere o acesso e compara as contas que a MCC enxerga com as contas Google cadastradas no Core
+//   { "acao": "testar" }       confere o acesso e compara as contas que a MCC enxerga com as contas Google cadastradas na AURIA
 //   { "acao": "sincronizar" }  números por dia (desde o 1º dia do mês anterior) e hora a hora (ontem e hoje) de cada conta Google
 //                              ativa ligada a cliente; grava em trafego_dia e trafego_hora, como o robô do Meta.
 //                              { "desde": "aaaa-mm-dd" } busca um período maior.
@@ -21,8 +21,8 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+// o sistema (AURIA) abre em auria.2ldigitalhub.com
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -129,16 +129,16 @@ async function testar(acesso: string) {
   }
   const { data: nossas, error } = await sb.from("trafego_contas").select("conta_id,nome,ativa,client_id,clients(name)").eq("plataforma", "google");
   if (error) throw error;
-  const doCore = new Set((nossas || []).map((c: any) => soNumeros(c.conta_id)));
+  const daAuria = new Set((nossas || []).map((c: any) => soNumeros(c.conta_id)));
   const ativas = (nossas || []).filter((c: any) => c.ativa && c.client_id);
   return {
     mcc_ok: true,
     contas_na_mcc: vistas.size,
-    contas_google_no_core: (nossas || []).length,
-    ativas_no_core: ativas.length,
+    contas_google_na_auria: (nossas || []).length,
+    ativas_na_auria: ativas.length,
     ativas_que_a_mcc_enxerga: ativas.filter((c: any) => vistas.has(soNumeros(c.conta_id))).length,
     ativas_fora_da_mcc: ativas.filter((c: any) => !vistas.has(soNumeros(c.conta_id))).map((c: any) => `${c.clients?.name ?? c.nome} [${c.conta_id}]`),
-    na_mcc_sem_cadastro: [...vistas.entries()].filter(([id]) => !doCore.has(id)).map(([id, v]) => `${v.nome} [${id}] · ${v.status}`),
+    na_mcc_sem_cadastro: [...vistas.entries()].filter(([id]) => !daAuria.has(id)).map(([id, v]) => `${v.nome} [${id}] · ${v.status}`),
   };
 }
 
@@ -216,8 +216,8 @@ Deno.serve(async (req) => {
     const sa = contaDeServico();
     if (!sa || !idMcc()) {
       const falta = [!sa && "GOOGLE_ADS_SERVICE_ACCOUNT", !idMcc() && "GOOGLE_ADS_LOGIN_CUSTOMER_ID"].filter(Boolean).join(" e ");
-      await fim("erro", { erro: `Falta ${falta} nos Secrets do Core.` });
-      return json({ erro: `Falta ${falta} nos Secrets do Core.` }, 412);
+      await fim("erro", { erro: `Falta ${falta} nos Secrets da AURIA.` });
+      return json({ erro: `Falta ${falta} nos Secrets da AURIA.` }, 412);
     }
     const acesso = await acessoGoogle(sa);
     let r: Record<string, any>;

@@ -15,8 +15,8 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-// o sistema (AURIA) abre em auria.2ldigitalhub.com; o endereço antigo core. continua aceito
-const ORIGENS = ["https://auria.2ldigitalhub.com", "https://core.2ldigitalhub.com"];
+// o sistema (AURIA) abre em auria.2ldigitalhub.com
+const ORIGENS = ["https://auria.2ldigitalhub.com"];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -213,7 +213,7 @@ function travas(ctx: any, lista: Sug[]) {
   const barradas: string[] = [];
   for (const s of lista.slice(0, 5)) {
     const rot = String(s.titulo ?? "").slice(0, 80);
-    if (s.plataforma !== "meta") { barradas.push(`${rot} (Google ainda não é lido no Core)`); continue; }
+    if (s.plataforma !== "meta") { barradas.push(`${rot} (Google ainda não é lido na AURIA)`); continue; }
     let alvo: any = null;
     if (s.alvo_nivel === "plataforma") s.alvo_id = `${ctx.cliente.id}:${s.plataforma}`;
     else {
