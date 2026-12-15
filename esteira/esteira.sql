@@ -139,3 +139,8 @@ create policy "esteira atualiza" on storage.objects for update to authenticated
   using (bucket_id = 'esteira' and ((storage.foldername(name))[1] = 'fotos' and has_perm('esteira') or is_admin()));
 create policy "esteira apaga"    on storage.objects for delete to authenticated
   using (bucket_id = 'esteira' and ((storage.foldername(name))[1] = 'fotos' and has_perm('esteira') or is_admin()));
+
+-- 15/12/2026 · migration "esteira_catalogo_veiculos" (aplicada no Supabase):
+-- esteira_posts.veiculo_id → trafego_veiculos; funções esteira_catalogo_ver(uuid[]) e esteira_catalogo_salvar(uuid, jsonb)
+-- (só equipe da Esteira). O anúncio entra no estoque da loja (origem 'post') ou atualiza o carro que já está lá;
+-- o robô do agente Estoque leva o estoque para o catálogo da Meta. Fotos do carro vão para artes/veiculos/esteira/ (público).
