@@ -172,11 +172,12 @@ async function bm2L(): Promise<string> {
 
 // Cria um catálogo do tipo veículos na BM da 2L para cada loja pedida (no máximo 5 por vez).
 // Não mexe em anúncio nenhum: o catálogo nasce vazio e parado.
-async function criar(clientes: string[], quem: string) {
+async function criar(clientes: string[], quem: string, bmPedida?: string) {
   const cat = tokens().find((t) => t.rotulo === "CATALOGO");
   if (!cat) throw new Error("Falta o META_CATALOGO_TOKEN nos Secrets.");
   if (!Array.isArray(clientes) || !clientes.length || clientes.length > 5) throw new Error("Mande de 1 a 5 lojas.");
-  const bm = await bm2L();
+  // A BM onde o AURIA ESTEIRA é administrador pode vir no pedido (só números); senão, procura a da 2L.
+  const bm = /^\d{5,25}$/.test(String(bmPedida || "")) ? String(bmPedida) : await bm2L();
   const saida: Record<string, unknown>[] = [];
   for (const id of clientes) {
     const { data: cl } = await sb.from("clients").select("id, name, segmento").eq("id", id).maybeSingle();
@@ -209,7 +210,7 @@ Deno.serve(async (req) => {
   try {
     if (!tokens().length) { await fim("erro", { erro: "Nenhum META_ACCESS_TOKEN nos Secrets." }); return json({ erro: "Nenhum token do Meta." }, 412); }
     if (!["permissoes", "achar", "criar"].includes(b.acao)) { await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400); }
-    const r = b.acao === "criar" ? await criar(b.clientes, quem) : b.acao === "achar" ? await achar() : await permissoes();
+    const r = b.acao === "criar" ? await criar(b.clientes, quem, b.bm) : b.acao === "achar" ? await achar() : await permissoes();
     await fim("ok", r);
     return json(r);
   } catch (e) {
