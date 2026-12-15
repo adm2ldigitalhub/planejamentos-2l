@@ -502,6 +502,8 @@ grant execute on function cliente_link(uuid) to anon, authenticated;
 --   impl_nome(texto) → nome limpo para achar a tarefa na lista IMPLEMENTAÇÃO (clickup_cache 'implantacao'), como o implNm do site
 --   cliente_resumo(t) → plano, pacote, situação, combinado de gravação, contrato, reunião de onboarding e etapa da implementação
 --   (sem valores, inadimplência nem observações internas). Próximas gravações: função "agenda" com { link: token }, sem login.
+-- (migração cliente_link_nome) Nome no endereço do link: /p/miguel-veiculos#token (p/pagina.php) e capa /p/capa/<nome>.png (p/capa/img.php)
+--   link_slug(nome) → "miguel-veiculos" (o planejar.js usa a mesma regra); cliente_capa(slug) → só o nome do cliente ativo
 
 -- ===== Clientes: ilimitados, primeiro vencimento, aviso prévio e tarefa de implementação =====
 alter table clients add column if not exists arts_unl boolean default false;
