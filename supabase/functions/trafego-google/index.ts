@@ -10,6 +10,11 @@
 //   { "acao": "sincronizar" }  números por dia (desde o 1º dia do mês anterior) e hora a hora (ontem e hoje) de cada conta Google
 //                              ativa ligada a cliente; grava em trafego_dia e trafego_hora, como o robô do Meta.
 //                              { "desde": "aaaa-mm-dd" } busca um período maior.
+//   { "acao": "estrutura" }    campanhas, grupos de anúncio e anúncios ativos de cada conta, com orçamento e situação, e o desempenho
+//                              (campanha por dia em 14 dias; grupo e anúncio somados em 7 dias, e anúncio também nos 7 anteriores).
+//                              Grava em trafego_objetos e trafego_desempenho com plataforma "google", no mesmo formato do Meta
+//                              (grupo de anúncio = nível "conjunto"). Pula as contas já lidas hoje ({ "todas": true } relê tudo;
+//                              { "conta": "123-456-7890" } lê só uma conta, para teste).
 // Resultado no Google = conversões principais (metrics.conversions), como a coluna "Conversões" do Google Ads.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -197,6 +202,102 @@ async function sincronizar(acesso: string, b: Record<string, any>) {
   return r;
 }
 
+// ---------- estrutura (campanhas, grupos e anúncios; SÓ LEITURA) ----------
+// Mesmo vocabulário do Meta para os agentes: ENABLED vira ACTIVE; anúncio reprovado vira DISAPPROVED.
+const EFETIVA: Record<string, string> = { ENABLED: "ACTIVE", PAUSED: "PAUSED", REMOVED: "DELETED" };
+const efetiva = (st: unknown, aprovacao?: unknown) =>
+  aprovacao === "DISAPPROVED" ? "DISAPPROVED" : (EFETIVA[String(st ?? "")] ?? (String(st ?? "") || null));
+async function emPartes(tabela: string, linhas: Record<string, unknown>[], onConflict: string) {
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await sb.from(tabela).upsert(linhas.slice(i, i + 500), { onConflict });
+    if (error) throw new Error(`gravar ${tabela}: ${error.message}`);
+  }
+}
+async function lerEstrutura(acesso: string, c: Conta, agora: string, hoje: string) {
+  const id = soNumeros(c.conta_id), ontem = somarDias(hoje, -1);
+  const j7 = somarDias(hoje, -7), j14 = somarDias(hoje, -14), fimAnt = somarDias(j7, -1);
+  const entre = (a: string, b: string) => `segments.date BETWEEN '${a}' AND '${b}'`;
+  const M = "metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value";
+  const [camp, grupos, anuncios, campDia, grupo7, anun7, anunAnt] = await Promise.all([
+    consultar(acesso, id, `SELECT campaign.id, campaign.name, campaign.status, campaign.primary_status, campaign.advertising_channel_type,
+      campaign.bidding_strategy_type, campaign_budget.amount_micros, campaign_budget.explicitly_shared
+      FROM campaign WHERE campaign.status IN ('ENABLED','PAUSED')`),
+    consultar(acesso, id, `SELECT ad_group.id, ad_group.name, ad_group.status, ad_group.type, ad_group.cpc_bid_micros, campaign.id
+      FROM ad_group WHERE ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`),
+    consultar(acesso, id, `SELECT ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.type, ad_group_ad.status,
+      ad_group_ad.policy_summary.approval_status, ad_group.id, campaign.id
+      FROM ad_group_ad WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.status = 'ENABLED'`),
+    consultar(acesso, id, `SELECT campaign.id, segments.date, ${M}, metrics.search_impression_share, metrics.search_budget_lost_impression_share
+      FROM campaign WHERE ${entre(j14, ontem)}`),
+    consultar(acesso, id, `SELECT ad_group.id, ${M} FROM ad_group WHERE ${entre(j7, ontem)}`),
+    consultar(acesso, id, `SELECT ad_group.id, ad_group_ad.ad.id, ${M} FROM ad_group_ad WHERE ${entre(j7, ontem)}`),
+    consultar(acesso, id, `SELECT ad_group.id, ad_group_ad.ad.id, ${M} FROM ad_group_ad WHERE ${entre(j14, fimAnt)}`),
+  ]);
+  const base = { plataforma: "google", client_id: c.client_id, conta_id: id, visto_em: agora };
+  const idAnuncio = (l: any) => `${l.adGroup?.id}~${l.adGroupAd?.ad?.id}`; // o mesmo anúncio pode estar em vários grupos
+  const objetos: Record<string, unknown>[] = [
+    ...camp.map((l) => ({ ...base, nivel: "campanha", objeto_id: String(l.campaign.id), pai_id: null, campanha_id: String(l.campaign.id),
+      nome: l.campaign.name ?? null, situacao: l.campaign.status ?? null, situacao_efetiva: efetiva(l.campaign.status),
+      objetivo: l.campaign.advertisingChannelType ?? null,
+      orcamento_diario: l.campaignBudget?.amountMicros ? reais(l.campaignBudget.amountMicros) : null, orcamento_total: null,
+      estrategia_lance: l.campaign.biddingStrategyType ?? null,
+      detalhe: { situacao_google: l.campaign.primaryStatus ?? null, orcamento_compartilhado: !!l.campaignBudget?.explicitlyShared } })),
+    ...grupos.map((l) => ({ ...base, nivel: "conjunto", objeto_id: String(l.adGroup.id), pai_id: String(l.campaign.id), campanha_id: String(l.campaign.id),
+      nome: l.adGroup.name ?? null, situacao: l.adGroup.status ?? null, situacao_efetiva: efetiva(l.adGroup.status),
+      objetivo: l.adGroup.type ?? null, orcamento_diario: null, orcamento_total: null, estrategia_lance: null,
+      detalhe: { lance_cpc: l.adGroup.cpcBidMicros ? reais(l.adGroup.cpcBidMicros) : null } })),
+    ...anuncios.map((l) => ({ ...base, nivel: "anuncio", objeto_id: idAnuncio(l), pai_id: String(l.adGroup.id), campanha_id: String(l.campaign.id),
+      nome: l.adGroupAd?.ad?.name ?? null, situacao: l.adGroupAd?.status ?? null,
+      situacao_efetiva: efetiva(l.adGroupAd?.status, l.adGroupAd?.policySummary?.approvalStatus),
+      objetivo: null, orcamento_diario: null, orcamento_total: null, estrategia_lance: null,
+      detalhe: { tipo: l.adGroupAd?.ad?.type ?? null, aprovacao: l.adGroupAd?.policySummary?.approvalStatus ?? null } })),
+  ];
+  const linha = (nivel: string, oid: string, ini: string, fim: string, m: any, extra: Record<string, unknown> = {}) => ({
+    plataforma: "google", client_id: c.client_id, conta_id: id, nivel, objeto_id: oid, data_inicio: ini, data_fim: fim,
+    gasto: reais(m?.costMicros), impressoes: Number(m?.impressions ?? 0), cliques: Number(m?.clicks ?? 0),
+    resultados: r2(Number(m?.conversions ?? 0)),
+    detalhe: { conversoes: r2(Number(m?.conversions ?? 0)), valor_conversoes: r2(Number(m?.conversionsValue ?? 0)), ...extra },
+    buscado_em: agora,
+  });
+  const comGasto = (m: any) => Number(m?.costMicros ?? 0) > 0 || Number(m?.impressions ?? 0) > 0;
+  const desempenho = [
+    ...campDia.filter((l) => l.segments?.date && comGasto(l.metrics)).map((l) => linha("campanha", String(l.campaign.id), l.segments.date, l.segments.date, l.metrics, {
+      parcela_impressoes: l.metrics?.searchImpressionShare ?? null, perdida_orcamento: l.metrics?.searchBudgetLostImpressionShare ?? null })),
+    ...grupo7.filter((l) => comGasto(l.metrics)).map((l) => linha("conjunto", String(l.adGroup.id), j7, ontem, l.metrics)),
+    ...anun7.filter((l) => comGasto(l.metrics)).map((l) => linha("anuncio", idAnuncio(l), j7, ontem, l.metrics)),
+    ...anunAnt.filter((l) => comGasto(l.metrics)).map((l) => linha("anuncio", idAnuncio(l), j14, fimAnt, l.metrics)),
+  ];
+  await emPartes("trafego_objetos", objetos, "plataforma,nivel,objeto_id");
+  await emPartes("trafego_desempenho", desempenho, "plataforma,nivel,objeto_id,data_inicio,data_fim");
+  // O que não apareceu nesta leitura saiu da conta, foi removido ou pausado (grupos e anúncios só entram ativos)
+  await sb.from("trafego_objetos").update({ situacao_efetiva: "FORA_DA_LEITURA" })
+    .eq("plataforma", "google").eq("conta_id", id).lt("visto_em", agora);
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "google").eq("conta_id", id).eq("nivel", "conjunto").neq("data_inicio", j7);
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "google").eq("conta_id", id).eq("nivel", "anuncio")
+    .not("data_inicio", "in", `(${j7},${j14})`);
+  await sb.from("trafego_desempenho").delete().eq("plataforma", "google").eq("conta_id", id).eq("nivel", "campanha").lt("data_inicio", somarDias(hoje, -90));
+  await sb.from("trafego_contas").update({ estrutura_em: agora }).eq("id", c.id);
+  return { campanhas: camp.length, grupos: grupos.length, anuncios: anuncios.length };
+}
+async function estrutura(acesso: string, b: Record<string, any>) {
+  const hoje = hojeSP(), agora = new Date().toISOString();
+  const { data: lista, error } = await sb.from("trafego_contas").select("id,conta_id,client_id,nome,estrutura_em")
+    .eq("plataforma", "google").eq("ativa", true).not("client_id", "is", null)
+    .not("finalidade", "in", "(so_social,ignorada)").order("estrutura_em", { ascending: true, nullsFirst: true });
+  if (error) throw error;
+  const so = soNumeros(b.conta);
+  const fila = (lista || []).filter((c: any) => so ? soNumeros(c.conta_id) === so
+    : b.todas || !c.estrutura_em || new Date(c.estrutura_em).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) !== hoje);
+  const inicio = Date.now();
+  const r = { contas: fila.length, ok: 0, pendentes: 0, campanhas: 0, grupos: 0, anuncios: 0, erros: [] as string[] };
+  await emParalelo(fila as Conta[], 4, async (c) => {
+    if (Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
+    try { const x = await lerEstrutura(acesso, c, agora, hoje); r.ok++; r.campanhas += x.campanhas; r.grupos += x.grupos; r.anuncios += x.anuncios; }
+    catch (e) { r.erros.push(`${c.nome}: ${(e as Error).message}`.slice(0, 300)); }
+  });
+  return r;
+}
+
 Deno.serve(async (req) => {
   { const o = req.headers.get("origin") || ""; cors["Access-Control-Allow-Origin"] = ORIGENS.includes(o) ? o : ORIGENS[0]; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -224,6 +325,7 @@ Deno.serve(async (req) => {
     switch (b.acao) {
       case "testar": r = await testar(acesso); break;
       case "sincronizar": r = await sincronizar(acesso, b); break;
+      case "estrutura": r = await estrutura(acesso, b); break;
       default: await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400);
     }
     await fim(r.erros?.length || r.pendentes ? "parcial" : "ok", r);
