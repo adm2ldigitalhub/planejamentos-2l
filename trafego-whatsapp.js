@@ -15,12 +15,12 @@ const TW2L=[
   ["permissoes","Permissões aprovadas pela Meta","Acesso avançado a whatsapp_business_management e whatsapp_business_messaging (análise do app pela Meta, com vídeo)."],
   ["webhook","Endereço da AURIA que recebe as conversas","Função no Supabase da AURIA que confere a assinatura da Meta e grava as conversas. Feita pela equipe técnica."],
   ["pagina","Página de conexão pronta","Página só da equipe, com o botão \"Conectar WhatsApp\" (cadastro incorporado da Meta, com coexistência ligada)."],
-  ["aditivo","Modelo do aditivo de LGPD pronto","Texto que a loja assina autorizando a 2L a ler as conversas para qualificar leads, com prazo de guarda."]
+  ["aditivo","Termo de WhatsApp pronto","Contratos novos já saem com a cláusula (Cláusula 12, parágrafos 7º a 10º). Clientes atuais: mensagem no grupo da loja, que responde \"De acordo\"."]
 ];
 
 const TWFASES=[["antes","Antes do dia"],["dia","No dia, com o celular da loja"],["sinc","Primeiras 24 horas"],["fim","Para fechar"]];
 const TWPASSOS=[
-  ["antes","aditivo","Aditivo de LGPD assinado pela loja","Sem o aditivo assinado, não conecte."],
+  ["antes","aditivo","Loja aceitou o termo de WhatsApp","Contrato novo assinado (já tem a cláusula) ou o responsável respondeu \"De acordo\" no grupo da loja. Anote em Observações a data e quem respondeu. Sem isso, não conecte."],
   ["antes","avisada","Loja avisada de como funciona","O app continua no celular, igual. A AURIA só lê. Mudam algumas coisas no app: mensagens temporárias, visualização única e localização em tempo real ficam desligadas; listas de transmissão ficam só para leitura; grupos não entram na AURIA."],
   ["antes","versao","WhatsApp Business atualizado no celular da loja","Versão 2.24.17 ou mais nova (Play Store / App Store › atualizar)."],
   ["antes","acesso","Quem administra a loja no Facebook vai estar junto","Precisa entrar com o Facebook de quem administra o Gerenciador de Negócios DA LOJA (ou a 2L já ser administradora dele)."],
