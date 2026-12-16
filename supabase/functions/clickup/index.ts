@@ -3,6 +3,9 @@
 // cria a lista do cliente na mesma pasta da lista modelo, copia as visualizações escolhidas do modelo e cria as tarefas do pacote;
 // e, quando o administrador troca alguém da equipe do cliente, troca o responsável nas tarefas em RAIZ daquela lista.
 // Planejamento: lê as tarefas de arte do mês com o link do Drive (quem tem Planejamentos também pode).
+// Robô das artes (acao "robo_artes", só o agendador do banco com x-cron-secret): a cada 20 min grava em cliente_artes as artes
+// do mês atual e do próximo de cada cliente (pronto, programado/agendado ou postado) com os links do Drive; o link do cliente lê de lá.
+// Lê as tarefas numa busca só e só abre os comentários de tarefa nova ou que mudou (no máximo 40 por rodada).
 // Implementação: lê a lista IMPLEMENTAÇÃO (pasta PROJETOS), guardada 1 hora; o administrador põe/tira a etiqueta "pago" de uma tarefa.
 // Só apaga uma lista quando o administrador pede na ficha e digita APAGAR para confirmar.
 // Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
@@ -45,12 +48,19 @@ async function permissoes(req: Request): Promise<string[]> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  const perms = await permissoes(req);
+  const cronH = req.headers.get("x-cron-secret");
+  let robo = false;
+  if (cronH) {
+    const { data: ok } = await sb.rpc("trafego_cron_ok", { p: cronH });
+    if (ok !== true) return json({ erro: "Chave errada." }, 401);
+    robo = true;
+  }
+  const perms = robo ? [] : await permissoes(req);
   const le = perms.some((p) => p === "postagens" || p === "acessos" || p === "contratos" || p === "coordenacao");
   const admin = perms.some((p) => p === "acessos" || p === "contratos");
   const escreve = admin || perms.includes("coordenacao");   // coordenação cria lista e troca equipe
   const planeja = perms.includes("planejamentos");   // social media: só lê as artes do mês (acao "artes")
-  if (!le && !planeja) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
+  if (!robo && !le && !planeja) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
   const token = Deno.env.get("CLICKUP_TOKEN");
   if (!token) return json({ semToken: true });
   const call = async (method: string, path: string, body?: unknown, tentativa = 0): Promise<any> => {
@@ -89,10 +99,112 @@ Deno.serve(async (req) => {
     for (const v of [...req, ...vs]) if (v?.id && !ids.has(v.id)) { ids.add(v.id); out.push(v); }
     return out;
   };
+  // ---------- robô das artes: tarefas de arte das listas dos clientes → cliente_artes ----------
+  const RX_DRIVE = /(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([\w-]{20,})/g;
+  const driveIds = (t: string) => [...String(t || "").matchAll(RX_DRIVE)].map((m) => m[1]);
+  async function roboArtes(so: string) {
+    const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    const sem = (x: string) => String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+    const br = new Date(Date.now() - 3 * 36e5), y = br.getUTCFullYear(), mo = br.getUTCMonth();
+    const chave = (yy: number, mm: number) => { const d = new Date(Date.UTC(yy, mm, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
+    const m0 = chave(y, mo), m1 = chave(y, mo + 1);
+    const { data: cfg } = await sb.from("post_clientes").select("client_id,clickup_list").not("clickup_list", "is", null);
+    const { data: cls } = await sb.from("clients").select("id,status");
+    const vivos = new Set((cls || []).filter((c: any) => !["inativo", "encerrado"].includes(String(c.status || ""))).map((c: any) => c.id));
+    const porLista: Record<string, string[]> = {};
+    for (const r of cfg || []) if (vivos.has(r.client_id) && idOk(r.clickup_list) && (!so || r.client_id === so)) (porLista[r.clickup_list] ||= []).push(r.client_id);
+    const listas = Object.keys(porLista);
+    if (!listas.length) return { ok: true, clientes: 0 };
+    // artes (mesma regra da acao "artes"): tag de vídeo não; tag de arte ou nome começando com "arte" sim
+    const ehArte = (k: any) => {
+      const tg = (k.tags || []).map((x: any) => sem(x.name || ""));
+      if (tg.some((x: string) => /video/.test(x))) return false;
+      if (tg.some((x: string) => /arte/.test(x))) return true;
+      return /^arte\b/.test(sem(k.name || ""));
+    };
+    // só o que pode aparecer para o cliente (a regra fina fica no status-clickup.js do site)
+    const visivel = (k: any) => ["closed", "done"].includes(k.status?.type) || /pronto|programad|agendad|conclu|postad/.test(sem(k.status?.status || ""));
+    // mês da arte: pela data (prazo ou entrega); sem data, pela tag do mês; sem nada, o mês atual
+    const mesDe = (k: any) => {
+      const q = +k.due_date || +k.date_done || +k.date_closed || 0;
+      if (q) { const d = new Date(q - 3 * 36e5); return chave(d.getUTCFullYear(), d.getUTCMonth()); }
+      for (const t of k.tags || []) {
+        const i = MESES.indexOf(sem(t.name || "")); if (i < 0) continue;
+        let yy = y; const dd = i - mo; if (dd > 6) yy--; else if (dd < -6) yy++;
+        return chave(yy, i);
+      }
+      return m0;
+    };
+    const tarefas: any[] = [];
+    let chamadas = 0;
+    const { teams } = await get("/team"); chamadas++;
+    const desde = Date.now() - 75 * 864e5;
+    for (const t of teams || []) for (let i = 0; i < listas.length; i += 80) {
+      const qs = listas.slice(i, i + 80).map((x) => `list_ids[]=${x}`).join("&");
+      for (let page = 0; page < 40; page++) {
+        const { tasks, last_page } = await get(`/team/${t.id}/task?${qs}&archived=false&include_closed=true&subtasks=false&date_updated_gt=${desde}&page=${page}`); chamadas++;
+        for (const k of tasks || []) if (!k.parent && ehArte(k) && visivel(k)) { const m = mesDe(k); if (m === m0 || m === m1) tarefas.push({ k, m }); }
+        if (last_page === true || (tasks || []).length < 100) break;
+      }
+    }
+    const ids = [...new Set(Object.values(porLista).flat())];
+    const { data: antes } = await sb.from("cliente_artes").select("task_id,client_id,drive,atualizado").in("client_id", ids);
+    const velho: Record<string, { drive: string[]; atualizado: string }> = {};
+    for (const r of antes || []) velho[r.task_id] = { drive: r.drive || [], atualizado: r.atualizado || "" };
+    const em = new Date().toISOString(), linhas: any[] = [], ficam = new Set<string>();
+    let lidos = 0, faltam = 0;
+    for (const { k, m } of tarefas) {
+      const v = velho[k.id], mudou = !v || v.atualizado !== String(k.date_updated || "");
+      let drive = v ? v.drive : [], leu = false;
+      if (mudou) {
+        if (lidos >= 40) { faltam++; if (!v) continue; }   // fica para a próxima rodada
+        else {
+          lidos++; leu = true;
+          let achados = [...driveIds(k.text_content || k.description || "")];
+          for (const a of k.attachments || []) achados.push(...driveIds(a.url || ""));
+          try {
+            const { comments } = await get(`/task/${k.id}/comment`); chamadas++;
+            // o link fica no texto ou no cartão de imagem (bookmark) do comentário: procura no comentário inteiro.
+            // Os comentários vêm do mais novo para o mais velho. Carrossel (uma imagem por comentário): todos, do mais velho
+            // para o mais novo (ordem dos slides). Arte simples: só o comentário mais novo que tiver link (a versão final).
+            const carrossel = /carross|card\s*2/i.test(`${k.name} ${k.text_content || ""} ${(k.tags || []).map((x: any) => x.name).join(" ")}`);
+            const porComentario = (comments || []).map((c: any) => driveIds(JSON.stringify(c))).filter((x: string[]) => x.length);
+            if (carrossel) achados = [...porComentario.reverse().flat(), ...achados];
+            else if (porComentario.length) achados = [...porComentario[0], ...achados];
+          } catch (_) { /* sem comentários */ }
+          drive = [...new Set(achados)].slice(0, 20);
+        }
+      }
+      const atualizado = leu ? String(k.date_updated || "") : (v?.atualizado || "");
+      for (const cid of porLista[String(k.list?.id || "")] || []) {
+        ficam.add(k.id + "|" + cid);
+        linhas.push({ task_id: k.id, client_id: cid, mes: m, nome: k.name || "", status: k.status?.status || "", tipo: k.status?.type || "",
+          prazo: k.due_date ? +k.due_date : null, feito: k.date_done ? +k.date_done : k.date_closed ? +k.date_closed : null, drive, atualizado, em });
+      }
+    }
+    for (let i = 0; i < linhas.length; i += 300) {
+      const { error } = await sb.from("cliente_artes").upsert(linhas.slice(i, i + 300));
+      if (error) throw error;
+    }
+    // tira o que não aparece mais (status voltou, mudou de mês, saiu da lista)
+    const sai = (antes || []).filter((r: any) => !ficam.has(r.task_id + "|" + r.client_id));
+    for (const r of sai) await sb.from("cliente_artes").delete().eq("task_id", r.task_id).eq("client_id", r.client_id);
+    return { ok: true, meses: [m0, m1], clientes: ids.length, artes: tarefas.length, comentarios_lidos: lidos, faltam_ler: faltam, removidas: sai.length, chamadas, em };
+  }
   const tipoDaTag = (tags: string[]) => tags.some((t) => /v[ií]deo/i.test(t)) ? "video" : tags.some((t) => /arte/i.test(t)) ? "arte" : "";
 
   try {
     const b = await req.json().catch(() => ({}));
+    if (robo) {
+      if (b.acao === "robo_artes") return json(await roboArtes(typeof b.cliente === "string" ? b.cliente : ""));
+      // diagnóstico (só o agendador): de onde vem a imagem de uma tarefa (comentários, descrição, anexos)
+      if (b.acao === "robo_ver" && idOk(b.tarefa)) {
+        const t = await get(`/task/${b.tarefa}`), { comments } = await get(`/task/${b.tarefa}/comment`);
+        return json({ desc: String(t.text_content || "").slice(0, 300), anexos: (t.attachments || []).map((a: any) => ({ url: a.url, ext: a.extension })),
+          comentarios: (comments || []).slice(0, 4).map((c: any) => JSON.stringify(c.comment || []).slice(0, 700)) });
+      }
+      return json({ erro: "Ação desconhecida." }, 400);
+    }
     if (!le && b.acao !== "artes") return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
 
     // ---------- artes do mês para o planejamento: tarefas de arte da lista do cliente + link do Drive (comentários, descrição ou anexos) ----------
@@ -134,8 +246,7 @@ Deno.serve(async (req) => {
           const { comments } = await get(`/task/${k.id}/comment`);
           // comentários vêm do mais novo para o mais velho; vale o mais novo que tiver link
           for (const c of comments || []) {
-            const t = (c.comment_text || "") + " " + (c.comment || []).map((x: any) => x?.attributes?.link || x?.text || "").join(" ");
-            const achou = idsDe(t);
+            const achou = idsDe(JSON.stringify(c));   // texto ou cartão de imagem (bookmark)
             if (achou.length) { ids = [...achou, ...ids]; break; }
           }
         } catch (_) { /* sem comentários */ }

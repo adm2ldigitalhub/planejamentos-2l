@@ -141,3 +141,25 @@ function plBindBotoes(){
 
 // a aba Planejamentos saiu: a lista de planejamentos agora é a aba Clientes (botão Gerar planejamentos)
 renderList=function(){S.view="clients";S.clientId=null;S.draft=null;renderClients()};
+
+/* ---------- Planejamentos só para ver (16/12/2026) ----------
+   Não se monta mais o planejamento: as artes entram sozinhas no link conforme a tarefa anda no ClickUp
+   (pronto → "Pronta para postar"; programado → "Programada para dd/mm"; concluído → "Postada ✓"), lidas pelo robô
+   a cada 20 min; as gravações vêm da Agenda. Abrir um cliente mostra a mesma tela que o cliente vê, com "Copiar link".
+   Os meses já publicados antes (pub_html) continuam no link como histórico. */
+function openClient(id){
+  const c=S.clients.find(x=>x.id===id);if(!c){closeClient();return}
+  flushTimers();S.gera=null;S.view="client";S.clientId=id;S.draft=null;renderTop();window.scrollTo(0,0);
+  const u=plLink(c);
+  $("#main").innerHTML=`<button class="back" id="back">‹ Todos os clientes</button>
+    <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
+      <p class="sub">É a mesma tela que o cliente vê no link. As artes entram sozinhas conforme a tarefa anda no ClickUp (pronto, programado, postado), com a imagem do Drive dos comentários; as gravações vêm da Agenda.</p>
+      <div class="pkgline">${typeof pkgChips==="function"?pkgChips(c):""}</div></div>
+      <div><button class="btn ghost" id="plAba">Abrir em nova aba</button> <button class="btn primary" id="plLink">Copiar link</button></div></div>
+    <iframe id="plVer" src="${esc(u)}" title="Planejamento de ${esc(c.name)}" style="display:block;width:100%;height:78vh;margin-top:14px;border:1px solid var(--line,#333);border-radius:14px;background:#0b0b0b"></iframe>`;
+  $("#back").onclick=closeClient;
+  $("#plLink").onclick=()=>plCopiarLink(c);
+  $("#plAba").onclick=()=>window.open(u,"_blank","noopener");
+}
+// a sequência "Gerar planejamentos" saiu do fluxo
+function plGerarModal(){toast("Os planejamentos agora se montam sozinhos no link do cliente.")}

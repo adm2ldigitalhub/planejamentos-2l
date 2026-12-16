@@ -136,6 +136,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3 1 2.5c.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.2z"/></svg>
   <span id="waTxt">Pedir correções</span></a>
 <script src="../config.js"></script>
+<script src="../status-clickup.js?v=20261216b"></script>
 <script>
 (function(){
   var CFG=window.APP_CONFIG||{},MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -276,15 +277,20 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
       .then(function(r){return r.ok?r.json():null}).then(function(j){var g=limpa((j&&j.gravacoes)||[]);if(!j)g.erro=true;return g}).catch(function(){var g=[];g.erro=true;return g})});
   var trafego=rpc("cliente_trafego").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   // ---------- planejamento do mês: montado sozinho (agenda, pacote e artes); a social media só sobe as artes ----------
-  var STA=function(a){var s=String(a.status||"").toLowerCase();
-    if(a.tipo==="closed"||a.tipo==="done"||/conclu|postad/.test(s))return{c:"ok",t:"✓ Postada"};
-    if(/programad|agendad/.test(s))return{c:"prog",t:a.prazo?"Programada para "+dm(new Date(+a.prazo-3*36e5).toISOString()):"Programada"};
-    if(/pronto/.test(s))return{c:"pronta",t:"Pronta para postar"};
-    if(/aprova/.test(s))return{c:"vez",t:"Para sua aprovação"};
-    if(s)return{c:"prod",t:"Em produção"};
-    return{c:"pronta",t:"Pronta"}};
+  // status pela regra única (status-clickup.js); só chega aqui arte pronta, programada ou postada
+  var STA=function(a){var f=cuFase(a);
+    if(f==="postada")return{c:"ok",t:"Postada ✓"};
+    if(f==="programada")return{c:"prog",t:a.prazo?"Programada para "+dm(new Date(+a.prazo-3*36e5).toISOString()):"Programada"};
+    if(f==="pronta")return{c:"pronta",t:"Pronta para postar"};
+    return null};
+  // dia da arte (horário de Brasília): data da tarefa; postada sem data usa o dia em que foi concluída
+  var diaArte=function(a){var q=+a.prazo||+a.feito;return q?new Date(q-3*36e5).toISOString().slice(0,10):""};
+  // semanas de segunda a domingo: "Semana de 15 a 21/12" (ou "29/12 a 04/01" quando vira o mês)
+  var segunda=function(iso){var d=new Date(iso+"T12:00:00Z"),w=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-w);return ymd(d)};
+  var tituloSemana=function(seg){var f=new Date(seg+"T12:00:00Z");f.setUTCDate(f.getUTCDate()+6);var fi=ymd(f);
+    return"Semana de "+(seg.slice(5,7)===fi.slice(5,7)?String(+seg.slice(8,10)).padStart(2,"0"):dm(seg))+" a "+dm(fi)};
   var ARTES=[];
-  var abreArte=function(i){var a=ARTES[i];if(!a)return;var lb=$("#lb"),st=STA(a);
+  var abreArte=function(i){var a=ARTES[i];if(!a)return;var lb=$("#lb"),st=STA(a)||{c:"",t:""};
     $("#lbIm").innerHTML=[a.url].concat(a.cards||[]).map(function(u){return'<img src="'+esc(u)+'" alt="" loading="lazy">'}).join("")+
       '<p><b class="st '+st.c+'" style="padding:0">'+esc(st.t)+"</b>"+((a.cards||[]).length?" · carrossel com "+((a.cards||[]).length+1)+" imagens":"")+"</p>"+(a.legenda?"<p>"+esc(a.legenda)+"</p>":"");
     lb.hidden=false;lb.scrollTop=0;var fecha=function(){lb.hidden=true;document.removeEventListener("keydown",k)},k=function(e){if(e.key==="Escape")fecha()};
@@ -292,7 +298,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
   var telaMes=function(k,mm,r,todas,quandoFoto,temPub){
     var nm=nomeMes(k).split(" "),tem=r?(r.videos>0||r.videos_unl):true,temArte=r?(r.artes>0||r.artes_unl||r.social):true;
     var gm=(todas||[]).filter(function(g){return diaBR(g).slice(0,7)===k}),ok=gm.filter(function(g){return!g.fer});
-    var artes=(mm&&mm.artes)||[];ARTES=artes;
+    var artes=((mm&&mm.artes)||[]).filter(function(a){return a.url&&STA(a)});ARTES=artes;
     var postadas=artes.filter(function(a){return STA(a).c==="ok"}).length;
     var y=+k.slice(0,4),mo=+k.slice(5,7),ult=new Date(y,mo,0).getDate(),fers=[];
     for(var d=1;d<=ult;d++){var iso=k+"-"+String(d).padStart(2,"0"),f=folga(iso);if(f&&!/^véspera/.test(f))fers.push(dm(iso)+" "+f)}
@@ -314,11 +320,16 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
       if(gm.some(function(g){return g.fer}))h.push('<p class="aviso">Gravação que caiu em feriado ou recesso vai ser remarcada. A 2L combina a nova data com você.</p>');
       else if(fers.length)h.push('<p class="aviso">Feriados no mês: '+esc(fers.join(" · "))+". Não marcamos gravação nesses dias.</p>");
       h.push("</div>")}
-    if(temArte){h.push('<div class="cart"><h2>Artes do mês <small>'+(artes.length?"toque para ver em tamanho grande":"")+"</small></h2>");
-      h.push(artes.length?'<div class="artes">'+artes.map(function(a,i){var st=STA(a),n=(a.cards||[]).length;
-          return'<button class="arte" data-i="'+i+'"><img src="'+esc(a.url)+'" alt="'+esc(a.nome||"Arte")+'" loading="lazy">'+(n?'<span class="n">1/'+(n+1)+"</span>":"")+'<span class="st '+st.c+'">'+esc(st.t)+"</span></button>"}).join("")+"</div>"
-        :'<p class="vaz">'+(r&&r.artes>0?"Previstas "+r.artes+" arte"+(r.artes>1?"s":"")+" neste mês. ":"")+"Conforme ficarem prontas, elas aparecem aqui com o dia em que vão ser postadas.</p>");
-      h.push("</div>")}
+    if(temArte){
+      var card=function(a){var i=ARTES.indexOf(a),st=STA(a),n=(a.cards||[]).length;
+        return'<button class="arte" data-i="'+i+'"><img src="'+esc(a.url)+'" alt="'+esc(a.nome||"Arte")+'" loading="lazy">'+(n?'<span class="n">1/'+(n+1)+"</span>":"")+'<span class="st '+st.c+'">'+esc(st.t)+"</span></button>"};
+      var prontas=artes.filter(function(a){return STA(a).c==="pronta"}),comDia=artes.filter(function(a){return STA(a).c!=="pronta"}),sem={};
+      comDia.forEach(function(a){var d=diaArte(a)||(k+"-01"),w=segunda(d);(sem[w]=sem[w]||[]).push(a)});
+      if(prontas.length)h.push('<div class="cart"><h2>Prontas, aguardando data <small>'+prontas.length+" arte"+(prontas.length>1?"s":"")+'</small></h2><div class="artes">'+prontas.map(card).join("")+"</div></div>");
+      Object.keys(sem).sort().forEach(function(w){var l=sem[w].sort(function(a,b){return diaArte(a).localeCompare(diaArte(b))});
+        h.push('<div class="cart"><h2>'+esc(tituloSemana(w))+" <small>"+l.length+" arte"+(l.length>1?"s":"")+'</small></h2><div class="artes">'+l.map(card).join("")+"</div></div>")});
+      if(!artes.length)h.push('<div class="cart"><h2>Artes do mês</h2><p class="vaz">'+(r&&r.artes>0?"Previstas "+r.artes+" arte"+(r.artes>1?"s":"")+" neste mês. ":"")+"Conforme ficarem prontas, elas aparecem aqui com o dia em que vão ser postadas.</p></div>");
+    }
     if(temPub)h.push('<button class="completo" id="completo">Ver o planejamento completo do mês ›</button>');
     h.push("</section>");return h.join("")};
   rpc("cliente_link")

@@ -120,7 +120,8 @@ const PT_CU_K="pt-cu-cache-v1",PT_CU_MIN=10;
 const PT_MES_TAG=Object.fromEntries(PT_MESN.map((n,i)=>[norm(n),i]));
 const ptCuTipo=t=>{const tg=(t.tags||[]).map(x=>norm(x));if(tg.some(x=>/video/.test(x)))return"video";if(tg.some(x=>/arte/.test(x)))return"arte";
   const n=norm(t.nome||"");return/^(video|reels?)\b/.test(n)?"video":/^arte\b/.test(n)?"arte":""};
-const ptCuFase=t=>{const s=norm(t.status||"");if(t.tipo==="closed"||/conclu|postad|programad/.test(s))return"post";if(/pronto/.test(s))return"pronto";return""};
+// regra única (status-clickup.js): postada e programada contam como postagem (na data da tarefa); pronta = pronta para postar
+const ptCuFase=t=>{const f=cuFase(t);return f==="postada"||f==="programada"?"post":f==="pronta"?"pronto":""};
 const ptCuPac=(t,dia)=>{for(const x of t.tags||[]){const i=PT_MES_TAG[norm(x).trim()];if(i==null)continue;
   const r=ptParse(dia);let y=r.getFullYear();const d=i-r.getMonth();if(d>6)y--;else if(d<-6)y++;return`${y}-${pad(i+1)}`}return""};
 const ptCuOn=cid=>!!(PT.cu.tem&&PT.cfg[cid]?.clickup_list);

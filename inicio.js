@@ -157,8 +157,7 @@ function iniPendencias(meus){
       if(s.col==="retornar"&&s.ult?.retorno_em&&new Date(s.ult.retorno_em).getTime()<=agora)pend.push({g:"CS",t:`Ligar de novo para ${c.name}`,sub:`Retorno era ${csQuando(s.ult.retorno_em)}`,go:()=>renderCSCliente(c.id),tom:"alerta"});
       const sa=csSaudeAtual(c.id)?.saude;if(sa==="ruim"||sa==="critico")pend.push({g:"CS",t:`${c.name}: ${CS_SAUDE[sa].t.toLowerCase()} ${CS_SAUDE[sa].e}`,sub:`Conversa de ${csDia(csSaudeAtual(c.id).criado_em)}`,go:()=>renderCSCliente(c.id),tom:"alerta"})});
   }
-  if(can("planejamentos")){const base=coord()?vivos:(meus||[]).filter(live);
-    base.filter(c=>!S.plans[c.id]?.sent).forEach(c=>pend.push({g:"Planejamentos",t:c.name,sub:S.plans[c.id]?`${cap(monthName(S.month))} em rascunho`:`${cap(monthName(S.month))} não começou`,go:()=>openClient(c.id)}))}
+  // Planejamentos não gera pendência: o link do cliente se monta sozinho (artes pelo ClickUp, gravações pela Agenda)
   return pend;
 }
 
@@ -235,7 +234,7 @@ async function renderInicio(){
     nm=d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","");return{t:cap(nm),n,tip:`${cap(monthName(k))}: ${n} ${n===1?"cliente novo":"clientes novos"}`}}));
   // planejamentos do mês
   const basePl=co?vivos:meusV,plOk=basePl.filter(c=>S.plans[c.id]?.sent).length;
-  const plan=can("planejamentos")&&basePl.length?iniRing(plOk,basePl.length,`Planejamentos de ${monthName(S.month)} enviados`):"";
+  const plan="";   // não existe mais "enviar planejamento": o link do cliente se atualiza sozinho
   // contratos: administrador vê pelos documentos; coordenação só a situação
   let ctSit=null;
   if(adm&&typeof docCliente==="function"){ctSit={assinado:0,andamento:0,sem:0};CLI().filter(c=>!c.parceiro&&stOf(c)!=="encerrado").forEach(c=>{ctSit[contratoAssinado(c.id)?"assinado":docCliente(c.id)?"andamento":"sem"]++})}
@@ -262,14 +261,14 @@ async function renderInicio(){
   let kpis="";
   if(co)kpis=kpi("ativo",cont.ativo,"Ativos")+kpi("onboarding",cont.onboarding,"Em iniciação","",cont.onboarding?"hot":"")+kpi("aviso",cont.aviso,"Em aviso prévio")+kpi("pausado",cont.pausado,"Em pausa")
     +(ctSit?kpi("ct",ctSit.assinado,"Contratos assinados",`<small>/${ctSit.assinado+ctSit.andamento+ctSit.sem}</small>`):"")+(csPct!=null?kpi("cs",csPct,"CS da rodada","%"):"");
-  else kpis=kpi("meus",meusV.length,"Seus clientes")+(can("planejamentos")&&basePl.length?kpi("plan",plOk,"Planejamentos enviados",`<small>/${basePl.length}</small>`):"")
+  else kpis=kpi("meus",meusV.length,"Seus clientes")
     +kpi("ativo",cont.ativo,"Ativos na 2L")+kpi("onboarding",cont.onboarding,"Chegando (iniciação)","",cont.onboarding?"hot":"");
 
   const card=(tit,corpo,extra="",cls="")=>corpo?`<section class="hx-card ${cls}"><header><h3>${tit}</h3>${extra}</header>${corpo}</section>`:"";
   const stNome={onboarding:"Em iniciação",ativo:"Ativo",aviso:"Em aviso prévio",pausado:"Em pausa",encerrado:"Inativo"};
   const meusHTML=!eq?"":meus.length?`<div class="hx-meus">${meus.filter(c=>stOf(c)!=="encerrado").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>{const p=S.plans[c.id],st=stOf(c);
       return`<button class="hx-cli" data-c="${c.id}"><b>${esc(c.name)}</b><span>${stNome[st]||st}${c.due_day?` · vence dia ${c.due_day}`:""}</span>
-        ${can("planejamentos")?`<em class="${p?.sent?"ok":p?"rasc":""}">${p?.sent?"Planejamento enviado":p?"Planejamento em rascunho":"Planejamento não começou"}</em>`:""}</button>`}).join("")}</div>`
+</button>`}).join("")}</div>`
     :`<p class="hint">Seus clientes aparecem aqui quando a sua pessoa do ClickUp estiver na equipe do cliente (ficha do cliente, ClickUp e equipe).</p>`;
 
   const pendHTML=`<details class="hx-side-card" id="hxPend" ${INI.pendAberto?"open":""}><summary><h3>Pendências</h3><span class="hx-badge ${pend.length?"":"zero"}">${pend.length||"✓"}</span><span class="hx-chev">›</span></summary>
@@ -282,7 +281,7 @@ async function renderInicio(){
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <section class="hx-hero"><div><p class="hx-hoje">${hoje}</p><h1>${sauda}${nome?`, <span>${esc(nome)}</span>`:""}</h1>
       <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo à AURIA"}</p></div>
-      <div class="hx-acts">${canClients()&&co?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}${can("planejamentos")?`<button class="btn ghost" id="iniPlan">Gerar planejamentos</button>`:""}</div></section>
+      <div class="hx-acts">${canClients()&&co?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}</div></section>
     <div class="hx-kpis">${kpis}</div>
     <div class="hx-grid"><div class="hx-main">
       ${eq?card("Seus clientes",meusHTML,`<span class="count">${meusV.length}</span>`):""}
@@ -295,14 +294,13 @@ async function renderInicio(){
     <aside class="hx-side">${pendHTML}${novHTML}</aside></div>`;
 
   const go=k=>{window.scrollTo(0,0);
-    if(k==="plan"){renderClients();if(can("planejamentos"))plGerarModal()}else if(k==="cs")renderCS();else if(k==="ct")renderContratos();else if(k!=="meus"&&canClients()){S.cfilter=k;renderClients()}};
+    if(k==="plan")renderList();else if(k==="cs")renderCS();else if(k==="ct")renderContratos();else if(k!=="meus"&&canClients()){S.cfilter=k;renderClients()}};
   m.querySelectorAll(".hx-kpi").forEach(b=>b.onclick=()=>go(b.dataset.k));
   m.querySelectorAll(".hx-leg [data-k],.hx-arc[data-k]").forEach(b=>b.onclick=()=>{if(canClients())go(b.dataset.k)});
   m.querySelectorAll(".hx-pi").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);pend[+b.dataset.i].go()});
   m.querySelectorAll(".hx-cli").forEach(b=>b.onclick=()=>{const id=b.dataset.c;if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)});
   $("#hxPend").ontoggle=e=>{INI.pendAberto=e.target.open};
   $("#iniNovo")&&($("#iniNovo").onclick=()=>clientModal());
-  $("#iniPlan")&&($("#iniPlan").onclick=()=>{renderClients();plGerarModal()});
   $("#hxCt")&&($("#hxCt").onclick=()=>renderContratos());$("#hxCs")&&($("#hxCs").onclick=()=>renderCS());
   $("#hxNtTudo")&&($("#hxNtTudo").onclick=()=>ntAbrir());
   if(typeof ntBind==="function")ntBind(m);

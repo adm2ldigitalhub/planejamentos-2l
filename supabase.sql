@@ -510,6 +510,37 @@ grant execute on function cliente_link(uuid) to anon, authenticated;
 --   do dia 1º do mês atual ao fim do mês que vem), gravada pela função agenda (acao "foto") todo dia às 6h (cron agenda-foto, 9h UTC,
 --   agenda_foto_disparar com x-cron-secret do cofre). cliente_mes(token) → gravações da foto, folgas (settings.data.folgas: [{de, ate, nome}]),
 --   e as artes do mês atual e do próximo (plans.arts) com o status da tarefa no ClickUp (clickup_cache 'tarefas').
+create table if not exists cliente_gravacoes (client_id uuid primary key references clients(id) on delete cascade, gravacoes jsonb not null default '[]'::jsonb, em timestamptz not null default now());
+alter table cliente_gravacoes enable row level security;
+-- definição em vigor em 16/12/2026 (copiada do banco)
+create or replace function cliente_mes(t uuid) returns json
+language sql stable security definer set search_path = public as $$
+with c as (select id from clients where link_token = t and coalesce(status,'') not in ('inativo','encerrado')),
+br as (select (now() at time zone 'America/Sao_Paulo')::date d),
+ms as (select to_char(d,'YYYY-MM') m0, to_char(date_trunc('month', d) + interval '1 month','YYYY-MM') m1 from br),
+cu as (select x->>'id' id, x->>'status' st, x->>'tipo' tp, nullif(x->>'prazo','')::bigint prazo
+       from clickup_cache k, jsonb_array_elements(k.dados->'tarefas') x where k.chave = 'tarefas')
+select json_build_object(
+  'hoje', (select d from br),
+  'gravacoes', (select g.gravacoes from cliente_gravacoes g join c on g.client_id = c.id),
+  'grav_em', (select g.em from cliente_gravacoes g join c on g.client_id = c.id),
+  'folgas', (select s.data->'folgas' from settings s where s.id = 1),
+  'meses', (select json_agg(json_build_object(
+      'mes', mm.m,
+      'pub', exists(select 1 from plans p join c on p.client_id = c.id where p.month = mm.m and p.pub_html is not null),
+      'artes', coalesce((select json_agg(json_build_object('url', e.a->>'url', 'nome', e.a->>'nome', 'legenda', e.a->>'caption',
+                  'semana', nullif(e.a->>'week','')::int,
+                  'cards', (select json_agg(z->>'url') from jsonb_array_elements(coalesce(e.a->'cards','[]'::jsonb)) z where z->>'url' like 'https://%'),
+                  'status', cu.st, 'tipo', cu.tp, 'prazo', cu.prazo) order by e.ord)
+                from plans p join c on p.client_id = c.id
+                cross join lateral jsonb_array_elements(coalesce(p.arts,'[]'::jsonb)) with ordinality e(a, ord)
+                left join cu on cu.id = nullif(e.a->>'cu','')
+                where p.month = mm.m and coalesce((e.a->>'gone')::boolean, false) = false and e.a->>'url' like 'https://%'), '[]'::json)
+    ) order by mm.m) from ms cross join lateral (values (ms.m0), (ms.m1)) mm(m))
+) from c
+$$;
+revoke all on function cliente_mes(uuid) from public;
+grant execute on function cliente_mes(uuid) to anon, authenticated;
 
 -- ===== Clientes: ilimitados, primeiro vencimento, aviso prévio e tarefa de implementação =====
 alter table clients add column if not exists arts_unl boolean default false;
@@ -704,3 +735,63 @@ create policy registra on public.trafego_alteracoes for insert to authenticated 
 --   whatsapp_conexoes: uma linha por loja (tipo 'loja', client_id) + uma linha tipo '2l' (checklist do lado da 2L)
 --   passos jsonb {passo: {em, por}}; numero_final = só 4 dígitos; waba_id/phone_number_id/ultima_msg_em para o webhook
 --   RLS: lê e marca passos = trafego_ve(); cria e tira loja = trafego_lider(). Tela: Tráfego › WhatsApp (trafego-whatsapp.js)
+
+-- (migração cliente_artes_robo, 16/12/2026) Fim do "montar o planejamento": as artes entram sozinhas no link do cliente.
+--   cliente_artes: foto das tarefas de arte do mês atual e do próximo, uma linha por tarefa e cliente, gravada pelo robô
+--   (função clickup, acao "robo_artes", a cada 20 min das 7h às 22h). Só entra pronto, programado/agendado e concluído/postado;
+--   drive = ids do Drive tirados dos comentários (carrossel: uma imagem por comentário, na ordem). Arte sem imagem não aparece.
+--   cliente_mes passa a ler as artes daqui (substitui a versão acima). Status no site: status-clickup.js (regra única).
+create table if not exists cliente_artes (
+  task_id text not null, client_id uuid not null references clients(id) on delete cascade,
+  mes text not null, nome text default '', status text default '', tipo text default '',
+  prazo bigint, feito bigint, drive text[] not null default '{}', atualizado text default '', em timestamptz not null default now(),
+  primary key (task_id, client_id));
+alter table cliente_artes enable row level security;
+create index if not exists cliente_artes_cli_mes on cliente_artes(client_id, mes);
+drop policy if exists "equipe le" on cliente_artes;
+create policy "equipe le" on cliente_artes for select to authenticated using (has_perm('planejamentos') or has_perm('postagens'));
+
+create or replace function cliente_mes(t uuid) returns json
+language sql stable security definer set search_path = public as $$
+with c as (select id from clients where link_token = t and coalesce(status,'') not in ('inativo','encerrado')),
+br as (select (now() at time zone 'America/Sao_Paulo')::date d),
+ms as (select to_char(d,'YYYY-MM') m0, to_char(date_trunc('month', d) + interval '1 month','YYYY-MM') m1 from br)
+select json_build_object(
+  'hoje', (select d from br),
+  'gravacoes', (select g.gravacoes from cliente_gravacoes g join c on g.client_id = c.id),
+  'grav_em', (select g.em from cliente_gravacoes g join c on g.client_id = c.id),
+  'folgas', (select s.data->'folgas' from settings s where s.id = 1),
+  'artes_em', (select max(a.em) from cliente_artes a join c on a.client_id = c.id),
+  'meses', (select json_agg(json_build_object(
+      'mes', mm.m,
+      'pub', exists(select 1 from plans p join c on p.client_id = c.id where p.month = mm.m and p.pub_html is not null),
+      'artes', coalesce((select json_agg(json_build_object(
+                  'url', 'https://lh3.googleusercontent.com/d/' || a.drive[1] || '=w1000',
+                  'cards', (select json_agg('https://lh3.googleusercontent.com/d/' || x || '=w1000') from unnest(a.drive[2:]) x),
+                  'nome', a.nome, 'status', a.status, 'tipo', a.tipo, 'prazo', a.prazo, 'feito', a.feito)
+                order by coalesce(a.prazo, a.feito), a.nome)
+                from cliente_artes a join c on a.client_id = c.id
+                where a.mes = mm.m and cardinality(a.drive) > 0), '[]'::json)
+    ) order by mm.m) from ms cross join lateral (values (ms.m0), (ms.m1)) mm(m))
+) from c
+$$;
+revoke all on function cliente_mes(uuid) from public;
+grant execute on function cliente_mes(uuid) to anon, authenticated;
+
+-- dispara o robô (todos os clientes, ou um só para teste: select clickup_artes_disparar('<id do cliente>'))
+-- a chave do agendador fica no Vault (trafego_cron); a chave publicável é pública (a mesma do config.js)
+create or replace function clickup_artes_disparar(p_cliente uuid default null) returns bigint
+language plpgsql security definer set search_path = public as $$
+begin
+  return net.http_post(
+    url := 'https://qzfonkzhhbifbjcxrzdb.supabase.co/functions/v1/clickup',
+    body := jsonb_build_object('acao','robo_artes') || case when p_cliente is null then '{}'::jsonb else jsonb_build_object('cliente', p_cliente) end,
+    headers := jsonb_build_object('Content-Type','application/json',
+      'apikey', 'sb_publishable_VjzfC7pD5HSJd7eV4g6frg_IVoM7_Hr',
+      'Authorization', 'Bearer sb_publishable_VjzfC7pD5HSJd7eV4g6frg_IVoM7_Hr',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'trafego_cron')),
+    timeout_milliseconds := 150000);
+end $$;
+revoke all on function clickup_artes_disparar(uuid) from public, anon, authenticated;
+-- agendamento (UTC): a cada 20 min das 10h à 1h = 7h às 22h de Brasília
+-- select cron.schedule('clickup-artes','*/20 10-23,0-1 * * *','select public.clickup_artes_disparar()');
