@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Briefing de atualização · AURIA</title>
+<link rel="icon" href="img/2l-marca-branca.png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<style>
+/* Briefing de atualização de identidade visual, para os designers.
+   Preenchido na reunião de onboarding (onboarding.html, guardado em cliente_atualizacao).
+   atualizacao.html?c=<id do cliente>. Com &pdf=1 (a apresentação abre escondida) vira PDF e volta para a página de cima,
+   que salva no Drive do cliente (01.INSTITUCIONAL) e põe o link na tarefa do ClickUp. */
+:root{--bg:#0b0b0d;--card:#18181c;--card2:#202026;--line:rgba(255,255,255,.09);--text:#f4f4f2;--muted:#a2a2a8;--ac:#ff6b1a;--soft:rgba(255,107,26,.13);--ok:#34c77b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Poppins,system-ui,sans-serif;font-size:15px;line-height:1.55}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 22px 60px}
+.pdf .wrap{width:1100px;max-width:none;padding:34px 40px 40px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.top img{height:28px}.sp{flex:1}
+.btn{font:inherit;font-size:13px;font-weight:500;border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer;color:var(--text);background:rgba(255,255,255,.07);text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:rgba(255,255,255,.12)}
+.pdf .top .btn{display:none}
+.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ac);font-weight:600}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08;margin:6px 0 14px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:17px;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h2 .n{flex:none;width:30px;height:30px;border-radius:10px;background:var(--soft);color:var(--ac);display:grid;place-items:center;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px}
+.chip b{color:var(--ac);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;break-inside:avoid;page-break-inside:avoid}
+.card.larga{grid-column:1/-1}
+.card.pulada{opacity:.55}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.kv div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.kv small,.lb{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.dec{font-size:18px;font-weight:700;margin:2px 0 8px}
+.dec small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+p{margin:6px 0}
+.cores{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0 12px}
+.cor{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;background:none;border:0;color:var(--text);font:inherit;padding:0}
+.cor i{width:74px;height:74px;border-radius:16px;border:1px solid rgba(255,255,255,.25)}
+.cor code{font-size:13px;font-weight:600}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.tags span{background:var(--soft);color:#ffd9c2;border-radius:8px;padding:3px 10px;font-size:13px}
+.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:6px}
+.tpls figure{margin:0;background:var(--card2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tpls img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block}
+.tpls figcaption{font-size:12px;padding:6px 9px;color:var(--muted)}
+.tpls figcaption b{display:block;color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ent{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ent li{display:flex;gap:12px;align-items:flex-start;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.ent li em{flex:none;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:2px 8px;margin-top:2px}
+.ent li em.ob{background:var(--soft);color:var(--ac)}.ent li em.op{background:rgba(255,255,255,.07);color:var(--muted)}
+.ent li small{display:block;color:var(--muted);font-size:13px}
+.regras{counter-reset:r;list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.regras li{counter-increment:r;display:grid;grid-template-columns:30px 1fr;gap:12px;font-size:14px}
+.regras li::before{content:counter(r);width:28px;height:28px;border-radius:9px;background:var(--soft);color:var(--ac);display:grid;place-items:center;font-weight:700;font-size:13px}
+.regras b{color:#fff}
+.nao{color:#ffb4a0}
+.msg{color:var(--muted);text-align:center;padding:60px 0}.msg a{color:var(--ac)}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#222;border:1px solid var(--line);padding:10px 18px;border-radius:999px;font-size:13px;z-index:9}
+.foot{margin-top:26px;color:var(--muted);font-size:12px;text-align:center}
+@media (max-width:760px){.grid{grid-template-columns:1fr}.cor i{width:60px;height:60px}.ent li{flex-direction:column;gap:6px}}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.top .btn{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="pg">
+  <div class="top"><img src="img/2l-logo-branco.png" alt="2L"><span class="sp"></span>
+    <a class="btn" id="drv" hidden target="_blank" rel="noopener">📁 PDF no Drive</a>
+    <a class="btn" id="cu" hidden target="_blank" rel="noopener">✅ Tarefa no ClickUp</a>
+    <button class="btn" id="cp">🔗 Copiar link</button><button class="btn" onclick="print()">🖨️ Imprimir</button></div>
+  <div id="out"><div class="msg">Carregando…</div></div>
+</div>
+<script>
+"use strict";
+const CFG = window.APP_CONFIG || {}, Q = new URLSearchParams(location.search), PDF = Q.get("pdf") === "1";
+if (PDF) document.documentElement.classList.add("pdf");
+const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = m => { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2400); };
+const volta = x => { if (PDF && parent !== window) parent.postMessage({ briefingPdf: x }, location.origin); };
+const br = d => d ? new Date(d).toLocaleDateString("pt-BR") : "";
+const NIVEL = { so: ["Só atualizar o perfil", "Manter logo, cores e fontes. Deixar tudo mais bonito e organizado."], ajustes: ["Atualizar com pequenos ajustes", "Manter a essência; pode ajustar logo, cores ou fontes."], maior: ["Mudança maior", "Cliente pensa em trocar logo ou cores: alinhar com a coordenação antes de começar."] };
+const LOGO = { manter: ["Manter como está", "Não mexer na logo."], refinar: ["Pode refinar", "Redesenhar com mais qualidade, sem mudar a ideia."], alterar: ["Quer alterar", "Cliente quer uma logo diferente."] };
+const ARQ = { vetor: "Tem em vetor (PDF, AI, SVG, CDR)", png: "Só em imagem (PNG, JPG)", nao: "Não tem o arquivo" };
+const COR = { manter: ["Manter as cores", "Usar só as cores atuais."], acrescentar: ["Manter e acrescentar", "Pode incluir uma cor de apoio ou destaque."], mudar: ["Mudar as cores", "Cliente prefere outras cores."] };
+const FONTE = { manter: "Manter as fontes atuais", sugerir: "Pode sugerir fontes novas", tanto: "Tanto faz" };
+
+function entregas(b, c) {
+  const pu = b.pulos || {}, carro = c.segmento === "veiculos", L = [];
+  const add = (ob, t, s) => L.push({ ob, t, s });
+  add(1, "Foto de perfil", "Logo ajustada para o círculo do Instagram e do Facebook (1080 × 1080).");
+  add(1, "Capas dos destaques", "Ícones no padrão da marca (1080 × 1920, ícone centralizado).");
+  add(1, "Capa do Facebook", "1640 × 624, com logo, cores e contato.");
+  add(1, "Logo em PNG transparente", "Versão colorida, branca e preta" + (b.arq === "vetor" ? ", a partir do vetor que o cliente tem." : b.arq === "nao" ? ". Cliente não tem o arquivo: redesenhar a partir da melhor imagem." : "."));
+  if (!pu.logo && b.logo && b.logo !== "manter") add(1, b.logo === "refinar" ? "Logo refinada" : "Logo nova", "Entregar em vetor (PDF ou SVG) e PNG transparente. Aprovar com o cliente antes das outras peças.");
+  if (!pu.templates) {
+    if (carro) { add(1, "Template FEED (anúncio)", "Arte do carro à venda, para a Esteira."); add(1, "Template VENDIDO FEED", "Arte do carro vendido, para a Esteira."); }
+    add(1, "Template CTA", "Último card do carrossel (chamada para o WhatsApp).");
+    add(1, "Template COMUNICADO FEED", "Avisos, feriados e novidades, para a Esteira.");
+  }
+  add(0, "Modelos de story", "Mesmo padrão dos posts, 1080 × 1920.");
+  add(0, "Mini guia da marca", "Uma página com cores (HEX), fontes e usos da logo.");
+  return L;
+}
+const REGRAS = [
+  "<b>Tamanho:</b> 1080 × 1350 px (feed 4:5) para FEED, VENDIDO, CTA e COMUNICADO.",
+  "Exportar do Canva o <b>PNG sem os textos e sem a foto</b>, com a área da foto <b>transparente</b>. Mandar junto o <b>print da arte pronta</b> (referência para posicionar os textos).",
+  "Os textos que mudam a cada post (marca e modelo, versão, ano, KM, preço, título do comunicado) <b>não vão no PNG</b>: a Esteira escreve por cima. Logo, contato e elementos fixos ficam no PNG.",
+  "<b>Fontes:</b> só fontes gratuitas para uso comercial, de preferência do <b>Google Fonts</b> (ex.: Poppins, Montserrat, Bebas Neue, Oswald, Inter, Anton). No máximo 2 famílias. Mandar o arquivo <b>.ttf ou .otf</b> de cada peso usado. Nada de fonte paga ou que só existe no Canva.",
+  "O texto da Esteira aceita: <b>cor sólida, peso (negrito etc.), maiúsculas, espaço entre letras, alinhamento, quebra de linha e cores diferentes no mesmo texto</b>.",
+  "<span class='nao'>Não dá para fazer no texto:</span> sombra, contorno, degradê, textura, brilho, texto curvo ou girado. Se o efeito for importante, ele fica <b>no fundo (PNG), atrás do texto</b>.",
+  "Deixar espaço para o texto mais longo, sem encostar na borda (ex.: <b>VOLKSWAGEN T-CROSS HIGHLINE 1.4 TSI</b> e <b>R$ 189.900</b>).",
+  "Área da foto: retângulo ou quadro simples. Evitar recorte complexo em volta do carro.",
+  "Nome dos arquivos: <b>FEED.png</b>, <b>VENDIDO FEED.png</b>, <b>CTA.png</b>, <b>COMUNICADO FEED.png</b>."
+];
+
+function montar(c, r, lojaPasta) {
+  const b = r.briefing || {}, pu = b.pulos || {}, carro = c.segmento === "veiculos";
+  const prazo = r.gerado_em ? new Date(new Date(r.gerado_em).getTime() + 10 * 864e5) : null;
+  const dec = (m, k) => m[k] ? `<div class="dec">${esc(m[k][0])}<small>${esc(m[k][1])}</small></div>` : `<div class="dec">Sem resposta</div>`;
+  const pulada = k => pu[k] ? `<p class="lb">Etapa pulada na reunião</p>` : "";
+  const cores = a => (a || []).length ? `<div class="cores">${a.map(h => `<button class="cor" data-hex="${esc(h)}" title="Copiar"><i style="background:${esc(h)}"></i><code>${esc(String(h).toUpperCase())}</code></button>`).join("")}</div>` : `<p class="lb">Não informadas</p>`;
+  const tags = a => (a || []).length ? `<div class="tags">${a.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : `<p class="lb">—</p>`;
+  const kv = [["Empresa", b.empresa], ["Responsável", b.resp], ["WhatsApp", b.zap], ["Instagram", b.insta], ["Segmento", b.segmento], ["Slogan", b.slogan]].filter(x => x[1]);
+  document.title = `Briefing de atualização · ${c.name}`;
+  $("#out").innerHTML = `
+    <div class="kicker">Briefing de atualização de identidade visual</div>
+    <h1>${esc(b.empresa || c.name)}</h1>
+    <div class="chips">
+      <span class="chip">Mudança: <b>${esc(NIVEL[b.nivel]?.[0] || "—")}</b></span>
+      ${prazo ? `<span class="chip">Prazo: <b>${br(prazo)}</b> (10 dias)</span>` : `<span class="chip">Prazo: <b>10 dias</b></span>`}
+      ${r.designer ? `<span class="chip">Designer: <b>${esc(r.designer)}</b></span>` : ""}
+      ${r.gerado_em ? `<span class="chip">Reunião: ${br(r.gerado_em)}${r.gerado_por ? " · " + esc(r.gerado_por.split("@")[0]) : ""}</span>` : ""}
+      ${lojaPasta ? `<a class="chip" style="color:inherit;text-decoration:none" href="https://drive.google.com/drive/folders/${esc(lojaPasta)}" target="_blank" rel="noopener">📁 <b>Pasta do cliente</b></a>` : ""}
+    </div>
+    <div class="grid">
+      <section class="card larga${pu.empresa ? " pulada" : ""}"><h2><span class="n">1</span>Sobre a empresa</h2>${pulada("empresa")}
+        <div class="kv">${kv.map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join("")}</div>
+        ${b.publico ? `<p style="margin-top:10px"><span class="lb">Público</span>${esc(b.publico)}</p>` : ""}</section>
+      <section class="card${pu.nivel ? " pulada" : ""}"><h2><span class="n">2</span>Nível de mudança</h2>${pulada("nivel")}${dec(NIVEL, b.nivel)}</section>
+      <section class="card${pu.logo ? " pulada" : ""}"><h2><span class="n">3</span>Logo</h2>${pulada("logo")}${dec(LOGO, b.logo)}
+        ${b.arq ? `<p><span class="lb">Arquivo</span>${esc(ARQ[b.arq])}</p>` : ""}${b.logoobs && b.logo !== "manter" ? `<p><span class="lb">O que mudar</span>${esc(b.logoobs)}</p>` : ""}</section>
+      <section class="card larga${pu.cores ? " pulada" : ""}"><h2><span class="n">4</span>Cores e fontes</h2>${pulada("cores")}${dec(COR, b.cor)}
+        <span class="lb">Cores atuais (clique para copiar)</span>${cores(b.cAt)}
+        ${b.cor && b.cor !== "manter" && (b.cNo || []).length ? `<span class="lb">Cores que o cliente gostaria</span>${cores(b.cNo)}` : ""}
+        ${b.evitar ? `<p><span class="lb">Não usar</span><b class="nao">${esc(b.evitar)}</b></p>` : ""}
+        <p><span class="lb">Fontes</span>${esc(FONTE[b.fonte] || "Sem resposta")}. Usar fontes gratuitas (Google Fonts): veja as regras da Esteira.</p></section>
+      <section class="card larga${pu.manter ? " pulada" : ""}"><h2><span class="n">5</span>Manter e melhorar</h2>${pulada("manter")}
+        <div class="grid" style="gap:12px"><div><span class="lb">Continua igual</span>${tags(b.manter)}</div><div><span class="lb">Como quer ser vista</span>${tags(b.estilo)}</div></div>
+        ${b.naogosta ? `<p><span class="lb">Não gosta no perfil hoje</span>${esc(b.naogosta)}</p>` : ""}
+        ${b.refs ? `<p><span class="lb">Referências</span>${esc(b.refs)}</p>` : ""}</section>
+      <section class="card larga${pu.templates ? " pulada" : ""}"><h2><span class="n">6</span>Templates que o cliente gostou</h2>${pu.templates ? `<p class="lb">Sem template nesta atualização</p>` : (b.modelos || []).length ? `<div class="tpls">${b.modelos.map(m => `<figure>${m.thumb ? `<img src="${esc(m.thumb)}" alt="">` : ""}<figcaption><b>${esc(m.nome)}</b>${esc(m.tipoNome || "")}</figcaption></figure>`).join("")}</div>` : `<p class="lb">Nenhum marcado</p>`}
+        ${b.tplobs ? `<p style="margin-top:10px"><span class="lb">O que mais gostou</span>${esc(b.tplobs)}</p>` : ""}</section>
+      ${b.obs ? `<section class="card larga"><h2><span class="n">7</span>Observações</h2><p>${esc(b.obs)}</p></section>` : ""}
+      <section class="card larga"><h2><span class="n">✓</span>O que entregar</h2>
+        <ul class="ent">${entregas(b, c).map(e => `<li><em class="${e.ob ? "ob" : "op"}">${e.ob ? "Obrigatório" : "Opcional"}</em><div><b>${esc(e.t)}</b><small>${esc(e.s)}</small></div></li>`).join("")}</ul></section>
+      ${pu.templates ? "" : `<section class="card larga"><h2><span class="n">!</span>Regras para os templates entrarem na Esteira</h2><ol class="regras">${REGRAS.map(t => `<li><span>${t}</span></li>`).join("")}</ol></section>`}
+    </div>
+    <div class="foot">2L Digital Hub · AURIA · ${esc(location.origin + location.pathname)}?c=${esc(c.id)}</div>`;
+  document.querySelectorAll("[data-hex]").forEach(x => x.onclick = () => navigator.clipboard.writeText(x.dataset.hex.toUpperCase()).then(() => toast("Copiado " + x.dataset.hex.toUpperCase())));
+}
+
+function carregaScript(src, integrity) {
+  return new Promise((ok, nao) => { const s = document.createElement("script"); s.src = src; s.integrity = integrity; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => nao(new Error("não carregou o gerador de PDF")); document.head.appendChild(s); });
+}
+async function gerarPdf(c) {
+  await carregaScript("https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js", "sha384-aBc0BOllaGWrQx51DYt978St/L7B+21jzNGc4N/jnGD0NxGwj8S/ftRgW0AkXIak");
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  const el = $("#pg");
+  const uri = await window.html2pdf().set({
+    margin: 0, image: { type: "jpeg", quality: .9 },
+    html2canvas: { scale: 1.6, backgroundColor: "#0b0b0d", useCORS: true, windowWidth: 1100 },
+    jsPDF: { unit: "px", format: [1100, 1556], hotfixes: ["px_scaling"] },
+    pagebreak: { mode: ["css"], avoid: [".card", ".ent li", ".regras li"] }
+  }).from(el).outputPdf("datauristring");
+  const nome = `BRIEFING DE ATUALIZAÇÃO - ${String(c.name || "").toUpperCase()}.pdf`.replace(/[\\/:*?"<>|]/g, "");
+  return { nome, base64: uri.split(",")[1] };
+}
+
+async function iniciar() {
+  const id = Q.get("c");
+  $("#cp").onclick = () => navigator.clipboard.writeText(location.href.replace(/&pdf=1/, "")).then(() => toast("Link copiado"));
+  const { data } = await sb.auth.getSession();
+  if (!data?.session) { $("#out").innerHTML = `<div class="msg">Entre na <a href="./">AURIA</a> neste navegador e abra o link de novo.</div>`; return volta({ erro: "sem login" }); }
+  if (!id) { $("#out").innerHTML = `<div class="msg">Link sem cliente.</div>`; return; }
+  const [c, r, l] = await Promise.all([
+    sb.from("clients").select("id,name,segmento").eq("id", id).maybeSingle(),
+    sb.from("cliente_atualizacao").select("*").eq("client_id", id).maybeSingle(),
+    sb.from("esteira_lojas").select("drive_pasta_id").eq("client_id", id).limit(1)
+  ]);
+  if (c.error || r.error || !c.data) { $("#out").innerHTML = `<div class="msg">Não deu para abrir${c.error || r.error ? " (" + esc((c.error || r.error).message) + ")" : ""}.</div>`; return volta({ erro: "não abriu o briefing" }); }
+  if (!r.data) { $("#out").innerHTML = `<div class="msg">${esc(c.data.name)} ainda não tem briefing de atualização. Ele é preenchido na apresentação de onboarding.</div>`; return volta({ erro: "sem briefing" }); }
+  if (r.data.drive_url) { $("#drv").href = r.data.drive_url; $("#drv").hidden = false; }
+  if (r.data.clickup_url) { $("#cu").href = r.data.clickup_url; $("#cu").hidden = false; }
+  montar(c.data, r.data, (l.data || [])[0]?.drive_pasta_id || "");
+  if (PDF) try { volta(await gerarPdf(c.data)); } catch (e) { volta({ erro: e.message || String(e) }); }
+}
+iniciar().catch(e => { $("#out").innerHTML = `<div class="msg">Erro: ${esc(e.message || e)}</div>`; volta({ erro: e.message || String(e) }); });
+</script>
+</body>
+</html>

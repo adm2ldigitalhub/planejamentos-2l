@@ -1459,6 +1459,8 @@ function clientModal(c){
       <label class="field"><span>Nome do cliente</span><input class="in" id="fName" value="${esc(c.name)}" placeholder="Ex.: VALORIZA VEÍCULOS" style="text-transform:uppercase"></label>
       ${gEnabled()?`<label class="field"><span>Outros nomes na agenda (opcional)</span><input class="in" id="fCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"><p class="hint" id="fCalHint"></p></label>`:""}
       <label class="field"><span>Segmento</span><select class="in" id="fSeg">${segOpts(c.segmento||(isNew?"veiculos":"outros"))}</select></label>
+      ${isNew?`<div class="two"><label class="field"><span>Responsável</span><input class="in" id="fRespN" placeholder="Nome de quem fala com a gente"></label>
+      <label class="field"><span>WhatsApp do responsável</span><input class="in" id="fRespT" data-mask="phone" inputmode="numeric" placeholder="(43) 99999-9999"></label></div>`:""}
       <label class="field"><span>Plano</span><select class="in" id="fPlan">${opts}</select></label>
       <div class="two"><label class="field"><span>Vídeos por mês</span><input class="in" id="fVid" type="number" min="0" value="${+c.videos||0}"></label>
       <label class="field"><span>Artes por mês</span><input class="in" id="fArt" type="number" min="0" value="${+c.arts||0}"></label></div>
@@ -1498,8 +1500,11 @@ function clientModal(c){
       if(comCt){const v=id=>$(id,w).value.trim(),patch=Object.fromEntries(Object.entries({"valor mensal do plano":v("#fValor")&&money(v("#fValor")),"forma de pagamento":v("#fPag"),"prazo de fidelidade":v("#fFid"),
           "valor da taxa de implementação":v("#fTaxa")&&money(v("#fTaxa")),"condição da taxa de implementação":v("#fCond"),"observações":v("#fObs")}).filter(([,x])=>x));
         if(Object.keys(patch).length)try{S.priv[saved.id]=await store.mergePrivate(saved.id,patch)}catch(e){console.error(e);toast("Cliente cadastrado, mas os dados do contrato não foram salvos. Preencha na ficha.",7000)}}
+      const resp=isNew?{nome:($("#fRespN",w)?.value||"").trim(),tel:($("#fRespT",w)?.value||"").trim()}:null;
+      if(resp&&(resp.nome||resp.tel))try{await store.sb.from("cs_clientes").upsert({client_id:saved.id,contato_nome:resp.nome||null,contato_tel:resp.tel||null,atualizado_em:new Date().toISOString()},{onConflict:"client_id"})}catch(e){console.warn("responsável:",e)}
       w.remove();
-      if(isNew){toast("Cliente cadastrado.");S.view==="clients"||S.view==="inicio"?openFicha(saved.id):openClient(saved.id);if(typeof boasVindasModal==="function")boasVindasModal(saved)}else renderEditor();
+      if(isNew){toast("Cliente cadastrado.");S.view==="clients"||S.view==="inicio"?openFicha(saved.id):openClient(saved.id);
+        if(typeof obGrupoModal==="function")obGrupoModal(saved,resp);else if(typeof boasVindasModal==="function")boasVindasModal(saved)}else renderEditor();
     }catch(e){console.error(e);toast("Não foi possível salvar o cliente."+(e&&e.message?" ("+e.message+")":""),8000);b.disabled=false}
   };
   const del=$("#fDel",w);
@@ -1936,7 +1941,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="ui.js?v=20261217fecha"></script>
 <script src="agencia.js?v=20261214auria"></script>
 <script src="agenda.js?v=20261214auria"></script>
-<script src="onboarding.js?v=20261217onb"></script>
+<script src="onboarding.js?v=20261217atu"></script>
 <script src="ecossistema.js?v=20261217cria"></script>
 <script src="relogio.js?v=20261217tudo"></script>
 <script src="avisos.js?v=20261217av3"></script>

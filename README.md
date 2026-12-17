@@ -99,9 +99,22 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 
 ## Mensagem de boas-vindas
 
-- Ao **cadastrar um cliente**, abre a mensagem de boas-vindas para o grupo do WhatsApp, já com o nome do cliente e o link do formulário **daquele cliente** (a resposta chega ligada a ele).
+- Ao **cadastrar um cliente**, preencha o **responsável e o WhatsApp** dele (ficam no contato do CS). Abre a **mensagem para o grupo interno de onboarding**: cole no grupo da equipe e marque a social media.
+- A social media cria o grupo do cliente e, na ficha, clica em **Boas-vindas do grupo**: a mensagem já vem com o nome do cliente e o link do formulário **daquele cliente** (a resposta chega ligada a ele).
 - Em **Contratos > Formulários**, o link geral de cliente tem **Copiar com mensagem**: a mesma mensagem com o link geral, só escrever o nome.
 - A apresentação ("Sou a Camila, Social Media") é editável e fica salva para as próximas. A marcação fica só **@**: depois de colar no WhatsApp, clique logo depois do @ e escolha o contato (texto colado não vira marcação).
+
+## Briefing de atualização (reunião de onboarding)
+
+- A apresentação de onboarding aberta pela ficha (com login) tem, depois dos combinados, as **6 etapas do briefing de atualização**: empresa (já preenchida), quanto mudar, logo, cores e fontes, o que manter e os templates. Cada etapa tem **Pular esta etapa**. Tudo salva sozinho (tabela `cliente_atualizacao`).
+- Na etapa dos templates aparecem artes reais da Esteira (anúncio, vendido, chamada final e comunicado). A primeira leva **muda todo mês**. Clique para marcar as que o cliente gostou.
+- **Gerar briefing**:
+  - cria (ou atualiza) a tarefa do cliente na lista **IMPLEMENTAÇÃO** do ClickUp, com status "briefing ok" e prazo de 10 dias;
+  - põe na tarefa o designer da vez (**roleta Eduardo → Jéssica**), a Camila e o Tráfego Pago (se o cliente tem);
+  - salva o **PDF** em `01.INSTITUCIONAL` no Drive do cliente;
+  - comenta na tarefa os links do briefing e do PDF.
+- Depois do briefing vem a **Coleta dos acessos** (gestor de tráfego). Por último, os próximos passos.
+- Os designers abrem `atualizacao.html?c=<cliente>` (botão **Briefing de atualização** na ficha). Ali estão as cores com HEX para copiar, o que entregar (obrigatório e opcional) e as **regras para os templates entrarem na Esteira**.
 
 ## Intro, 2L, mapa, agenda e equipe do ClickUp
 

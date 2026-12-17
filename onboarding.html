@@ -8,11 +8,14 @@
 <link rel="icon" type="image/png" href="img/2l-marca-branca.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="config.js"></script>
 <style>
 /* Apresentação da reunião de onboarding. Mesma linha visual da apresentação comercial.
    Montada pelo pacote do cliente, que vem no endereço (a AURIA monta o link na ficha):
    c = nome do cliente · p = plano · v = vídeos · a = artes · t = tem tráfego (1/0) · s = tem social media (1/0)
-   seg = segmento (veiculos muda os textos) · sm = social media · g = gestor de tráfego */
+   seg = segmento (veiculos muda os textos) · sm = social media · g = gestor de tráfego
+   id = cliente na AURIA: com login, entra o briefing de atualização (salvo em cliente_atualizacao) antes dos acessos */
 :root{--orange:#ff6b1a;--bg:#0b0b0d;--bg2:#131316;--card:rgba(38,38,42,.55);--card2:rgba(120,120,128,.16);--line:rgba(255,255,255,.08);--muted:#9b9ba1;--muted2:#77777d;--ok:#34c77b;
   --soft:color-mix(in srgb,#ff6b1a 14%,transparent);--aline:color-mix(in srgb,#ff6b1a 45%,transparent);--hair:inset 0 1px 0 rgba(255,255,255,.06);
   --cshadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px -14px rgba(0,0,0,.6)}
@@ -134,6 +137,62 @@ iframe.modelos{width:100%;height:640px;border:0;border-radius:18px;background:tr
 .dots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.18);transition:all .3s}
 .dots i.on{width:22px;background:var(--orange)}
 @media print{.nav,.dots{display:none}}
+
+/* briefing de atualização (preenchido na reunião) */
+.bf .ct{display:flex;flex-direction:column;gap:16px;overflow:auto;padding-right:6px}
+.bf.pulado .ct{opacity:.28;pointer-events:none;filter:grayscale(.6)}
+.bf-top{position:absolute;top:118px;right:64px;z-index:3;display:flex;gap:10px;align-items:center}
+.bf-pular{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;border-radius:999px;padding:9px 16px;cursor:pointer}
+.bf-pular:hover{border-color:var(--aline)}
+.bf.pulado .bf-pular{background:var(--orange);color:#120a05;border-color:var(--orange)}
+.bf-salvo{font-size:12px;color:var(--muted2)}
+.bf-g{display:grid;gap:14px}.bf-g2{grid-template-columns:repeat(2,1fr)}.bf-g3{grid-template-columns:repeat(3,1fr)}
+.bq{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:600;color:#e9e9e9}
+.bq small{font-weight:400;color:var(--muted);font-size:12.5px}
+.bin{font:inherit;font-size:16px;font-weight:400;color:#fff;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:14px;padding:12px 14px;width:100%}
+.bin:focus{outline:none;border-color:var(--orange)}
+textarea.bin{min-height:84px;resize:none}
+.bo-g{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.bo{position:relative;display:block;cursor:pointer}
+.bo input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0}
+.bo>div{height:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;transition:border-color .15s,background .15s}
+.bo b{display:block;font-size:17px;margin-bottom:4px}.bo small{color:var(--muted);font-size:13.5px;line-height:1.5}
+.bo input:checked+div{border-color:var(--orange);background:linear-gradient(180deg,var(--soft),var(--card) 70%);box-shadow:inset 0 0 0 1px var(--orange)}
+.bc-g{display:flex;flex-wrap:wrap;gap:8px}
+.bc{position:relative;cursor:pointer}.bc input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.bc span{display:inline-flex;align-items:center;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:999px;padding:8px 15px;font-size:14px;font-weight:500}
+.bc input:checked+span{border-color:var(--orange);background:var(--soft);color:#fff}
+.bc input:disabled+span{opacity:.35}
+.sw-g{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sw{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:6px 8px 6px 6px}
+.sw input[type=color]{width:46px;height:46px;border:0;border-radius:10px;padding:0;background:none;cursor:pointer}
+.sw code{font-size:13px;color:#e9e9e9}
+.sw button,.sw-add{font:inherit;border:0;background:none;color:var(--muted);cursor:pointer}
+.sw button{font-size:18px;width:28px}
+.sw-add{border:1px dashed var(--muted2);border-radius:14px;padding:16px 16px;font-size:13px}
+.bf-nota{background:var(--soft);border:1px solid var(--aline);border-radius:14px;padding:12px 16px;font-size:14px;color:#f1e3da}
+.bf-hide{display:none!important}
+iframe.escolha{width:100%;flex:1;min-height:440px;border:0;border-radius:18px;background:transparent}
+.bf-tipos{display:flex;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:4px;align-self:flex-start}
+.bf-tipos button{font:inherit;font-size:13px;font-weight:500;border:0;border-radius:999px;padding:7px 15px;cursor:pointer;color:#fff;background:transparent}
+.bf-tipos button.on{background:var(--orange);color:#120a05;font-weight:600}
+.bf-res{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.bf-res div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.bf-res div b{display:block;color:#fff;font-size:14px;margin-bottom:2px}
+.bf-res div.pu{opacity:.5}
+.bf-gerar{display:flex;gap:18px;align-items:center;background:var(--card);border:1px solid var(--aline);border-radius:20px;padding:18px 22px}
+.bf-gerar .prz{font-size:44px;font-weight:800;color:var(--orange);line-height:1}
+.bf-gerar .prz small{display:block;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+.bf-btn{font:inherit;font-size:16px;font-weight:700;border:0;border-radius:999px;padding:14px 26px;cursor:pointer;background:var(--orange);color:#120a05;white-space:nowrap}
+.bf-btn:disabled{opacity:.5;cursor:wait}
+.bf-log{list-style:none;margin:0;padding:0;font-size:13.5px;display:grid;gap:4px;flex:1}
+.bf-log li{color:var(--muted)}.bf-log li.ok{color:#9be3bb}.bf-log li.er{color:#ffb4a0}
+.bf-log a{color:var(--orange)}
+.ac-g{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.ac{position:relative;display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;cursor:pointer}
+.ac input{width:22px;height:22px;accent-color:#ff6b1a;margin:2px 0 0;flex:none;cursor:pointer}
+.ac b{display:block;font-size:15px}.ac small{color:var(--muted);font-size:13px}
+.ac:has(input:checked){border-color:var(--aline)}
 </style>
 </head>
 <body>
@@ -142,7 +201,7 @@ iframe.modelos{width:100%;height:640px;border:0;border-radius:18px;background:tr
 <button class="nav next" id="next" aria-label="Avançar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
 <div class="dots" id="dots"></div>
 <script>
-(function(){
+(async function(){
 const q=new URLSearchParams(location.search);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PLANOS={ // padrão de cada plano (apresentação comercial), usado quando o link não traz os números
@@ -157,6 +216,32 @@ const temV=C.v==="∞"||C.v>0,temA=C.a==="∞"||C.a>0;
 const cont=C.s||temV||temA;   // tem conteúdo (social, artes ou vídeos); sem isso o cliente é só de tráfego
 const loja=C.carro?"loja":"empresa",prod=C.carro?"veículos":"produtos ou serviços";
 const nomeCli=C.nome?esc(C.nome):"sua empresa";
+/* ---------- briefing de atualização: só com login na AURIA e o id do cliente no endereço ---------- */
+const BF=await (async()=>{
+  const st={on:false,id:q.get("id")||"",sb:null,email:"",b:{},reg:null,loja:null};
+  const CFG=window.APP_CONFIG||{};
+  if(!st.id||!window.supabase||!CFG.SUPABASE_URL)return st;
+  try{
+    st.sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
+    const{data}=await st.sb.auth.getSession();if(!data?.session)return st;
+    st.email=(data.session.user.email||"").toLowerCase();
+    const[cli,cs,reg,loja]=await Promise.all([
+      st.sb.from("clients").select("id,name,segmento").eq("id",st.id).maybeSingle(),
+      st.sb.from("cs_clientes").select("contato_nome,contato_tel").eq("client_id",st.id).maybeSingle(),
+      st.sb.from("cliente_atualizacao").select("*").eq("client_id",st.id).maybeSingle(),
+      st.sb.from("esteira_lojas").select("nome,drive_pasta_id,dados").eq("client_id",st.id).limit(1)]);
+    if(!cli.data)return st;
+    const SEG={veiculos:"Loja de veículos",oficina:"Oficina / serviços automotivos",imoveis:"Imobiliária",outros:""};
+    const lj=(loja.data||[])[0]||null;st.loja=lj;st.reg=reg.data||null;
+    const pre={empresa:cli.data.name||"",resp:cs.data?.contato_nome||"",zap:cs.data?.contato_tel||lj?.dados?.whatsapp||"",
+      segmento:SEG[cli.data.segmento]||"",cAt:["#111111","#ffffff"],cNo:[],manter:[],estilo:[],modelos:[],pulos:{},acessos:{}};
+    st.b={...pre,...(st.reg?.briefing||{})};
+    for(const k of ["empresa","resp","zap","segmento"])if(!st.b[k])st.b[k]=pre[k];
+    if(!C.carro&&!st.reg)st.b.pulos.templates=!temA&&!C.s;   // sem artes nem social: começa pulado
+    st.on=true;
+  }catch(e){console.warn("briefing:",e)}
+  return st;
+})();
 const LOGO='<img src="img/2l-logo-branco.png" alt="2L Digital Hub">';
 const MARCA='<img class="mark-bg" src="img/2l-marca-branca.png" alt="">';
 let n=0;const slides=[];
@@ -229,7 +314,7 @@ if(cont)S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <e
   </div></div>`);
 
 /* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado na AURIA neste navegador) */
-if(cont)S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
+if(cont&&!BF.on)S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
   <p class="sub">${C.carro?"Anunciado, vendido, chamada final e comunicado: ":"Posts e comunicados: "}cada cliente tem templates próprios, na identidade da marca. Estes são posts reais feitos pela nossa equipe.</p>
   <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte" loading="lazy"></iframe></div>`);
 
@@ -303,6 +388,78 @@ if(extra.length)S(`<div class="kicker">Também fazemos</div><h1 class="t">Se um 
   <p class="sub">Não faz parte do seu plano hoje, mas dá para incluir quando fizer sentido. É só falar com a gente.</p>
   <div class="ct"><div class="grid g${extra.length}">${extra.map(([h,p],i)=>R(i,`<div class="card on"><span class="badge">Disponível</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}</div></div>`);
 
+/* ---------- briefing de atualização (na reunião, com o cliente) ---------- */
+const BFP=[];   // etapas: chave e título, para o resumo
+if(BF.on&&cont){
+  const B=BF.b,ev=s=>esc(s??"");
+  const txt=(k,l,ph="",sm="")=>`<label class="bq"><span>${l}${sm?` <small>${sm}</small>`:""}</span><input class="bin" data-b="${k}" value="${ev(B[k])}" placeholder="${ev(ph)}"></label>`;
+  const area=(k,l,ph="",sm="")=>`<label class="bq"><span>${l}${sm?` <small>${sm}</small>`:""}</span><textarea class="bin" data-b="${k}" placeholder="${ev(ph)}">${ev(B[k])}</textarea></label>`;
+  const opts=(k,arr)=>`<div class="bo-g">${arr.map(([v,t,s])=>`<label class="bo"><input type="radio" name="bf-${k}" data-b="${k}" value="${v}" ${B[k]===v?"checked":""}><div><b>${t}</b><small>${s}</small></div></label>`).join("")}</div>`;
+  const chips=(k,arr,multi=true)=>`<div class="bc-g" data-grp="${k}">${arr.map(([v,t])=>`<label class="bc"><input type="${multi?"checkbox":"radio"}" name="bf-${k}" ${multi?`data-bm="${k}"`:`data-b="${k}"`} value="${ev(v)}" ${multi?((B[k]||[]).includes(v)?"checked":""):(B[k]===v?"checked":"")}><span>${ev(t)}</span></label>`).join("")}</div>`;
+  const etapa=(k,num,tit,corpo,{sub=""}={})=>{BFP.push({k,tit});
+    S(`<div class="kicker">Briefing de atualização · ${num} de 6</div><h1 class="t">${tit}</h1>${sub?`<p class="sub" style="margin-bottom:14px">${sub}</p>`:""}
+      <div class="bf-top"><span class="bf-salvo" data-salvo></span><button class="bf-pular" data-pular="${k}">${B.pulos?.[k]?"Etapa pulada · desfazer":"Pular esta etapa"}</button></div>
+      <div class="ct">${corpo}</div>`,{tag:"Briefing",cls:"bf"+(B.pulos?.[k]?" pulado":""),pulo:k})};
+
+  etapa("empresa","1",`Sobre a <em>${C.carro?"loja":"empresa"}</em>.`,
+    `<div class="bf-g bf-g2">${txt("empresa","Nome da empresa")}${txt("resp","Responsável","Quem aprova as artes")}
+      ${txt("zap","WhatsApp do responsável","(43) 9 9999-9999")}${txt("insta","Instagram","@empresa")}</div>
+     <div class="bf-g bf-g2">${txt("segmento","O que a empresa faz","Ex.: loja de seminovos, pet shop")}${txt("slogan","Slogan ou frase da marca","Se tiver")}</div>
+     ${area("publico","Quem é o cliente da empresa?","Idade, perfil, região, o que procura")}`,
+    {sub:"Já vem preenchido com o que temos. Confira com o cliente e complete."});
+
+  etapa("nivel","2",`Quanto vamos <em>mudar</em>?`,
+    opts("nivel",[["so","Só atualizar o perfil","Manter logo, cores e fontes. Deixar tudo mais bonito e organizado."],
+      ["ajustes","Atualizar com pequenos ajustes","Manter a essência, mas pode ajustar logo, cores ou fontes."],
+      ["maior","Uma mudança maior","Pensa em trocar logo ou cores. A gente alinha isso à parte."]])+
+    `<div class="bf-nota" data-se="nivel=maior">Mudança grande de marca é um trabalho diferente da atualização. Seguimos o briefing normalmente e a equipe alinha o restante com vocês depois.</div>`,
+    {sub:"Atualizar não é começar do zero: a ideia é deixar o perfil mais profissional mantendo a cara da marca."});
+
+  etapa("logo","3",`A <em>logo</em>.`,
+    opts("logo",[["manter","Manter como está","Não mexer em nada."],["refinar","Pode refinar","Redesenhar com mais qualidade, sem mudar a ideia."],["alterar","Quer alterar","Gostaria de uma logo diferente."]])+
+    `<div class="bq"><span>Tem a logo em arquivo de boa qualidade?</span>${chips("arq",[["vetor","Sim, em vetor (PDF, AI, SVG, CDR)"],["png","Só em imagem (PNG, JPG)"],["nao","Não tem"]],false)}</div>
+     <div data-se="logo=refinar,alterar">${area("logoobs","O que mudar na logo?","Ex.: a fonte está antiga, tirar o desenho do carro, algo mais limpo")}</div>`);
+
+  etapa("cores","4",`Cores e <em>fontes</em>.`,
+    opts("cor",[["manter","Manter as cores","Usar só as cores que já tem."],["acrescentar","Manter e acrescentar","Pode incluir uma cor de apoio ou destaque."],["mudar","Quer mudar","Prefere outras cores."]])+
+    `<div class="bf-g bf-g2"><div class="bq"><span>Cores atuais <small>toque no quadrado para escolher</small></span><div class="sw-g" data-cores="cAt" data-max="5"></div></div>
+      <div class="bq" data-se="cor=acrescentar,mudar"><span>Cores que gostaria <small>opcional</small></span><div class="sw-g" data-cores="cNo" data-max="4"></div></div></div>
+     <div class="bf-g bf-g2">${txt("evitar","Alguma cor proibida?","Ex.: vermelho, cor do concorrente")}
+      <div class="bq"><span>Fontes (letras)</span>${chips("fonte",[["manter","Manter as atuais"],["sugerir","Pode sugerir novas"],["tanto","Tanto faz"]],false)}</div></div>`);
+
+  etapa("manter","5",`O que <em>manter</em> e o que melhorar.`,
+    `<div class="bq"><span>O que precisa continuar igual?</span>${chips("manter",["Logo","Cores","Fontes","Slogan / frase","Mascote ou personagem","Estilo das fotos"].map(x=>[x,x]))}</div>
+     <div class="bq"><span>Como quer que a ${loja} seja vista? <small>até 3</small></span>${chips("estilo",["Moderna","Confiável","Sofisticada / premium","Popular / acessível","Jovem","Tradicional","Divertida","Séria","Tecnológica","Acolhedora"].map(x=>[x,x]))}</div>
+     <div class="bf-g bf-g2">${area("naogosta","O que não gosta no perfil hoje?","Ex.: posts sem padrão, cara de amador")}${area("refs","Perfis ou marcas que admira","@ do Instagram ou links")}</div>`);
+
+  const TP=C.carro?[["anuncio","Anúncio"],["vendido","Vendido"],["cta","Chamada final"],["comunicado","Comunicado"]]:[["comunicado","Comunicado"],["cta","Chamada final"]];
+  etapa("templates","6",`Os <em>templates</em> que mais gostou.`,
+    `<div class="bf-tipos" data-tipos>${TP.map(([k,t],i)=>`<button data-tp="${k}" class="${i?"":"on"}">${t}</button>`).join("")}<span class="bf-salvo" data-nsel style="align-self:center;padding:0 10px"></span></div>
+     <iframe class="escolha" data-escolha src="esteira/modelos.html?embed=1&escolher=1&t=${TP[0][0]}" title="Escolher modelos" loading="lazy"></iframe>
+     ${txt("tplobs","O que mais gostou nesses modelos?","Ex.: preço em destaque, foto do carro grande")}`,
+    {sub:`Artes reais de outras lojas, que mudam todo mês. Marque as que o cliente mais gostou${C.carro?"":"; se não for usar template, pule esta etapa"}.`});
+
+  BFP.push({k:"gerar"});
+  S(`<div class="kicker">Briefing de atualização · revisar</div><h1 class="t">Tudo certo? <em>Gerar o briefing</em>.</h1>
+    <div class="ct"><div class="bf-res" data-resumo></div>
+      ${area("obs","Mais alguma coisa que a equipe precisa saber?","Combinados, prazos, detalhes")}
+      <div class="bf-gerar"><div class="prz">10<small>dias de prazo</small></div>
+        <ul class="bf-log" data-log><li>O briefing vai para o Drive do cliente (01.INSTITUCIONAL) e vira a tarefa da implementação no ClickUp, já com o designer.</li></ul>
+        <button class="bf-btn" data-gerar>${BF.reg?.status==="gerado"?"Gerar de novo":"Gerar briefing"}</button></div></div>`,{tag:"Briefing",cls:"bf bf-fim"});
+}
+
+/* ---------- coleta dos acessos (gestor de tráfego): última parte da reunião ---------- */
+const ACS=[["instagram","Instagram","Perfil profissional ligado à página do Facebook."],["facebook","Página do Facebook","Acesso de administrador para a 2L."],
+  ["bm","Portfólio empresarial (Meta)","Em nome da empresa, com a 2L como parceira."],
+  ...(cont?[["tiktok","TikTok","Login ou acesso de colaborador."]]:[]),
+  ["gmn","Google Meu Negócio","Acesso de administrador ao perfil da empresa."],
+  ...(C.t?[["gads","Google Ads","Conta de anúncios ou convite para a conta da 2L."],["pagamento","Forma de pagamento dos anúncios","Cartão ou Pix da empresa, no Meta e no Google."]]:[]),
+  ["dois","Verificação em duas etapas","Ligada em todas as contas, com o celular da empresa."]];
+S(`<div class="kicker">Para fechar · ${C.g?esc(C.g)+", gestor de tráfego":"gestor de tráfego"}</div><h1 class="t">Coleta dos <em>acessos</em>.</h1>
+  <p class="sub">Com os acessos liberados hoje, a implementação${C.t?" e as campanhas começam":" começa"} sem esperar. Marque o que já foi liberado.</p>
+  <div class="ct"><div class="ac-g">${ACS.map(([k,t,s])=>`<label class="ac"><input type="checkbox" data-ac="${k}" ${BF.b.acessos?.[k]?"checked":""}><div><b>${t}</b><small>${s}</small></div></label>`).join("")}</div>
+  ${BF.on?`<label class="bq" style="margin-top:14px"><span>Ficou faltando algo? <small>quem vai liberar e quando</small></span><input class="bin" data-b="acessos_obs" value="${esc(BF.b.acessos_obs||"")}"></label>`:""}</div>`,{tag:"Acessos",cls:"acs"});
+
 /* 10. próximos passos */
 S(`<div class="kicker">Próximos passos</div><h1 class="t">O que acontece <em>depois desta reunião</em>.</h1>
   <div class="ct"><div class="grid g2">
@@ -332,11 +489,95 @@ const els=[...st.children],dots=document.getElementById("dots");dots.innerHTML=e
 const go=k=>{n=Math.max(0,Math.min(tot-1,k));els.forEach((e,i)=>e.classList.toggle("active",i===n));[...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
   document.getElementById("prev").classList.toggle("off",n===0);document.getElementById("next").classList.toggle("off",n===tot-1)};
 document.getElementById("prev").onclick=()=>go(n-1);document.getElementById("next").onclick=()=>go(n+1);
-addEventListener("keydown",e=>{if(["ArrowRight","PageDown"," ","Enter"].includes(e.key)){e.preventDefault();go(n+1)}if(["ArrowLeft","PageUp"].includes(e.key)){e.preventDefault();go(n-1)}if(e.key==="Home")go(0);if(e.key==="End")go(tot-1)});
-let x0=null;addEventListener("touchstart",e=>{x0=e.touches[0].clientX},{passive:true});
+addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest("input,textarea,select"))return;if(["ArrowRight","PageDown"," ","Enter"].includes(e.key)){e.preventDefault();go(n+1)}if(["ArrowLeft","PageUp"].includes(e.key)){e.preventDefault();go(n-1)}if(e.key==="Home")go(0);if(e.key==="End")go(tot-1)});
+let x0=null;addEventListener("touchstart",e=>{x0=e.target.closest&&e.target.closest("input,textarea,label,.ct")&&e.target.closest(".bf,.acs")?null:e.touches[0].clientX},{passive:true});
 addEventListener("touchend",e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)go(n+(dx<0?1:-1));x0=null});
 const fit=()=>{const s=Math.min(innerWidth/1600,innerHeight/900);st.style.transform=`translate(-50%,-50%) scale(${s})`};
 addEventListener("resize",fit);fit();go(0);
+/* ---------- briefing: liga os campos, salva sozinho e gera ---------- */
+if(BF.on){
+  const B=BF.b;let tSalva=null,salvando=false;
+  const marca=t=>st.querySelectorAll("[data-salvo]").forEach(x=>x.textContent=t);
+  const salvar=async()=>{if(salvando){tSalva=setTimeout(salvar,600);return}salvando=true;marca("Salvando…");
+    const{error}=await BF.sb.from("cliente_atualizacao").upsert({client_id:BF.id,briefing:B,atualizado_em:new Date().toISOString(),atualizado_por:BF.email},{onConflict:"client_id"});
+    salvando=false;marca(error?"Não salvou: "+error.message:"Salvo ✓")};
+  const muda=()=>{clearTimeout(tSalva);tSalva=setTimeout(salvar,700);sync()};
+  // mostra/esconde o que depende de uma resposta (data-se="campo=v1,v2")
+  const sync=()=>{
+    st.querySelectorAll("[data-se]").forEach(el=>{const[k,v]=el.dataset.se.split("=");el.classList.toggle("bf-hide",!v.split(",").includes(B[k]))});
+    const est=st.querySelectorAll('[data-bm="estilo"]'),n=(B.estilo||[]).length;est.forEach(e=>e.disabled=!e.checked&&n>=3);
+    const ns=st.querySelector("[data-nsel]");if(ns){const m=(B.modelos||[]).length;ns.textContent=m?`${m} marcado${m>1?"s":""}`:""}
+    const r=st.querySelector("[data-resumo]");if(r)r.innerHTML=resumo();
+  };
+  const NOMES={nivel:{so:"Só atualizar",ajustes:"Pequenos ajustes",maior:"Mudança maior"},logo:{manter:"Manter",refinar:"Refinar",alterar:"Alterar"},
+    cor:{manter:"Manter",acrescentar:"Manter e acrescentar",mudar:"Mudar"},fonte:{manter:"manter",sugerir:"sugerir novas",tanto:"tanto faz"}};
+  const resumo=()=>BFP.filter(p=>p.k!=="gerar").map(p=>{const pu=B.pulos?.[p.k];let t="";
+    if(p.k==="empresa")t=[B.empresa,B.resp,B.insta].filter(Boolean).join(" · ");
+    if(p.k==="nivel")t=NOMES.nivel[B.nivel]||"Sem resposta";
+    if(p.k==="logo")t=(NOMES.logo[B.logo]||"Sem resposta")+(B.arq?" · arquivo: "+({vetor:"vetor",png:"imagem",nao:"não tem"}[B.arq]):"");
+    if(p.k==="cores")t=(NOMES.cor[B.cor]||"Sem resposta")+" · "+(B.cAt||[]).join(" ").toUpperCase()+(B.fonte?" · fontes: "+NOMES.fonte[B.fonte]:"");
+    if(p.k==="manter")t=[(B.manter||[]).join(", "),(B.estilo||[]).join(", ")].filter(Boolean).join(" · ")||"Sem resposta";
+    if(p.k==="templates")t=(B.modelos||[]).length?(B.modelos.length+" modelo(s): "+[...new Set(B.modelos.map(m=>m.nome))].join(", ")):"Nenhum marcado";
+    return`<div class="${pu?"pu":""}"><b>${esc(p.tit.replace(/<[^>]+>/g,""))}</b>${pu?"Pulada":esc(t)}</div>`}).join("");
+  st.addEventListener("input",e=>{const el=e.target;
+    if(el.dataset.b!=null){B[el.dataset.b]=el.type==="radio"?el.value:el.value;muda()}
+    else if(el.dataset.bm){const k=el.dataset.bm;B[k]=[...st.querySelectorAll(`[data-bm="${k}"]:checked`)].map(x=>x.value);muda()}
+    else if(el.dataset.ac){B.acessos={...(B.acessos||{}),[el.dataset.ac]:el.checked};muda()}
+    else if(el.dataset.ci!=null){const k=el.closest("[data-cores]").dataset.cores;B[k][+el.dataset.ci]=el.value;el.nextElementSibling.textContent=el.value.toUpperCase();muda()}});
+  // cores
+  const desenhaCores=el=>{const k=el.dataset.cores,max=+el.dataset.max,a=B[k]=B[k]||[];
+    el.innerHTML=a.map((c,i)=>`<span class="sw"><input type="color" value="${esc(c)}" data-ci="${i}"><code>${esc(String(c).toUpperCase())}</code><button type="button" data-cx="${i}" aria-label="Tirar cor">×</button></span>`).join("")+(a.length<max?`<button type="button" class="sw-add">+ cor</button>`:"")};
+  st.querySelectorAll("[data-cores]").forEach(desenhaCores);
+  st.addEventListener("click",e=>{const cs=e.target.closest("[data-cores]");if(!cs)return;const k=cs.dataset.cores;
+    if(e.target.dataset.cx!=null){B[k].splice(+e.target.dataset.cx,1);desenhaCores(cs);muda()}
+    else if(e.target.classList.contains("sw-add")){B[k].push("#ff6b1a");desenhaCores(cs);muda()}});
+  // pular etapa
+  st.addEventListener("click",e=>{const b=e.target.closest("[data-pular]");if(!b)return;const k=b.dataset.pular;
+    B.pulos={...(B.pulos||{}),[k]:!B.pulos?.[k]};const sec=b.closest(".slide");sec.classList.toggle("pulado",B.pulos[k]);
+    b.textContent=B.pulos[k]?"Etapa pulada · desfazer":"Pular esta etapa";muda();if(B.pulos[k])setTimeout(()=>go(n+1),350)});
+  // templates: galeria em modo escolha
+  const fr=st.querySelector("[data-escolha]");
+  if(fr){fr.addEventListener("load",()=>fr.contentWindow.postMessage({modelosIni:B.modelos||[]},location.origin));
+    addEventListener("message",e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!Array.isArray(e.data?.modelosSel))return;B.modelos=e.data.modelosSel;muda()});
+    st.querySelector("[data-tipos]").addEventListener("click",e=>{const b=e.target.closest("[data-tp]");if(!b)return;
+      st.querySelectorAll("[data-tp]").forEach(x=>x.classList.toggle("on",x===b));fr.src=`esteira/modelos.html?embed=1&escolher=1&t=${b.dataset.tp}`})}
+  // gerar: PDF (página atualizacao.html) → Drive 01.INSTITUCIONAL → tarefa no ClickUp com o designer da vez
+  const log=(t,cl="")=>{const ul=st.querySelector("[data-log]");if(ul.dataset.novo!=="1"){ul.innerHTML="";ul.dataset.novo="1"}ul.insertAdjacentHTML("beforeend",`<li class="${cl}">${t}</li>`)};
+  const fn=async(nome,body)=>{const{data,error}=await BF.sb.functions.invoke(nome,{body});
+    if(error){let m=error.message;try{const j=await error.context.json();m=j.erro||j.error||m}catch(_){}throw new Error(m)}
+    if(data?.erro||data?.error)throw new Error(data.erro||data.error);return data};
+  const pdf=()=>new Promise((ok,nao)=>{const f=document.createElement("iframe");f.style.cssText="position:fixed;left:-3000px;top:0;width:1100px;height:900px;border:0";
+    const fim=x=>{removeEventListener("message",h);clearTimeout(t);f.remove();x()};
+    const h=e=>{if(e.origin!==location.origin||e.source!==f.contentWindow||!e.data?.briefingPdf)return;const d=e.data.briefingPdf;fim(()=>d.erro?nao(new Error(d.erro)):ok(d))};
+    const t=setTimeout(()=>fim(()=>nao(new Error("o PDF demorou demais"))),90000);
+    addEventListener("message",h);f.src=`atualizacao.html?c=${encodeURIComponent(BF.id)}&pdf=1`;document.body.appendChild(f)});
+  st.querySelector("[data-gerar]")?.addEventListener("click",async e=>{const bt=e.currentTarget;
+    if(!B.empresa){go(slides.findIndex(s=>s.cls?.includes("bf")));return}
+    bt.disabled=true;clearTimeout(tSalva);await salvar();
+    const ul=st.querySelector("[data-log]");ul.dataset.novo="0";
+    const url=new URL(`atualizacao.html?c=${BF.id}`,location.href).href;
+    await BF.sb.from("cliente_atualizacao").update({status:"gerado",gerado_em:new Date().toISOString(),gerado_por:BF.email}).eq("client_id",BF.id);
+    let cu=null;
+    try{log("Criando a tarefa da implementação no ClickUp…");
+      cu=await fn("clickup",{acao:"atualizacao",client_id:BF.id,briefing_url:url});
+      log(`ClickUp ✓ ${cu.criada?"tarefa criada":"tarefa atualizada"} · designer: <b>${esc(cu.designer||"—")}</b> · prazo ${esc(cu.prazo||"")} · <a href="${esc(cu.url)}" target="_blank" rel="noopener">abrir</a>`,"ok");
+      (cu.avisos||[]).forEach(a=>log(esc(a),"er"))}
+    catch(x){log("ClickUp: "+esc(x.message),"er")}
+    try{log("Montando o PDF e salvando no Drive (01.INSTITUCIONAL)…");const p=await pdf();
+      if(!BF.loja?.drive_pasta_id)throw new Error("o cliente ainda não tem a pasta do Drive ligada na Esteira");
+      const pasta=await fn("esteira-drive",{acao:"pasta",base:BF.loja.drive_pasta_id,caminho:"01.INSTITUCIONAL"});
+      const arq=await fn("esteira-drive",{acao:"arquivo",pasta:pasta.id,nome:p.nome,mime:"application/pdf",base64:p.base64});
+      const drive={id:arq.id,url:`https://drive.google.com/file/d/${arq.id}/view`};
+      await BF.sb.from("cliente_atualizacao").update({drive_id:drive.id,drive_url:drive.url}).eq("client_id",BF.id);
+      log(`Drive ✓ <a href="${esc(drive.url)}" target="_blank" rel="noopener">abrir o PDF</a>`,"ok");
+      if(cu)try{await fn("clickup",{acao:"atualizacao",client_id:BF.id,so_link:true,drive_url:drive.url})}catch(_){}}
+    catch(x){log("Drive: "+esc(x.message),"er")}
+    log(`<a href="${esc(url)}" target="_blank" rel="noopener">Ver o briefing na AURIA</a>`);
+    bt.disabled=false;bt.textContent="Gerar de novo"});
+  sync();
+}else{
+  // sem login: os acessos marcados só ficam na tela
+}
 })();
 </script>
 </body>

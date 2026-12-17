@@ -7,6 +7,7 @@
 // do mês atual e do próximo de cada cliente (pronto, programado/agendado ou postado) com os links do Drive; o link do cliente lê de lá.
 // Lê as tarefas numa busca só e só abre os comentários de tarefa nova ou que mudou (no máximo 40 por rodada).
 // Implementação: lê a lista IMPLEMENTAÇÃO (pasta PROJETOS), guardada 1 hora; o administrador põe/tira a etiqueta "pago" de uma tarefa.
+// Briefing de atualização (acao "atualizacao", coordenação): tarefa do cliente na IMPLEMENTAÇÃO com o designer da roleta e os links.
 // Só apaga uma lista quando o administrador pede na ficha e digita APAGAR para confirmar.
 // Limite do ClickUp: 100 consultas por minuto por token. Por isso as tarefas vêm numa busca só (todas as listas juntas),
 // o resultado fica guardado 5 minutos na tabela clickup_cache (vale para todo mundo) e, se o ClickUp pedir pausa, a função espera e tenta de novo.
@@ -337,6 +338,94 @@ Deno.serve(async (req) => {
       await call(b.ligar ? "POST" : "DELETE", `/task/${b.tarefa}/tag/${encodeURIComponent(tag)}`);
       await sb.from("clickup_cache").delete().eq("chave", "implantacao");
       return json({ ok: true });
+    }
+
+    // ---------- briefing de atualização (reunião de onboarding): tarefa do cliente na lista IMPLEMENTAÇÃO ----------
+    // Acha a tarefa do cliente (ligada na ficha, salva antes ou pelo nome) ou cria uma; põe o designer da vez (roleta
+    // Eduardo → Jéssica → Eduardo…), a social media e o tráfego pago (se o cliente tem), prazo de 10 dias, status "briefing ok"
+    // e um comentário com o link do briefing e do PDF no Drive. Com so_link, só comenta o link do Drive.
+    if (b.acao === "atualizacao") {
+      if (!escreve) return json({ erro: "Só administrador ou coordenação gera o briefing no ClickUp." }, 403);
+      const cid = String(b.client_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(cid)) return json({ erro: "Cliente inválido." }, 400);
+      const urlOk = (u: unknown, re: RegExp) => typeof u === "string" && re.test(u) && u.length < 400 ? u : "";
+      const briefing = urlOk(b.briefing_url, /^https:\/\/auria\.2ldigitalhub\.com\/atualizacao\.html\?c=[0-9a-f-]{36}$/i);
+      const drive = urlOk(b.drive_url, /^https:\/\/drive\.google\.com\/file\/d\/[\w-]{20,}\/view$/);
+      const [{ data: cli }, { data: reg }] = await Promise.all([
+        sb.from("clients").select("id,name,traffic,impl_task").eq("id", cid).maybeSingle(),
+        sb.from("cliente_atualizacao").select("designer,clickup_task").eq("client_id", cid).maybeSingle()]);
+      if (!cli) return json({ erro: "Cliente não encontrado." }, 404);
+      const avisos: string[] = [];
+      const comentar = (id: string, linhas: string[]) => call("POST", `/task/${id}/comment`, { comment_text: linhas.filter(Boolean).join("\n"), notify_all: false });
+      if (b.so_link) {
+        const id = reg?.clickup_task || cli.impl_task;
+        if (!idOk(id) || !drive) return json({ ok: false });
+        await comentar(id, [`📁 PDF do briefing no Drive: ${drive}`]);
+        return json({ ok: true });
+      }
+      // lista IMPLEMENTAÇÃO
+      let lista = "";
+      { const c = await lerCache("implantacao", 60 * 24 * 30); lista = String(c?.dados?.lista?.id || ""); }
+      if (!idOk(lista)) {
+        const c = await lerCache("listas", 60 * 24 * 30);
+        lista = String(((c?.dados || []) as any[]).find((l) => /implementa|implanta/i.test(l.nome) && /projeto/i.test(l.pasta || ""))?.id || "");
+      }
+      if (!idOk(lista)) return json({ erro: "Não achei a lista IMPLEMENTAÇÃO. Abra Postagens > Listas uma vez e tente de novo." }, 404);
+      const [{ teams }, info] = await Promise.all([get("/team"), get(`/list/${lista}`)]);
+      const membros = membrosDe(teams) as unknown as { id: number; nome: string }[];
+      const quem = (re: RegExp) => membros.find((m) => re.test(m.nome.normalize("NFD").replace(/\p{M}/gu, "")));
+      const RODA = [quem(/eduardo.*design/i) || quem(/^eduardo/i), quem(/jessica/i)].filter(Boolean) as { id: number; nome: string }[];
+      const social = quem(/camila/i), trafego = quem(/trafego pago/i);
+      const primeiro = (m?: { nome: string }) => m ? m.nome.split(/\s+/)[0] : "";
+      // tarefas da lista (para achar a do cliente e ver quem foi o último designer)
+      const tasks: any[] = [];
+      for (let page = 0; page < 10; page++) {
+        const r = await get(`/list/${lista}/task?archived=false&include_closed=true&subtasks=false&page=${page}`);
+        tasks.push(...(r.tasks || []));
+        if (r.last_page === true || (r.tasks || []).length < 100) break;
+      }
+      const sem = (x: string) => String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\b(ltda|eireli|me)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+      const alvoId = [reg?.clickup_task, cli.impl_task].find((x) => idOk(x));
+      let task = alvoId ? tasks.find((t) => t.id === alvoId) : null;
+      if (!task) task = tasks.filter((t) => sem(t.name) === sem(cli.name)).sort((a, b) => +b.date_created - +a.date_created)[0] || null;
+      // designer: o que já está na tarefa, o salvo antes ou o próximo da roleta
+      const ehRoda = (id: number) => RODA.find((m) => +m.id === +id);
+      let designer = task ? (task.assignees || []).map((a: any) => ehRoda(a.id)).find(Boolean) : null;
+      if (!designer && reg?.designer) designer = RODA.find((m) => primeiro(m) === reg.designer) || null;
+      if (!designer && RODA.length) {
+        const { data: ult } = await sb.from("cliente_atualizacao").select("designer,gerado_em").not("designer", "is", null).neq("client_id", cid).order("gerado_em", { ascending: false, nullsFirst: false }).limit(1);
+        let ultimo = ult?.[0]?.designer ? RODA.find((m) => primeiro(m) === ult[0].designer) : null;
+        if (!ultimo) for (const t of [...tasks].sort((a, b) => +b.date_created - +a.date_created)) {
+          const d = (t.assignees || []).map((a: any) => ehRoda(a.id)).find(Boolean); if (d) { ultimo = d; break; }
+        }
+        designer = RODA[ultimo ? (RODA.indexOf(ultimo) + 1) % RODA.length : 0];
+      }
+      if (!designer) avisos.push("Não achei o Eduardo nem a Jéssica no ClickUp: a tarefa ficou sem designer.");
+      const add = [designer, social, cli.traffic ? trafego : null].filter(Boolean).map((m: any) => +m.id);
+      const statuses = (info.statuses || []).map((s: any) => String(s.status));
+      const stOk = statuses.find((s: string) => /briefing ok/i.test(s));
+      const prazoMs = Date.now() + 10 * 864e5;
+      const prazo = new Date(prazoMs - 3 * 36e5).toISOString().slice(0, 10).split("-").reverse().join("/");
+      let criada = false;
+      if (task) {
+        const tem = new Set((task.assignees || []).map((a: any) => +a.id));
+        const body: Record<string, unknown> = { assignees: { add: add.filter((x) => !tem.has(x)), rem: [] } };
+        if (stOk && /aguardando briefing/i.test(task.status?.status || "")) body.status = stOk;
+        if (!task.due_date) { body.due_date = prazoMs; body.due_date_time = false; }
+        await call("PUT", `/task/${task.id}`, body);
+      } else {
+        task = await call("POST", `/list/${lista}/task`, { name: String(cli.name).toUpperCase(), assignees: add, ...(stOk ? { status: stOk } : {}), due_date: prazoMs, due_date_time: false });
+        criada = true;
+      }
+      try {
+        await comentar(task.id, ["📝 Briefing de atualização preenchido na reunião de onboarding.", briefing && `Briefing: ${briefing}`, drive && `📁 PDF no Drive: ${drive}`,
+          designer ? `🎨 Designer: ${primeiro(designer)}` : "", `⏰ Prazo: ${task.due_date && !criada ? new Date(+task.due_date - 3 * 36e5).toISOString().slice(0, 10).split("-").reverse().join("/") : prazo}`]);
+      } catch (e) { avisos.push("A tarefa ficou pronta, mas o comentário com os links não entrou: " + (e as Error).message); }
+      const url = task.url || `https://app.clickup.com/t/${task.id}`;
+      await sb.from("cliente_atualizacao").upsert({ client_id: cid, designer: primeiro(designer) || null, clickup_task: task.id, clickup_url: url }, { onConflict: "client_id" });
+      if (!cli.impl_task) await sb.from("clients").update({ impl_task: task.id }).eq("id", cid);
+      await sb.from("clickup_cache").delete().eq("chave", "implantacao");
+      return json({ criada, id: task.id, url, designer: primeiro(designer), prazo: task.due_date && !criada ? new Date(+task.due_date - 3 * 36e5).toISOString().slice(0, 10).split("-").reverse().join("/") : prazo, avisos });
     }
 
     // ---------- onboarding: criar e trocar = administrador ou coordenação; modelo e apagar = só administrador ----------
