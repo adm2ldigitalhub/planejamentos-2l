@@ -88,6 +88,12 @@ body::before{background:var(--glass)}
 h1{letter-spacing:-.025em}
 
 /* botões: um só destaque por área (o principal), resposta ao toque */
+/* topo numa linha só: marca AURIA, abas e o grupo do canto (relógio, salvo, sino, tema, engrenagem) */
+#logo{display:none!important}
+.top-acoes{margin-left:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.top-acoes .savestate{min-width:0}
+@media (min-width:561px){.top-in{max-width:1480px;flex-wrap:nowrap}.tabs{flex:0 1 auto;min-width:0}.brand{flex:0 0 auto}}
+@media (max-width:860px) and (min-width:561px){.top-acoes .savestate{display:none}}
 /* troca de tema: esmaecer suave */
 html.tema-vt::view-transition-old(root),html.tema-vt::view-transition-new(root){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}
 html.tema-fade,html.tema-fade *,html.tema-fade *::before,html.tema-fade *::after{transition:background-color .45s ease,color .45s ease,border-color .45s ease,fill .45s ease,box-shadow .45s ease!important}
