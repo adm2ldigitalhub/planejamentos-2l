@@ -6,8 +6,11 @@
 // do dia 1º do mês atual até o fim do mês que vem; o link do cliente lê dessa foto. Alguém da equipe também pode pedir a foto na hora.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
+// S4: só mensagens pensadas para a tela (Aviso) voltam para o site; o resto fica só no registro da função.
+class Aviso extends Error {}
+const generico = (e: unknown) => { if (!(e instanceof Aviso)) console.error(e); return e instanceof Aviso ? e.message : "Algo deu errado aqui dentro. Tente de novo; se continuar, avise o administrador."; };
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",   // S4: só a AURIA chama do navegador
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -111,7 +114,7 @@ Deno.serve(async (req) => {
     if (body?.acao === "foto") return json(await doFoto(true));
     if (body?.acao === "marcar") {
       // marca a gravação direto na agenda do filmmaker pelo script do Google da conta adm (precisa da agenda compartilhada com o adm)
-      if (!perms.includes("coordenacao") && !perms.includes("contratos")) return json({ erro: "Só administrador ou coordenação marcam gravações." }, 403);
+      if (!perms.includes("coordenacao") && !perms.includes("acessos")) return json({ erro: "Só administrador ou coordenação marcam gravações." }, 403);
       const { data: f } = await sb.from("agenda_fontes").select("id,ical_url").eq("nome", String(body.filmmaker || "")).maybeSingle();
       const agenda = emailDe(f?.ical_url || "");
       if (!agenda) return json({ erro: "Essa agenda ainda não foi ligada." }, 400);
@@ -137,7 +140,7 @@ Deno.serve(async (req) => {
     const lim = ate.toISOString();
     return json({ de: de.toISOString(), ate: lim, pessoas: pessoas.map((p) => ({ ...p, eventos: p.eventos.filter((e: Ev) => (e.dia ? e.ini + "T23:59:59-03:00" : e.fim) >= de.toISOString() && e.ini <= lim) })) });
   } catch (e) {
-    return json({ erro: String((e as Error).message || e) }, 500);
+    return json({ erro: generico(e) }, 500);
   }
 });
 
@@ -154,15 +157,17 @@ async function lerAgendas(force: boolean, de0: Date): Promise<Pessoa[]> {
       if (c && !force && Date.now() - c.em < 3 * 60000) return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: c.evs, erro: c.erro };
       try {
         const url = f.ical_url.replace(/^webcal:/i, "https:");
-        if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(url)) throw new Error("Endereço precisa ser o iCal do Google Agenda.");
+        if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(url)) throw new Aviso("Endereço precisa ser o iCal do Google Agenda.");
         const r = await fetch(url);
-        if (!r.ok) throw new Error(`Google respondeu ${r.status}`);
+        if (!r.ok) throw new Aviso(`Google respondeu ${r.status}`);
         const evs = eventos(await r.text(), new Date(de0.getTime() - 121 * 864e5), new Date(de0.getTime() + 63 * 864e5));
         cache.set(f.id, { em: Date.now(), evs });
         return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: evs };
       } catch (e) {
-        cache.set(f.id, { em: Date.now(), evs: [], erro: String((e as Error).message || e) });
-        return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: [], erro: String((e as Error).message || e) };
+        // o erro de rede pode trazer o endereço secreto da agenda: para a tela vai só o texto genérico
+        const erro = e instanceof Aviso ? e.message : (console.error(e), "A agenda não abriu agora.");
+        cache.set(f.id, { em: Date.now(), evs: [], erro });
+        return { nome: f.nome, cor: f.cor, email, ligada: true, eventos: [], erro };
       }
     }));
 }

@@ -4,8 +4,11 @@
 // Usa o mesmo segredo CLICKUP_TOKEN da função "clickup".
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
+// S4: só mensagens pensadas para a tela (Aviso) voltam para o site; o resto fica só no registro da função.
+class Aviso extends Error {}
+const generico = (e: unknown) => { if (!(e instanceof Aviso)) console.error(e); return e instanceof Aviso ? e.message : "Algo deu errado aqui dentro. Tente de novo; se continuar, avise o administrador."; };
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",   // S4: só a AURIA chama do navegador
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -25,7 +28,7 @@ Deno.serve(async (req) => {
     const email = (u?.user?.email || "").toLowerCase();
     const { data: t } = email ? await sb.from("team").select("perms").eq("email", email).maybeSingle() : { data: null };
     const perms: string[] = Array.isArray(t?.perms) ? t.perms : [];
-    const admin = perms.includes("acessos") || perms.includes("contratos");
+    const admin = perms.includes("acessos");   // S4: administrador = só "acessos"
     const coord = admin || perms.includes("coordenacao");
     if (!coord) return json({ erro: "Só administrador ou coordenação." }, 403);
     const token = Deno.env.get("CLICKUP_TOKEN");
@@ -37,7 +40,7 @@ Deno.serve(async (req) => {
         await espera(Math.min(30000, Math.max(2000, reset ? reset - Date.now() + 500 : 6000)));
         return call(method, path, body, n + 1);
       }
-      if (!r.ok) throw new Error(`ClickUp respondeu ${r.status}: ${(await r.text()).slice(0, 160)}`);
+      if (!r.ok) { console.error("ClickUp", r.status, (await r.text()).slice(0, 500)); throw new Aviso(`ClickUp respondeu ${r.status}.`); }
       const txt = await r.text();
       return txt ? JSON.parse(txt) : {};
     };
@@ -84,6 +87,6 @@ Deno.serve(async (req) => {
     }
     return json({ erro: "Ação desconhecida." }, 400);
   } catch (e) {
-    return json({ erro: String((e as Error)?.message || e) }, 500);
+    return json({ erro: generico(e) }, 500);
   }
 });

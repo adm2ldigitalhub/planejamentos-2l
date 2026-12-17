@@ -3,8 +3,11 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
+// S4: só mensagens pensadas para a tela (Aviso) voltam para o site; o resto fica só no registro da função.
+class Aviso extends Error {}
+const generico = (e: unknown) => { if (!(e instanceof Aviso)) console.error(e); return e instanceof Aviso ? e.message : "Algo deu errado aqui dentro. Tente de novo; se continuar, avise o administrador."; };
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",   // S4: só a AURIA chama do navegador
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -74,12 +77,12 @@ ${body.transcricao || "(sem transcrição)"}
       system,
       messages: [{ role: "user", content: user }],
     } as any);
-    if (r.stop_reason === "refusal") throw new Error("A IA recusou este pedido. Preencha à mão.");
+    if (r.stop_reason === "refusal") throw new Aviso("A IA recusou este pedido. Preencha à mão.");
     const out = JSON.parse((r.content as any[]).filter((b) => b.type === "text").map((b) => b.text).join(""));
     out.respostas = Object.fromEntries((out.respostas || []).map((x: any) => [x.id, { nota: notas.includes(x.nota) ? x.nota : "", texto: x.texto || "" }]));
     if (!saudes.includes(out.saude)) out.saude = "";
     return json(out);
   } catch (e) {
-    return json({ erro: String((e as Error)?.message || e) }, 500);
+    return json({ erro: generico(e) }, 500);
   }
 });

@@ -13,8 +13,11 @@
 // Segredo necessário: CLICKUP_TOKEN (token pessoal do ClickUp, começa com "pk_"). Quem cadastra é o administrador.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
+// S4: só mensagens pensadas para a tela (Aviso) voltam para o site; o resto fica só no registro da função.
+class Aviso extends Error {}
+const generico = (e: unknown) => { if (!(e instanceof Aviso)) console.error(e); return e instanceof Aviso ? e.message : "Algo deu errado aqui dentro. Tente de novo; se continuar, avise o administrador."; };
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",   // S4: só a AURIA chama do navegador
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -57,7 +60,7 @@ Deno.serve(async (req) => {
   }
   const perms = robo ? [] : await permissoes(req);
   const le = perms.some((p) => p === "postagens" || p === "acessos" || p === "contratos" || p === "coordenacao");
-  const admin = perms.some((p) => p === "acessos" || p === "contratos");
+  const admin = perms.includes("acessos");   // S4: administrador = só "acessos"
   const escreve = admin || perms.includes("coordenacao");   // coordenação cria lista e troca equipe
   const planeja = perms.includes("planejamentos");   // social media: só lê as artes do mês (acao "artes")
   if (!robo && !le && !planeja) return json({ erro: "Seu login não tem acesso a Postagens." }, 403);
@@ -75,9 +78,9 @@ Deno.serve(async (req) => {
       await espera(Math.min(25000, Math.max(2000, reset ? reset - Date.now() + 500 : 5000)));
       return call(method, path, body, tentativa + 1);
     }
-    if (r.status === 401) throw new Error("O token do ClickUp não foi aceito. Gere outro e atualize o segredo CLICKUP_TOKEN.");
-    if (r.status === 429) throw new Error("O ClickUp pediu para esperar um pouco (muitas consultas). Tente de novo em 1 minuto.");
-    if (!r.ok) throw new Error(`ClickUp respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    if (r.status === 401) throw new Aviso("O token do ClickUp não foi aceito. Gere outro e atualize o segredo CLICKUP_TOKEN.");
+    if (r.status === 429) throw new Aviso("O ClickUp pediu para esperar um pouco (muitas consultas). Tente de novo em 1 minuto.");
+    if (!r.ok) { console.error("ClickUp", r.status, (await r.text()).slice(0, 500)); throw new Aviso(`ClickUp respondeu ${r.status}.`); }
     const txt = await r.text();
     return txt ? JSON.parse(txt) : {};
   };
@@ -504,6 +507,6 @@ Deno.serve(async (req) => {
     }
     return json({ erro: "Ação desconhecida." }, 400);
   } catch (e) {
-    return json({ erro: String((e as Error)?.message || e) }, 500);
+    return json({ erro: generico(e) }, 500);
   }
 });

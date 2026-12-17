@@ -3,8 +3,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const PERMS = ["planejamentos", "clientes", "contratos", "esteira", "cs", "postagens", "trafego", "trafego_lider", "coordenacao", "acessos"];   // igual ao PERMS do index.html
+// S4: só mensagens pensadas para a tela (Aviso) voltam para o site; o resto fica só no registro da função.
+class Aviso extends Error {}
+const generico = (e: unknown) => { if (!(e instanceof Aviso)) console.error(e); return e instanceof Aviso ? e.message : "Algo deu errado aqui dentro. Tente de novo; se continuar, avise o administrador."; };
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://auria.2ldigitalhub.com",   // S4: só a AURIA chama do navegador
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -124,7 +127,8 @@ Deno.serve(async (req) => {
         return json({ erro: "Ação desconhecida." }, 400);
     }
   } catch (e) {
-    console.error(e);
-    return json({ erro: String((e as Error)?.message || e) }, 500);
+    // erros do login do Supabase (ex.: limite de e-mails) só chegam aqui para quem tem "acessos": podem aparecer
+    if ((e as any)?.__isAuthError) { console.error(e); return json({ erro: "Login do Supabase: " + String((e as Error).message) }, 500); }
+    return json({ erro: generico(e) }, 500);
   }
 });
