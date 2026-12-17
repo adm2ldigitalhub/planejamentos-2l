@@ -2,15 +2,20 @@
    Relógio com hora, minuto e segundo no canto do topo. Clicou, abre o pomodoro:
    Foco 25 min, Pausa 5 min e Pausa longa 15 min (a cada 4 focos). Enquanto roda, o relógio vira a contagem
    regressiva com um anel de progresso e o título da aba mostra o tempo. Fica salvo no navegador
-   (continua contando mesmo trocando de tela ou recarregando). Ao terminar: som suave e aviso. */
+   (continua contando mesmo trocando de tela ou recarregando). Ao terminar: som suave e aviso.
+   Cada perfil (login) tem os próprios tempos, volume e estado: chaves do navegador com o e-mail de quem entrou. */
 const RL={pop:null,tituloBase:document.title};
-const RLMODOS={foco:["Foco",25],pausa:["Pausa",5],longa:["Longa",15]};
+const RLPAD={foco:25,pausa:5,longa:15,ciclo:4,som:true,vol:.7,notif:false};
+const rlK=k=>k+":"+((typeof glEmail==="function"&&glEmail())||"anon");
+function rlCfg(){let c=null;try{c=JSON.parse(localStorage.getItem(rlK("rlCfg"))||"null")}catch(e){}return{...RLPAD,...(c||{})}}
+function rlGravaCfg(c){try{localStorage.setItem(rlK("rlCfg"),JSON.stringify(c))}catch(e){}rlModos()}
+let RLMODOS;function rlModos(){const c=rlCfg();RLMODOS={foco:["Foco",c.foco],pausa:["Pausa",c.pausa],longa:["Longa",c.longa]};return RLMODOS}rlModos();
 const RLFRASES=["Uma coisa de cada vez.","Feito é melhor que perfeito.","Celular longe, foco perto.","Só esses minutos. Depois respira.","Termina essa e o resto fica mais leve.","Constância ganha de intensidade.","O cliente sente quando a gente capricha.","Começar é metade do caminho."];
 const rlHoje=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
-function rlLe(){let s=null;try{s=JSON.parse(localStorage.getItem("rlPomo")||"null")}catch(e){}
-  return s&&RLMODOS[s.modo]?s:{modo:"foco",dur:25*6e4,fim:null,resta:25*6e4,som:true,seguidos:0}}
-function rlGrava(s){try{localStorage.setItem("rlPomo",JSON.stringify(s))}catch(e){}}
-function rlDia(){let d=null;try{d=JSON.parse(localStorage.getItem("rlPomoDia")||"null")}catch(e){}return d&&d.data===rlHoje()?d:{data:rlHoje(),n:0,min:0}}
+function rlLe(){rlModos();let s=null;try{s=JSON.parse(localStorage.getItem(rlK("rlPomo"))||"null")}catch(e){}
+  const d=rlCfg().foco*6e4;return s&&RLMODOS[s.modo]?s:{modo:"foco",dur:d,fim:null,resta:d,seguidos:0}}
+function rlGrava(s){try{localStorage.setItem(rlK("rlPomo"),JSON.stringify(s))}catch(e){}}
+function rlDia(){let d=null;try{d=JSON.parse(localStorage.getItem(rlK("rlPomoDia"))||"null")}catch(e){}return d&&d.data===rlHoje()?d:{data:rlHoje(),n:0,min:0}}
 const rlResta=s=>s.fim?Math.max(0,s.fim-Date.now()):s.resta;
 const rl2=n=>String(n).padStart(2,"0");
 const rlMS=ms=>{const t=Math.ceil(ms/1e3);return`${rl2(Math.floor(t/60))}:${rl2(t%60)}`};
@@ -43,7 +48,11 @@ function rlEstilo(){if(document.getElementById("rl-style"))return;const st=docum
   .rl-acoes{display:flex;gap:8px}.rl-acoes .btn{flex:1;height:42px}
   .rl-hoje{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
   .rl-hoje b{color:var(--text)}
-  .rl-hoje label{display:flex;align-items:center;gap:6px;cursor:pointer}
+  .rl-aj{border:0;background:none;color:var(--muted);font:600 12.5px Poppins,system-ui,sans-serif;cursor:pointer;padding:4px 6px;border-radius:8px}
+  .rl-aj:hover{color:var(--text);background:var(--surface2)}
+  .rl-grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .rl-cp{display:grid;gap:4px;font-size:12px;color:var(--muted)}.rl-cp .in{height:40px}
+  .rl-linha{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer}
   @media (max-width:560px){.relogio .rl-s,.relogio .rl-tx{display:none}.relogio{padding:0 12px;font-size:13px}
     .rl-pop{left:12px!important;right:12px;width:auto;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))}}
   @media (prefers-reduced-motion:reduce){.relogio .rl-p,.rl-pop{animation:none}}`;document.head.appendChild(st)}
@@ -88,14 +97,14 @@ function rlPop(){
     <p class="rl-frase">${s.modo==="foco"?RL.frase:"Levanta, bebe uma água, olha pra longe."}</p>
     <div class="rl-acoes"><button class="btn ghost" id="rlZera">Zerar</button><button class="btn primary" id="rlVai">${ativo?"Pausar":r<s.dur?"Continuar":"Começar"}</button></div>
     <div class="rl-hoje"><span>🍅 Hoje: <b>${d.n}</b> foco${d.n===1?"":"s"} · <b>${d.min>=60?Math.floor(d.min/60)+"h"+rl2(d.min%60):d.min+" min"}</b></span>
-      <label><input type="checkbox" id="rlSom" ${s.som?"checked":""}> Som</label></div>`;
+      <button type="button" class="rl-aj" id="rlAj">⚙ Ajustar</button></div>`;
   w.querySelectorAll("[data-m]").forEach(x=>x.onclick=()=>{const k=x.dataset.m,dur=RLMODOS[k][1]*6e4;rlGrava({...rlLe(),modo:k,dur,resta:dur,fim:null});rlPinta();rlPop()});
   w.querySelector("#rlVai").onclick=()=>{const s=rlLe();
     if(s.fim)rlGrava({...s,resta:rlResta(s),fim:null});
     else{rlSomPrepara();rlGrava({...s,fim:Date.now()+s.resta})}
     rlPinta();rlPop()};
   w.querySelector("#rlZera").onclick=()=>{const s=rlLe();rlGrava({...s,resta:s.dur,fim:null});rlPinta();rlPop()};
-  w.querySelector("#rlSom").onchange=e=>rlGrava({...rlLe(),som:e.target.checked});
+  w.querySelector("#rlAj").onclick=()=>rlAjustes();
 }
 
 // a cada segundo só troca o número e a barra (os botões não são refeitos, para o clique não falhar)
@@ -105,18 +114,44 @@ function rlPopTick(){const w=RL.pop,s=rlLe(),r=rlResta(s);if(!w)return;
   if(w.querySelector("#rlVai").textContent!=="Pausar")rlPop()}
 
 /* ---------- fim do tempo ---------- */
-function rlSomPrepara(){try{RL.ac=RL.ac||new (window.AudioContext||window.webkitAudioContext)();if(RL.ac.state==="suspended")RL.ac.resume()}catch(e){}}
-function rlToca(){try{rlSomPrepara();const ac=RL.ac,t=ac.currentTime;
-  [[659.25,0],[783.99,.18],[1046.5,.36]].forEach(([f,d])=>{const o=ac.createOscillator(),g=ac.createGain();o.type="sine";o.frequency.value=f;
-    g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.16,t+d+.02);g.gain.exponentialRampToValueAtTime(.001,t+d+.5);o.connect(g).connect(ac.destination);o.start(t+d);o.stop(t+d+.55)})}catch(e){}}
+// som: um arquivo de áudio curto montado aqui mesmo (três notas suaves, tocadas duas vezes), tocado por <audio>.
+// O navegador só deixa tocar depois que a pessoa clicou alguma vez na página: o primeiro clique já "destrava" o som.
+function rlWav(){if(RL.wav)return RL.wav;const sr=22050,notas=[[659.25,0],[783.99,.2],[1046.5,.4],[659.25,1.1],[783.99,1.3],[1046.5,1.5]],tot=Math.ceil(sr*2.3),pcm=new Int16Array(tot);
+  for(const[f,ini]of notas){const a=Math.floor(ini*sr),n=Math.floor(.6*sr);for(let i=0;i<n&&a+i<tot;i++){const t=i/sr,env=Math.min(1,t/.015)*Math.exp(-t*5.5);pcm[a+i]+=Math.round(Math.sin(2*Math.PI*f*t)*env*9000)}}
+  const buf=new ArrayBuffer(44+tot*2),v=new DataView(buf),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,"RIFF");v.setUint32(4,36+tot*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,tot*2,true);
+  for(let i=0;i<tot;i++)v.setInt16(44+i*2,pcm[i],true);RL.wav=URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));return RL.wav}
+function rlSomPrepara(){if(RL.au)return;try{RL.au=new Audio(rlWav());RL.au.preload="auto";RL.au.volume=0;const p=RL.au.play();if(p)p.then(()=>{RL.au.pause();RL.au.currentTime=0}).catch(()=>{RL.au=null})}catch(e){RL.au=null}}
+function rlToca(){const c=rlCfg();try{const a=RL.au||new Audio(rlWav());RL.au=a;a.pause();a.currentTime=0;a.volume=Math.max(0,Math.min(1,c.vol));
+  const p=a.play();if(p)p.catch(()=>{if(typeof toast==="function")toast("O navegador bloqueou o som: clique uma vez na AURIA para liberar.",6000)})}catch(e){}}
+document.addEventListener("pointerdown",rlSomPrepara,{once:true,capture:true});
+function rlAjustes(){const w=RL.pop;if(!w)return;const c=rlCfg();
+  const n=(k,rot,min,max)=>`<label class="rl-cp"><span>${rot}</span><input class="in" type="number" min="${min}" max="${max}" data-k="${k}" value="${c[k]}"></label>`;
+  w.innerHTML=`<h4><span>Seu pomodoro</span><span>só no seu perfil</span></h4>
+    <div class="rl-grade">${n("foco","Foco (min)",1,120)}${n("pausa","Pausa (min)",1,60)}${n("longa","Pausa longa (min)",1,90)}${n("ciclo","Longa a cada (focos)",2,12)}</div>
+    <label class="rl-linha"><input type="checkbox" id="rlSomOn" ${c.som?"checked":""}> Tocar som ao terminar</label>
+    <label class="rl-linha"><span>Volume</span><input type="range" min="0" max="1" step="0.05" id="rlVol" value="${c.vol}" style="flex:1"><button type="button" class="rl-aj" id="rlTesta">▶ Testar</button></label>
+    <label class="rl-linha"><input type="checkbox" id="rlNot" ${c.notif?"checked":""}> Avisar também no computador (quando estiver em outra janela)</label>
+    <div class="rl-acoes"><button class="btn ghost" id="rlVolta">Voltar</button><button class="btn primary" id="rlSalva">Salvar</button></div>`;
+  w.querySelector("#rlTesta").onclick=()=>{rlGravaCfg({...rlCfg(),vol:+w.querySelector("#rlVol").value});rlToca()};
+  w.querySelector("#rlNot").onchange=e=>{if(e.target.checked&&"Notification"in window&&Notification.permission!=="granted")Notification.requestPermission().then(p=>{if(p!=="granted"){e.target.checked=false;if(typeof toast==="function")toast("O navegador não liberou os avisos do computador.")}})};
+  w.querySelector("#rlVolta").onclick=()=>rlPop();
+  w.querySelector("#rlSalva").onclick=()=>{const nv={...rlCfg()};
+    for(const i of w.querySelectorAll("[data-k]")){const v=Math.round(+i.value);if(!(v>=+i.min&&v<=+i.max)){if(typeof toast==="function")toast("Confira os tempos: entre "+i.min+" e "+i.max+".");return}nv[i.dataset.k]=v}
+    nv.som=w.querySelector("#rlSomOn").checked;nv.vol=+w.querySelector("#rlVol").value;nv.notif=w.querySelector("#rlNot").checked;rlGravaCfg(nv);
+    // se nada está correndo, o tempo novo já vale para o modo atual
+    const s=rlLe();if(!s.fim&&s.resta===s.dur){const d=RLMODOS[s.modo][1]*6e4;rlGrava({...s,dur:d,resta:d})}
+    if(typeof toast==="function")toast("Pomodoro ajustado no seu perfil.");rlPinta();rlPop()};
+}
 function rlTermina(s){
   let prox="pausa",msg;
-  if(s.modo==="foco"){const d=rlDia();d.n++;d.min+=Math.round(s.dur/6e4);try{localStorage.setItem("rlPomoDia",JSON.stringify(d))}catch(e){}
-    const seguidos=(s.seguidos||0)+1;prox=seguidos%4===0?"longa":"pausa";s.seguidos=seguidos;
-    msg=`🍅 Foco concluído! ${prox==="longa"?"4 seguidos: agora uma pausa longa de 15 min.":"Hora de uma pausa de 5 min."}`}
+  if(s.modo==="foco"){const d=rlDia();d.n++;d.min+=Math.round(s.dur/6e4);try{localStorage.setItem(rlK("rlPomoDia"),JSON.stringify(d))}catch(e){}
+    const seguidos=(s.seguidos||0)+1;prox=seguidos%rlCfg().ciclo===0?"longa":"pausa";s.seguidos=seguidos;
+    msg=`🍅 Foco concluído! ${prox==="longa"?`${rlCfg().ciclo} seguidos: agora uma pausa longa de ${RLMODOS.longa[1]} min.`:`Hora de uma pausa de ${RLMODOS.pausa[1]} min.`}`}
   else{prox="foco";msg="Pausa acabou. Bora para o próximo foco?"}
   const dur=RLMODOS[prox][1]*6e4;rlGrava({...s,modo:prox,dur,resta:dur,fim:null});
-  if(s.som)rlToca();if(typeof toast==="function")toast(msg,8000);
+  const c=rlCfg();if(c.som)rlToca();if(typeof toast==="function")toast(msg,8000);
+  if(c.notif&&document.hidden&&"Notification"in window&&Notification.permission==="granted")try{new Notification("AURIA · Pomodoro",{body:msg.replace(/^🍅 /,""),tag:"aura-pomodoro"})}catch(e){}
 }
 
 /* ---------- montagem no topo ---------- */
@@ -128,6 +163,18 @@ function rlTermina(s){
   const b=document.createElement("button");b.id="relogio";b.className="relogio";b.type="button";b.onclick=rlAbre;
   const sv=document.getElementById("saveState"),aj=document.getElementById("openSettings");
   top.appendChild(g);g.append(b);if(sv)g.append(sv);const nt=document.getElementById("ntBtn");if(nt)g.append(nt);g.append(th);if(aj)g.append(aj);
+  // abas: pílula que desliza até a aba escolhida
+  const tabs=document.getElementById("tabs");
+  if(tabs){const pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");tabs.prepend(pil);
+    const move=sem=>{const a=tabs.querySelector('button[aria-pressed="true"]:not(.hidden)');
+      if(!a||tabs.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;return}
+      if(sem||pil.style.opacity!=="1")pil.style.transition="none";
+      pil.style.width=a.offsetWidth+"px";pil.style.transform=`translateX(${a.offsetLeft}px)`;pil.style.opacity=1;
+      if(pil.style.transition==="none"){void pil.offsetWidth;pil.style.transition=""}
+      // no celular as abas rolam: traz a escolhida para o meio
+      if(tabs.scrollWidth>tabs.clientWidth+2&&!sem)tabs.scrollTo({left:a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
+    new MutationObserver(()=>requestAnimationFrame(()=>move())).observe(tabs,{subtree:true,attributes:true,attributeFilter:["aria-pressed","class"]});
+    new ResizeObserver(()=>move(true)).observe(tabs);move(true)}
   const passo=()=>{const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);rlPinta();if(RL.pop)rlPopTick()};
   const tick=()=>{passo();setTimeout(tick,1000-(Date.now()%1000)+15)};tick();
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)passo()});
