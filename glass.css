@@ -730,3 +730,10 @@ section.gl-cartoes.gl-fechado:hover{border-color:var(--accent-line)}
 .tr-sub button[aria-pressed="true"]{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08),0 4px 10px -4px rgba(0,0,0,.18)}
 .tr-sub button i{font-style:normal;font-size:11px;font-weight:700;min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:inline-grid;place-items:center;background:var(--surface);color:var(--muted)}
 .tr-sub button[aria-pressed="true"] i{background:var(--accent-soft);color:var(--accent)}
+
+/* ===== Ajustes em abas (relogio.js monta a barra; a pílula é a mesma das sub-abas) ===== */
+.modal .aj-abas{margin:2px 0 14px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.modal .aj-abas::-webkit-scrollbar{display:none}
+.aj-form{min-height:300px}
+.aj-form>[hidden]{display:none!important}
+.aj-form>.aj-primeiro,.aj-form>.aj-primeiro>h3:first-child{margin-top:0!important}

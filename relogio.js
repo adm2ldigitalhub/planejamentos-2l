@@ -195,6 +195,32 @@ function rlPilula(box){if(box.dataset.pil)return;box.dataset.pil="1";
   new MutationObserver(()=>{if(pil.parentNode!==box)box.prepend(pil);requestAnimationFrame(()=>move())}).observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:["aria-pressed","class"]});
   new ResizeObserver(()=>move(true)).observe(box);requestAnimationFrame(()=>move())}
 
+/* Ajustes em abas (Você · Planejamento · Acessos e dados · Agência), com a mesma pílula das outras barras */
+const AJ_ABAS=[["voce","Você"],["plan","Planejamento"],["equipe","Acessos e dados"],["agencia","Agência"]];
+function rlAjAbas(){const ws=document.querySelectorAll(".modal"),w=ws[ws.length-1],f=w&&w.querySelector(".form");if(!f||f.dataset.abas)return;
+  const secDe=t=>/contatos|google agenda/i.test(t)?"plan":/acessos|^dados$/i.test(t)?"equipe":/senha/i.test(t)?"voce":null;
+  let atual="voce";const usadas=new Set();
+  [...f.children].forEach(el=>{
+    if(el.classList.contains("ag-ajustes"))atual="agencia";
+    else if(el.querySelector&&el.querySelector("#sTheme")){el.dataset.aj="voce";usadas.add("voce");return}
+    else if(el.tagName==="H3"){const s=secDe(el.textContent.trim());if(s)atual=s}
+    el.dataset.aj=atual;usadas.add(atual)});
+  const abas=AJ_ABAS.filter(([k])=>usadas.has(k));if(abas.length<2)return;
+  f.dataset.abas="1";f.classList.add("aj-form");
+  let esc_=sessionStorage.getItem("rlAjAba");if(!abas.some(([k])=>k===esc_))esc_=abas[0][0];
+  const bar=document.createElement("div");bar.className="gl-sub aj-abas";bar.setAttribute("role","tablist");
+  bar.innerHTML=abas.map(([k,r])=>`<button type="button" role="tab" data-aj-aba="${k}" aria-pressed="${k===esc_}">${r}</button>`).join("");
+  f.before(bar);
+  const mostra=k=>{[...f.children].forEach(el=>{el.hidden=el.dataset.aj!==k});
+    [...f.children].filter(el=>!el.hidden)[0]?.classList.add("aj-primeiro");
+    bar.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.ajAba===k)));
+    try{sessionStorage.setItem("rlAjAba",k)}catch(e){}};
+  bar.onclick=e=>{const b=e.target.closest("[data-aj-aba]");if(b)mostra(b.dataset.ajAba)};
+  mostra(esc_)}
+if(typeof settingsModal==="function"){const rlSetBase=settingsModal;
+  settingsModal=function(){rlSetBase();rlAjAbas()};
+  const aj=document.getElementById("openSettings");if(aj)aj.onclick=settingsModal}
+
 (()=>{
   const top=document.querySelector(".top-in"),th=document.getElementById("themeBtn");if(!top||!th)return;
   rlEstilo();
