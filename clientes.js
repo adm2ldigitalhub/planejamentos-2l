@@ -74,6 +74,7 @@ function mudarStatus(c,novo,depois){
   if(stOf(c)==="aviso"&&novo!=="encerrado"){c.aviso_em=null;c.end_date=null}   // desistiu de sair: limpa o aviso
   c.status=novo;saveClientSoon(c);toast(`${c.name}: ${STATUS[novo]}.`);
   if(typeof trSituacaoMudou==="function")trSituacaoMudou();   // pausado/encerrado sai das pendências do tráfego
+  if(typeof NT!=="undefined"&&NT.ok&&typeof cliInativo==="function"&&cliInativo(c.id)){NT.lista=NT.lista.filter(n=>n.tipo==="status"||n.client_id!==c.id);ntSino()}
   depois&&depois();
 }
 function avisoModal(c,depois){

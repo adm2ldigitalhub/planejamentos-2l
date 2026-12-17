@@ -329,6 +329,8 @@ async function ntCarregar(){
         NT.lista=cs.map((c,i)=>i%2?{id:"d"+i,tipo:"status",titulo:c.name,texto:"Em iniciação → Ativo",client_id:c.id,por:"Matheus",criado_em:new Date(agora-i*5.3e6).toISOString()}
           :{id:"d"+i,tipo:"novo",titulo:"Novo cliente",texto:c.name+" · Em iniciação",client_id:c.id,por:"",criado_em:new Date(agora-i*5.3e6).toISOString()})}}
     else{const{data,error}=await store.sb.from("notificacoes").select("*").order("criado_em",{ascending:false}).limit(40);if(error)throw error;NT.lista=data||[]}
+    // cliente pausado ou encerrado não aparece no sino, menos o aviso da própria mudança de situação
+    NT.lista=NT.lista.filter(n=>n.tipo==="status"||!cliInativo(n.client_id));
     NT.ok=true;NT.lidoAte=localStorage.getItem(ntChave())||"";ntSino();
   }catch(e){console.warn("notificações:",e)}
 }

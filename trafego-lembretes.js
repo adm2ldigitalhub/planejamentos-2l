@@ -15,7 +15,8 @@ async function tlChecar(){
   const{data,error}=await store.sb.from("trafego_demandas").select("id,titulo,client_id,lembrar_em,responsavel,criado_por,status")
     .lte("lembrar_em",new Date().toISOString()).in("status",["a_fazer","fazendo","com_cliente"]).order("lembrar_em").limit(20);
   if(error){console.warn("lembretes:",error);return}
-  const meus=(data||[]).filter(d=>String(d.responsavel||d.criado_por||"").toLowerCase()===eu);
+  const meus=(data||[]).filter(d=>String(d.responsavel||d.criado_por||"").toLowerCase()===eu
+    &&!(typeof trInativoId==="function"&&trInativoId(d.client_id)));   // lembrete de cliente pausado ou encerrado não toca
   tlPinta(meus);
 }
 function tlPinta(ls){
