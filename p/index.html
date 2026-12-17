@@ -38,7 +38,7 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .tag{display:inline-block;border:1px solid var(--o);color:var(--o);border-radius:999px;padding:2px 12px;font-weight:600;font-size:13px;margin-bottom:16px}
 .wa{position:fixed;right:clamp(14px,4vw,32px);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:3;display:flex;align-items:center;gap:8px;background:var(--o);color:#0a0a0a;font-weight:700;text-decoration:none;border-radius:999px;padding:12px 20px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
 .wa svg{width:20px;height:20px}
-.wa[hidden],.abas[hidden],.meses[hidden]{display:none}
+.wa[hidden],.abas[hidden],.meses[hidden]{display:none!important}
 .abas{display:flex;gap:6px;max-width:1080px;margin:10px auto 0}
 .aba{border:1px solid #2e2e2e;background:transparent;color:#cfcfc9;border-radius:10px;padding:7px 14px;font:600 13px Poppins,system-ui,sans-serif;cursor:pointer}
 .aba.on{background:#f3f3f1;color:#0a0a0a;border-color:#f3f3f1}
@@ -166,6 +166,42 @@ html,body{background:transparent}html{background:#0a0a0a}
 /* vidro que distorce (só Chrome/Edge) na barra do topo e no botão do WhatsApp */
 .liquido .top::before,.liquido .wa::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;backdrop-filter:url(#vidroP);pointer-events:none}
 .wa{position:fixed;isolation:isolate}.top{isolation:isolate}
+/* abas e meses no padrão da AURIA: trilho de vidro com a pílula laranja que desliza (estica até a nova e encolhe com balanço) */
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;max-width:1080px;margin:10px auto 0}
+.barra .abas,.barra .meses{margin:0}
+.trilho{display:inline-flex!important;gap:2px!important;padding:4px;border-radius:12px;position:relative;isolation:isolate;max-width:100%;overflow-x:auto;scrollbar-width:none;
+  background:rgba(255,255,255,.045);box-shadow:var(--vbrilho);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
+.trilho::-webkit-scrollbar{display:none}
+.trilho>button{flex:0 0 auto;border:0!important;background:transparent!important;box-shadow:none!important;transform:none!important;color:#a9a9a3;border-radius:10px;height:34px;padding:0 15px;
+  font:500 13.5px Poppins,system-ui,sans-serif;white-space:nowrap;cursor:pointer;transition:color .2s;display:inline-flex;align-items:center;gap:6px}
+.trilho>button:hover{color:#f3f3f1;background:rgba(255,255,255,.06)!important}
+.trilho>button.on,.trilho>button.on:hover{color:#0a0a0a;background:transparent!important;font-weight:600}
+.trilho:not([data-pil])>button.on{background:var(--o)!important}
+.trilho>button small{margin:0;font-size:11px;font-weight:500;color:#8f8f89}.trilho>button.on small{color:rgba(10,10,10,.7)}
+.trilho>button .pt{width:6px;height:6px;border-radius:50%;background:var(--o)}.trilho>button.on .pt{background:#0a0a0a}
+.tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:10px;background:var(--o);opacity:0;transform-origin:center;
+  box-shadow:0 4px 14px -6px rgba(255,107,26,.75),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
+/* upgrade: botão no topo, janela com as opções e a aba de venda do tráfego */
+.chip.upg{border-color:rgba(255,107,26,.45);background:linear-gradient(135deg,rgba(255,107,26,.22),rgba(255,107,26,.06))}
+.chip.upg b{color:var(--o)}
+.ops{display:grid;gap:10px}
+.op{border:1px solid var(--vb);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.03);display:flex;gap:12px;align-items:center;justify-content:space-between}
+.op b{display:block;font-size:14.5px}.op small{display:block;color:#a9a9a3;font-size:12.5px;line-height:1.45}
+.op.dest{border-color:rgba(255,107,26,.45);background:linear-gradient(135deg,rgba(255,107,26,.16),rgba(255,107,26,.03))}
+.op .eti{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--o);margin-bottom:2px}
+.quero{flex:0 0 auto;border:0;border-radius:999px;padding:8px 14px;background:var(--o);color:#0a0a0a;font:700 12.5px Poppins,system-ui,sans-serif;text-decoration:none;white-space:nowrap;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 16px -8px rgba(255,107,26,.8)}
+.quero.ghost{background:transparent;color:#f3f3f1;border:1px solid #3a3a3a;box-shadow:none}
+.cta{display:inline-flex;align-items:center;gap:8px;margin-top:16px;border-radius:999px;padding:12px 22px;background:var(--o);color:#0a0a0a;font-weight:700;text-decoration:none;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 30px -8px rgba(255,107,26,.6);transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+.cta:hover{transform:translateY(-2px)}
+.vt .kpi b{font-size:18px;letter-spacing:-.01em;margin:4px 0}
+.ex{position:relative}.ex .cols{opacity:.55;filter:saturate(.8)}
+.ex .marca{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.ex .marca span{background:rgba(10,10,10,.72);border:1px solid var(--vb);border-radius:999px;padding:6px 14px;font-size:12.5px;color:#cfcfc9;backdrop-filter:blur(6px)}
+.passo3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:720px){.passo3{grid-template-columns:1fr}}
+.passo3 div{border-top:3px solid var(--o);padding-top:8px}.passo3 b{display:block;font-size:14px}.passo3 small{color:#a9a9a3;font-size:12.5px}
 @media (prefers-reduced-motion:reduce){body::before,body::after,.hero::after,.selo i,.wa::after{animation:none}.kpi,.cart{animation:none}}
 </style>
 </head>
@@ -175,8 +211,7 @@ html,body{background:transparent}html{background:#0a0a0a}
 <header class="top" id="top" hidden>
   <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div>Planejamento de<strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
   <div class="fixo" id="fixo" hidden aria-label="Seu plano e andamento"></div>
-  <nav class="abas" id="abas" hidden><button class="aba" data-a="plan">Planejamento</button><button class="aba" data-a="tr">Leads do tráfego</button></nav>
-  <nav class="meses" id="meses" aria-label="Meses"></nav>
+  <div class="barra"><nav class="abas trilho" id="abas" hidden aria-label="Áreas"></nav><nav class="meses trilho" id="meses" aria-label="Meses"></nav></div>
 </header>
 <div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Arte"><button class="fx" aria-label="Fechar">×</button><div class="im" id="lbIm"></div></div>
 <div class="folha" id="folha" hidden role="dialog" aria-modal="true" aria-label="Seu plano e andamento"><div class="cx" id="folhaCx"></div></div>
@@ -195,6 +230,20 @@ html,body{background:transparent}html{background:#0a0a0a}
   var nomeMes=function(k){var n=MESES[+k.slice(5)-1];return n.charAt(0).toUpperCase()+n.slice(1)+" "+k.slice(0,4)};
   var soma=function(k,n){var y=+k.slice(0,4),m=+k.slice(5)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+"-"+String(m+1).padStart(2,"0")};
   var hoje=new Date(),mesAtual=hoje.getFullYear()+"-"+String(hoje.getMonth()+1).padStart(2,"0");
+  // pílula que desliza (mesma da AURIA): ao trocar, estica até cobrir as duas abas e depois encolhe na nova com balanço
+  var POS={};
+  var pilula=function(box){if(box.dataset.pil)return;box.dataset.pil="1";var pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");box.prepend(pil);
+    var reduz=matchMedia("(prefers-reduced-motion: reduce)").matches,tm=0;
+    var poe=function(x,w,esp){pil.style.width=w+"px";pil.style.transform="translateX("+x+"px) scaleY("+(esp?.82:1)+")"};
+    var move=function(sem){var a=box.querySelector(":scope>button.on");if(!a||box.hidden||!a.offsetWidth){pil.style.opacity=0;return}
+      var at=POS[box.id],nv={x:a.offsetLeft,w:a.offsetWidth};if(pil.style.opacity==="1"&&at&&at.x===nv.x&&at.w===nv.w)return;clearTimeout(tm);
+      if(reduz||!at||sem||(at.x===nv.x&&at.w===nv.w)){pil.style.transition="none";poe(nv.x,nv.w);pil.style.opacity=1}
+      else{if(pil.style.opacity!=="1"){pil.style.transition="none";poe(at.x,at.w);pil.style.opacity=1;void pil.offsetWidth}
+        var L=Math.min(at.x,nv.x),R=Math.max(at.x+at.w,nv.x+nv.w),ea="cubic-bezier(.55,0,.45,1)";pil.style.transition="transform .2s "+ea+",width .2s "+ea;poe(L,R-L,true);
+        tm=setTimeout(function(){var m="cubic-bezier(.3,1.4,.5,1)";pil.style.transition="transform .38s "+m+",width .38s "+m;poe(nv.x,nv.w)},190)}
+      POS[box.id]=nv;if(box.scrollWidth>box.clientWidth+2&&!sem)box.scrollTo({left:a.offsetLeft-(box.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
+    new MutationObserver(function(){if(pil.parentNode!==box)box.prepend(pil);requestAnimationFrame(function(){move()})}).observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:["class","hidden"]});
+    if(window.ResizeObserver)new ResizeObserver(function(){move(true)}).observe(box);requestAnimationFrame(function(){move()})};
   var erro=function(t,s){$("#main").innerHTML='<div class="vazio"><h1>'+esc(t)+'</h1><p>'+esc(s||"")+'</p></div>'};
   // ---------- leads do tráfego (atualiza uma vez por dia, até ontem) ----------
   var R=function(n){return"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})};
@@ -298,6 +347,7 @@ html,body{background:transparent}html{background:#0a0a0a}
     var lendo=!grv;grv=grv||[];
     var ps=passos(r,grv,tr,lendo),feitos=ps.filter(function(x){return x.ok}).length,e=implEtapa(r.impl),tem=r.videos>0||r.videos_unl,ch=[];
     ch.push('<button class="chip" data-f="plano"><span>Seu plano</span><b>'+esc(r.plano||"Personalizado")+"</b></button>");
+    if(ofertas(r).length)ch.push('<button class="chip upg" data-f="up"><span>Quer mais?</span><b>Fazer upgrade ↗</b></button>');
     if(r.situacao==="onboarding")ch.push('<button class="chip'+(feitos===ps.length?" ok":"")+'" data-f="onb"><span>Onboarding</span><b>'+feitos+" de "+ps.length+" etapas</b></button>");
     else ch.push('<button class="chip ok" data-f="onb"><span>Situação</span><b>'+(r.situacao==="pausado"?"Em pausa":"Ativo"+(r.inicio?" desde "+String(r.inicio).slice(5,7)+"/"+String(r.inicio).slice(0,4):""))+"</b></button>");
     var prox=grv.filter(function(g){return!g.fer})[0];
@@ -305,7 +355,7 @@ html,body{background:transparent}html{background:#0a0a0a}
     if(e&&(r.situacao==="onboarding"||e.n<4))ch.push('<button class="chip'+(e.n===4?" ok":e.vez?" vez":"")+'" data-f="impl"><span>Implementação</span><b>'+esc(e.txt)+"</b></button>");
     if(r.apresentacao)ch.push('<button class="chip vez" data-f="apres"><span>Sua nova identidade</span><b>Ver a apresentação</b></button>');
     box.innerHTML=ch.join("");box.hidden=false;
-    [].forEach.call(box.querySelectorAll(".chip"),function(b){b.onclick=function(){if(b.dataset.f==="apres")abreApres();else abreFolha(r,grv,tr,ps,b.dataset.f,lendo)}});
+    [].forEach.call(box.querySelectorAll(".chip"),function(b){b.onclick=function(){if(b.dataset.f==="apres")abreApres();else if(b.dataset.f==="up")abreUpgrade(r);else abreFolha(r,grv,tr,ps,b.dataset.f,lendo)}});
     if(window.onresize)window.onresize()};
   var abreFolha=function(r,grv,tr,ps,foco,lendo){
     var e=implEtapa(r.impl),tem=r.videos>0||r.videos_unl,h=[];
@@ -323,6 +373,42 @@ html,body{background:transparent}html{background:#0a0a0a}
     document.addEventListener("keydown",esc1);f.onclick=function(ev){if(ev.target===f||ev.target.closest(".fx"))fecha()};
     var av=f.querySelector("[data-apver]");if(av)av.onclick=function(){fecha();abreApres()};
     var alvo=document.getElementById("f-"+foco);if(alvo&&foco!=="plano")alvo.scrollIntoView({block:"start"})};
+  // ---------- upgrade: o que o cliente ainda pode contratar (fala com a Ana, do comercial) ----------
+  var UP={wa:"",nome:"",quem:""};   // preenchido quando o link abre: WhatsApp do comercial, nome do cliente e de quem atende
+  var waUp=function(assunto){return"https://wa.me/"+UP.wa+"?text="+encodeURIComponent("Olá"+(UP.quem?", "+UP.quem:"")+"! Sou da "+UP.nome+" e quero saber mais sobre "+assunto+".")};
+  // próximo plano (apresentação comercial): Start/Presença → Meta; Meta → Performance; Media → Master
+  var PROX={start:["Meta","vídeos todo mês somados ao tráfego, que é o que mais traz lead"],presenca:["Meta","tráfego pago no Meta e no Google somado ao que você já tem, para os seus vídeos virarem leads"],
+    meta:["Performance","mais vídeos por mês para os anúncios e o feed"],media:["Master","mais vídeos por mês"]};
+  var ofertas=function(r){if(!r)return[];var o=[],pl=String(r.plano||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim(),px=PROX[pl];
+    if(px)o.push({dest:1,eti:"PRÓXIMO PASSO",t:"Plano "+px[0],s:"Com o "+px[0]+" você ganha "+px[1]+".",a:"o plano "+px[0]});
+    if(!r.trafego&&!(px&&px[0]==="Meta"))o.push({t:"Tráfego pago",s:"Anúncios no Meta e no Google trazendo leads direto para o seu WhatsApp, com os números aqui no link.",a:"tráfego pago"});
+    if(r.videos_unl);else if(r.videos>0)o.push({t:"Mais vídeos",s:"Hoje são "+r.videos+" por mês. Mais vídeos = mais presença no feed e mais criativos para os anúncios.",a:"aumentar a quantidade de vídeos"});
+    else o.push({t:"Vídeos",s:"Gravação e edição com a equipe da 2L, no seu ritmo.",a:"vídeos"});
+    if(r.artes_unl);else if(r.artes>0)o.push({t:"Mais artes",s:"Hoje são "+r.artes+" por mês. Mais artes para datas, ofertas e novidades.",a:"aumentar a quantidade de artes"});
+    if(!r.social)o.push({t:"Social media",s:"A 2L cuida do seu Instagram: planejamento, legendas e postagens.",a:"social media"});
+    return o};
+  var abreUpgrade=function(r){var o=ofertas(r),h=[];
+    h.push('<button class="fx" aria-label="Fechar">×</button><h3>FAZER UPGRADE</h3><div class="pl">Quer ir além?<small>Hoje: '+esc(r.plano||"Personalizado")+" · "+esc(pacote(r).join(" · ")||"—")+"</small></div>");
+    h.push('<h3>O QUE DÁ PARA SOMAR</h3><div class="ops">'+o.map(function(x){return'<div class="op'+(x.dest?" dest":"")+'"><div>'+(x.eti?'<span class="eti">'+esc(x.eti)+"</span>":"")+"<b>"+esc(x.t)+"</b><small>"+esc(x.s)+'</small></div><a class="quero" target="_blank" rel="noopener" href="'+esc(waUp(x.a))+'">Quero</a></div>'}).join("")+"</div>");
+    h.push('<p style="margin:16px 0 0;color:#a9a9a3;font-size:13px">É só tocar em <b>Quero</b>: abre uma conversa no WhatsApp com '+esc(UP.quem||"a 2L")+", que monta a proposta para você.</p>");
+    var f=$("#folha");$("#folhaCx").innerHTML=h.join("");f.hidden=false;
+    var fecha=function(){f.hidden=true;document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
+    document.addEventListener("keydown",k);f.onclick=function(ev){if(ev.target===f||ev.target.closest(".fx"))fecha()}};
+  // aba "Tráfego pago" para quem ainda não tem: resumo para vender
+  var telaVenda=function(){
+    var ex=[3,5,4,7,6,9,8,11,7,10,12,9,14,13,11,16,12,15,18,14],mx=18;
+    return'<section class="tr vt on"><div class="hero"><div><span class="selo"><i></i>TRÁFEGO PAGO</span><h1>Mais gente chamando <span>no seu WhatsApp</span></h1>'+
+      '<p class="sub">Anúncios no Meta (Facebook e Instagram) e no Google, feitos pela equipe de tráfego da 2L, aproveitando os vídeos e as artes que já produzimos para você.</p>'+
+      '<a class="cta" target="_blank" rel="noopener" href="'+esc(waUp("tráfego pago"))+'">Contratar tráfego pago ›</a></div></div>'+
+      '<div class="kpis"><div class="kpi"><span>Onde aparece</span><b>Meta e Google</b><small>Para quem está perto e procurando o que você vende</small></div>'+
+      '<div class="kpi"><span>O que chega</span><b>Leads no WhatsApp</b><small>Pessoas que chamam a sua empresa direto pelo anúncio</small></div>'+
+      '<div class="kpi"><span>Como acompanha</span><b>Aqui no link</b><small>Leads por dia, investimento e custo por lead</small></div></div>'+
+      '<div class="cart"><h2>Assim fica esta aba <small>exemplo</small></h2><div class="ex"><div class="cols">'+ex.map(function(n){return'<div><i style="--h:'+(n*100/mx).toFixed(0)+'%"></i></div>'}).join("")+
+      '</div><div class="marca"><span>Exemplo: os leads de cada dia, atualizados todo dia</span></div></div></div>'+
+      '<div class="cart"><h2>Como começa</h2><div class="passo3"><div><b>1. Conversa rápida</b><small>Você conta o que quer vender e quanto quer investir por mês.</small></div>'+
+      '<div><b>2. Configuração</b><small>A 2L cria ou organiza as contas de anúncio e monta as campanhas.</small></div>'+
+      '<div><b>3. Anúncios no ar</b><small>Os leads começam a chegar e aparecem aqui, na aba Leads do tráfego.</small></div></div></div>'+
+      '<p class="nota">O investimento em anúncios é pago direto às plataformas; a gestão é da 2L. '+esc(UP.quem||"A 2L")+' explica os valores e os pacotes.</p></section>'};
   // logo do cliente no topo, num selo com a cor gravada na ficha (branco, escuro ou a cor do fundo da própria imagem)
   var mostraLogo=function(r){if(!r||!r.logo||!/^https:\/\//.test(r.logo))return;var b=$("#lg"),i=b.querySelector("img");
     var cor=/^#[0-9a-f]{6}$/i.test(r.logo_fundo||"")?r.logo_fundo:"#ffffff";b.style.background=cor;b.classList.toggle("cheio",cor!=="#ffffff"&&cor!=="#151515");
@@ -424,15 +510,21 @@ html,body{background:transparent}html{background:#0a0a0a}
       var MM={};((d.mm&&d.mm.meses)||[]).forEach(function(m){MM[m.mes]=m});
       var prox=soma(mesAtual,1),vis={},lista=[mesAtual,prox].concat(Object.keys(pub)).filter(function(k){if(vis[k])return false;vis[k]=1;return true}).sort();
       $("#nome").textContent=d.nome;document.title="Planejamento · "+d.nome;$("#top").hidden=false;
+      UP.nome=d.nome;UP.wa=String(d.wa_upgrade||d.wa||"").replace(/\D/g,"");UP.quem=d.wa_upgrade?(d.nome_upgrade||"Ana"):"";
+      pilula($("#meses"));pilula($("#abas"));
       var sel=mesAtual,wa=$("#wa");wa.hidden=false;
       var completo=function(k){window.scrollTo(0,0);$("#main").innerHTML='<div class="voltar"><button id="volta">‹ Voltar ao resumo de '+esc(nomeMes(k).split(" ")[0])+"</button></div>";
         $("#volta").onclick=function(){mostra(k)};
         var f=document.createElement("iframe");f.title="Planejamento de "+nomeMes(k);f.setAttribute("sandbox","allow-scripts allow-popups");f.srcdoc=pub[k].html;
         var alto=function(){f.style.height=(window.innerHeight-$("#top").offsetHeight-40)+"px"};alto();window.onresize=alto;$("#main").appendChild(f)};
       var mostra=function(k){sel=k;aba="plan";pintaAbas();$("#meses").hidden=false;wa.hidden=false;window.onresize=null;
-        $("#meses").innerHTML=lista.map(function(m){return'<button class="mes'+(m===k?" on":"")+'" data-m="'+m+'">'+esc(nomeMes(m))+(m===mesAtual?"<small>este mês</small>":m===prox?"<small>próximo</small>":"")+"</button>"}).join("");
-        [].forEach.call(document.querySelectorAll(".mes"),function(b){b.onclick=function(){mostra(b.dataset.m)}});
-        var on=document.querySelector(".mes.on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});
+        // um trilho só com os meses (a pílula desliza de um para o outro); o ano só aparece quando não é o deste mês
+        var meses=$("#meses"),ja=meses.querySelectorAll(":scope>button").length===lista.length;
+        if(!ja)meses.querySelectorAll(":scope>button").forEach(function(b){b.remove()});
+        lista.forEach(function(m){var b=meses.querySelector('[data-m="'+m+'"]');
+          if(!b){b=document.createElement("button");b.type="button";b.dataset.m=m;var nm=nomeMes(m).split(" ");b.innerHTML=esc(nm[0])+(nm[1]!==mesAtual.slice(0,4)?" <small>"+esc(nm[1])+"</small>":"")+(m===mesAtual?' <span class="pt" title="este mês"></span>':"");
+            b.onclick=function(){if(sel!==m||aba!=="plan")mostra(m)};meses.appendChild(b)}
+          b.classList.toggle("on",m===k)});
         $("#waTxt").textContent="Pedir correções";wa.href="https://wa.me/"+String(d.wa||"").replace(/\D/g,"")+"?text="+encodeURIComponent("Olá, Camila! Sobre o planejamento de "+nomeMes(k).toLowerCase()+" da "+d.nome+", gostaria de pedir uma correção: ");
         // mês fora da janela automática (já passou): só o planejamento publicado
         if(!MM[k]&&pub[k]&&k!==mesAtual&&k!==prox){completo(k);return}
@@ -441,14 +533,22 @@ html,body{background:transparent}html{background:#0a0a0a}
           $("#main").innerHTML=telaMes(k,MM[k],x[0],x[1],d.mm&&d.mm.grav_em,!!pub[k]);
           [].forEach.call(document.querySelectorAll(".arte"),function(b){b.onclick=function(){abreArte(+b.dataset.i)}});
           var c=$("#completo");if(c)c.onclick=function(){completo(k)}})};
-      // aba de leads do tráfego (só para quem tem conta de anúncio ligada)
+      // abas: Planejamento | Leads do tráfego (quem tem conta de anúncio ligada) | Tráfego pago (quem ainda não contratou: resumo para vender)
       var aba="plan",tr=d.tr&&d.tr.tem_contas?d.tr:null;
-      var pintaAbas=function(){[].forEach.call(document.querySelectorAll(".aba"),function(b){b.classList.toggle("on",b.dataset.a===aba)})};
-      if(tr){$("#abas").hidden=false;[].forEach.call(document.querySelectorAll(".aba"),function(b){b.onclick=function(){if(b.dataset.a==="tr")mostraTrafego();else mostra(sel)}})}
+      var pintaAbas=function(){[].forEach.call(document.querySelectorAll("#abas>button"),function(b){b.classList.toggle("on",b.dataset.a===aba)})};
+      var montaAbas=function(venda){var l=[["plan","Planejamento"]];if(tr)l.push(["tr","Leads do tráfego"]);else if(venda)l.push(["venda",'Tráfego pago <span class="pt"></span>']);
+        var ab=$("#abas");if(l.length<2){ab.hidden=true;return}
+        ab.querySelectorAll(":scope>button").forEach(function(b){b.remove()});
+        l.forEach(function(x){var b=document.createElement("button");b.type="button";b.dataset.a=x[0];b.innerHTML=x[1];
+          b.onclick=function(){if(x[0]==="tr")mostraTrafego();else if(x[0]==="venda")mostraVenda();else mostra(sel)};ab.appendChild(b)});
+        ab.hidden=false;pintaAbas()};
+      montaAbas(false);
+      var mostraVenda=function(){aba="venda";pintaAbas();$("#meses").hidden=true;window.onresize=null;wa.hidden=!UP.wa;$("#waTxt").textContent=UP.quem?"Falar com "+UP.quem:"Falar com a 2L";
+        wa.href=waUp("tráfego pago");window.scrollTo(0,0);$("#main").innerHTML=telaVenda()};
       var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr);ligaDicas();anima()};
       mostra(sel);
       // o quadro fixo chega depois (não segura a abertura do planejamento)
-      resumo.then(function(r){mostraLogo(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,futuras(g),tr)})});
+      resumo.then(function(r){if(r&&!r.trafego)montaAbas(true);mostraLogo(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,futuras(g),tr)})});
     })
     .catch(function(){erro("Não foi possível abrir","Confira a internet e tente de novo em instantes.")});
 })();
