@@ -163,7 +163,7 @@ function renderColab(){
     <div class="ehead"><div class="grow"><h1>${esc(c.nome)}</h1>
       <p class="sub">${esc(c.cargo||"sem cargo")} · ${COL_ST[c.status]||c.status}${c.admissao?` · desde ${brDate(c.admissao)}`:""}</p></div></div>
     <section class="sec" data-lock="cad">
-      <div class="sechead"><h2>Cadastro e contrato</h2><span class="lock">Só administrador</span></div>
+      <div class="sechead"><h2>Cadastro e contrato</h2></div>
       <div class="grid2">
         <label class="field"><span>Nome completo</span><input class="in" id="cNome" value="${esc(c.nome)}" style="text-transform:uppercase"></label>
         <label class="field"><span>Cargo</span><input class="in" id="cCargo" list="cargosList" value="${esc(c.cargo)}"><datalist id="cargosList">${CARGOS.map(x=>`<option value="${x}">`).join("")}</datalist></label>

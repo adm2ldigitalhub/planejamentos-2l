@@ -99,7 +99,7 @@ async function fichaOnb(c){
       ${tudo&&onb?`<div class="right"><button class="btn primary small" id="onbAtivar">Mudar para Ativo</button></div>`:""}</div>
     <div class="onbbar"><i style="width:${Math.round(feitos*100/ps.length)}%"></i></div>
     <ol class="onbsteps">${ps.map(x=>`<li class="${x.ok?"ok":x===prox?"now":""}"><span class="ic">${x.ok?"✓":""}</span>
-      <div class="tx"><b>${esc(x.t)}</b><small>${esc(x.info||"")}</small></div>
+      <div class="tx"><b>${esc(x.t)}</b><small${x.k==="valores"&&x.ok?' class="valor"':""}>${esc(x.info||"")}</small></div>
       ${!x.ok&&(x.acao||x.acao2)?`<span class="onbbts">${x.acao2?`<button class="btn ghost small" data-onb2="${x.k}">${esc(x.acao2)}</button>`:""}${x.acao?`<button class="btn ${x===prox?"primary":"ghost"} small" data-onb="${x.k}">${esc(x.acao)}</button>`:""}</span>`:""}</li>`).join("")}</ol>`;
   const at=$("#onbAtivar");if(at)at.onclick=()=>{c.status="ativo";saveClientSoon(c);toast(`${c.name} agora está ativo.`);renderFicha()};
   box.querySelectorAll("[data-onb]").forEach(b=>b.onclick=async()=>{

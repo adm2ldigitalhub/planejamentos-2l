@@ -821,7 +821,7 @@ function cuoRespTarefas(k,eq){
 async function ptFichaClickup(c){
   const box=$("#cuFicha");if(!box)return;
   const adm=S.admin||can("acessos");
-  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2><span class="lock">Administrador e coordenação</span></div>`;   // enquanto carrega
+  const cab=`<div class="sechead"><h2>ClickUp e equipe</h2></div>`;   // enquanto carrega
   box.innerHTML=cab+`<p class="hint">Carregando…</p>`;
   const rows=await cuoRows(),k=cuoCfg();
   if(!$("#cuFicha")||S.fichaId!==c.id)return;
@@ -843,7 +843,7 @@ async function ptFichaClickup(c){
         return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ptPlural(n,"cliente","clientes")}</small></span></label>`}).join("")}
       <label class="cuP nada"><input type="radio" name="pp-${p}" data-pp="${p}" value="" ${val?"":"checked"}><span><b>Ninguém</b></span></label></div></div>`}).join("");
   const fixos=k.papeis.fixos.map(id=>curto(id)).join(", ");
-  const head=`<div class="sechead"><h2>ClickUp e equipe</h2>${lig?`<span class="pill ativo">Lista conectada</span>`:`<span class="pill semct">Sem lista no ClickUp</span>`}<span class="lock">Administrador e coordenação</span></div>`;
+  const head=`<div class="sechead"><h2>ClickUp e equipe</h2>${lig?`<span class="pill ativo">Lista conectada</span>`:`<span class="pill semct">Sem lista no ClickUp</span>`}</div>`;
   box.innerHTML=head+`
     <div class="cuGrid">${cards}</div>
     <p class="hint" style="margin:10px 0 16px">${fixos?`<b>${esc(fixos)}</b> entra em todas as tarefas. `:""}Artes vão para o designer e quem posta; vídeos para quem grava, quem edita e quem posta.${lig?" Ao salvar, a troca vale só para as tarefas em "+esc(String(k.status).toUpperCase())+".":" Para cliente novo já vem marcado quem tem menos clientes."}</p>

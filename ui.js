@@ -77,7 +77,8 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
 })();
 
 /* ---------- telas longas (ficha do cliente e parecidas): cada seção vira um cartão que abre e fecha ----------
-   Só a primeira começa aberta; a escolha de cada pessoa fica guardada neste navegador. */
+   Na ficha do cliente tudo abre fechado e fica como você deixou só enquanto está naquele cliente.
+   Nas outras telas só a primeira começa aberta e a escolha de cada pessoa fica guardada neste navegador. */
 (()=>{
   const CH="gl-cartoes",chave=()=>"glFecha:"+(glEmail()||"demo");
   const le=()=>{try{return JSON.parse(localStorage.getItem(chave())||"{}")}catch(e){return{}}};
@@ -85,19 +86,22 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
   const nome=s=>(s.querySelector(":scope>.sechead h2")?.textContent||"").trim();
   const passa=()=>{
     const ss=[...document.querySelectorAll("#main section.sec")].filter(s=>s.querySelector(":scope>.sechead h2"));
-    if(ss.length<3)return;
-    const g=le();
+    const ficha=S.view==="ficha";
+    if(ss.length<3&&!ficha)return;
+    const g=le(),ab=S._secAb||(S._secAb=new Set());
     ss.forEach((s,i)=>{if(s.dataset.glC)return;s.dataset.glC="1";s.classList.add(CH);
-      const n=nome(s),fechado=n in g?g[n]:i>0;
+      const n=nome(s),fechado=ficha?!ab.has(n):n in g?g[n]:i>0;
       if(fechado&&!s.classList.contains("editing"))s.classList.add("gl-fechado")});
   };
   // espera a tela terminar de montar (as seções chegam aos poucos) antes de decidir qual fica aberta
   let t=0;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(passa,300)}).observe($("#main"),{childList:true,subtree:true});
   $("#main").addEventListener("click",e=>{const h=e.target.closest("section.gl-cartoes>.sechead");
     if(!h||e.target.closest("button,a,input,select,textarea,label"))return;
-    const s=h.parentElement,f=s.classList.toggle("gl-fechado"),g=le();g[nome(s)]=f;grava(g)});
+    const s=h.parentElement,f=s.classList.toggle("gl-fechado");
+    if(S.view==="ficha"){const ab=S._secAb||(S._secAb=new Set());f?ab.delete(nome(s)):ab.add(nome(s));return}
+    const g=le();g[nome(s)]=f;grava(g)});
   // ao clicar em Editar numa seção fechada, ela abre
-  $("#main").addEventListener("click",e=>{const s=e.target.closest("section.gl-fechado");if(s&&e.target.closest(".sechead button"))s.classList.remove("gl-fechado")},true);
+  $("#main").addEventListener("click",e=>{const s=e.target.closest("section.gl-fechado");if(s&&e.target.closest(".sechead button")){s.classList.remove("gl-fechado");if(S.view==="ficha")(S._secAb||(S._secAb=new Set())).add(nome(s))}},true);
 })();
 
 // a Esteira abre aqui dentro (mesmo login), sem sair da AURIA
