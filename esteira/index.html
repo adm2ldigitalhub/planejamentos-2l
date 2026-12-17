@@ -148,7 +148,7 @@ th .ord:hover{color:var(--text)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
 </style>
-<link rel="stylesheet" href="../glass.css?v=20261215sub">
+<link rel="stylesheet" href="../glass.css?v=20261217cal">
 <style>
 /* dentro da AURIA (aba Postagens > Esteira): sem o botão de voltar e sem topo grudado */
 html.embed .home{display:none}
@@ -171,5 +171,7 @@ html.embed,html.embed body{background:var(--solid)}
 </div></header>
 <main id="main"><p class="muted">Carregando…</p></main>
 <script src="app.js?v=20261215a"></script>
+<script src="../calendario.js?v=20261217cal"></script>
+<script>brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});</script>
 </body>
 </html>

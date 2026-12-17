@@ -67,19 +67,21 @@ const respostasSoltas=()=>(typeof FR!=="undefined"?FR.lista||[]:[]).filter(r=>r.
 const linkGeralCliente=()=>(typeof FR!=="undefined"?FR.links||[]:[]).find(f=>f.geral&&f.tipo==="cliente");
 
 /* ---------- checklist do onboarding de um cliente ---------- */
+const temConteudo=c=>!!(c.social||(+c.videos||0)>0||(+c.arts||0)>0||c.videos_unl||c.arts_unl);
 function onbPassos(c){
   const p=S.priv[c.id]||{},out=[];
-  out.push({k:"pacote",t:"Pacote e entregáveis",ok:!!c.plan&&((+c.videos||0)+(+c.arts||0)>0||c.videos_unl||c.arts_unl||c.traffic||c.social),info:pkgText(c),acao:"Editar"});
+  out.push({k:"pacote",t:"Pacote e entregáveis",ok:!!c.plan&&((+c.videos||0)+(+c.arts||0)>0||c.videos_unl||c.arts_unl||c.traffic||c.social),info:temConteudo(c)?pkgText(c)+(c.traffic?" + tráfego":""):c.traffic?"Só tráfego pago":pkgText(c),acao:"Editar"});
   if(S.admin){const f=faltaValores(c,p);out.push({k:"valores",t:"Valores e condições",ok:!f.length,info:f.length?"Falta: "+f.join(", "):`R$ ${money(p["valor mensal do plano"])} por mês · ${p["prazo de fidelidade"]}`,acao:"Preencher"})}
   if(coord()){const f=faltaEmpresa(p),nada=f.length===faltaEmpresa({}).length,n=respostasSoltas().length;
     out.push({k:"empresa",t:"Dados da empresa",ok:!f.length,info:!f.length?(p["razão social"]||""):nada?(S.admin&&n?`Chegou resposta do formulário: ligue a este cliente`:"Aguardando o cliente preencher o formulário (link geral)"):"Falta: "+f.join(", "),
       acao:S.admin&&nada?(n?`Ligar resposta (${n})`:"Copiar link do formulário"):"Preencher"})}
   if(S.admin&&typeof docCliente==="function"){const d=docCliente(c.id),f=faltaContrato(c);
     out.push({k:"contrato",t:"Contrato",ok:d?.status==="concluido",info:d?stDoc(d):f.length?"Para gerar falta: "+f.join(", "):"Pronto para gerar",acao:d?"Abrir":f.length?"":"Gerar contrato"})}
-  if(coord()){const r=(INI.pc||{})[c.id],eq=r?.equipe||{};const quem=Object.values(eq).filter(Boolean).length;
+  // ClickUp e equipe: só para quem tem conteúdo (social, artes ou vídeos); cliente só de tráfego não tem lista
+  if(coord()&&temConteudo(c)){const r=(INI.pc||{})[c.id],eq=r?.equipe||{};const quem=Object.values(eq).filter(Boolean).length;
     out.push({k:"clickup",t:"ClickUp e equipe",ok:!!r?.clickup_list,info:r?.clickup_list?`Lista ${r.clickup_nome||"conectada"}`:quem?"Equipe definida, falta criar a lista":"Definir a equipe e criar a lista",      acao:"Definir equipe"})}
   // implementação: tarefa do cliente na lista IMPLEMENTAÇÃO do ClickUp (clientes.js)
-  if(typeof implDe==="function"){const i=implDe(c);if(i)out.push({k:"impl",t:"Implementação",ok:i.feito,info:i.txt+(i.pago?" · pago":""),acao:i.t?"Abrir no ClickUp":"",url:i.t?.url})}
+  if(typeof implDe==="function"&&temConteudo(c)){const i=implDe(c);if(i)out.push({k:"impl",t:"Implementação",ok:i.feito,info:i.txt+(i.pago?" · pago":""),acao:i.t?"Abrir no ClickUp":"",url:i.t?.url})}
   return out;
 }
 async function fichaOnb(c){
@@ -98,7 +100,7 @@ async function fichaOnb(c){
     <div class="onbbar"><i style="width:${Math.round(feitos*100/ps.length)}%"></i></div>
     <ol class="onbsteps">${ps.map(x=>`<li class="${x.ok?"ok":x===prox?"now":""}"><span class="ic">${x.ok?"✓":""}</span>
       <div class="tx"><b>${esc(x.t)}</b><small>${esc(x.info||"")}</small></div>
-      ${!x.ok&&x.acao?`<button class="btn ${x===prox?"primary":"ghost"} small" data-onb="${x.k}">${esc(x.acao)}</button>`:""}</li>`).join("")}</ol>`;
+      ${!x.ok&&(x.acao||x.acao2)?`<span class="onbbts">${x.acao2?`<button class="btn ghost small" data-onb2="${x.k}">${esc(x.acao2)}</button>`:""}${x.acao?`<button class="btn ${x===prox?"primary":"ghost"} small" data-onb="${x.k}">${esc(x.acao)}</button>`:""}</span>`:""}</li>`).join("")}</ol>`;
   const at=$("#onbAtivar");if(at)at.onclick=()=>{c.status="ativo";saveClientSoon(c);toast(`${c.name} agora está ativo.`);renderFicha()};
   box.querySelectorAll("[data-onb]").forEach(b=>b.onclick=async()=>{
     const k=b.dataset.onb;

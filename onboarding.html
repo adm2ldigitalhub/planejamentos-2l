@@ -154,6 +154,7 @@ const C={nome:q.get("c")||"",plano:plano&&plano!=="Personalizado"?plano:"",v:num
   t:q.has("t")?q.get("t")==="1":!!base.t,s:q.has("s")?q.get("s")==="1":!!base.s,ed:!!base.ed,
   carro:(q.get("seg")||"")==="veiculos",sm:q.get("sm")||"",g:q.get("g")||""};
 const temV=C.v==="∞"||C.v>0,temA=C.a==="∞"||C.a>0;
+const cont=C.s||temV||temA;   // tem conteúdo (social, artes ou vídeos); sem isso o cliente é só de tráfego
 const loja=C.carro?"loja":"empresa",prod=C.carro?"veículos":"produtos ou serviços";
 const nomeCli=C.nome?esc(C.nome):"sua empresa";
 const LOGO='<img src="img/2l-logo-branco.png" alt="2L Digital Hub">';
@@ -185,28 +186,12 @@ S(`<div class="kicker">Quem somos</div><h1 class="t">Muito além de uma agência
 const itens=[];
 if(temV)itens.push({on:1,k:"Vídeos",big:C.v==="∞"?"∞":C.v,u:"por mês",p:C.ed?`Edição dos vídeos que a sua equipe grava, com roteiro, cortes e a identidade da marca.`:`Nosso filmmaker vai até a ${loja} gravar; o editor entrega prontos para postar e anunciar.`});
 if(temA)itens.push({on:1,k:"Artes",big:C.a==="∞"?"∞":C.a,u:"por mês",p:"Planejadas pela social media e produzidas pelo designer, na identidade da marca."});
-itens.push({on:C.s,k:"Social Media",big:"",u:"",p:"Planejamento do mês, legendas e postagens no Instagram, Facebook e TikTok. O perfil nunca fica parado."});
-itens.push({on:C.t,k:"Tráfego Pago",big:"",u:"",p:"Campanhas no Meta Ads e no Google Ads para levar o seu conteúdo a quem está pronto para comprar."});
+if(C.s)itens.push({on:1,k:"Social Media",big:"",u:"",p:"Planejamento do mês, legendas e postagens no Instagram, Facebook e TikTok. O perfil nunca fica parado."});
+if(C.t)itens.push({on:1,k:"Tráfego Pago",big:"",u:"",p:cont?"Campanhas no Meta Ads e no Google Ads para levar o seu conteúdo a quem está pronto para comprar.":"Campanhas no Meta Ads e no Google Ads para levar a sua "+loja+" a quem está pronto para comprar, com os contatos chegando no WhatsApp."});
 S(`<div class="kicker">Seu plano${C.plano?" · "+esc(C.plano):""}</div><h1 class="t">O que está <em>incluído</em> todo mês.</h1>
-  <p class="sub">Tudo começa com a implementação: atualizamos a identidade digital da marca (perfil, capa, destaques, templates${C.carro?" de anunciado e vendido":""} e Google Meu Negócio). Fica pronta em até 10 dias corridos depois desta reunião.</p>
+  <p class="sub">${cont?`Tudo começa com a implementação: atualizamos a identidade digital da marca (perfil, capa, destaques, templates${C.carro?" de anunciado e vendido":""} e Google Meu Negócio). Fica pronta em até 10 dias corridos depois desta reunião.`:"Tudo começa com os acessos e a estratégia: com isso em mãos, as primeiras campanhas vão ao ar em cerca de uma semana."}</p>
   <div class="ct"><div class="grid g${Math.min(4,itens.length)}">${itens.map((x,i)=>R(i,`<div class="card ${x.on?"on":"off"}"><span class="badge">${x.on?"Incluído":"Não incluído"}</span>
     <h3>${x.k}</h3>${x.big!==""?`<div class="big">${x.big}<small>${x.u}</small></div>`:'<div style="height:12px"></div>'}<p>${x.p}</p></div>`)).join("")}</div></div>`);
-
-/* 4. como funciona + time */
-const time=[];
-if(C.s||temA)time.push(["Social Media",C.sm,"Planeja o mês, aprova com você, posta e é o seu contato do dia a dia."]);
-if(C.t||C.s)time.push(["Gestor de Tráfego",C.g,C.t?"Cuida dos acessos, das campanhas e dos relatórios de resultado.":"Cuida dos acessos às suas contas para a equipe conseguir postar."]);
-if(temV&&!C.ed)time.push(["Filmmaker","","Vai até a "+loja+" gravar "+(C.carro?"o estoque, o ambiente e a equipe.":"o espaço, os produtos e a equipe.")]);
-if(temV)time.push(["Editor","","Transforma o material gravado em vídeos prontos para vender."]);
-if(temA||C.s)time.push(["Designer","","Produz as artes do planejamento e os templates da marca."]);
-S(`<div class="kicker">Seu time</div><h1 class="t">Quem vai cuidar de você <em>todos os dias</em>.</h1>
-  <p class="sub">Cada parte se conecta com a próxima: produção, postagem e tráfego trabalham juntas. Você não precisa cobrar fornecedor separado: é um time só.</p>
-  <div class="ct"><div class="grid g${Math.min(5,time.length)>4?"3":Math.max(2,time.length)}" style="${time.length>4?"grid-template-columns:repeat(5,1fr)":""}">
-    ${time.map(([f,nm,p],i)=>R(i,`<div class="card pessoa"><div class="av">${esc((nm||f)[0])}</div><h3>${f}</h3>${nm?`<div class="nm">${esc(nm)}</div>`:""}<p>${p}</p></div>`)).join("")}
-  </div>
-  ${R(time.length,`<div class="card" style="margin-top:18px;display:flex;gap:26px;align-items:center"><span class="n" style="margin:0;white-space:nowrap">COM VOCÊ</span>
-    <p style="font-size:15px;color:#e9e9e9">Só duas coisas ficam com a sua ${loja}: <b style="color:var(--orange)">mandar as fotos dos ${prod}</b> e <b style="color:var(--orange)">atender bem quem chega até vocês</b>. O resto é com a gente.</p></div>`)}
-  </div>`);
 
 /* 5. primeiras semanas: implementação + tráfego */
 const impl=[["Hoje","Reunião e briefing","Apresentação, combinados, briefing da marca e pedido dos acessos."],
@@ -226,14 +211,14 @@ const traf=C.t?[["Dia 1–3","Acessos do Meta","Portfólio empresarial, página,
   ["Dia 1–3","Segurança","Tudo em nome da empresa, com verificação em duas etapas."],
   ["Dia 3–4","Equipe liberada","Social media com acesso para publicar e responder."]];
 const col=(t,tag,p,l)=>`<div class="col"><h3>${t}<span>${tag}</span></h3><p>${p}</p><ol>${l.map(([d,b,s],i)=>`<li class="reveal" style="--i:${i}"><span class="d">${d}</span><div class="x"><b>${b}</b><small>${s}</small></div></li>`).join("")}</ol></div>`;
-S(`<div class="kicker">Primeiras semanas</div><h1 class="t">Duas frentes começando <em>juntas</em>.</h1>
-  <div class="ct"><div class="tl">${col("Implementação","Social e produção","Dias corridos contados a partir desta reunião.",impl)}
+S(`<div class="kicker">Primeiras semanas</div><h1 class="t">${cont?`Duas frentes começando <em>juntas</em>.`:`Como as campanhas <em>começam</em>.`}</h1>
+  <div class="ct"><div class="tl"${cont?"":' style="grid-template-columns:1fr;max-width:760px"'}>${cont?col("Implementação","Social e produção","Dias corridos contados a partir desta reunião.",impl):""}
     ${col(C.t?"Tráfego":"Acessos","Gestor de tráfego",C.t?"Contado a partir do início do contrato.":"Sem tráfego no plano: o gestor cuida só dos acessos.",traf)}</div></div>`);
 
 /* 6. o mês a mês e prazos */
 const ciclo=[["Planejamento","A social media monta o calendário do mês."],["Aprovação","Você confere e aprova (ou pede ajustes)."],
   temV&&!C.ed?["Gravação","O filmmaker grava na "+loja+"."]:["Produção","Artes e vídeos produzidos."],["Edição e artes","Tudo pronto na identidade da marca."],["Postagem","Publicamos nos dias combinados."]];
-S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada mês</em> e os prazos.</h1>
+if(cont)S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada mês</em> e os prazos.</h1>
   <p class="sub">Todo mês segue o mesmo ciclo. Tudo é produzido até o dia do vencimento do seu plano; quanto antes o planejamento é aprovado e as fotos chegam, mais cedo o conteúdo vai ao ar.</p>
   <div class="ct"><div class="ciclo">${ciclo.map(([h,p],i)=>R(i,`<div class="card"><span class="n">${String(i+1).padStart(2,"0")}</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}</div>
   <div class="grid g${2+(C.t?1:0)+(temV&&!C.ed?1:0)}">
@@ -244,7 +229,7 @@ S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada m
   </div></div>`);
 
 /* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado na AURIA neste navegador) */
-S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
+if(cont)S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
   <p class="sub">${C.carro?"Anunciado, vendido, chamada final e comunicado: ":"Posts e comunicados: "}cada cliente tem templates próprios, na identidade da marca. Estes são posts reais feitos pela nossa equipe.</p>
   <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte" loading="lazy"></iframe></div>`);
 
@@ -271,18 +256,18 @@ S(`<div class="ct"><div class="lk"><div>
       ${C.t?R(1,`<div class="card"><span class="n">RESULTADOS DO TRÁFEGO</span><h3>Números atualizados</h3><p>Investimento, conversas no WhatsApp e custo por conversa, dia a dia, sem precisar esperar o relatório.</p></div>`):""}
     </div></div>
   ${R(2,`<div class="phone"><div class="scr"><div class="bar"><img src="img/2l-logo-branco.png" alt=""><span>${nomeCli}</span></div>
-    <div class="abas"><i class="on">Planejamento</i>${C.t?"<i>Leads do tráfego</i>":""}</div>
-    <h4>Janeiro</h4>
-    ${[["Seg 05","Vídeo · "+(C.carro?"tour pelo estoque":"bastidores")],["Qua 07","Arte · "+(C.carro?"oferta da semana":"novidade")],["Sex 09","Vídeo · depoimento"],["Seg 12","Arte · institucional"]].map(([d,t])=>`<div class="dia"><span class="th"></span><div><b>${d}</b><small>${t}</small></div></div>`).join("")}
+    <div class="abas">${cont?`<i class="on">Planejamento</i>${C.t?"<i>Leads do tráfego</i>":""}`:`<i class="on">Leads do tráfego</i>`}</div>
+    ${cont?"<h4>Janeiro</h4>":""}
+    ${!cont?"":[["Seg 05","Vídeo · "+(C.carro?"tour pelo estoque":"bastidores")],["Qua 07","Arte · "+(C.carro?"oferta da semana":"novidade")],["Sex 09","Vídeo · depoimento"],["Seg 12","Arte · institucional"]].map(([d,t])=>`<div class="dia"><span class="th"></span><div><b>${d}</b><small>${t}</small></div></div>`).join("")}
     ${C.t?`<div class="kp"><div><small>Conversas</small><b>—</b></div><div><small>Custo por conversa</small><b>—</b></div></div><div class="bars">${[30,45,38,60,52,70,64,80,72,90].map(h=>`<i style="height:${h}%"></i>`).join("")}</div>`:""}
   </div></div>`)}
   </div></div>`,{tag:"Link do cliente"});
 
 /* 8. o que precisamos de você */
-const preciso=[["Acessos","Instagram, Facebook (portfólio empresarial), TikTok"+(C.t?", Google Ads":"")+" e Google Meu Negócio."],
-  ["Identidade da marca","Logo em boa qualidade, cores e qualquer material que vocês já usam."],
+const preciso=[["Acessos",cont?"Instagram, Facebook (portfólio empresarial), TikTok"+(C.t?", Google Ads":"")+" e Google Meu Negócio.":"Portfólio empresarial do Facebook, Instagram, Google Ads e a forma de pagamento dos anúncios."],
+  ["Identidade da marca",cont?"Logo em boa qualidade, cores e qualquer material que vocês já usam.":"Logo em boa qualidade e as cores da marca, para os anúncios."],
   ["Fotos dos "+prod,C.carro?"Fotos de cada veículo que entra e aviso dos que forem vendidos.":"Fotos dos produtos ou serviços e das novidades."],
-  ["Um responsável","Uma pessoa da "+loja+" para falar com a gente e aprovar o planejamento."]];
+  ["Um responsável","Uma pessoa da "+loja+" para falar com a gente"+(cont?" e aprovar o planejamento.":" e acompanhar os resultados.")]];
 if(C.carro&&C.t)preciso.push(["Estoque em dia","Toda semana a gente confere o estoque com vocês para anunciar o que está disponível."]);
 if(C.t)preciso.push(["Atendimento rápido","Responder os contatos que chegam pelos anúncios o quanto antes."]);
 S(`<div class="kicker">Com você</div><h1 class="t">O que a gente <em>precisa</em> da sua ${loja}.</h1>
@@ -293,30 +278,39 @@ S(`<div class="kicker">Com você</div><h1 class="t">O que a gente <em>precisa</e
 S(`<div class="kicker">Alinhando expectativas</div><h1 class="t">Combinados para a parceria <em>dar certo</em>.</h1>
   <div class="ct"><div class="grid g2">
     ${R(0,`<div class="card"><h3>Da nossa parte</h3><ul class="chk" style="margin-top:12px">
-      <li>Produzir tudo o que está no plano até o dia do vencimento.</li>
+      ${cont?`<li>Produzir tudo o que está no plano até o dia do vencimento.</li>
       <li>Fazer as alterações que forem necessárias até o conteúdo ficar do jeito certo.</li>
-      <li>Manter o perfil ativo e com a cara da marca.</li>
+      <li>Manter o perfil ativo e com a cara da marca.</li>`:""}
       ${C.t?"<li>Acompanhar as campanhas todos os dias e mostrar os números com clareza.</li>":""}
       <li>Avisar quando algo depender de vocês ou quando houver atraso.</li></ul></div>`)}
     ${R(1,`<div class="card"><h3>Da parte de vocês</h3><ul class="chk" style="margin-top:12px">
-      <li>Aprovar o planejamento e responder pelo grupo do WhatsApp.</li>
+      <li>${cont?"Aprovar o planejamento e responder":"Responder"} pelo grupo do WhatsApp.</li>
       <li>Mandar fotos e informações com antecedência.</li>
       ${temV&&!C.ed?"<li>Manter o dia de gravação; se precisar remarcar, avisar o quanto antes.</li>":""}
       ${C.t?"<li>Manter a verba dos anúncios em dia e atender os contatos rápido.</li>":""}
       <li>Contar pra gente o que está vendendo, o que mudou e o que vem por aí.</li></ul></div>`)}
   </div>
   ${R(2,`<div class="card" style="margin-top:18px;display:flex;gap:26px;align-items:center"><span class="n" style="margin:0;white-space:nowrap">ATENDIMENTO</span>
-    <p style="font-size:15px;color:#e9e9e9">Atendimento <b style="color:var(--orange)">das 8h às 18h</b>, no grupo do WhatsApp: a social media coordenadora${C.t||C.s?" e o gestor de tráfego":""} ficam no grupo com vocês.</p></div>`)}
+    <p style="font-size:15px;color:#e9e9e9">Atendimento <b style="color:var(--orange)">das 8h às 18h</b>, no grupo do WhatsApp: ${cont?`a social media coordenadora${C.t||C.s?" e o gestor de tráfego ficam":" fica"}`:"o gestor de tráfego fica"} no grupo com vocês.</p></div>`)}
   ${R(3,`<p class="nota">Pedidos fora do planejamento são bem-vindos: a gente encaixa no ciclo e avisa o prazo. Resultado em marketing vem com constância, mês após mês.</p>`)}</div>`);
+
+/* 9b. também fazemos: explicação curta do que não está no plano, caso queiram contratar depois */
+const extra=[];
+if(!C.t)extra.push(["Tráfego pago","Anúncios no Meta Ads e no Google Ads para levar a sua "+loja+" a quem está pronto para comprar. Os contatos chegam direto no WhatsApp, e você acompanha investimento, conversas e custo por conversa no seu link."]);
+if(!cont)extra.push(["Conteúdo e social media","Planejamento do mês, artes e vídeos na identidade da marca e postagens no Instagram, Facebook e TikTok. Anúncio com conteúdo bom custa menos e vende mais."]);
+if(cont&&!temV)extra.push(["Vídeos","Gravação na "+loja+" com o nosso filmmaker e edição pronta para postar e anunciar."]);
+if(extra.length)S(`<div class="kicker">Também fazemos</div><h1 class="t">Se um dia quiser <em>ir além</em>.</h1>
+  <p class="sub">Não faz parte do seu plano hoje, mas dá para incluir quando fizer sentido. É só falar com a gente.</p>
+  <div class="ct"><div class="grid g${extra.length}">${extra.map(([h,p],i)=>R(i,`<div class="card on"><span class="badge">Disponível</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}</div></div>`);
 
 /* 10. próximos passos */
 S(`<div class="kicker">Próximos passos</div><h1 class="t">O que acontece <em>depois desta reunião</em>.</h1>
   <div class="ct"><div class="grid g2">
     ${R(0,`<div class="card"><h3>Hoje e amanhã</h3><ul class="chk" style="margin-top:12px">
-      <li>Liberar os acessos combinados nesta reunião.</li><li>Enviar logo, fotos e informações da ${loja}.</li>
+      <li>Liberar os acessos combinados nesta reunião.</li><li>Enviar logo, fotos e informações da ${loja}.</li>${C.t&&!cont?"<li>Cadastrar a forma de pagamento dos anúncios.</li>":""}
       <li>Grupo do WhatsApp com todo o time 2L.</li></ul></div>`)}
     ${R(1,`<div class="card"><h3>Nos próximos dias</h3><ul class="chk" style="margin-top:12px">
-      <li>Templates prontos em até 3 dias.</li><li>Identidade digital completa em até 10 dias.</li><li>Planejamento do primeiro mês para aprovação.</li>
+      ${cont?"<li>Templates prontos em até 3 dias.</li><li>Identidade digital completa em até 10 dias.</li><li>Planejamento do primeiro mês para aprovação.</li>":"<li>Estratégia definida com vocês: objetivo, verba e "+(C.carro?"veículos":"produtos")+" prioritários.</li>"}
       ${temV&&!C.ed?"<li>Primeira gravação agendada.</li>":""}${C.t?"<li>Primeiras campanhas no ar.</li>":""}</ul></div>`)}
   </div></div>`);
 

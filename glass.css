@@ -162,6 +162,13 @@ textarea.in{min-height:0}
 .mcal .mf{display:flex;justify-content:space-between;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
 .mcal .mf button{border:0;background:none;color:var(--accent);font-weight:600;font-size:13px;padding:6px 8px;border-radius:var(--r-xs,8px)}
 .mcal .mf button:hover{background:var(--accent-soft)}
+.dtwrap{display:grid;grid-template-columns:minmax(128px,1fr) minmax(88px,100px);gap:8px;min-width:0}
+.dtwrap .dwrap{min-width:0}
+.mcal.mhora{width:236px}
+.mcal .mt{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-height:220px;overflow-y:auto;padding:2px}
+.mcal .mt button{height:34px;border:0;border-radius:var(--r-sm,10px);background:none;font-size:13px;font-variant-numeric:tabular-nums;transition:background .12s}
+.mcal .mt button:hover{background:var(--surface2)}
+.mcal .mt button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
 
 /* cor de destaque (Ajustes) */
 .gl-cores{display:flex;gap:10px;flex-wrap:wrap}
