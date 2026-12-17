@@ -15,6 +15,8 @@
 //                              Grava em trafego_objetos e trafego_desempenho com plataforma "google", no mesmo formato do Meta
 //                              (grupo de anúncio = nível "conjunto"). Pula as contas já lidas hoje ({ "todas": true } relê tudo;
 //                              { "conta": "123-456-7890" } lê só uma conta, para teste).
+//   { "acao": "termos" }       termos de pesquisa (o que a pessoa digitou) com clique nos últimos 30 dias, por grupo e palavra-chave,
+//                              em trafego_termos (base para sugerir palavras negativas). Mesmas opções "todas" e "conta".
 // Resultado no Google = conversões principais (metrics.conversions), como a coluna "Conversões" do Google Ads.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -298,6 +300,58 @@ async function estrutura(acesso: string, b: Record<string, any>) {
   return r;
 }
 
+// ---------- termos de pesquisa (o que a pessoa digitou antes de clicar; SÓ LEITURA) ----------
+// Últimos 30 dias até ontem, só termos com clique (sem clique não há custo). Base para sugerir palavras negativas.
+// Performance Max não aparece aqui (o Google não entrega termo por grupo nessas campanhas).
+// Número longo e e-mail digitados na pesquisa viram "•••": a base dos agentes não guarda dado pessoal.
+const limparTermo = (t: string) => t.replace(/\S+@\S+/g, "•••").replace(/\d[\d\s().-]{6,}\d/g, "•••").trim().slice(0, 300);
+async function lerTermos(acesso: string, c: Conta, agora: string, hoje: string) {
+  const id = soNumeros(c.conta_id), ontem = somarDias(hoje, -1), d30 = somarDias(hoje, -30);
+  const linhas = await consultar(acesso, id, `SELECT search_term_view.search_term, search_term_view.status, campaign.id, ad_group.id,
+    segments.keyword.info.text, segments.keyword.info.match_type,
+    metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
+    FROM search_term_view WHERE segments.date BETWEEN '${d30}' AND '${ontem}' AND metrics.clicks > 0`);
+  const juntos = new Map<string, Record<string, any>>();
+  for (const l of linhas) {
+    const termo = limparTermo(String(l.searchTermView?.searchTerm ?? ""));
+    if (!termo) continue;
+    const k = {
+      conta_id: id, client_id: c.client_id, campanha_id: String(l.campaign?.id ?? ""), grupo_id: String(l.adGroup?.id ?? ""), termo,
+      palavra_chave: String(l.segments?.keyword?.info?.text ?? ""),
+    };
+    const chave = `${k.campanha_id}|${k.grupo_id}|${k.termo}|${k.palavra_chave}`;
+    const m = l.metrics ?? {};
+    const x = juntos.get(chave) ?? { ...k, correspondencia: l.segments?.keyword?.info?.matchType ?? null, situacao: l.searchTermView?.status ?? null,
+      data_inicio: d30, data_fim: ontem, gasto: 0, impressoes: 0, cliques: 0, conversoes: 0, valor_conversoes: 0, buscado_em: agora };
+    x.gasto = r2(x.gasto + reais(m.costMicros)); x.impressoes += Number(m.impressions ?? 0); x.cliques += Number(m.clicks ?? 0);
+    x.conversoes = r2(x.conversoes + Number(m.conversions ?? 0)); x.valor_conversoes = r2(x.valor_conversoes + Number(m.conversionsValue ?? 0));
+    juntos.set(chave, x);
+  }
+  const { error: e1 } = await sb.from("trafego_termos").delete().eq("conta_id", id);
+  if (e1) throw new Error(`apagar termos: ${e1.message}`);
+  await emPartes("trafego_termos", [...juntos.values()], "conta_id,campanha_id,grupo_id,termo,palavra_chave");
+  await sb.from("trafego_contas").update({ termos_em: agora }).eq("id", c.id);
+  return juntos.size;
+}
+async function termos(acesso: string, b: Record<string, any>) {
+  const hoje = hojeSP(), agora = new Date().toISOString();
+  const { data: lista, error } = await sb.from("trafego_contas").select("id,conta_id,client_id,nome,termos_em")
+    .eq("plataforma", "google").eq("ativa", true).not("client_id", "is", null)
+    .not("finalidade", "in", "(so_social,ignorada)").order("termos_em", { ascending: true, nullsFirst: true });
+  if (error) throw error;
+  const so = soNumeros(b.conta);
+  const fila = (lista || []).filter((c: any) => so ? soNumeros(c.conta_id) === so
+    : b.todas || !c.termos_em || new Date(c.termos_em).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) !== hoje);
+  const inicio = Date.now();
+  const r = { contas: fila.length, ok: 0, pendentes: 0, termos: 0, erros: [] as string[] };
+  await emParalelo(fila as Conta[], 4, async (c) => {
+    if (Date.now() - inicio > TEMPO_MAXIMO_MS) { r.pendentes++; return; }
+    try { const n = await lerTermos(acesso, c, agora, hoje); r.termos += n; r.ok++; }
+    catch (e) { r.erros.push(`${c.nome}: ${(e as Error).message}`.slice(0, 300)); }
+  });
+  return r;
+}
+
 Deno.serve(async (req) => {
   { const o = req.headers.get("origin") || ""; cors["Access-Control-Allow-Origin"] = ORIGENS.includes(o) ? o : ORIGENS[0]; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -326,6 +380,7 @@ Deno.serve(async (req) => {
       case "testar": r = await testar(acesso); break;
       case "sincronizar": r = await sincronizar(acesso, b); break;
       case "estrutura": r = await estrutura(acesso, b); break;
+      case "termos": r = await termos(acesso, b); break;
       default: await fim("erro", { erro: "ação desconhecida" }); return json({ erro: "Ação desconhecida." }, 400);
     }
     await fim(r.erros?.length || r.pendentes ? "parcial" : "ok", r);
