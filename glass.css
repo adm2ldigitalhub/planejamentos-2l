@@ -129,6 +129,19 @@ h1{letter-spacing:-.025em}
 .tools>.seg[data-pil] button[aria-pressed="true"] b{color:inherit;opacity:.8}
 .tools>.seg .tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:var(--r-sm,10px);background:var(--accent);opacity:0;transform-origin:center;
   box-shadow:0 4px 14px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
+/* qualquer outra barra de abas/filtros (CS, Mapa, Postagens, Agenda, Tráfego...): o mesmo trilho de vidro com a pílula.
+   A classe pil-trilho é posta pelo relogio.js ao ligar a pílula. */
+.pil-trilho{display:inline-flex!important;flex-wrap:nowrap!important;align-items:center;gap:2px!important;padding:4px!important;border:0!important;border-radius:var(--r-ctl,12px)!important;
+  position:relative;isolation:isolate;width:fit-content!important;max-width:100%;overflow-x:auto!important;scrollbar-width:none;flex:0 1 auto!important;
+  background:color-mix(in srgb,var(--surface2) 75%,transparent)!important;box-shadow:var(--vbrilho)!important;-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
+.pil-trilho::-webkit-scrollbar{display:none}
+.pil-trilho>button{border:0!important;background:transparent!important;box-shadow:none!important;color:var(--muted)!important;border-radius:var(--r-sm,10px)!important;
+  height:32px!important;min-height:0!important;padding:0 13px!important;margin:0!important;white-space:nowrap;flex:0 0 auto!important;transform:none!important;transition:color .2s}
+.pil-trilho>button:hover{color:var(--text)!important;background:color-mix(in srgb,var(--text) 6%,transparent)!important}
+.pil-trilho>button:is([aria-pressed="true"],.on),.pil-trilho>button:is([aria-pressed="true"],.on):hover{color:var(--accent-ink)!important;background:transparent!important;font-weight:600}
+.pil-trilho>button:is([aria-pressed="true"],.on) :is(b,i,small,span){color:inherit!important;background:color-mix(in srgb,var(--accent-ink) 16%,transparent);opacity:.9}
+.pil-trilho>.tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:var(--r-sm,10px);background:var(--accent);opacity:0;transform-origin:center;
+  box-shadow:0 4px 14px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
 /* sub-abas (Tráfego e outras .tr-sub): a mesma pílula, dentro do trilho */
 .tr-sub,.gl-sub{position:relative;isolation:isolate}
 .gl-sub{max-width:100%;overflow-x:auto;scrollbar-width:none}

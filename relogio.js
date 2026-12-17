@@ -177,7 +177,7 @@ function rlPilula(box){if(box.dataset.pil)return;box.dataset.pil="1";
   const b0=box.querySelector("button"),chave=b0?Object.keys(b0.dataset).join(",")||box.className:box.id;
   let at=box.id==="tabs"?null:RLPOS.get(chave)||null,tm=0;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const poe=(x,w,esp)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px) scaleY(${esp?.82:1})`};
-  const move=sem=>{if(!box.isConnected)return;const a=box.querySelector('button[aria-pressed="true"]:not(.hidden)');
+  const move=sem=>{if(!box.isConnected)return;const a=box.querySelector(':scope>button[aria-pressed="true"]:not(.hidden),:scope>button.on:not(.hidden)');
     if(!a||box.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;return}
     const novo={x:a.offsetLeft,w:a.offsetWidth};
     if(pil.style.opacity==="1"&&at&&at.x===novo.x&&at.w===novo.w)return;   // já está indo para lá: deixa terminar
@@ -205,7 +205,10 @@ function rlPilula(box){if(box.dataset.pil)return;box.dataset.pil="1";
   top.appendChild(g);g.append(b);if(sv)g.append(sv);const nt=document.getElementById("ntBtn");if(nt)g.append(nt);g.append(th);if(aj)g.append(aj);
   // abas do topo e sub-abas (Tráfego etc.): pílula que desliza até a aba escolhida
   const tabs=document.getElementById("tabs");if(tabs)rlPilula(tabs);
-  let fila=0;const varre=()=>{fila=0;document.querySelectorAll("div.tr-sub:not([data-pil]),div.gl-sub:not([data-pil]),#traAbasB:not([data-pil]),.tools>div.seg:not(.seg-modo):not([data-pil])").forEach(el=>{if(el.querySelector("button"))rlPilula(el)})};
+  // demais barras de abas e filtros do sistema (CS, Mapa, Postagens, Agenda, Tráfego: Verba, Google, Agentes, WhatsApp, Demandas...)
+  const GEN="div.seg,.cs-chips,.pt-seg,.pt-fl,.ta-chips,.tf-chips,.tra-vista,.td-seg";
+  let fila=0;const varre=()=>{fila=0;document.querySelectorAll("div.tr-sub:not([data-pil]),div.gl-sub:not([data-pil]),#traAbasB:not([data-pil]),.tools>div.seg:not(.seg-modo):not([data-pil])").forEach(el=>{if(el.querySelector("button"))rlPilula(el)});
+    document.querySelectorAll("#main :is("+GEN+"):not([data-pil]),.av-jan :is("+GEN+"):not([data-pil])").forEach(el=>{if(el.querySelectorAll(":scope>button").length>1){el.classList.add("pil-trilho");rlPilula(el)}})};
   new MutationObserver(()=>{if(!fila)fila=requestAnimationFrame(varre)}).observe(document.body,{childList:true,subtree:true});varre();
   const passo=()=>{const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);
     else if(s.fim){const c=rlCfg();if(c.tique)rlTique(Math.floor(Date.now()/1e3)%2===0,c.volTique)}
