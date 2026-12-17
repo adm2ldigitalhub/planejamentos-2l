@@ -205,15 +205,18 @@ async function analisar(ia: Anthropic, modelo: string, ag: any, clienteId: strin
 type Aceita = Sug & { alvo_nome: string; proposta: Record<string, unknown> };
 function travas(ctx: any, lista: Sug[]) {
   const objs = new Map<string, any>((ctx.objetos_ativos ?? []).map((o: any) => [`${o.plataforma}:${o.nivel}:${o.id}`, o]));
-  const ritmo = ctx.ritmo_verba?.meta ?? {};
-  const ideal = Number(ctx.cliente?.diaria_ideal?.meta ?? NaN);
-  const permitida = Number(ritmo.diaria_permitida ?? NaN);
-  const limite = [ideal, permitida].filter((x) => Number.isFinite(x)).reduce((a, b) => Math.min(a, b), Infinity);
+  // O limite de orçamento por dia vale por plataforma: verba do Meta para o Meta, verba do Google para o Google.
+  const limiteDe = (p: string) => {
+    const ideal = Number(ctx.cliente?.diaria_ideal?.[p] ?? NaN);
+    const permitida = Number(ctx.ritmo_verba?.[p]?.diaria_permitida ?? NaN);
+    return [ideal, permitida].filter((x) => Number.isFinite(x)).reduce((a, b) => Math.min(a, b), Infinity);
+  };
   const aceitas: Aceita[] = [];
   const barradas: string[] = [];
   for (const s of lista.slice(0, 5)) {
     const rot = String(s.titulo ?? "").slice(0, 80);
-    if (s.plataforma !== "meta") { barradas.push(`${rot} (Google ainda não é lido na AURIA)`); continue; }
+    if (s.plataforma !== "meta" && s.plataforma !== "google") { barradas.push(`${rot} (plataforma desconhecida)`); continue; }
+    const limite = limiteDe(s.plataforma);
     let alvo: any = null;
     if (s.alvo_nivel === "plataforma") s.alvo_id = `${ctx.cliente.id}:${s.plataforma}`;
     else {
@@ -228,12 +231,15 @@ function travas(ctx: any, lista: Sug[]) {
       const novo = Number(s.orcamento_sugerido);
       const atual = alvo?.orcamento_diario != null ? Number(alvo.orcamento_diario) : null;
       if (!Number.isFinite(novo) || novo <= 0) { barradas.push(`${rot} (sem orçamento sugerido)`); continue; }
+      // No Google o orçamento é da campanha (grupo de anúncios não tem) e orçamento compartilhado mexe em várias campanhas.
+      if (s.plataforma === "google" && s.alvo_nivel === "conjunto") { barradas.push(`${rot} (no Google o orçamento é da campanha)`); continue; }
+      if (s.plataforma === "google" && alvo?.orcamento_compartilhado) { barradas.push(`${rot} (orçamento compartilhado entre campanhas)`); continue; }
       // Reduzir sempre ajuda a verba; o limite do que cabe por dia vale para subir (ou quando não há orçamento atual).
       if ((atual == null || novo > atual) && novo > limite) { barradas.push(`${rot} (acima do que cabe por dia na verba)`); continue; }
       if (atual != null && atual > 0 && Math.abs(novo - atual) / atual > MAX_MUDANCA + 0.001) { barradas.push(`${rot} (mudança maior que 20%)`); continue; }
       Object.assign(proposta, { onde: s.alvo_nivel, orcamento_atual: atual, orcamento_sugerido: Math.round(novo * 100) / 100 });
     }
-    aceitas.push({ ...s, alvo_nome: alvo?.nome ?? "Meta", proposta });
+    aceitas.push({ ...s, alvo_nome: alvo?.nome ?? (s.plataforma === "google" ? "Google" : "Meta"), proposta });
   }
   return { aceitas, barradas };
 }
