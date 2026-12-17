@@ -120,9 +120,56 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .lb[hidden]{display:none}.lb .fx{position:fixed;right:14px;top:calc(8px + env(safe-area-inset-top,0px));border:0;background:rgba(0,0,0,.6);color:#fff;font-size:30px;width:44px;height:44px;border-radius:50%;cursor:pointer;line-height:1}
 .lb .im{max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:10px}
 .lb img{width:100%;border-radius:12px;display:block}.lb p{white-space:pre-wrap;color:#cfcfc9;font-size:14px;margin:6px 0 0}
+/* ===== vidro líquido + movimento leve (camada visual; não muda conteúdo) ===== */
+:root{--vd:rgba(255,255,255,.035);--vb:rgba(255,255,255,.08);
+  --vbrilho:inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset -1px -1px 1px -.5px rgba(255,255,255,.35),inset 3px 3px .5px -3.5px rgba(255,255,255,.12),inset -3px -3px .5px -3.5px rgba(255,255,255,.6),inset 0 0 6px 6px rgba(255,255,255,.025)}
+/* fundo vivo: duas luzes laranja que andam devagar atrás de tudo */
+body::before,body::after{content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(70px);will-change:transform}
+body::before{width:60vmax;height:60vmax;left:-18vmax;top:-22vmax;background:radial-gradient(circle,rgba(255,107,26,.22),transparent 65%);animation:aur1 26s ease-in-out infinite alternate}
+body::after{width:50vmax;height:50vmax;right:-20vmax;bottom:-24vmax;background:radial-gradient(circle,rgba(255,140,60,.13),transparent 65%);animation:aur2 32s ease-in-out infinite alternate}
+@keyframes aur1{to{transform:translate(18vmax,14vmax) scale(1.15)}}
+@keyframes aur2{to{transform:translate(-16vmax,-12vmax) scale(1.1)}}
+html,body{background:transparent}html{background:#0a0a0a}
+/* barra do topo em vidro (no Chrome/Edge o fundo também "derrete") */
+.top{background:rgba(12,12,12,.55);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border-bottom:1px solid rgba(255,255,255,.07);box-shadow:var(--vbrilho)}
+.lg{box-shadow:var(--vbrilho);background:rgba(255,255,255,.03)}
+/* cartões em vidro */
+.kpi,.cart,.plat,.folha .cx{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015) 60%),rgba(20,20,20,.55);border-color:var(--vb);box-shadow:var(--vbrilho),0 14px 40px -18px rgba(0,0,0,.7);
+  backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s,border-color .35s}
+.kpi:hover,.cart:hover,.plat:hover{transform:translateY(-2px);border-color:rgba(255,107,26,.28);box-shadow:var(--vbrilho),0 18px 44px -18px rgba(255,107,26,.28)}
+.cart{animation:sobe .55s cubic-bezier(.2,.7,.2,1) both}.kpi,.cart{animation-fill-mode:backwards}
+.hero{box-shadow:var(--vbrilho),0 20px 60px -24px rgba(255,107,26,.35);border-color:rgba(255,255,255,.09)}
+/* brilho que passa devagar sobre o quadro principal */
+.hero::after{content:"";position:absolute;inset:-40% -60%;pointer-events:none;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.07) 50%,transparent 58%);transform:translateX(-60%);animation:brilho 7s ease-in-out infinite}
+@keyframes brilho{0%,55%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
+.selo i{animation:pulso 1.8s ease-in-out infinite;box-shadow:0 0 0 0 rgba(255,107,26,.6)}
+@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(255,107,26,.55)}70%{box-shadow:0 0 0 7px rgba(255,107,26,0)}100%{box-shadow:0 0 0 0 rgba(255,107,26,0)}}
+/* botões e etiquetas em vidro */
+.mes,.aba,.chip,.completo{background:var(--vd);border-color:var(--vb);box-shadow:var(--vbrilho);transition:transform .2s,background .2s,border-color .2s}
+.mes:hover,.aba:hover,.chip:hover,.completo:hover{background:rgba(255,255,255,.07);transform:translateY(-1px)}
+.mes.on{background:var(--o);border-color:var(--o);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px -6px rgba(255,107,26,.7)}
+.aba.on{background:rgba(243,243,241,.92);box-shadow:inset 0 1px 0 #fff}
+.wa{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -2px 6px rgba(0,0,0,.18),0 10px 30px -6px rgba(255,107,26,.55);transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+.wa:hover{transform:translateY(-2px) scale(1.03)}
+.wa::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 0 rgba(255,107,26,.45);animation:pulso 2.6s ease-out infinite;pointer-events:none}
+/* artes: sobem e dão zoom leve */
+.arte{background:rgba(255,255,255,.03);border-color:var(--vb);box-shadow:var(--vbrilho);transition:transform .3s cubic-bezier(.2,.7,.2,1),border-color .3s,box-shadow .3s}
+.arte img{transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.arte:hover{transform:translateY(-3px);border-color:rgba(255,107,26,.35);box-shadow:var(--vbrilho),0 16px 34px -16px rgba(255,107,26,.35)}
+.arte:hover img{transform:scale(1.04)}
+.arte .n{background:rgba(10,10,10,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:var(--vbrilho)}
+.folha{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.folha .cx{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02) 60%),rgba(18,18,18,.78);animation:sobe .35s cubic-bezier(.2,.7,.2,1) both}
+.aviso{box-shadow:inset 1px 1px 1px -.5px rgba(255,190,150,.4)}
+/* vidro que distorce (só Chrome/Edge) na barra do topo e no botão do WhatsApp */
+.liquido .top::before,.liquido .wa::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;backdrop-filter:url(#vidroP);pointer-events:none}
+.wa{position:fixed;isolation:isolate}.top{isolation:isolate}
+@media (prefers-reduced-motion:reduce){body::before,body::after,.hero::after,.selo i,.wa::after{animation:none}.kpi,.cart{animation:none}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vidroP" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.05 0.05" numOctaves="1" seed="1" result="r"/><feGaussianBlur in="r" stdDeviation="2" result="rs"/><feDisplacementMap in="SourceGraphic" in2="rs" scale="60" xChannelSelector="R" yChannelSelector="B" result="t"/><feGaussianBlur in="t" stdDeviation="3"/></filter></svg>
+<script>if(/Chrome\//.test(navigator.userAgent))document.documentElement.classList.add("liquido")</script>
 <header class="top" id="top" hidden>
   <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div>Planejamento de<strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
   <div class="fixo" id="fixo" hidden aria-label="Seu plano e andamento"></div>

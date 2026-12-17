@@ -9,6 +9,7 @@ const EC={d:null,sel:null,em:0};
 const ECG={
   area:{n:"Áreas",c:"#e6ded4"},
   trafego:{n:"Agentes do tráfego",c:"#ff6b1a"},
+  criativo:{n:"Criativo",c:"#f472a6"},
   areaia:{n:"Agentes das áreas",c:"#ffa77a"},
   interno:{n:"Agentes internos",c:"#b3aca4"},
   conexao:{n:"Conexões",c:"#d8c3ad"}};
@@ -70,7 +71,8 @@ async function ecCarregar(){
   const sb=store.sb,pega=async(p)=>{try{const r=await p;return r.error?null:r.data}catch(e){return null}};
   const[ag,op,wa,ri]=await Promise.all([pega(sb.rpc("trafego_agentes_painel")),pega(sb.rpc("trafego_operacao")),pega(sb.from("whatsapp_conexoes").select("*")),
     pega(sb.from("agente_rodadas").select("chave,inicio,fim,situacao,resumo,achados").order("fim",{ascending:false}).limit(60))]);
-  EC.d={ag,op,wa,ri};EC.em=Date.now();
+  const cron=await pega(sb.rpc("eco_robos"));
+  EC.d={ag,op,wa,ri,cron};EC.em=Date.now();
 }
 // situação de um robô de leitura (mesma regra da aba Operação do Tráfego)
 function ecRobo(r,esperaMin){
@@ -101,9 +103,23 @@ function ecNos(){
       info:[[ "Última rodada",u?ecHa(u.fim||u.inicio):"ainda não rodou"],["Esperando decisão",+a.abertas||0],["Aprovadas (30 dias)",+a.aprovadas_30d||0],["Modo",!a.pronto?"em construção":a.modo==="sombra"?"ligado, só sugere":"desligado"]],
       extra:u&&u.resumo?`Última rodada: ${u.resumo}`:"",abrir:vaiTr("agentes",()=>{if(typeof TA!=="undefined")TA.vis="gerenciar"})})});
   if(!ags.length)add({id:"ag:vazio",nome:"Agentes do tráfego",g:"trafego",desc:"Não foi possível ler os agentes agora.",st:"nd",liga:["trafego"],abrir:vaiTr("agentes")});
+  // criativo: robôs agendados (sinal do agendador do banco) e IAs da Esteira (rodam quando alguém pede)
+  const cron=d.cron||[],J=n=>cron.find(x=>x.nome===n);
+  const hBR=+new Date().toLocaleString("en-US",{timeZone:"America/Sao_Paulo",hour:"numeric",hour12:false}),dia=hBR>=7&&hBR<=22;
+  const robo=(j,esperaMin)=>{if(!j)return{st:"nd",txt:"Ainda não manda sinal para o mapa."};if(!j.ativo)return{st:"off",quando:j.ultimo,txt:`Pausado. Última vez ${ecHa(j.ultimo)}.`};
+    const atras=!j.ultimo||Date.now()-new Date(j.ultimo)>esperaMin*6e4,st=j.situacao==="failed"?"erro":atras||j.falhas_24h?"atencao":"ok";
+    return{st,quando:j.ultimo,txt:`Última vez ${ecHa(j.ultimo)}${j.falhas_24h?` · ${j.falhas_24h} falha(s) em 24 h`:""}${atras?" · atrasado":""}.`}};
+  const pl=robo(J("clickup-artes"),dia?50:11*60),po=robo(J("esteira-postar"),20);
+  add({id:"cr:planejamento",nome:"Planejamento automático",g:"criativo",desc:"Robô que lê o ClickUp e coloca as artes prontas no link de planejamento do cliente.",st:pl.st,quando:pl.quando,liga:["clickup","postagens"],
+    info:[["Roda","a cada 20 min, das 7h às 22h"],["Última vez",pl.quando?ecHa(pl.quando):"—"]],extra:pl.txt,abrir:()=>renderPostagens()});
+  add({id:"cr:postador",nome:"Postador da Esteira",g:"criativo",desc:"Robô que publica nas redes os posts agendados da Esteira.",st:po.st,quando:po.quando,liga:["esteira","metapost"],
+    info:[["Roda","a cada 5 min"],["Última vez",po.quando?ecHa(po.quando):"—"]],extra:po.txt,abrir:()=>renderEsteira()});
+  [["cr:legendas","Legendas e comunicados","IA que escreve a legenda dos anúncios de veículos e imóveis, de vendido e dos comunicados."],
+   ["cr:leitor","Leitor de artes","IA que lê a arte enviada e confere o texto antes de postar."]]
+    .forEach(([id,nome,desc])=>add({id,nome,g:"criativo",desc,st:"nd",liga:["esteira"],abrir:()=>renderEsteira(),
+      extra:"Roda na hora em que alguém pede dentro da Esteira. Ainda não manda sinal de uso para o mapa."}));
   // agentes das áreas (IA chamada quando alguém pede)
-  [["ia:esteira","IA da Esteira","Escreve as legendas e os textos das artes dos veículos.","esteira",()=>renderEsteira()],
-   ["ia:cs","IA do CS","Resume as conversas com o cliente e sugere o próximo passo.","cs",()=>renderCS()],
+  [["ia:cs","IA do CS","Resume as conversas com o cliente e sugere o próximo passo.","cs",()=>renderCS()],
    ["ia:contratos","IA de Contratos","Lê contratos feitos fora e preenche a ficha.","contratos",()=>renderContratos()]]
     .forEach(([id,nome,desc,area,abrir])=>add({id,nome,g:"areaia",desc,st:"nd",liga:[area],abrir,
       extra:"Roda na hora em que alguém pede dentro da área. Ainda não manda sinal de uso para o mapa."}));
@@ -139,7 +155,10 @@ function ecNos(){
    ["clickup","ClickUp","Tarefas da produção: o planejamento e as postagens saem daqui.",["postagens","equipe","clientes"],()=>renderPostagens()],
    ["drive","Google Drive","Pastas dos clientes e as artes salvas pela Esteira.",["esteira","clientes"],()=>renderEsteira()],
    ["agenda","Google Agenda","Agenda de gravações dos filmmakers.",["clientes"],()=>renderInicio()]]
-    .forEach(([id,nome,desc,liga,abrir])=>add({id,nome,g:"conexao",desc,st:"nd",liga,abrir,extra:"Ainda não manda sinal de funcionamento para o mapa."}));
+    .forEach(([id,nome,desc,liga,abrir])=>{
+      // ClickUp e Agenda têm robô agendado: o sinal vem dele
+      const r=id==="clickup"?pl:id==="agenda"?robo(J("agenda-foto"),26*60):null;
+      add({id,nome,g:"conexao",desc,liga,abrir,st:r?r.st:"nd",quando:r&&r.quando,extra:r?r.txt:"Ainda não manda sinal de funcionamento para o mapa."})});
   return A;
 }
 

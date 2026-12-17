@@ -90,10 +90,11 @@ h1{letter-spacing:-.025em}
 /* botões: um só destaque por área (o principal), resposta ao toque */
 .btn{border-radius:var(--r-ctl,12px);transition:transform .12s var(--ease),filter .15s,background .15s,border-color .15s,box-shadow .15s}
 .btn:active:not([disabled]){transform:scale(.97)}
-.btn.primary{box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.25)}
-.btn.primary:hover{filter:brightness(1.06)}
-.btn.ghost{background:var(--surface);border-color:var(--line);box-shadow:var(--hair)}
-.btn.ghost:hover{border-color:var(--accent-line)}
+.btn.primary{box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.3),inset 1px 1px 1px -.5px rgba(255,255,255,.5),inset -1px -1px 1px -.5px rgba(255,255,255,.25),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
+.btn.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
+/* vidro líquido leve nos botões: só brilho na borda (sem filtro, não pesa) */
+.btn.ghost{background:var(--surface);border-color:var(--line);box-shadow:var(--hair),inset 1px 1px 1px -.5px rgba(255,255,255,.32),inset -1px -1px 1px -.5px rgba(255,255,255,.14),inset 0 0 6px 2px rgba(255,255,255,.025);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3)}
+.btn.ghost:hover{border-color:var(--accent-line);transform:translateY(-1px)}
 .btn[disabled]{opacity:.55}
 .btn.busy{pointer-events:none;opacity:.85}
 .btn.busy::before{content:"";flex:0 0 auto;width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:gl-spin .7s linear infinite}
