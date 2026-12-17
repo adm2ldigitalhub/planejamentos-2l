@@ -220,8 +220,12 @@ function ptLinha(c,tipo,W=PT.wk){
   const[PS,PE]=per==="mes"?(k=>[k.S,k.E])(ptCicloPorId(c.venc,pmId)):ptPeriodoAnterior(per,S);
   const prevDef=PS>=ini?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0;
   const feitos=inP.length,need=min+prevDef;
-  const atras=Math.max(0,prevDef+expected-feitos),faltam=Math.max(0,need-feitos);
-  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef,atras,faltam,boxes:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,...prod};
+  // o que falta e já está programado para depois desta semana, dentro do mesmo pacote, não conta como falta nem atraso
+  // (a equipe produziu adiantado e distribuiu as postagens pelas semanas)
+  const prog=r.fut?0:tsAll.filter(t=>t.d>wkE&&pac[t.id]===mId).length;
+  const atras0=Math.max(0,prevDef+expected-feitos),faltam0=Math.max(0,need-feitos),cob=Math.min(prog,faltam0);
+  const atras=Math.max(0,atras0-prog),faltam=Math.max(0,faltam0-prog);
+  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef,atras,faltam,cob,boxes:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,...prod};
 }
 function ptCliente(c,W=PT.wk){const a=ptLinha(c,"arte",W),v=ptLinha(c,"video",W),ls=[a,v].filter(Boolean);
   return{c,a,v,st:!ls.length?"zero":ls.every(l=>l.pre)?"pre":ls.some(l=>l.st==="late")?"late":ls.some(l=>l.st==="pend")?"pend":"ok"}}
@@ -383,7 +387,8 @@ function ptLinhaCard(c,l,cu){
     if(l.prevDef)sub.push(`inclui ${l.prevDef} que sobr${l.prevDef>1?"aram":"ou"} ${l.per==="mes"?"do pacote passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}`);
   }
   const pg=l.inWeek.filter(t=>t.d>TD).length;if(pg)sub.push(`<span class="b">${pg} programad${o}${pg>1?"s":""}</span>`);
-  if(l.depois&&!past)sub.push(`${l.depois} p/ depois`);
+  if(l.cob&&!l.pre&&!l.livre)sub.push(`<span class="g" title="O que falta nesta semana já está programado no ClickUp para sair dentro do pacote">✓ ${l.cob} já programad${o}${l.cob>1?"s":""} no pacote</span>`);
+  else if(l.depois&&!past)sub.push(`${l.depois} p/ depois`);
   if(l.estoque&&!past)sub.push(`<span class="g">${l.estoque} pront${o}${l.estoque>1?"s":""}</span>`);
   if(!cu&&!l.pre)sub.push(`<button class="pt-mb" data-p="add" data-c="${c.id}" data-t="${l.tipo}" data-m="${l.mId}" title="Marcar ${PT_NOME[l.tipo][0]} pronto">+ pronto</button>`+(l.pr?`<button class="pt-mb" data-p="rm" data-c="${c.id}" data-t="${l.tipo}" data-m="${l.mId}" title="Desfazer o último pronto">−</button>`:""));
   return`<div class="pt-ln2"><button class="pt-lb" ${at}><span class="t">${rot}</span><span class="pt-bar2">${bar}</span><span class="q">${q}</span></button>${sub.length?`<div class="pt-sub">${sub.join(" · ").replace(/ · (<button)/,"$1")}</div>`:""}</div>`;
