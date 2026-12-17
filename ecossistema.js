@@ -68,8 +68,9 @@ function ecEstilo(){if($("#ec-style"))return;const st=document.createElement("st
 /* ---------- dados ---------- */
 async function ecCarregar(){
   const sb=store.sb,pega=async(p)=>{try{const r=await p;return r.error?null:r.data}catch(e){return null}};
-  const[ag,op,wa]=await Promise.all([pega(sb.rpc("trafego_agentes_painel")),pega(sb.rpc("trafego_operacao")),pega(sb.from("whatsapp_conexoes").select("*"))]);
-  EC.d={ag,op,wa};EC.em=Date.now();
+  const[ag,op,wa,ri]=await Promise.all([pega(sb.rpc("trafego_agentes_painel")),pega(sb.rpc("trafego_operacao")),pega(sb.from("whatsapp_conexoes").select("*")),
+    pega(sb.from("agente_rodadas").select("chave,inicio,fim,situacao,resumo,achados").order("fim",{ascending:false}).limit(60))]);
+  EC.d={ag,op,wa,ri};EC.em=Date.now();
 }
 // situação de um robô de leitura (mesma regra da aba Operação do Tráfego)
 function ecRobo(r,esperaMin){
@@ -106,12 +107,16 @@ function ecNos(){
    ["ia:contratos","IA de Contratos","Lê contratos feitos fora e preenche a ficha.","contratos",()=>renderContratos()]]
     .forEach(([id,nome,desc,area,abrir])=>add({id,nome,g:"areaia",desc,st:"nd",liga:[area],abrir,
       extra:"Roda na hora em que alguém pede dentro da área. Ainda não manda sinal de uso para o mapa."}));
-  // agentes internos (tarefas agendadas do Claude no computador da agência)
-  [["in:zelador","Zelador","Confere o sistema por dentro e organiza o que ficou para trás."],
-   ["in:seguranca","Segurança","Procura brechas e dados expostos e escreve como corrigir."],
-   ["in:imposto","Imposto","Acompanha impostos e obrigações da agência."]]
-    .forEach(([id,nome,desc])=>add({id,nome,g:"interno",desc,st:"nd",liga:["aur"],
-      extra:"Roda como tarefa agendada fora da AURIA. Quando passar a registrar cada rodada, a situação aparece aqui."}));
+  // agentes internos (tarefas agendadas do Claude no computador da agência): cada rodada grava uma linha em agente_rodadas
+  const ri=d.ri||[];
+  [["zelador","Zelador","Todo dia útil de manhã: testa a AURIA, corrige o pequeno e propõe o resto.","todo dia útil",4],
+   ["seguranca","Segurança","Toda segunda: procura brechas e dados expostos e escreve como corrigir.","toda segunda",9],
+   ["imposto","Imposto","Todo dia 1º: confere se mudou o imposto da Meta e atualiza a verba líquida.","todo dia 1º",33]]
+    .forEach(([ch,nome,desc,quando,dias])=>{const u=ri.find(r=>r.chave===ch),fim=u&&(u.fim||u.inicio),atras=fim&&Date.now()-new Date(fim)>dias*864e5;
+      const st=!u?"nd":u.situacao==="erro"?"erro":atras||u.situacao==="atencao"?"atencao":"ok";
+      add({id:"in:"+ch,nome,g:"interno",desc,st,liga:["aur"],quando:fim,
+        info:[["Roda",quando],["Última rodada",fim?ecHa(fim):"ainda não deu sinal"],["Achados",u?u.achados:"—"]],
+        extra:!u?"Ainda não deu sinal: aparece aqui depois da próxima rodada.":(atras?`Atrasado: deveria ter rodado nos últimos ${dias} dias. `:"")+(u.resumo||"")})});
   // conexões
   const robos=(d.op&&d.op.robos)||[],R=(r,a)=>robos.find(x=>x.robo===r&&x.acao===a);
   const hora=+new Date().toLocaleString("en-US",{timeZone:"America/Sao_Paulo",hour:"numeric",hour12:false}),espera=hora>=7&&hora<=23?95:9*60;
