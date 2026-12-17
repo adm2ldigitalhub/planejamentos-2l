@@ -795,3 +795,25 @@ end $$;
 revoke all on function clickup_artes_disparar(uuid) from public, anon, authenticated;
 -- agendamento (UTC): a cada 20 min das 10h à 1h = 7h às 22h de Brasília
 -- select cron.schedule('clickup-artes','*/20 10-23,0-1 * * *','select public.clickup_artes_disparar()');
+
+-- (migração cliente_link_upgrade_social_seller, 17/12/2026) Área do cliente: "Fazer upgrade" e aba "Tráfego pago" falam com a social seller.
+--   cliente_link devolve wa_upgrade (WhatsApp da empresa da colaboradora com cargo "social seller", ativa, em Colaboradores) e nome_upgrade (primeiro nome).
+--   Trocou a social seller na aba Colaboradores → o link passa a usar a nova sozinho. Sem ninguém lá, o link usa o WhatsApp de correções.
+CREATE OR REPLACE FUNCTION public.cliente_link(t uuid)
+ RETURNS json LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+  with ss as (select initcap(split_part(trim(k.nome), ' ', 1)) nome, regexp_replace(coalesce(k.dados->>'whats_empresa', ''), '\D', '', 'g') wa
+              from colaboradores k
+              where k.cargo ilike '%social seller%' and coalesce(k.status, 'ativo') = 'ativo' and coalesce(k.dados->>'whats_empresa', '') <> ''
+              order by k.criado_em limit 1)
+  select json_build_object(
+    'nome', c.name,
+    'wa', coalesce((select s.data->>'wa_correcoes' from settings s where s.id = 1), '554391282063'),
+    'wa_trafego', (select g.whatsapp from trafego_cliente tc join trafego_gestor g on g.email = lower(tc.gestor) where tc.client_id = c.id and coalesce(g.whatsapp, '') <> ''),
+    'gestor', (select split_part(tm.nome, ' ', 1) from trafego_cliente tc join team tm on lower(tm.email) = lower(tc.gestor) where tc.client_id = c.id),
+    'wa_upgrade', (select case when length(ss.wa) between 10 and 11 then '55' || ss.wa else nullif(ss.wa, '') end from ss),
+    'nome_upgrade', (select ss.nome from ss),
+    'meses', coalesce((select json_agg(json_build_object('mes', p.month, 'html', p.pub_html, 'em', p.pub_em) order by p.month)
+                       from plans p where p.client_id = c.id and p.month >= '2027-01' and p.pub_html is not null), '[]'::json))
+  from clients c where c.link_token = t and coalesce(c.status,'') <> 'inativo'
+$function$;
