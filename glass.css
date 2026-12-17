@@ -118,12 +118,13 @@ h1{letter-spacing:-.025em}
 #traAbasB .tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:999px;background:var(--accent);opacity:0;transform-origin:center;
   box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
 /* sub-abas (Tráfego e outras .tr-sub): a mesma pílula, dentro do trilho */
-.tr-sub{position:relative;isolation:isolate}
-.tr-sub .tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:var(--r-sm,10px);background:var(--accent);opacity:0;transform-origin:center;
+.tr-sub,.gl-sub{position:relative;isolation:isolate}
+.gl-sub{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.tr-sub .tab-pilula,.gl-sub .tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:var(--r-sm,10px);background:var(--accent);opacity:0;transform-origin:center;
   box-shadow:0 4px 14px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
-.tr-sub[data-pil] button[aria-pressed="true"]{background:transparent;box-shadow:none;color:var(--accent-ink)}
+.tr-sub[data-pil] button[aria-pressed="true"],.gl-sub[data-pil] button[aria-pressed="true"]{background:transparent;box-shadow:none;color:var(--accent-ink)}
 .tr-sub[data-pil] button[aria-pressed="true"] i{background:color-mix(in srgb,var(--accent-ink) 18%,transparent);color:var(--accent-ink)}
-@media (prefers-reduced-motion:reduce){.tabs .tab-pilula,.tr-sub .tab-pilula{transition:none}}
+@media (prefers-reduced-motion:reduce){.tabs .tab-pilula,.tr-sub .tab-pilula,.gl-sub .tab-pilula{transition:none}}
 @media (max-width:860px) and (min-width:561px){.top-acoes .savestate{display:none}}
 /* troca de tema: esmaecer suave */
 html.tema-vt::view-transition-old(root),html.tema-vt::view-transition-new(root){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}
