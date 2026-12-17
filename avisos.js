@@ -41,6 +41,8 @@ function avAbre(x){avFechaJan();ntFechaPop();
 function avLiga(root,ls){root.querySelectorAll("[data-av]").forEach(b=>b.onclick=()=>{const x=ls.find(y=>y.fonte+":"+y.id===b.dataset.av);if(x)avAbre(x)})}
 
 /* ---------- resumo (ao clicar no sino) ---------- */
+// fecha todos os resumos abertos (se abrir e fechar rápido, nenhum fica esquecido na tela)
+function ntFechaPop(){document.querySelectorAll(".nt-pop:not(.out)").forEach(p=>{p.classList.add("out");setTimeout(()=>p.remove(),150)})}
 function ntAbrir(){
   ntFechaPop();const b=document.getElementById("ntBtn");if(!b)return;avEstilo();
   const limpo=avLimpoAte(),nts=avNotifs().filter(x=>!limpo||x.quando>limpo),pend=avPendencias();

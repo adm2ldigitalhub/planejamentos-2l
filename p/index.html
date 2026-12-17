@@ -71,7 +71,9 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .on .cols i{height:max(3px,var(--h))}
 .cols>div:hover i{background:#ffb27f}.cols>.fut i{background:#232323;height:3px!important}
 .eixo{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;color:#8f8f89;font-size:11px;margin-top:6px;text-align:center}
-.dica{position:fixed;pointer-events:none;background:#f3f3f1;color:#0a0a0a;border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.4;z-index:5;transform:translate(-50%,-115%)}
+.dica{position:fixed;pointer-events:none;background:#f3f3f1;color:#0a0a0a;border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.4;z-index:5;transform:translate(-50%,-115%);white-space:nowrap;
+  opacity:0;transition:opacity .25s ease;box-shadow:0 8px 24px -8px rgba(0,0,0,.5)}
+.dica.on{opacity:1}
 .plats{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .plat{flex:1 1 220px;background:#151515;border:1px solid #262626;border-radius:14px;padding:12px 16px;font-size:14px}
 .plat b{display:block}
@@ -231,10 +233,20 @@ html,body{background:transparent}html{background:#0a0a0a}
     [].forEach.call(sec.querySelectorAll("[data-n]"),function(el){var alvo=+el.dataset.n,t0=performance.now();if(!(alvo>0))return;
       var passo=function(t){var p=Math.min(1,(t-t0)/900),e=1-Math.pow(1-p,3);el.textContent=N(Math.round(alvo*e));if(p<1)requestAnimationFrame(passo)};requestAnimationFrame(passo)})};
   var ligaDicas=function(){
-    var dica=document.querySelector(".dica");if(!dica){dica=document.createElement("div");dica.className="dica";document.body.appendChild(dica)}dica.hidden=true;
+    // dica do dia: aparece ao passar o mouse ou tocar na barra; some (esmaecendo) ao sair, rolar a página,
+    // tocar fora ou sozinha depois de 3 s no celular. Nunca sai pela borda da tela.
+    var dica=document.querySelector(".dica");if(!dica){dica=document.createElement("div");dica.className="dica";document.body.appendChild(dica);
+      var esconde=function(){dica.classList.remove("on");clearTimeout(dica._t)};
+      document.addEventListener("scroll",esconde,{passive:true,capture:true});addEventListener("resize",esconde);document.addEventListener("touchmove",esconde,{passive:true});
+      document.addEventListener("touchstart",function(e){if(!(e.target.closest&&e.target.closest(".cols [data-d]")))esconde()},{passive:true});
+      dica._esconde=esconde}
+    dica.classList.remove("on");
     [].forEach.call(document.querySelectorAll(".cols [data-d]"),function(g){
-      var mostra=function(e){var p=e.touches?e.touches[0]:e;dica.textContent=g.dataset.d;dica.style.left=p.clientX+"px";dica.style.top=p.clientY+"px";dica.hidden=false};
-      g.addEventListener("mousemove",mostra);g.addEventListener("touchstart",mostra,{passive:true});g.addEventListener("mouseleave",function(){dica.hidden=true})})};
+      var mostra=function(e){var p=e.touches?e.touches[0]:e;dica.textContent=g.dataset.d;
+        var w=dica.offsetWidth||160,x=Math.max(w/2+8,Math.min(innerWidth-w/2-8,p.clientX));
+        dica.style.left=x+"px";dica.style.top=p.clientY+"px";dica.classList.add("on");
+        clearTimeout(dica._t);if(e.touches)dica._t=setTimeout(dica._esconde,3000)};
+      g.addEventListener("mousemove",mostra);g.addEventListener("touchstart",mostra,{passive:true});g.addEventListener("mouseleave",dica._esconde)})};
   // ---------- feriados nacionais e recesso (gravação marcada nesses dias aparece "a combinar") ----------
   var HOJE=new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
   var ymd=function(d){return d.toISOString().slice(0,10)};
