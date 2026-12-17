@@ -2,7 +2,7 @@
    As senhas ficam no cofre criptografado do Supabase (Vault). A lista só traz nome, login e link;
    a senha só sai quando alguém clica em "Ver" ou "Copiar", e cada vez fica registrada (quem e quando).
    Privado = só administrador vê. Equipe = qualquer login da equipe vê. Só o administrador altera. */
-const CF={lista:null,q:""};
+const CF={lista:null,q:"",abertos:new Set()};
 const cfRpc=async(fn,args)=>{const{data,error}=await store.sb.rpc(fn,args||{});if(error)throw error;return data};
 
 /* grupos da tela e quem vê (ver vazio = toda a equipe; privada = só administrador) */
@@ -10,6 +10,8 @@ const CF_GRUPOS=["Contas da empresa","Redes sociais da 2L","Logins por função"
 const CF_FUN=[["trafego","Tráfego"],["social","Social media"],["coordenacao","Coordenação"]];
 const cfQuem=a=>a.privado?"privada":(a.ver||[]).length?[...a.ver].sort().join(","):"equipe";
 const cfQuemTxt=q=>q==="privada"?"Só administrador":q==="equipe"?"Toda a equipe":q.split(",").map(k=>(CF_FUN.find(f=>f[0]===k)||[,k])[1]).join(" + ");
+/* etiqueta curta na lista (o texto completo aparece ao passar o mouse) */
+const cfTagTxt=q=>q==="privada"?"ADM":q==="equipe"?"Equipe":q.split(",").map(k=>({trafego:"Tráfego",social:"Social",coordenacao:"Coord"})[k]||k).join(" + ");
 const cfDoQuem=q=>q==="privada"?{privado:true,ver:[]}:q==="equipe"?{privado:false,ver:[]}:{privado:false,ver:q.split(",")};
 const CF_QUEM_OPC=["privada","equipe","trafego","social","coordenacao","coordenacao,social","coordenacao,trafego"];
 const cfGrupo=a=>CF_GRUPOS.includes(a.grupo)?a.grupo:"Outros";
@@ -24,7 +26,7 @@ async function renderCofre(){
   const adm=can("acessos");
   const q=norm(CF.q),vis=CF.lista.filter(a=>!q||norm(`${a.nome} ${a.login||""} ${a.obs||""} ${a.grupo||""}`).includes(q));
   const linha=a=>`<div class="row cf-row" data-id="${a.id}"><div style="min-width:0">
-      <div class="name">${esc(a.nome)}${a.url?` <a href="${esc(cfUrl(a.url))}" target="_blank" rel="noopener noreferrer" class="cf-link" title="Abrir o site">↗</a>`:""}${adm?` <span class="pill${a.privado?" prog":""}">${esc(cfQuemTxt(cfQuem(a)))}</span>`:""}</div>
+      <div class="name">${esc(a.nome)}${a.url?` <a href="${esc(cfUrl(a.url))}" target="_blank" rel="noopener noreferrer" class="cf-link" title="Abrir o site">↗</a>`:""}${adm?` <span class="cf-tag${a.privado?" adm":""}" title="Quem vê: ${esc(cfQuemTxt(cfQuem(a)))}">${esc(cfTagTxt(cfQuem(a)))}</span>`:""}</div>
       <div class="pkg">${a.login?`<button class="cf-copy" data-cl="${esc(a.login)}" title="Copiar o login">${esc(a.login)}</button>`:"sem login"}${a.obs?` · ${esc(a.obs)}`:""}</div>
       <div class="pkg cf-senha" id="cs-${a.id}"></div></div>
     <div class="rowr" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
@@ -36,8 +38,9 @@ async function renderCofre(){
       ${adm?`<button class="btn ghost" id="cfImp">Importar arquivo</button><button class="btn primary" id="cfNovo">Nova senha</button>`:""}</div>
     ${CF.lista.length?`<div class="tools"><input class="search" id="cfq" type="search" placeholder="Buscar conta ou e-mail" value="${esc(CF.q)}"></div>`:""}
     ${!CF.lista.length?`<div class="empty"><strong>Nenhuma senha guardada ainda</strong>${adm?"Clique em <b>Importar arquivo</b> e escolha o documento de acessos que você exportou, ou em <b>Nova senha</b>.":"O administrador ainda não liberou nenhuma."}</div>`:""}
-    ${grupos.map(([g,l])=>`<h2 class="cf-h">${esc(g)} <span class="pill">${l.length}</span></h2><div class="clients">${l.map(linha).join("")}</div>`).join("")}
+    ${grupos.map(([g,l])=>`<details class="cf-grupo" data-gr="${esc(g)}" ${q||CF.abertos.has(g)?"open":""}><summary class="cf-h">${esc(g)} <span class="cf-n">${l.length}</span></summary><div class="clients">${l.map(linha).join("")}</div></details>`).join("")}
     ${CF.lista.length&&!vis.length?`<div class="empty">Nada com esse nome.</div>`:""}`;
+  if(!q)m.querySelectorAll("details.cf-grupo").forEach(d=>d.ontoggle=()=>{d.open?CF.abertos.add(d.dataset.gr):CF.abertos.delete(d.dataset.gr)});
   const qi=$("#cfq");if(qi)qi.oninput=e=>{CF.q=e.target.value;const p=e.target.selectionStart;renderCofre();const n=$("#cfq");n.focus();n.setSelectionRange(p,p)};
   m.querySelectorAll("[data-cl]").forEach(b=>b.onclick=async()=>{if(await copyText(b.dataset.cl))toast("Login copiado.")});
   m.querySelectorAll("[data-ver]").forEach(b=>b.onclick=async()=>{
