@@ -2,7 +2,9 @@
    Mapa vivo da AURIA: a AURIA no centro, as áreas no primeiro anel, os agentes no segundo e as conexões de fora.
    As linhas mostram quem conversa com quem. A cor de cada ponto vem de dados reais quando existem:
    agentes do tráfego (última rodada), robôs da Meta e do Google (última leitura), WhatsApp (conexões com problema).
-   O que ainda não manda sinal para a AURIA aparece como "sem sinal". Clicar num ponto abre o resumo e o botão "Abrir". */
+   O que ainda não manda sinal para a AURIA aparece como "sem sinal". Clicar num ponto abre o resumo e o botão "Abrir".
+   Desenho em 3D num <canvas> (sem biblioteca): anéis inclinados, esferas de pontos, arrastar gira, luz corre nas linhas
+   que tiveram troca real nas últimas 3 h. Painel e legenda em "vidro líquido". No celular vira lista. */
 const EC={d:null,sel:null,em:0};
 const ECG={
   area:{n:"Áreas",c:"#4f97ff"},
@@ -18,48 +20,50 @@ function ecEstilo(){if($("#ec-style"))return;const st=document.createElement("st
   .ec-top h1 span{color:var(--accent)}
   .ec-leg{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
   .ec-leg span{display:inline-flex;align-items:center;gap:6px}.ec-leg i{width:9px;height:9px;border-radius:50%;display:inline-block}
-  .ec-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
   .ec-mapa{position:relative;border-radius:var(--r-lg,24px);overflow:hidden;border:1px solid rgba(255,255,255,.08);box-shadow:var(--card-shadow);
-    background:radial-gradient(60% 70% at 50% 48%,#1d2c63 0%,#121a3d 45%,#0a0f24 100%);aspect-ratio:10/7}
+    background:radial-gradient(55% 65% at 40% 50%,#1d2c63 0%,#121a3d 48%,#0a0f24 100%);
+    --text:#eef2ff;--muted:rgba(220,228,255,.68);--line:rgba(255,255,255,.14);--surface2:rgba(255,255,255,.07);color:var(--text)}
   .ec-mapa::before{content:"";position:absolute;inset:0;pointer-events:none;background:
-    radial-gradient(30% 30% at 15% 20%,rgba(160,124,255,.18),transparent 70%),radial-gradient(28% 30% at 85% 80%,rgba(44,196,207,.14),transparent 70%)}
-  .ec-mapa svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-  .ec-orb{fill:none;stroke:rgba(255,255,255,.16);stroke-width:1;stroke-dasharray:2 7}
-  .ec-l{fill:none;stroke:rgba(255,255,255,.13);stroke-width:1.2;transition:stroke .2s,stroke-width .2s,opacity .2s}
-  .ec-mapa.foco .ec-l{opacity:.25}.ec-mapa.foco .ec-l.on{opacity:1;stroke:rgba(140,200,255,.85);stroke-width:1.8}
-  .ec-n{cursor:pointer}
-  .ec-n .gl{opacity:.55;transition:opacity .2s,transform .25s var(--ease);transform-box:fill-box;transform-origin:center}
-  .ec-n:hover .gl,.ec-n.sel .gl{opacity:1;transform:scale(1.25)}
-  .ec-n .bola{stroke-width:1.6}
-  .ec-n text{font:500 11.5px Poppins,system-ui,sans-serif;fill:rgba(235,240,255,.86);text-anchor:middle;pointer-events:none}
-  .ec-n.sel text,.ec-n:hover text{fill:#fff;font-weight:600}
-  .ec-mapa.foco .ec-n:not(.viz){opacity:.35}
-  .ec-n .luz{stroke:#0a0f24;stroke-width:2}
-  .ec-n .luz.ok{animation:ecPulso 2.6s ease-in-out infinite}
-  .ec-c text{font:700 13px Poppins,system-ui,sans-serif;fill:#cfe0ff;letter-spacing:.32em;text-anchor:middle}
-  .ec-dica{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:rgba(220,228,255,.6);pointer-events:none}
-  @keyframes ecPulso{0%,100%{opacity:1}50%{opacity:.45}}
-  .ec-lado{background:var(--surface);border:1px solid var(--line);border-radius:var(--r,18px);box-shadow:var(--card-shadow);padding:18px;display:grid;gap:12px;position:sticky;top:84px}
+    radial-gradient(30% 30% at 12% 18%,rgba(160,124,255,.16),transparent 70%),radial-gradient(28% 30% at 70% 85%,rgba(44,196,207,.12),transparent 70%)}
+  .ec-tela{position:relative;height:clamp(480px,calc(100vh - 230px),780px)}
+  .ec-tela canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+  .ec-tela canvas.mao{cursor:pointer}.ec-tela canvas.arrasta{cursor:grabbing}
+  .ec-tela .ec-leg{position:absolute;left:16px;top:16px;padding:9px 14px;border-radius:999px;color:var(--muted)}
+  .ec-tela .ec-giro{position:absolute;left:16px;bottom:16px;padding:7px 13px;border-radius:999px;font-size:12px;color:var(--muted);pointer-events:none}
+  /* vidro líquido: brilho por dentro da borda + fundo que distorce o que está atrás (Chrome/Edge) */
+  .ec-vidro{position:relative;isolation:isolate;background:rgba(14,20,48,.5);border:1px solid rgba(255,255,255,.1);
+    box-shadow:inset 3px 3px .5px -3.5px rgba(255,255,255,.09),inset -3px -3px .5px -3.5px rgba(255,255,255,.85),inset 1px 1px 1px -.5px rgba(255,255,255,.6),
+      inset -1px -1px 1px -.5px rgba(255,255,255,.6),inset 0 0 6px 6px rgba(255,255,255,.05),inset 0 0 2px 2px rgba(255,255,255,.04),0 14px 40px rgba(0,0,0,.35)}
+  .ec-vidro::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5)}
+  .ec-liquido .ec-vidro::before{backdrop-filter:url(#ecVidro) saturate(1.5)}
+  .ec-lado{position:absolute;right:16px;top:16px;width:312px;max-height:calc(100% - 32px);overflow:auto;border-radius:var(--r-lg,24px);padding:18px;display:grid;gap:12px;align-content:start;scrollbar-width:thin}
   .ec-lado h3{margin:0;font-size:18px;display:flex;align-items:center;gap:10px}
-  .ec-lado h3 i{width:12px;height:12px;border-radius:50%;flex:none}
+  .ec-lado h3 i{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 12px currentColor}
   .ec-grupo{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
-  .ec-st{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);width:max-content}
+  .ec-st{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);width:max-content}
   .ec-st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
   .ec-lado p{margin:0;font-size:13.5px;line-height:1.5;color:var(--muted)}
   .ec-lado ul{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:13px}
   .ec-lado li b{color:var(--text)}
   .ec-liga{display:flex;flex-wrap:wrap;gap:6px}
   .ec-liga button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;cursor:pointer}
-  .ec-liga button:hover{border-color:var(--accent-line)}
+  .ec-liga button:hover{border-color:rgba(255,255,255,.35)}
   .ec-resumo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .ec-resumo div{background:var(--surface2);border-radius:var(--r-sm,10px);padding:9px 11px}
   .ec-resumo b{display:block;font-size:20px;letter-spacing:-.02em}.ec-resumo span{font-size:12px;color:var(--muted)}
+  .ec-solto{position:static;width:auto;max-height:none;padding:0;overflow:visible}
+  .ec-mais{margin-top:14px}
+  .ec-mais>summary{cursor:pointer;font-weight:600;font-size:14px;padding:10px 2px;list-style:none;display:flex;align-items:center;gap:8px}
+  .ec-mais>summary::-webkit-details-marker{display:none}
+  .ec-mais>summary::before{content:"›";display:inline-block;transition:transform .2s;font-size:18px;color:var(--muted)}
+  .ec-mais[open]>summary::before{transform:rotate(90deg)}
+  .ec-mais .ec-lista{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:8px}
   .ec-lista{display:grid;gap:14px}
   .ec-lista h4{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
   .ec-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md,14px);padding:11px 13px;margin-bottom:6px;font:inherit;color:inherit;cursor:pointer}
   .ec-it i{width:10px;height:10px;border-radius:50%;flex:none}.ec-it span{flex:1;min-width:0}.ec-it small{display:block;color:var(--muted);font-size:12px}
-  @media (max-width:980px){.ec-wrap{grid-template-columns:1fr}.ec-lado{position:static}}
-  @media (prefers-reduced-motion:reduce){.ec-n .luz.ok{animation:none}}`;document.head.appendChild(st)}
+  @media (max-width:980px){.ec-lado{position:relative;right:auto;top:auto;width:auto;max-height:none;margin:0 12px 12px}.ec-tela{height:clamp(420px,62vh,620px)}}`;
+  document.head.appendChild(st)}
 
 /* ---------- dados ---------- */
 async function ecCarregar(){
@@ -92,7 +96,7 @@ function ecNos(){
   ags.forEach(a=>{const u=a.ultima,ok=u&&u.situacao==="ok";
     const st=!a.pronto||a.modo!=="sombra"?"off":!u?"nd":ok?"ok":"atencao";
     const liga=["trafego","meta"];if(a.chave==="analista"||/google/i.test(a.descricao||""))liga.push("google");
-    add({id:"ag:"+a.chave,nome:a.nome,g:"trafego",desc:a.papel||a.descricao||"",st,liga,
+    add({id:"ag:"+a.chave,nome:a.nome,g:"trafego",desc:a.papel||a.descricao||"",st,liga,quando:u&&(u.fim||u.inicio),
       info:[[ "Última rodada",u?ecHa(u.fim||u.inicio):"ainda não rodou"],["Esperando decisão",+a.abertas||0],["Aprovadas (30 dias)",+a.aprovadas_30d||0],["Modo",!a.pronto?"em construção":a.modo==="sombra"?"ligado, só sugere":"desligado"]],
       extra:u&&u.resumo?`Última rodada: ${u.resumo}`:"",abrir:vaiTr("agentes",()=>{if(typeof TA!=="undefined")TA.vis="gerenciar"})})});
   if(!ags.length)add({id:"ag:vazio",nome:"Agentes do tráfego",g:"trafego",desc:"Não foi possível ler os agentes agora.",st:"nd",liga:["trafego"],abrir:vaiTr("agentes")});
@@ -114,17 +118,17 @@ function ecNos(){
   const mn=ecRobo(R("meta","sincronizar"),espera),mc=ecRobo(R("meta","contas"),26*60);
   const contas=(d.op&&d.op.contas)||[],prob=contas.filter(c=>c.ativa&&c.plataforma==="meta"&&c.situacao&&c.situacao!=="Ativa").length;
   const pior=(...s)=>["erro","atencao","ok","off","nd"].find(k=>s.includes(k))||"nd";
-  add({id:"meta",nome:"Meta Ads (leitura)",g:"conexao",desc:"App da Meta que lê os números e o saldo das contas de anúncio.",st:pior(mn.st,mc.st,prob?"atencao":"ok"),liga:["trafego"],
+  add({id:"meta",nome:"Meta Ads (leitura)",g:"conexao",desc:"App da Meta que lê os números e o saldo das contas de anúncio.",st:pior(mn.st,mc.st,prob?"atencao":"ok"),liga:["trafego"],quando:mn.quando,
     info:[["Números",mn.quando?ecHa(mn.quando):"—"],["Contas e saldo",mc.quando?ecHa(mc.quando):"—"],["Contas com problema",prob],["Contas ativas",contas.filter(c=>c.ativa&&c.plataforma==="meta").length]],
     extra:mn.txt,abrir:vaiTr("operacao",()=>{if(typeof TO!=="undefined")TO.vis="conexoes"})});
   const gg=ecRobo(R("google","sincronizar"),26*60);
-  add({id:"google",nome:"Google Ads",g:"conexao",desc:"Leitura das campanhas, grupos e anúncios do Google (só leitura).",st:gg.st,liga:["trafego"],extra:gg.txt,
+  add({id:"google",nome:"Google Ads",g:"conexao",desc:"Leitura das campanhas, grupos e anúncios do Google (só leitura).",st:gg.st,liga:["trafego"],quando:gg.quando,extra:gg.txt,
     abrir:vaiTr("operacao",()=>{if(typeof TO!=="undefined")TO.vis="conexoes"})});
   const wa=d.wa||[],waProb=typeof twStatus==="function"?wa.filter(c=>{try{return twStatus(c).k==="problema"}catch(e){return false}}).length:0;
   add({id:"whats",nome:"WhatsApp (Meta)",g:"conexao",desc:"App da Meta para ler as conversas do WhatsApp das lojas.",st:!d.wa?"nd":waProb?"atencao":wa.length?"ok":"nd",liga:["trafego"],
     info:[["Conexões",wa.length],["Com problema",waProb]],abrir:vaiTr("whatsapp")});
   const cat=robos.filter(r=>r.robo==="catalogo").sort((a,b)=>new Date(b.fim||b.inicio)-new Date(a.fim||a.inicio))[0],ct=ecRobo(cat,26*60);
-  add({id:"metapost",nome:"Meta (postagem)",g:"conexao",desc:"App da Meta que publica no Instagram e no Facebook e manda veículos para o catálogo.",st:cat?ct.st:"nd",liga:["esteira","trafego"],
+  add({id:"metapost",nome:"Meta (postagem)",g:"conexao",desc:"App da Meta que publica no Instagram e no Facebook e manda veículos para o catálogo.",st:cat?ct.st:"nd",liga:["esteira","trafego"],quando:cat&&ct.quando,
     extra:cat?`Catálogo: ${ct.txt}`:"Ainda não manda sinal de funcionamento para o mapa.",abrir:()=>renderEsteira()});
   [
    ["clickup","ClickUp","Tarefas da produção: o planejamento e as postagens saem daqui.",["postagens","equipe","clientes"],()=>renderPostagens()],
@@ -134,54 +138,121 @@ function ecNos(){
   return A;
 }
 
-/* ---------- posições: cada anel em elipse; agentes e conexões perto de quem eles falam ---------- */
-const ECW=1000,ECH=700,ECX=500,ECY=350;
-const ECANEL={area:[205,128],ag:[345,212],conexao:[430,272]};
+/* ---------- posições: ângulo de cada ponto no seu anel; agentes e conexões perto de quem eles falam ---------- */
 function ecLayout(A){
-  const P={aur:{x:ECX,y:ECY,a:0}},anel=g=>g==="area"?"area":g==="conexao"?"conexao":"ag";
+  const P={aur:{a:0}},anel=g=>g==="area"?"area":g==="conexao"?"conexao":"ag";
   // vagas iguais no anel; cada ponto fica na vaga mais perto de quem ele conversa (sem amontoar)
   const dif=(a,b)=>{const d=Math.abs(a-b)%(2*Math.PI);return Math.min(d,2*Math.PI-d)};
-  const espalha=(lista,[rx,ry])=>{const n=lista.length;if(!n)return;
+  const espalha=lista=>{const n=lista.length;if(!n)return;
     const norm=a=>(a%(2*Math.PI)+2*Math.PI)%(2*Math.PI);lista.forEach(o=>o.alvo=norm(o.alvo));lista.sort((a,b)=>a.alvo-b.alvo);
     const passo=2*Math.PI/n;let melhor=null;
     for(let r=0;r<n;r++)for(let f=0;f<12;f++){const base=f*passo/12;let custo=0;
       for(let i=0;i<n;i++)custo+=dif(lista[i].alvo,base+((i+r)%n)*passo)**2;
       if(!melhor||custo<melhor.c)melhor={c:custo,r,base}}
-    lista.forEach((o,i)=>{const a=melhor.base+((i+melhor.r)%n)*passo;P[o.id]={x:ECX+rx*Math.cos(a),y:ECY+ry*Math.sin(a),a}})};
+    lista.forEach((o,i)=>{const a=melhor.base+((i+melhor.r)%n)*passo;P[o.id]={a}})};
   const areas=A.filter(n=>n.g==="area");
-  areas.forEach((n,i)=>{const a=-Math.PI/2+i*2*Math.PI/areas.length;P[n.id]={x:ECX+ECANEL.area[0]*Math.cos(a),y:ECY+ECANEL.area[1]*Math.sin(a),a}});
+  areas.forEach((n,i)=>{const a=-Math.PI/2+i*2*Math.PI/areas.length;P[n.id]={a}});
   const media=n=>{const v=n.liga.map(id=>P[id]).filter(Boolean);if(!v.length)return Math.PI/2;
     const sx=v.reduce((s,p)=>s+Math.cos(p.a),0),sy=v.reduce((s,p)=>s+Math.sin(p.a),0);return Math.atan2(sy,sx)};
   ["ag","conexao"].forEach(r=>{const l=A.filter(n=>n.g!=="area"&&anel(n.g)===r).map(n=>{const ang=n.g==="interno"?Math.PI/2+.0001*n.nome.length:media(n);return{id:n.id,alvo:ang,ang}});
-    espalha(l,ECANEL[r])});
+    espalha(l)});
   return P;
 }
 
-function ecSvg(A,P){
-  const cor=n=>ECG[n.g].c,st=n=>ECST[n.st||"ok"]||ECST.nd;
-  const curva=(a,b)=>{const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,k=.12;return`M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${(mx-dy*k).toFixed(1)},${(my+dx*k).toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`};
-  const linhas=[];A.forEach(n=>n.liga.forEach(t=>{if(P[t]&&P[n.id])linhas.push(`<path class="ec-l" data-a="${n.id}" data-b="${t}" d="${curva(P[n.id],P[t])}"/>`)}));
-  const grads=Object.entries(ECG).map(([k,g])=>`<radialGradient id="ecg-${k}"><stop offset="0" stop-color="${g.c}" stop-opacity=".75"/><stop offset=".45" stop-color="${g.c}" stop-opacity=".22"/><stop offset="1" stop-color="${g.c}" stop-opacity="0"/></radialGradient>`).join("");
-  const no=n=>{const p=P[n.id],r=n.g==="area"?17:14,s=st(n);
-    return`<g class="ec-n" data-no="${esc(n.id)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})" tabindex="0" role="button" aria-label="${esc(n.nome)}">
-      <circle class="gl" r="${r*2.6}" fill="url(#ecg-${n.g})"/>
-      <circle class="bola" r="${r}" fill="url(#ecPontos)" stroke="${cor(n)}"/>
-      <circle class="luz ${n.st||""}" cx="${(r*.72).toFixed(1)}" cy="${(-r*.72).toFixed(1)}" r="4.6" fill="${s[1]}"/>
-      <text y="${r+17}">${esc(n.nome)}</text></g>`};
-  return`<svg viewBox="0 0 ${ECW} ${ECH}" role="img" aria-label="Mapa do ecossistema da AURIA">
-    <defs>${grads}
-      <radialGradient id="ecg-aur"><stop offset="0" stop-color="#5b8cff" stop-opacity=".85"/><stop offset=".5" stop-color="#3a5cff" stop-opacity=".25"/><stop offset="1" stop-color="#3a5cff" stop-opacity="0"/></radialGradient>
-      <pattern id="ecPontos" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#0c1230"/><circle cx="2" cy="2" r=".75" fill="rgba(225,235,255,.55)"/></pattern>
-      <pattern id="ecPontosG" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#0c1230"/><circle cx="2.5" cy="2.5" r="1" fill="rgba(225,235,255,.7)"/></pattern>
-    </defs>
-    ${Object.values(ECANEL).map(([rx,ry])=>`<ellipse class="ec-orb" cx="${ECX}" cy="${ECY}" rx="${rx}" ry="${ry}"/>`).join("")}
-    ${linhas.join("")}
-    <g class="ec-n ec-c" data-no="aur" transform="translate(${ECX},${ECY})" tabindex="0" role="button" aria-label="AURIA">
-      <circle class="gl" r="120" fill="url(#ecg-aur)"/>
-      <circle r="44" fill="url(#ecPontosG)" stroke="rgba(170,200,255,.75)" stroke-width="1.6"/>
-      <text y="68">AURIA</text></g>
-    ${A.map(no).join("")}
-  </svg>`;
+/* ---------- 3D: anéis inclinados, esferas de pontos, luz nas linhas ---------- */
+const EC3={raf:0,yaw:-.6,pitch:.66,hover:null,drag:null,pos:{},t:0,cx:0,cy:0,k:1,W:0,H:0,dpr:1};
+const ECRAIO={area:250,ag:430,conexao:585};
+const ECBOLA={aur:62,area:23,ag:18,conexao:18};
+const ecEsf=n=>{const p=[],g=Math.PI*(3-Math.sqrt(5));for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y),t=g*i;p.push([Math.cos(t)*r,y,Math.sin(t)*r])}return p};
+const ECESF={g:ecEsf(1100),p:ecEsf(170)};
+const ECEST=Array.from({length:170},(_,i)=>{const h=Math.sin(i*12.9898)*43758.5453;return[h-Math.floor(h),(Math.sin(i*78.233)*12345.678%1+1)%1,.3+(i%7)/10]});
+const ecRgba=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+const ecVivo=n=>!!(n&&n.quando&&n.st!=="off"&&Date.now()-new Date(n.quando)<3*36e5);
+function ec3d(A){
+  const cv=$("#ecCv");if(!cv)return;const ctx=cv.getContext("2d"),P=ecLayout(A);
+  const anel=g=>g==="area"?"area":g==="conexao"?"conexao":"ag";
+  const M={aur:{x:0,y:0,z:0,r:ECBOLA.aur,c:"#5b8cff",nome:"AURIA",id:"aur"}};
+  A.forEach((n,i)=>{const r=anel(n.g),a=P[n.id].a,R=ECRAIO[r];
+    M[n.id]={x:R*Math.cos(a),z:R*Math.sin(a),y:r==="area"?0:(r==="ag"?-26:22)*Math.sin(a*3+i),r:ECBOLA[r],c:ECG[n.g].c,nome:n.nome,id:n.id,st:n.g==="area"?null:n.st||"nd",giro:i*1.7}});
+  // linhas; a luz corre de quem manda para quem recebe quando houve troca real há pouco
+  const vivo=new Set(A.filter(ecVivo).map(n=>n.id)),links=[];
+  A.forEach(n=>n.liga.forEach(t=>{if(M[t])links.push({a:n.id,b:t,h:(n.id.length*7+t.length*3)%10/10})}));
+  links.forEach(l=>{if(vivo.has(l.a))vivo.add(l.b)});
+  links.forEach(l=>l.vivo=vivo.has(l.a)&&(l.b==="aur"||vivo.has(l.b)));
+  const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches,liquido=/Chrome\//.test(navigator.userAgent);
+  $("#ecMapa").classList.toggle("ec-liquido",liquido);
+  const tam=()=>{const r=cv.getBoundingClientRect();EC3.dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*EC3.dpr);cv.height=Math.round(r.height*EC3.dpr);EC3.W=r.width;EC3.H=r.height};
+  tam();if(EC3.ro)EC3.ro.disconnect();EC3.ro=new ResizeObserver(tam);EC3.ro.observe(cv);
+  const pr=(x,y,z)=>{const c=Math.cos(EC3.yaw),s=Math.sin(EC3.yaw),X=x*c-z*s,Z1=x*s+z*c,cp=Math.cos(EC3.pitch),sp=Math.sin(EC3.pitch),
+    Y=y*cp-Z1*sp,Z=y*sp+Z1*cp,f=1600/(1600+Z);return{x:EC3.cx+X*f*EC3.k,y:EC3.cy+Y*f*EC3.k,f,z:Z}};
+  const quad=(a,c,b,t)=>{const u=1-t;return{x:u*u*a.x+2*u*t*c.x+t*t*b.x,y:u*u*a.y+2*u*t*c.y+t*t*b.y}};
+  const cla=v=>Math.max(0,Math.min(1,v));
+  const frame=t=>{
+    if(!cv.isConnected||S.view!=="eco"){EC3.raf=0;if(EC3.ro)EC3.ro.disconnect();return}
+    EC3.raf=requestAnimationFrame(frame);
+    const dt=Math.min(60,t-(EC3.t||t));EC3.t=t;
+    if(!reduz&&!EC3.drag&&!EC.sel&&!EC3.hover)EC3.yaw+=dt*.00005;
+    const lado=EC3.W>980-40&&innerWidth>980?344:0,w=EC3.W-lado;
+    EC3.cx=w/2;EC3.cy=EC3.H/2+6;
+    EC3.k=Math.min((w*.43)/ECRAIO.conexao,(EC3.H*.45)/(ECRAIO.conexao*Math.sin(EC3.pitch)+50));
+    const d=EC3.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,EC3.W,EC3.H);
+    // estrelas (mexem um pouco quando gira)
+    ctx.fillStyle="#dfe7ff";
+    for(const[x,y,a]of ECEST){ctx.globalAlpha=a*.35;ctx.fillRect(((x+EC3.yaw*.015)%1+1)%1*EC3.W,y*EC3.H,1.1,1.1)}
+    // anéis pontilhados
+    for(const R of Object.values(ECRAIO))for(let i=0;i<180;i++){const a=i/180*2*Math.PI,p=pr(R*Math.cos(a),0,R*Math.sin(a));
+      ctx.globalAlpha=.1+.4*cla((p.f-.75)/.7);ctx.fillRect(p.x-.8,p.y-.8,1.6,1.6)}
+    // projeção dos pontos
+    const Q={};for(const id in M){const m=M[id],p=pr(m.x,m.y,m.z);Q[id]={...p,r:m.r*p.f*EC3.k}}
+    const foco=EC.sel||EC3.hover,viz=new Set(foco?[foco]:[]);
+    if(foco)links.forEach(l=>{if(l.a===foco||l.b===foco){viz.add(l.a);viz.add(l.b)}});
+    // linhas
+    ctx.lineCap="round";
+    for(const l of links){const a=Q[l.a],b=Q[l.b],ma=M[l.a],mb=M[l.b];
+      const c=pr((ma.x+mb.x)/2*.78,(ma.y+mb.y)/2-70,(ma.z+mb.z)/2*.78),on=foco&&(l.a===foco||l.b===foco);
+      ctx.globalAlpha=1;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
+      ctx.strokeStyle=on?"rgba(140,205,255,.9)":`rgba(190,210,255,${foco?.05:l.vivo?.24:.13})`;ctx.lineWidth=on?1.7:1;ctx.stroke();
+      if(l.vivo&&!reduz&&(!foco||on))for(let k=0;k<2;k++){const tt=((t/2800)+l.h+k*.5)%1,q=quad(a,c,b,tt);
+        const g=ctx.createRadialGradient(q.x,q.y,0,q.x,q.y,9);g.addColorStop(0,"rgba(150,225,255,.95)");g.addColorStop(.3,"rgba(90,170,255,.45)");g.addColorStop(1,"rgba(90,170,255,0)");
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fill();ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(q.x,q.y,1.8,0,7);ctx.fill()}}
+    // pontos, do fundo para a frente
+    const ord=Object.keys(Q).sort((x,y)=>Q[y].z-Q[x].z);EC3.pos={};
+    for(const id of ord){const q=Q[id],m=M[id],apaga=foco&&!viz.has(id)?.28:1,prof=cla((q.f-.75)/.7);
+      // brilho
+      const g=ctx.createRadialGradient(q.x,q.y,q.r*.4,q.x,q.y,q.r*(id==="aur"?2.6:2.4));
+      g.addColorStop(0,ecRgba(m.c,(id===foco?.6:.38)*apaga));g.addColorStop(1,ecRgba(m.c,0));
+      ctx.globalAlpha=1;ctx.fillStyle=g;ctx.beginPath();ctx.arc(q.x,q.y,q.r*(id==="aur"?2.6:2.4),0,7);ctx.fill();
+      // corpo
+      ctx.fillStyle="#0a1030";ctx.globalAlpha=.92*apaga;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill();
+      ctx.strokeStyle=ecRgba(m.c,.75*apaga);ctx.lineWidth=id===EC.sel?2:1.1;ctx.stroke();
+      // esfera de pontos girando
+      const pts=id==="aur"?ECESF.g:ECESF.p,sp=(t*(id==="aur"?.00018:.0003))+(m.giro||0),cs=Math.cos(sp),sn=Math.sin(sp),dz=Math.max(.9,q.r*(id==="aur"?.045:.075));
+      ctx.fillStyle=id==="aur"?"#e4ecff":"#dfe8ff";
+      for(const[x,y,z]of pts){const Z=x*sn+z*cs;if(Z>.25)continue;const X=x*cs-z*sn,fr=cla((.25-Z)/1.25);
+        ctx.globalAlpha=(.12+.88*fr)*apaga*(.55+.45*prof);ctx.fillRect(q.x+X*q.r*.9-dz/2,q.y+y*q.r*.9-dz/2,dz,dz)}
+      // luz da situação
+      if(m.st){const s=(ECST[m.st]||ECST.nd)[1],lr=Math.max(3.4,q.r*.24),pul=m.st==="ok"&&!reduz?.7+.3*Math.sin(t/420+(m.giro||0)):1;
+        ctx.globalAlpha=apaga*pul;ctx.fillStyle=s;ctx.strokeStyle="#0a0f24";ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x+q.r*.72,q.y-q.r*.72,lr,0,7);ctx.fill();ctx.stroke()}
+      if(id===EC.sel){ctx.globalAlpha=.85;ctx.strokeStyle="#fff";ctx.lineWidth=1.4;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(q.x,q.y,q.r+6,0,7);ctx.stroke();ctx.setLineDash([])}
+      // nome
+      const forte=id===foco||id==="aur";
+      ctx.globalAlpha=(id==="aur"?1:(.4+.6*prof))*apaga;ctx.fillStyle=forte?"#fff":"#dfe6ff";ctx.textAlign="center";
+      if(id==="aur"){ctx.font="700 13px Poppins,system-ui,sans-serif";ctx.fillStyle="#cfe0ff";ctx.fillText("A U R I A",q.x,q.y+q.r+22)}
+      else{ctx.font=`${forte?600:500} ${(11.5*Math.max(.88,Math.min(1.12,q.f))).toFixed(1)}px Poppins,system-ui,sans-serif`;ctx.fillText(m.nome,q.x,q.y+q.r+15)}
+      EC3.pos[id]={x:q.x,y:q.y,r:q.r}}
+    ctx.globalAlpha=1};
+  // arrastar gira; clique escolhe
+  const acha=e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let m=null,md=1e9;
+    for(const id in EC3.pos){const p=EC3.pos[id],dd=Math.hypot(p.x-x,p.y-y);if(dd<Math.max(p.r+7,15)&&dd<md){md=dd;m=id}}return m};
+  cv.onpointerdown=e=>{EC3.drag={x:e.clientX,y:e.clientY,mov:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}};
+  cv.onpointermove=e=>{const g=EC3.drag;
+    if(g){const dx=e.clientX-g.x,dy=e.clientY-g.y;g.mov+=Math.abs(dx)+Math.abs(dy);g.x=e.clientX;g.y=e.clientY;
+      if(g.mov>5){cv.classList.add("arrasta");EC3.yaw-=dx*.006;EC3.pitch=Math.max(.22,Math.min(1.25,EC3.pitch+dy*.004))}return}
+    const id=acha(e);EC3.hover=id;cv.classList.toggle("mao",!!id);cv.title=id?M[id].nome:""};
+  cv.onpointerup=e=>{const g=EC3.drag;EC3.drag=null;cv.classList.remove("arrasta");
+    if(g&&g.mov<=5){const id=acha(e);EC.sel=!id||id==="aur"||EC.sel===id?null:id;ecMarca(A)}};
+  cv.onpointerleave=()=>{EC3.hover=null;cv.classList.remove("mao")};
+  if(!EC3.raf)EC3.raf=requestAnimationFrame(frame);
 }
 
 /* ---------- painel do lado ---------- */
@@ -221,30 +292,30 @@ async function renderEco(){
   if(S.view!=="eco")return;
   ecPinta();
 }
+const ECFILTRO=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="ecVidro" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+  <feTurbulence type="fractalNoise" baseFrequency="0.05 0.05" numOctaves="1" seed="1" result="ruido"/><feGaussianBlur in="ruido" stdDeviation="2" result="ruidoSuave"/>
+  <feDisplacementMap in="SourceGraphic" in2="ruidoSuave" scale="70" xChannelSelector="R" yChannelSelector="B" result="torto"/>
+  <feGaussianBlur in="torto" stdDeviation="4"/></filter></svg>`;
 function ecPinta(){
-  const m=$("#main"),A=ecNos(),P=ecLayout(A),cel=innerWidth<760;
-  m.innerHTML=`<div class="ec-top"><div><h1>Eco<span>ssistema</span></h1><p class="sub">Quem conversa com quem na AURIA. Clique num ponto para abrir.</p></div>
-      <div class="ec-leg">${Object.values(ECST).map(([t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join("")}<a href="#" id="ecAtualiza">Atualizar</a></div></div>
-    ${cel?ecLista(A):`<div class="ec-wrap"><div class="ec-mapa${EC.sel?" foco":""}" id="ecMapa">${ecSvg(A,P)}</div><aside class="ec-lado" id="ecLado"></aside></div>`}`;
+  const m=$("#main"),A=ecNos(),cel=innerWidth<760;EC.A=A;
+  const leg=Object.values(ECST).map(([t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join("");
+  m.innerHTML=`<div class="ec-top"><div><h1>Eco<span>ssistema</span></h1><p class="sub">Quem conversa com quem na AURIA. ${cel?"Toque num item para ver e abrir.":"Arraste para girar e clique num ponto para abrir."}</p></div>
+      ${cel?`<div class="ec-leg">${leg}</div>`:""}<a href="#" id="ecAtualiza">Atualizar</a></div>
+    ${cel?ecLista(A):`<div class="ec-mapa" id="ecMapa"><div class="ec-tela"><canvas id="ecCv" role="img" aria-label="Mapa 3D do ecossistema da AURIA. A lista completa fica logo abaixo."></canvas>
+        <div class="ec-leg ec-vidro">${leg}</div><div class="ec-giro ec-vidro">✋ arraste para girar</div></div>
+      <aside class="ec-lado ec-vidro" id="ecLado"></aside></div>
+      <details class="ec-mais"><summary>Ver tudo em lista</summary>${ecLista(A)}</details>`}${ECFILTRO}`;
   $("#ecAtualiza").onclick=e=>{e.preventDefault();EC.em=0;renderEco()};
   if(cel){m.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>{EC.sel=b.dataset.no;ecModal(A)});return}
-  const mapa=$("#ecMapa"),lado=$("#ecLado");
-  const marca=()=>{
-    const viz=new Set([EC.sel]);
-    mapa.classList.toggle("foco",!!EC.sel);
-    mapa.querySelectorAll(".ec-l").forEach(l=>{const on=!!EC.sel&&(l.dataset.a===EC.sel||l.dataset.b===EC.sel);l.classList.toggle("on",on);if(on){viz.add(l.dataset.a);viz.add(l.dataset.b)}});
-    mapa.querySelectorAll(".ec-n").forEach(g=>{g.classList.toggle("sel",g.dataset.no===EC.sel);g.classList.toggle("viz",viz.has(g.dataset.no))});
-    lado.innerHTML=ecLado(A);
-    lado.querySelectorAll("[data-vai]").forEach(b=>b.onclick=()=>{EC.sel=b.dataset.vai==="aur"?null:b.dataset.vai;marca()});
-    const ab=$("#ecAbrir");if(ab){const n=A.find(x=>x.id===EC.sel);ab.onclick=()=>n&&n.abrir()}};
-  mapa.querySelectorAll(".ec-n").forEach(g=>{
-    const vai=()=>{const id=g.dataset.no;EC.sel=id==="aur"||EC.sel===id?null:id;marca()};
-    g.addEventListener("click",vai);g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();vai()}})});
-  mapa.addEventListener("click",e=>{if(!e.target.closest(".ec-n")){EC.sel=null;marca()}});
-  marca();
+  m.querySelectorAll(".ec-mais [data-no]").forEach(b=>b.onclick=()=>{EC.sel=b.dataset.no;ecMarca(A);$("#ecMapa").scrollIntoView({behavior:"smooth",block:"center"})});
+  ecMarca(A);ec3d(A);
 }
+function ecMarca(A){const lado=$("#ecLado");if(!lado)return;
+  lado.innerHTML=ecLado(A);
+  lado.querySelectorAll("[data-vai]").forEach(b=>b.onclick=()=>{EC.sel=b.dataset.vai==="aur"?null:b.dataset.vai;ecMarca(A)});
+  const ab=$("#ecAbrir");if(ab){const n=A.find(x=>x.id===EC.sel);ab.onclick=()=>n&&n.abrir()}}
 function ecModal(A){const n=A.find(x=>x.id===EC.sel);if(!n)return;
-  const w=modal(`<div class="ec-lado" style="border:0;box-shadow:none;padding:0;background:none;position:static">${ecLado(A)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="ecX">Fechar</button></div>`);
+  const w=modal(`<div class="ec-lado ec-solto">${ecLado(A)}</div><div class="foot"><span class="spacer"></span><button class="btn ghost" id="ecX">Fechar</button></div>`);
   $("#ecX",w).onclick=()=>w.remove();
   const ab=$("#ecAbrir",w);if(ab)ab.onclick=()=>{w.remove();n.abrir()};
   w.querySelectorAll("[data-vai]").forEach(b=>b.onclick=()=>{w.remove();if(b.dataset.vai!=="aur"){EC.sel=b.dataset.vai;ecModal(A)}});
