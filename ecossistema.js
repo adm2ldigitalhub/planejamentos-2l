@@ -7,11 +7,11 @@
    que tiveram troca real nas últimas 3 h. Painel e legenda em "vidro líquido". No celular vira lista. */
 const EC={d:null,sel:null,em:0};
 const ECG={
-  area:{n:"Áreas",c:"#4f97ff"},
-  trafego:{n:"Agentes do tráfego",c:"#ff7a2e"},
-  areaia:{n:"Agentes das áreas",c:"#2cc4cf"},
-  interno:{n:"Agentes internos",c:"#a07cff"},
-  conexao:{n:"Conexões",c:"#34c77b"}};
+  area:{n:"Áreas",c:"#e6ded4"},
+  trafego:{n:"Agentes do tráfego",c:"#ff6b1a"},
+  areaia:{n:"Agentes das áreas",c:"#ffa77a"},
+  interno:{n:"Agentes internos",c:"#b3aca4"},
+  conexao:{n:"Conexões",c:"#d8c3ad"}};
 const ECST={ok:["Funcionando","#34c77b"],atencao:["Atenção","#f2a600"],erro:["Com erro","#e5484d"],off:["Desligado","#8a8a93"],nd:["Sem sinal","#5d6272"]};
 const ecHa=iso=>{if(!iso)return"nunca";const m=Math.round((Date.now()-new Date(iso))/6e4);return m<1?"agora":m<60?`há ${m} min`:m<48*60?`há ${Math.round(m/60)} h`:`há ${Math.round(m/1440)} dias`};
 
@@ -21,17 +21,17 @@ function ecEstilo(){if($("#ec-style"))return;const st=document.createElement("st
   .ec-leg{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
   .ec-leg span{display:inline-flex;align-items:center;gap:6px}.ec-leg i{width:9px;height:9px;border-radius:50%;display:inline-block}
   .ec-mapa{position:relative;border-radius:var(--r-lg,24px);overflow:hidden;border:1px solid rgba(255,255,255,.08);box-shadow:var(--card-shadow);
-    background:radial-gradient(55% 65% at 40% 50%,#1d2c63 0%,#121a3d 48%,#0a0f24 100%);
-    --text:#eef2ff;--muted:rgba(220,228,255,.68);--line:rgba(255,255,255,.14);--surface2:rgba(255,255,255,.07);color:var(--text)}
+    background:radial-gradient(55% 65% at 40% 50%,#2a221d 0%,#18161a 52%,#0f0f11 100%);
+    --text:#f4efe9;--muted:rgba(236,226,216,.64);--line:rgba(255,255,255,.14);--surface2:rgba(255,255,255,.07);color:var(--text)}
   .ec-mapa::before{content:"";position:absolute;inset:0;pointer-events:none;background:
-    radial-gradient(30% 30% at 12% 18%,rgba(160,124,255,.16),transparent 70%),radial-gradient(28% 30% at 70% 85%,rgba(44,196,207,.12),transparent 70%)}
+    radial-gradient(32% 32% at 10% 12%,rgba(255,107,26,.13),transparent 70%),radial-gradient(30% 32% at 72% 88%,rgba(255,140,60,.08),transparent 70%)}
   .ec-tela{position:relative;height:clamp(480px,calc(100vh - 230px),780px)}
   .ec-tela canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
   .ec-tela canvas.mao{cursor:pointer}.ec-tela canvas.arrasta{cursor:grabbing}
   .ec-tela .ec-leg{position:absolute;left:16px;top:16px;padding:9px 14px;border-radius:999px;color:var(--muted)}
   .ec-tela .ec-giro{position:absolute;left:16px;bottom:16px;padding:7px 13px;border-radius:999px;font-size:12px;color:var(--muted);pointer-events:none}
   /* vidro líquido: brilho por dentro da borda + fundo que distorce o que está atrás (Chrome/Edge) */
-  .ec-vidro{position:relative;isolation:isolate;background:rgba(14,20,48,.5);border:1px solid rgba(255,255,255,.1);
+  .ec-vidro{position:relative;isolation:isolate;background:rgba(26,22,20,.52);border:1px solid rgba(255,255,255,.1);
     box-shadow:inset 3px 3px .5px -3.5px rgba(255,255,255,.09),inset -3px -3px .5px -3.5px rgba(255,255,255,.85),inset 1px 1px 1px -.5px rgba(255,255,255,.6),
       inset -1px -1px 1px -.5px rgba(255,255,255,.6),inset 0 0 6px 6px rgba(255,255,255,.05),inset 0 0 2px 2px rgba(255,255,255,.04),0 14px 40px rgba(0,0,0,.35)}
   .ec-vidro::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5)}
@@ -171,7 +171,7 @@ const ecVivo=n=>!!(n&&n.quando&&n.st!=="off"&&Date.now()-new Date(n.quando)<3*36
 function ec3d(A){
   const cv=$("#ecCv");if(!cv)return;const ctx=cv.getContext("2d"),P=ecLayout(A);
   const anel=g=>g==="area"?"area":g==="conexao"?"conexao":"ag";
-  const M={aur:{x:0,y:0,z:0,r:ECBOLA.aur,c:"#5b8cff",nome:"AURIA",id:"aur"}};
+  const M={aur:{x:0,y:0,z:0,r:ECBOLA.aur,c:"#ff6b1a",nome:"AURIA",id:"aur"}};
   A.forEach((n,i)=>{const r=anel(n.g),a=P[n.id].a,R=ECRAIO[r];
     M[n.id]={x:R*Math.cos(a),z:R*Math.sin(a),y:r==="area"?0:(r==="ag"?-26:22)*Math.sin(a*3+i),r:ECBOLA[r],c:ECG[n.g].c,nome:n.nome,id:n.id,st:n.g==="area"?null:n.st||"nd",giro:i*1.7}});
   // linhas; a luz corre de quem manda para quem recebe quando houve troca real há pouco
@@ -197,7 +197,7 @@ function ec3d(A){
     EC3.k=Math.min((w*.43)/ECRAIO.conexao,(EC3.H*.45)/(ECRAIO.conexao*Math.sin(EC3.pitch)+50));
     const d=EC3.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,EC3.W,EC3.H);
     // estrelas (mexem um pouco quando gira)
-    ctx.fillStyle="#dfe7ff";
+    ctx.fillStyle="#efe6dc";
     for(const[x,y,a]of ECEST){ctx.globalAlpha=a*.35;ctx.fillRect(((x+EC3.yaw*.015)%1+1)%1*EC3.W,y*EC3.H,1.1,1.1)}
     // anéis pontilhados
     for(const R of Object.values(ECRAIO))for(let i=0;i<180;i++){const a=i/180*2*Math.PI,p=pr(R*Math.cos(a),0,R*Math.sin(a));
@@ -211,9 +211,9 @@ function ec3d(A){
     for(const l of links){const a=Q[l.a],b=Q[l.b],ma=M[l.a],mb=M[l.b];
       const c=pr((ma.x+mb.x)/2*.78,(ma.y+mb.y)/2-70,(ma.z+mb.z)/2*.78),on=foco&&(l.a===foco||l.b===foco);
       ctx.globalAlpha=1;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
-      ctx.strokeStyle=on?"rgba(140,205,255,.9)":`rgba(190,210,255,${foco?.05:l.vivo?.24:.13})`;ctx.lineWidth=on?1.7:1;ctx.stroke();
+      ctx.strokeStyle=on?"rgba(255,150,80,.95)":`rgba(240,226,212,${foco?.05:l.vivo?.24:.13})`;ctx.lineWidth=on?1.7:1;ctx.stroke();
       if(l.vivo&&!reduz&&(!foco||on))for(let k=0;k<2;k++){const tt=((t/2800)+l.h+k*.5)%1,q=quad(a,c,b,tt);
-        const g=ctx.createRadialGradient(q.x,q.y,0,q.x,q.y,9);g.addColorStop(0,"rgba(150,225,255,.95)");g.addColorStop(.3,"rgba(90,170,255,.45)");g.addColorStop(1,"rgba(90,170,255,0)");
+        const g=ctx.createRadialGradient(q.x,q.y,0,q.x,q.y,9);g.addColorStop(0,"rgba(255,200,150,.95)");g.addColorStop(.3,"rgba(255,120,40,.5)");g.addColorStop(1,"rgba(255,120,40,0)");
         ctx.fillStyle=g;ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fill();ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(q.x,q.y,1.8,0,7);ctx.fill()}}
     // pontos, do fundo para a frente
     const ord=Object.keys(Q).sort((x,y)=>Q[y].z-Q[x].z);EC3.pos={};
@@ -223,21 +223,21 @@ function ec3d(A){
       g.addColorStop(0,ecRgba(m.c,(id===foco?.6:.38)*apaga));g.addColorStop(1,ecRgba(m.c,0));
       ctx.globalAlpha=1;ctx.fillStyle=g;ctx.beginPath();ctx.arc(q.x,q.y,q.r*(id==="aur"?2.6:2.4),0,7);ctx.fill();
       // corpo
-      ctx.fillStyle="#0a1030";ctx.globalAlpha=.92*apaga;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill();
+      ctx.fillStyle="#141214";ctx.globalAlpha=.92*apaga;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill();
       ctx.strokeStyle=ecRgba(m.c,.75*apaga);ctx.lineWidth=id===EC.sel?2:1.1;ctx.stroke();
       // esfera de pontos girando
       const pts=id==="aur"?ECESF.g:ECESF.p,sp=(t*(id==="aur"?.00018:.0003))+(m.giro||0),cs=Math.cos(sp),sn=Math.sin(sp),dz=Math.max(.9,q.r*(id==="aur"?.045:.075));
-      ctx.fillStyle=id==="aur"?"#e4ecff":"#dfe8ff";
+      ctx.fillStyle=id==="aur"?"#ffe3cc":"#f1ebe4";
       for(const[x,y,z]of pts){const Z=x*sn+z*cs;if(Z>.25)continue;const X=x*cs-z*sn,fr=cla((.25-Z)/1.25);
         ctx.globalAlpha=(.12+.88*fr)*apaga*(.55+.45*prof);ctx.fillRect(q.x+X*q.r*.9-dz/2,q.y+y*q.r*.9-dz/2,dz,dz)}
       // luz da situação
       if(m.st){const s=(ECST[m.st]||ECST.nd)[1],lr=Math.max(3.4,q.r*.24),pul=m.st==="ok"&&!reduz?.7+.3*Math.sin(t/420+(m.giro||0)):1;
-        ctx.globalAlpha=apaga*pul;ctx.fillStyle=s;ctx.strokeStyle="#0a0f24";ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x+q.r*.72,q.y-q.r*.72,lr,0,7);ctx.fill();ctx.stroke()}
+        ctx.globalAlpha=apaga*pul;ctx.fillStyle=s;ctx.strokeStyle="#121113";ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x+q.r*.72,q.y-q.r*.72,lr,0,7);ctx.fill();ctx.stroke()}
       if(id===EC.sel){ctx.globalAlpha=.85;ctx.strokeStyle="#fff";ctx.lineWidth=1.4;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(q.x,q.y,q.r+6,0,7);ctx.stroke();ctx.setLineDash([])}
       // nome
       const forte=id===foco||id==="aur";
-      ctx.globalAlpha=(id==="aur"?1:(.4+.6*prof))*apaga;ctx.fillStyle=forte?"#fff":"#dfe6ff";ctx.textAlign="center";
-      if(id==="aur"){ctx.font="700 13px Poppins,system-ui,sans-serif";ctx.fillStyle="#cfe0ff";ctx.fillText("A U R I A",q.x,q.y+q.r+22)}
+      ctx.globalAlpha=(id==="aur"?1:(.4+.6*prof))*apaga;ctx.fillStyle=forte?"#fff":"#ebe5de";ctx.textAlign="center";
+      if(id==="aur"){ctx.font="700 13px Poppins,system-ui,sans-serif";ctx.fillStyle="#ffc9a3";ctx.fillText("A U R I A",q.x,q.y+q.r+22)}
       else{ctx.font=`${forte?600:500} ${(11.5*Math.max(.88,Math.min(1.12,q.f))).toFixed(1)}px Poppins,system-ui,sans-serif`;ctx.fillText(m.nome,q.x,q.y+q.r+15)}
       EC3.pos[id]={x:q.x,y:q.y,r:q.r}}
     ctx.globalAlpha=1};
@@ -259,7 +259,7 @@ function ec3d(A){
 function ecLado(A){
   const n=A.find(x=>x.id===EC.sel);
   if(!n){const c=k=>A.filter(x=>x.st===k).length,g=k=>A.filter(x=>x.g===k).length;
-    return`<h3><i style="background:#5b8cff"></i>AURIA</h3><div class="ec-grupo" style="color:var(--muted)">o centro de tudo</div>
+    return`<h3><i style="background:var(--accent);color:var(--accent)"></i>AURIA</h3><div class="ec-grupo" style="color:var(--muted)">o centro de tudo</div>
       <p>Tudo passa por aqui: as áreas guardam os dados na AURIA, os agentes leem e sugerem, e as conexões trazem e levam informação das plataformas.</p>
       <div class="ec-resumo"><div><b>${g("area")}</b><span>áreas</span></div><div><b>${A.length-g("area")-g("conexao")}</b><span>agentes</span></div>
         <div><b>${g("conexao")}</b><span>conexões</span></div><div><b style="color:${c("erro")?ECST.erro[1]:c("atencao")?ECST.atencao[1]:ECST.ok[1]}">${c("erro")+c("atencao")}</b><span>pedem atenção</span></div></div>
