@@ -45,7 +45,7 @@ async function trPainel(id){
   $("#trpFundo")?.remove();$("#trp")?.remove();
   const fundo=document.createElement("div");fundo.className="trp-fundo";fundo.id="trpFundo";
   const p=document.createElement("aside");p.className="trp";p.id="trp";p.setAttribute("role","dialog");p.setAttribute("aria-modal","true");
-  const cl=(S.clients||[]).find(x=>x.id===id),c0=TR.d&&(TR.d.clientes||[]).find(x=>x.id===id);
+  const cl=(S.clients||[]).find(x=>x.id===id),c0=trTodosCli().find(x=>x.id===id);
   p.innerHTML=`<div class="trp-top"><h2>${esc((c0&&c0.nome)||(cl&&cl.name)||"Cliente")}</h2><button class="btn small ghost" id="trpFicha">Ficha completa</button><button class="trp-x" id="trpX" aria-label="Fechar">×</button></div><div class="trp-in"><div class="hx-skel"><i></i><i></i></div></div>`;
   document.body.append(fundo,p);requestAnimationFrame(()=>{fundo.classList.add("on");p.classList.add("on")});
   TRP.id=id;
@@ -68,7 +68,7 @@ async function trPainel(id){
 }
 function trpPinta(){
   const p=$("#trp");if(!p)return;const id=TRP.id,f=TRP.f||{},cfg=TRP.cfg||{};
-  const c=TR.d&&(TR.d.clientes||[]).find(x=>x.id===id),cl=(S.clients||[]).find(x=>x.id===id)||{};
+  const c=trTodosCli().find(x=>x.id===id),cl=(S.clients||[]).find(x=>x.id===id)||{};
   const hora=TR.d?+TR.d.hora:new Date().getHours(),x=c&&+c.contas>0?trSituacao(c,hora):null;
   const a=f.anterior||{},mesA=trMesNome(a.mes),contas=f.contas||[],cpr=trCpr(f.gasto,f.resultados),cprA=trCpr(a.gasto_periodo,a.resultados_periodo);
   const pre=contas.filter(k=>k.ativa&&k.modo==="pre_pago"&&k.saldo!=null),saldo=pre.reduce((s,k)=>s+(+k.saldo||0),0),ritmo=pre.reduce((s,k)=>s+(+k.media7||0),0);
@@ -142,7 +142,7 @@ function trpPinta(){
       row[k]=["verba_meta","verba_google","meta_custo_resultado"].includes(k)?(v===""?null:+v):["reuniao_mensal","relatorio_semanal"].includes(k)?v==="true":k==="gestor"?(v||null):(v||null)});
     sv.disabled=true;
     try{const{data,error}=await store.sb.from("trafego_cliente").upsert(row,{onConflict:"client_id"}).select().maybeSingle();if(error)throw error;
-      TRP.cfg=data||{...TRP.cfg,...row};const cc=TR.d&&(TR.d.clientes||[]).find(y=>y.id===id);if(cc)cc.gestor=row.gestor;
+      TRP.cfg=data||{...TRP.cfg,...row};const cc=trTodosCli().find(y=>y.id===id);if(cc)cc.gestor=row.gestor;
       toast("Configuração salva.");trpPinta()}
     catch(e){sv.disabled=false;toast("Não foi possível salvar: "+(e.message||e),6000)}};
   if(typeof iniAnima==="function")iniAnima(r);

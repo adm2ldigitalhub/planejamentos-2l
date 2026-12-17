@@ -25,7 +25,8 @@ async function tdCarregar(){
     store.sb.from("trafego_demandas").select("*").or(`status.in.(a_fazer,fazendo,com_cliente),concluida_em.gte.${desde}`).order("prazo",{ascending:true,nullsFirst:false}).limit(2000),
     TD.equipe.length?Promise.resolve({data:TD.equipe}):store.sb.rpc("trafego_equipe")]);
   if(a.error)throw a.error;if(b.error)throw b.error;
-  TD.lista=a.data||[];TD.equipe=b.data||[];TD.em=Date.now();
+  // demanda de cliente pausado ou encerrado sai da operação (menos as de offboarding, que são para desligar o cliente)
+  TD.lista=(a.data||[]).filter(d=>d.processo==="offboarding"||!(typeof trInativoId==="function"&&trInativoId(d.client_id)));TD.equipe=b.data||[];TD.em=Date.now();
   if(TD.quem==null)TD.quem=tdLider()?"todos":"meus";
 }
 async function tdSalvar(id,patch){

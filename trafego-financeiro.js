@@ -89,6 +89,8 @@ function tfEstilo(){if($("#tf-style"))return;const st=document.createElement("st
 async function tfCarregar(){
   const{data,error}=await store.sb.rpc("trafego_financeiro");
   if(error)throw error;TF.d=data;TF.em=Date.now();
+  // cliente pausado ou encerrado não entra na verba (nem nas urgentes)
+  if(TF.d&&typeof trInativoId==="function")TF.d.clientes=(TF.d.clientes||[]).filter(c=>!(["pausado","encerrado"].includes(c.status)||trInativoId(c.id)));
 }
 function trTelaFinanceiro(el){
   tfEstilo();if(typeof trEstiloAba==="function")trEstiloAba();

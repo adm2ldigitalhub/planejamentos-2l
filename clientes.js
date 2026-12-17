@@ -72,7 +72,9 @@ function mudarStatus(c,novo,depois){
   if(novo===stOf(c)){depois&&depois();return}
   if(novo==="aviso")return avisoModal(c,depois);
   if(stOf(c)==="aviso"&&novo!=="encerrado"){c.aviso_em=null;c.end_date=null}   // desistiu de sair: limpa o aviso
-  c.status=novo;saveClientSoon(c);toast(`${c.name}: ${STATUS[novo]}.`);depois&&depois();
+  c.status=novo;saveClientSoon(c);toast(`${c.name}: ${STATUS[novo]}.`);
+  if(typeof trSituacaoMudou==="function")trSituacaoMudou();   // pausado/encerrado sai das pendências do tráfego
+  depois&&depois();
 }
 function avisoModal(c,depois){
   const hoje=isoDe(new Date());

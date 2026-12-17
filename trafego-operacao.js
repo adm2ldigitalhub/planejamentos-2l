@@ -79,7 +79,7 @@ function toPinta(el){
 
 /* ---------- Equipe ---------- */
 function toEquipe(){
-  const d=TO.d,cli=(d.clientes||[]).filter(c=>c.fase!=="pausado"),hoje=tdHoje(),lista=(typeof TD!=="undefined"&&TD.lista)||[];
+  const d=TO.d,cli=(d.clientes||[]).filter(c=>c.fase!=="pausado"&&c.fase!=="encerrado"&&!trInativoId(c.id)),hoje=tdHoje(),lista=(typeof TD!=="undefined"&&TD.lista)||[];
   const desde=new Date(Date.now()-7*864e5).toISOString();
   const pessoas=TR.equipe.map(p=>{const e=p.email,meus=cli.filter(c=>String(c.gestor||"").toLowerCase()===e);
     const dem=lista.filter(x=>String(x.responsavel||"").toLowerCase()===e);

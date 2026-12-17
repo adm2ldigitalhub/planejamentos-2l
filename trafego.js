@@ -126,6 +126,8 @@ const TR={aba:"hoje",cv:"hoje",pre:0,hq:null,d:null,filtro:"",so:null,fase:"",se
 async function trCarregar(){
   const[a,b]=await Promise.all([store.sb.rpc("trafego_painel"),TR.equipe.length?Promise.resolve({data:TR.equipe}):store.sb.rpc("trafego_equipe")]);
   if(a.error)throw a.error;TR.d=a.data;TR.em=new Date();TR.equipe=(b&&b.data)||[];
+  const tod=(TR.d&&TR.d.clientes)||[];if(TR.d){TR.d.inativos=tod.filter(trCliInativo);TR.d.clientes=tod.filter(c=>!trCliInativo(c))}
+  if(TR.fase==="pausado")TR.fase="inativo";
   if(typeof TD!=="undefined"&&!TD.equipe.length)TD.equipe=TR.equipe;
   if(TR.gestor==null){const eu=(typeof glEmail==="function"&&glEmail())||"";TR.gestor=!(S.admin||can("trafego_lider"))&&TR.equipe.some(x=>x.email===eu)?eu:""}
 }
@@ -143,6 +145,20 @@ function trSituacao(c,hora){
 }
 const TRSIT={atencao:{r:"Precisa de atenção",o:0,cor:"var(--danger,#d64545)"},abaixo:{r:"Abaixo de ontem",o:1,cor:"var(--warn)"},ok:{r:"Normal",o:2,cor:"var(--ok)"},sem_gasto:{r:"Sem gasto hoje",o:3,cor:"var(--muted)"}};
 const TRFASE={ativo:"Ativo",onboarding:"Em onboarding",aviso:"Em aviso",pausado:"Pausado",encerrado:"Encerrado"};
+/* cliente pausado ou encerrado não gera pendência no tráfego (saldo, verba, alertas, demandas, situação):
+   ele sai das listas e fica só no filtro "Inativos". Ao voltar para ativo, volta tudo sozinho.
+   As demandas de offboarding (desligar acessos) continuam aparecendo. */
+const TR_INATIVO=["pausado","encerrado"];
+const trInativoId=id=>{if(!id)return false;const c=(S.clients||[]).find(x=>x.id===id);return!!c&&TR_INATIVO.includes(c.status)};
+const trCliInativo=c=>TR_INATIVO.includes(c.status)||trInativoId(c.id);
+const trTodosCli=()=>TR.d?[...(TR.d.clientes||[]),...(TR.d.inativos||[])]:[];
+// mudou a situação de um cliente: refaz a separação na hora e as outras listas do tráfego leem de novo
+function trSituacaoMudou(){
+  if(TR.d){const tod=trTodosCli();TR.d.inativos=tod.filter(trCliInativo);TR.d.clientes=tod.filter(c=>!trCliInativo(c))}
+  if(typeof TD!=="undefined")TD.lista=null;if(typeof TO!=="undefined")TO.em=0;
+  if(typeof TF!=="undefined"){TF.em=0;if(TF.d)TF.d.clientes=(TF.d.clientes||[]).filter(c=>!trInativoId(c.id))}
+  if(typeof TA!=="undefined"){TA.alEm=0;if(TA.al)TA.al=TA.al.filter(a=>!trInativoId(a.client_id))}
+}
 const TRORD={
   prioridade:["Prioridade (mais crítico primeiro)",(a,b)=>TRSIT[a.s].o-TRSIT[b.s].o||b.hoje-a.hoje],
   resultados:["Mais resultados hoje",(a,b)=>b.hoje-a.hoje],
@@ -387,8 +403,8 @@ function trRosca(cont,total){
 
 function trFiltrados(){
   const d=TR.d,hora=+d.hora,f=TR.filtro.trim().toLowerCase();
-  return(d.clientes||[]).filter(c=>+c.contas>0)
-    .filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
+  return((TR.fase==="inativo"?d.inativos:d.clientes)||[]).filter(c=>+c.contas>0)
+    .filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||TR.fase==="inativo"||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
       &&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))
     .map(c=>({c,...trSituacao(c,hora)}));
 }
@@ -402,13 +418,13 @@ function trTelaVivo(){
   const todosCli=(d.clientes||[]).filter(c=>+c.contas>0),segs=[...new Set(todosCli.map(c=>c.segmento||"outros"))];
   const filtrou=TR.so||TR.fase||TR.seg||TR.gestor||TR.filtro;
   const opt=(v,t,sel)=>`<option value="${esc(v)}" ${sel===v?"selected":""}>${esc(t)}</option>`;
-  const nf=k=>todosCli.filter(c=>c.fase===k).length;
+  const nf=k=>k==="inativo"?(d.inativos||[]).filter(c=>+c.contas>0).length:todosCli.filter(c=>c.fase===k).length;
   return`<div class="hx-kpis tra-kpis">
       <button class="hx-kpi ${!TR.so?"on":""}" data-so=""><span>Clientes no filtro</span><b data-n="${base.length}">${base.length}</b></button>
       ${["atencao","abaixo","ok","sem_gasto"].map(s=>`<button class="hx-kpi ${TR.so===s?"on":""}" data-so="${s}"><span><i class="tra-dot" style="background:${TRSIT[s].cor}"></i>${TRSIT[s].r}</span><b data-n="${cont[s]||0}" style="${s==="atencao"&&cont[s]?"color:var(--danger,#d64545)":s==="abaixo"&&cont[s]?"color:var(--warn)":""}">${cont[s]||0}</b></button>`).join("")}
     </div>
     <div class="tra-filtros">
-      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso","pausado"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}</select>
+      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}${opt("inativo",`Inativos: pausados e encerrados (${nf("inativo")})`,TR.fase)}</select>
       <select class="in" id="trSeg">${opt("","Todos os segmentos",TR.seg)}${segs.map(k=>opt(k,(typeof SEGMENTOS!=="undefined"&&SEGMENTOS[k])||k,TR.seg)).join("")}</select>
       <select class="in" id="trGestor">${opt("","Todos os gestores",TR.gestor)}${TR.equipe.map(p=>opt(p.email,p.nome,TR.gestor)).join("")}${opt("sem","Sem gestor",TR.gestor)}</select>
       <select class="in" id="trOrdem">${Object.entries(TRORD).map(([k,[t]])=>opt(k,"Ordenar: "+t,TR.ordem)).join("")}</select>
@@ -451,19 +467,19 @@ function trTelaClientes(){
   if(typeof TD!=="undefined"&&!TD.lista&&!TR.carregandoTD){TR.carregandoTD=true;tdCarregar().then(()=>{TR.carregandoTD=false;if(S.view==="trafego"&&TR.aba==="clientes")trCorpo()}).catch(()=>{TR.carregandoTD=false})}
   const abertas=id=>(TD.lista||[]).filter(x=>tdAberta(x)&&(!x.aparece_em||x.aparece_em<=hoje)&&(x.client_id===id||(!x.client_id&&(x.passos||[]).some(s=>s.client_id===id&&!s.feito)))).length;
   const todos=(d.clientes||[]);
-  const base=todos.filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
+  const base=((TR.fase==="inativo"?d.inativos:todos)||[]).filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||TR.fase==="inativo"||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
       &&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))
     .map(c=>{const cpr=trCpr(c.gasto,c.resultados),dias=c.saldo!=null&&+c.media7_prepago>0?(+c.saldo)/(+c.media7_prepago):null;
       return{c,cpr,cpa:trCpr(c.gasto_ant_periodo,c.res_ant_periodo),dias,x:+c.contas>0?trSituacao(c,hora):null,dem:abertas(c.id),
         vr:+c.res_ant_periodo>0?(+c.resultados-+c.res_ant_periodo)/+c.res_ant_periodo:null}});
   base.sort((TRORDC[TR.ordc]||TRORDC.atencao)[1]);
-  const segs=[...new Set(todos.map(c=>c.segmento||"outros"))],nf=k=>todos.filter(c=>c.fase===k).length;
+  const segs=[...new Set(todos.map(c=>c.segmento||"outros"))],nf=k=>k==="inativo"?(d.inativos||[]).length:todos.filter(c=>c.fase===k).length;
   const opt=(v,t,sel)=>`<option value="${esc(v)}" ${sel===v?"selected":""}>${esc(t)}</option>`;
   const filtrou=TR.fase||TR.seg||TR.gestor||TR.filtro;
   const pct=(a,b,menor)=>{if(a==null||!(+b>0))return"";const p=Math.round((a-b)/b*100);const cls=Math.abs(p)<3||menor==null?"":(menor?p<0:p>0)?"tra-up":"tra-down";return`<small class="${cls}">${p>0?"▲":p<0?"▼":""}${Math.abs(p)}%</small>`};
   const tot=base.reduce((s,y)=>s+(+y.c.gasto||0),0),totR=base.reduce((s,y)=>s+(+y.c.resultados||0),0);
   return`<div class="tra-filtros">
-      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso","pausado"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}</select>
+      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}${opt("inativo",`Inativos: pausados e encerrados (${nf("inativo")})`,TR.fase)}</select>
       <select class="in" id="trSeg">${opt("","Todos os segmentos",TR.seg)}${segs.map(k=>opt(k,(typeof SEGMENTOS!=="undefined"&&SEGMENTOS[k])||k,TR.seg)).join("")}</select>
       <select class="in" id="trGestor">${opt("","Todos os gestores",TR.gestor)}${TR.equipe.map(p=>opt(p.email,p.nome,TR.gestor)).join("")}${opt("sem","Sem gestor",TR.gestor)}</select>
       <select class="in" id="trOrdemC">${Object.entries(TRORDC).map(([k,[t]])=>opt(k,"Ordenar: "+t,TR.ordc||"atencao")).join("")}</select>
