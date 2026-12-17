@@ -6,11 +6,15 @@
      aprovado, e (Head/Sênior) ligar/desligar e rodar agora. Modos: Desligado ou Só sugere. Nenhum agente altera campanha. */
 const TA={d:null,carregando:false,em:0,vis:"sugestoes",ag:""};
 const TAACAO={pausar:"Pausar o conjunto",reduzir_orcamento:"Reduzir o orçamento em 20%",trocar_criativo:"Trocar o criativo",
-  corrigir_anuncio:"Corrigir ou trocar o anúncio",ajustar_orcamento:"Ajustar os orçamentos",revisar:"Revisar público e criativos"};
+  corrigir_anuncio:"Corrigir ou trocar o anúncio",ajustar_orcamento:"Ajustar os orçamentos",revisar:"Revisar público e criativos",
+  negativar_termo:"Negativar o termo de pesquisa"};
+// Google: o mesmo tipo de ação tem outro sentido (grupo de anúncios, palavras-chave, termos de pesquisa)
+const TATIPO={grupo_sem_conversao:"Pausar o grupo de anúncios",custo_por_resultado_alto:"Revisar palavras e lances do grupo",
+  limitada_por_orcamento:"Revisar o orçamento da campanha",termo_concorrente:"Revisar o termo (concorrente)",termo_generico:"Revisar o termo (busca do público certo)",termo_sem_conversao:"Negativar o termo de pesquisa"};
 const TANIVEL={campanha:"a campanha",conjunto:"o conjunto",plataforma:"a conta"};
-const taAcao=s=>{if(s.origem==="analista"){const n=TANIVEL[s.alvo_nivel]||"o conjunto";
-    return({pausar:`Pausar ${n}`,reduzir_orcamento:"Reduzir o orçamento",aumentar_orcamento:"Aumentar o orçamento",ajustar_orcamento:"Ajustar o orçamento",trocar_criativo:"Trocar o criativo",revisar:`Revisar ${n}`})[s.acao]||s.acao}
-  return TAACAO[s.acao]||s.acao||"Revisar"};
+const taAcao=s=>{if(s.origem==="analista"){const n=s.plataforma==="google"&&s.alvo_nivel==="conjunto"?"o grupo de anúncios":(TANIVEL[s.alvo_nivel]||"o conjunto");
+    return({pausar:`Pausar ${n}`,reduzir_orcamento:"Reduzir o orçamento",aumentar_orcamento:"Aumentar o orçamento",ajustar_orcamento:"Ajustar o orçamento",trocar_criativo:"Trocar o criativo",revisar:`Revisar ${n}`,negativar_termo:"Negativar o termo de pesquisa"})[s.acao]||s.acao}
+  return(s.plataforma==="google"&&TATIPO[s.tipo])||TAACAO[s.acao]||s.acao||"Revisar"};
 const taR=n=>"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 function taLider(){return!!(S.admin||(typeof can==="function"&&can("trafego_lider")))}
 function taHa(iso){if(!iso)return"nunca";const m=Math.round((Date.now()-new Date(iso))/6e4);return m<1?"agora":m<60?`há ${m} min`:m<48*60?`há ${Math.round(m/60)} h`:`há ${Math.round(m/1440)} dias`}
@@ -89,6 +93,7 @@ function taEvid(e){const m=String(e.metrica||""),v=e.valor;
   const val=v==null?"—":typeof v==="number"&&/gasto|custo|orçamento|diária|cabe|verba/i.test(m)?taR(v):typeof v==="number"?Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2}):String(v);
   return`<li>${esc(m)}: <b>${esc(val)}</b>${e.periodo?` <small>(${esc(e.periodo)})</small>`:""}</li>`}
 function taFazer(s){const p=s.proposta||{};
+  if(p.termo)return`${taAcao(s)}: “${p.termo}”`+(s.acao==="negativar_termo"?` (negativa de ${p.correspondencia_negativa==="FRASE"?"frase":"correspondência exata"} na campanha${p.campanha?` “${p.campanha}”`:""})`:p.campanha?` na campanha “${p.campanha}”`:"");
   if(p.orcamento_sugerido!=null)return`${taAcao(s)}: de ${taR(p.orcamento_atual)} para ${taR(p.orcamento_sugerido)} por dia (no ${p.onde==="campanha"?"orçamento da campanha":"conjunto"})`;
   if(p.diaria_permitida!=null){
     if(+p.diaria_permitida<=0)return"A verba do mês acabou: baixar ou pausar os orçamentos, ou combinar verba extra com o cliente";

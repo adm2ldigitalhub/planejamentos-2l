@@ -3,6 +3,7 @@
 // e grava até 5 sugestões em trafego_sugestoes (origem "analista") para o Head/Sênior aprovar ou recusar.
 // Travas no código (nunca confiar só no modelo): alvo existe neste cliente; orçamento ≤ o que cabe por dia
 // e no máximo 20% de mudança; teto de custo do mês (trafego_agentes.teto_mes_usd).
+// Termo de pesquisa (Google): só termo que veio no pacote, na campanha dele; negativar só sem conversão e se não for palavra-chave.
 // Quem pode chamar: o agendador do banco (x-cron-secret) ou login com "Tráfego (Head/Sênior)" ou administrador.
 // As instruções do agente ficam no banco (trafego_agentes.prompt), não aqui: o repositório é público.
 // Segredo: ANTHROPIC_API_KEY (o mesmo da Esteira).
@@ -29,7 +30,7 @@ const PRECOS: Record<string, { e: number; s: number; ce: number; cl: number }> =
   "claude-opus-5-5": { e: 4, s: 20, ce: 5, cl: 0.2 },
 };
 const MAX_MUDANCA = 0.2;
-const ACOES = ["pausar", "reduzir_orcamento", "aumentar_orcamento", "ajustar_orcamento", "trocar_criativo", "revisar"] as const;
+const ACOES = ["pausar", "reduzir_orcamento", "aumentar_orcamento", "ajustar_orcamento", "trocar_criativo", "revisar", "negativar_termo"] as const;
 const ORCAMENTO = ["reduzir_orcamento", "aumentar_orcamento", "ajustar_orcamento"];
 
 const ESQUEMA = {
@@ -43,12 +44,13 @@ const ESQUEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["plataforma", "alvo_nivel", "alvo_id", "acao", "titulo", "impacto", "risco", "orcamento_sugerido", "evidencias", "hipotese", "criterio_sucesso", "observar_dias", "criterio_reversao"],
+        required: ["plataforma", "alvo_nivel", "alvo_id", "acao", "termo", "titulo", "impacto", "risco", "orcamento_sugerido", "evidencias", "hipotese", "criterio_sucesso", "observar_dias", "criterio_reversao"],
         properties: {
           plataforma: { type: "string", enum: ["meta", "google"] },
           alvo_nivel: { type: "string", enum: ["plataforma", "campanha", "conjunto"] },
           alvo_id: { type: "string" },
           acao: { type: "string", enum: [...ACOES] },
+          termo: { anyOf: [{ type: "string" }, { type: "null" }] },
           titulo: { type: "string" },
           impacto: { type: "string" },
           risco: { type: "string", enum: ["baixo", "medio", "alto"] },
@@ -74,7 +76,7 @@ const ESQUEMA = {
 
 type Sug = {
   plataforma: "meta" | "google"; alvo_nivel: "plataforma" | "campanha" | "conjunto"; alvo_id: string;
-  acao: (typeof ACOES)[number]; titulo: string; impacto: string; risco: "baixo" | "medio" | "alto";
+  acao: (typeof ACOES)[number]; termo: string | null; titulo: string; impacto: string; risco: "baixo" | "medio" | "alto";
   orcamento_sugerido: number | null; hipotese: string; criterio_sucesso: string; observar_dias: number;
   criterio_reversao: string; evidencias: { metrica: string; valor: string; periodo: string; fonte: string }[];
 };
@@ -211,6 +213,9 @@ function travas(ctx: any, lista: Sug[]) {
     const permitida = Number(ctx.ritmo_verba?.[p]?.diaria_permitida ?? NaN);
     return [ideal, permitida].filter((x) => Number.isFinite(x)).reduce((a, b) => Math.min(a, b), Infinity);
   };
+  // Termos de pesquisa do Google que vieram no pacote (só esses podem ser negativados ou revistos)
+  const termos = new Map<string, any>((ctx.termos_pesquisa_30_dias?.top_por_gasto ?? [])
+    .map((t: any) => [`${t.campanha_id}|${String(t.termo).toLowerCase()}`, t]));
   const aceitas: Aceita[] = [];
   const barradas: string[] = [];
   for (const s of lista.slice(0, 5)) {
@@ -227,6 +232,19 @@ function travas(ctx: any, lista: Sug[]) {
       impacto: s.impacto, hipotese: s.hipotese, criterio_sucesso: s.criterio_sucesso,
       observar_dias: Math.min(14, Math.max(3, Math.round(Number(s.observar_dias) || 7))), criterio_reversao: s.criterio_reversao,
     };
+    const termo = String(s.termo ?? "").trim();
+    if (s.acao === "negativar_termo" || termo) {
+      // Termo de pesquisa: só Google, na campanha onde ele apareceu, e só termo que está nos dados (nunca um inventado).
+      if (s.plataforma !== "google" || s.alvo_nivel !== "campanha") { barradas.push(`${rot} (termo de pesquisa é da campanha do Google)`); continue; }
+      if (s.acao !== "negativar_termo" && s.acao !== "revisar") { barradas.push(`${rot} (com termo, só negativar ou revisar)`); continue; }
+      const t = termos.get(`${s.alvo_id}|${termo.toLowerCase()}`);
+      if (!t) { barradas.push(`${rot} (termo não está nos dados desta campanha)`); continue; }
+      if (s.acao === "negativar_termo" && Number(t.conversoes) > 0) { barradas.push(`${rot} (o termo teve conversão)`); continue; }
+      if (s.acao === "negativar_termo" && t.situacao === "ADDED") { barradas.push(`${rot} (o termo é palavra-chave da conta)`); continue; }
+      Object.assign(proposta, { termo: t.termo, campanha_id: s.alvo_id, campanha: alvo?.nome ?? t.campanha, palavras_chave: t.palavras_chave,
+        ...(s.acao === "negativar_termo" ? { correspondencia_negativa: "EXATA" } : {}) });
+      s.termo = t.termo;
+    } else s.termo = null;
     if (ORCAMENTO.includes(s.acao)) {
       const novo = Number(s.orcamento_sugerido);
       const atual = alvo?.orcamento_diario != null ? Number(alvo.orcamento_diario) : null;
@@ -251,7 +269,7 @@ async function gravar(clienteId: string, lista: Aceita[]) {
   const agora = new Date().toISOString();
   const semana = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
   for (const s of lista) {
-    const chave = `analista:${clienteId}:${s.acao}:${s.plataforma}:${s.alvo_id}`;
+    const chave = `analista:${clienteId}:${s.acao}:${s.plataforma}:${s.alvo_id}` + (s.termo ? `:${s.termo.toLowerCase()}` : "");
     chaves.push(chave);
     const { data: decidida } = await sb.from("trafego_sugestoes").select("id").eq("chave", chave).not("decisao", "is", null).gte("decidido_em", semana).limit(1);
     if (decidida?.length) continue; // decidida há pouco: não volta por 7 dias
