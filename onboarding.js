@@ -7,6 +7,9 @@
    - o botão "Apresentação", que abre a apresentação de onboarding montada para o plano do cliente.
    - o passo "Briefing de atualização": preenchido na apresentação (com login, ela abre com &id=); ao gerar, vira PDF no Drive
      e tarefa na IMPLEMENTAÇÃO do ClickUp com o designer da roleta (atualizacao.html mostra para os designers).
+   - o passo "Apresentação da atualização": o designer salva o HTML e o PDF no Drive do cliente e cola os links na tarefa;
+     a função apresentacao copia o HTML (na hora, pelo aviso do ClickUp). A equipe vê em "pronto para aprovação",
+     o cliente a partir de "aprovação cliente". "Puxar do ClickUp" na ficha confere na hora.
    Dados: tabela cliente_onboarding (reunião), cliente_atualizacao (briefing) e função onboarding_trafego(cliente). */
 
 const OB={d:{},equipe:null};
@@ -32,11 +35,15 @@ function obLinkApresentacao(c){
 /* reuniões de todos os clientes (leve), para o passo aparecer certo também na lista de clientes e no Início */
 OB.r=null;
 OB.a=null;   // briefing de atualização de cada cliente (só a situação)
+OB.p=null;   // apresentação da atualização (sem o HTML, que só vem ao abrir)
 async function obReunioes(){if(OB.r||!obPode())return;
-  const[{data,error},a]=await Promise.all([store.sb.from("cliente_onboarding").select("*"),
-    store.sb.from("cliente_atualizacao").select("client_id,status,designer,gerado_em,clickup_url,drive_url")]);
+  const[{data,error},a,p]=await Promise.all([store.sb.from("cliente_onboarding").select("*"),
+    store.sb.from("cliente_atualizacao").select("client_id,status,designer,gerado_em,clickup_url,drive_url"),
+    obApresLer()]);
   if(!error)OB.r=Object.fromEntries((data||[]).map(x=>[x.client_id,x]));
   if(!a.error)OB.a=Object.fromEntries((a.data||[]).map(x=>[x.client_id,x]))}
+async function obApresLer(){const{data,error}=await store.sb.from("cliente_apresentacao").select("client_id,task_status,cliente_ve,atualizado_em,pdf_drive,aviso,html_hash");
+  if(!error)OB.p=Object.fromEntries((data||[]).map(x=>[x.client_id,x]))}
 const obIniPcOrig=iniPc;
 iniPc=async function(){const[r]=await Promise.all([obIniPcOrig.apply(this,arguments),obReunioes().catch(()=>{})]);return r};
 const obReuniao=c=>OB.d[c.id]?.reuniao||OB.r?.[c.id]||null;
@@ -54,8 +61,43 @@ onbPassos=function(c){const out=obPassosOrig(c);if(!obPode()||c.interno)return o
     const fim=ok&&a.gerado_em?new Date(new Date(a.gerado_em).getTime()+10*864e5).toLocaleDateString("pt-BR"):"";
     out.splice(Math.min(out.length,2),0,{k:"atualiz",t:"Briefing de atualização",ok,
       info:ok?`Gerado${a.designer?" · designer "+a.designer:""}${fim?" · entrega até "+fim:""}`:a?"Começado na apresentação, falta gerar":"Preenchido com o cliente na reunião, dentro da apresentação",
-      acao:a?"Abrir":"Abrir a apresentação"})}
+      acao:a?"Abrir":"Abrir a apresentação"});
+    const p=OB.p?.[c.id],tem=!!p?.html_hash,dt=p?.atualizado_em?new Date(p.atualizado_em).toLocaleDateString("pt-BR"):"";
+    out.splice(Math.min(out.length,3),0,{k:"apres",t:"Apresentação da atualização",ok:tem&&p.cliente_ve,
+      info:tem?(p.cliente_ve?`No ar para o cliente · versão de ${dt}`:`Só a equipe vê (${p.task_status||"em revisão"}) · versão de ${dt}`)
+        :p?.aviso||"Entra sozinha quando a tarefa chega em \"pronto para aprovação\" com o link do HTML no ClickUp",
+      acao:tem?"Ver apresentação":"Puxar do ClickUp"})}
   return out};
+document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="apres"],[data-obap],[data-obpx]');if(!b)return;
+  const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
+  if(b.matches("[data-obpx]")||!OB.p?.[c.id]?.html_hash)obApresPuxar(c,b);else obApresVer(c)});
+// confere a tarefa no ClickUp agora (sem esperar o aviso ou o robô)
+async function obApresPuxar(c,b){if(b)b.disabled=true;
+  try{const{data,error}=await store.sb.functions.invoke("apresentacao",{body:{acao:"atualizar",client_id:c.id}});
+    let m=data?.erro;if(error&&!m){try{m=(await error.context.json()).erro}catch(_){}m=m||error.message}
+    if(m)throw new Error(m);
+    toast(data.aviso?data.aviso:data.apresentacao==="nova versão"?`${c.name}: apresentação nova puxada do ClickUp.`:`${c.name}: apresentação conferida, sem mudança.`);
+    await obApresLer();if(S.fichaId===c.id)fichaOnb(c);
+  }catch(e){toast("Não deu para puxar: "+e.message)}finally{if(b)b.disabled=false}}
+// abre a apresentação numa janela, isolada do sistema (sandbox sem acesso ao login)
+async function obApresVer(c){
+  const{data,error}=await store.sb.from("cliente_apresentacao").select("html,pdf_drive,task_status,cliente_ve").eq("client_id",c.id).maybeSingle();
+  if(error||!data?.html){toast("A apresentação ainda não chegou.");return}
+  apresAbrir(data.html,{titulo:c.name,pdf:data.pdf_drive?`https://drive.google.com/file/d/${data.pdf_drive}/view`:"",
+    sub:data.cliente_ve?"No ar para o cliente":"Só a equipe vê ("+(data.task_status||"em revisão")+")"})}
+function apresAbrir(html,o){document.querySelector(".ap-jan")?.remove();
+  const j=document.createElement("div");j.className="ap-jan";
+  j.innerHTML=`<header><b>${esc(o.titulo||"Apresentação")}</b><small>${esc(o.sub||"")}</small><span style="flex:1"></span>
+    ${o.pdf?`<a class="btn ghost small" href="${esc(o.pdf)}" target="_blank" rel="noopener">PDF no Drive</a>`:""}<button class="btn small" data-apx>Fechar</button></header>
+    <iframe sandbox="allow-scripts allow-popups" allow="clipboard-write; fullscreen" referrerpolicy="no-referrer" title="Apresentação"></iframe>`;
+  if(!document.getElementById("ap-style")){const st=document.createElement("style");st.id="ap-style";st.textContent=`
+    .ap-jan{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);display:flex;flex-direction:column;animation:apIn .18s ease}
+    .ap-jan header{display:flex;align-items:center;gap:10px;padding:10px 14px;color:#fff}.ap-jan header small{opacity:.65}
+    .ap-jan iframe{flex:1;border:0;width:100%;background:#000}
+    @keyframes apIn{from{opacity:0}to{opacity:1}}`;document.head.appendChild(st)}
+  document.body.appendChild(j);j.querySelector("iframe").srcdoc=html;
+  const fecha=()=>{j.remove();document.removeEventListener("keydown",k)},k=e=>{if(e.key==="Escape")fecha()};
+  j.querySelector("[data-apx]").onclick=fecha;document.addEventListener("keydown",k)}
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="atualiz"]');if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
   window.open(OB.a?.[c.id]?.status==="gerado"?"atualizacao.html?c="+encodeURIComponent(c.id):obLinkApresentacao(c),"_blank","noopener")});
@@ -126,7 +168,7 @@ fichaOnb=async function(c){
   if(bx&&!bx.hidden&&S.fichaId===c.id&&!c.interno&&(can("clientes")||can("esteira")||S.admin)){
     obEstilo();$(".ob-docs",bx)?.remove();
     const a=OB.a?.[c.id];
-    bx.insertAdjacentHTML("beforeend",`<div class="ob-docs"><button class="btn ghost small" data-obbv>💬 Boas-vindas do grupo</button><a class="btn ghost small" href="${esc(obLinkApresentacao(c))}" target="_blank" rel="noopener">🎬 Apresentação de onboarding</a>${temConteudo(c)?`${a?`<a class="btn ghost small" href="atualizacao.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">🎨 Briefing de atualização</a>`:""}<a class="btn ghost small" href="briefing.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">📝 Briefing de identidade</a><a class="btn ghost small" href="esteira/modelos.html" target="_blank" rel="noopener">🖼️ Modelos de arte</a>`:""}</div>`);
+    bx.insertAdjacentHTML("beforeend",`<div class="ob-docs"><button class="btn ghost small" data-obbv>💬 Boas-vindas do grupo</button><a class="btn ghost small" href="${esc(obLinkApresentacao(c))}" target="_blank" rel="noopener">🎬 Apresentação de onboarding</a>${temConteudo(c)?`${a?`<a class="btn ghost small" href="atualizacao.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">🎨 Briefing de atualização</a>`:""}${OB.p?.[c.id]?.html_hash?`<button class="btn ghost small" data-obap>🖥️ Ver apresentação</button>`:""}<button class="btn ghost small" data-obpx>↻ Puxar do ClickUp</button><a class="btn ghost small" href="briefing.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">📝 Briefing de identidade</a><a class="btn ghost small" href="esteira/modelos.html" target="_blank" rel="noopener">🖼️ Modelos de arte</a>`:""}</div>`);
     const bv=$("[data-obbv]",bx);if(bv)bv.onclick=()=>typeof boasVindasModal==="function"&&boasVindasModal(c);
   }
   const box=$("#onbBox");if(!box||box.hidden||S.fichaId!==c.id||!obPode())return;

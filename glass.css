@@ -389,6 +389,7 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 .nt-ic.novo{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
 .nt-ic.contrato{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .nt-ic.form{background:color-mix(in srgb,var(--s1) 16%,transparent);color:var(--s1)}
+.nt-ic.cobranca{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .nt-vazio{margin:0;font-size:13px}
 .nt-pop{position:fixed;z-index:95;width:min(360px,calc(100vw - 16px));max-height:min(520px,calc(100vh - 90px));overflow:auto;padding:14px 12px;border-radius:var(--r,18px);
   background:var(--glass-strong);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);border:1px solid var(--line);box-shadow:var(--shadow);animation:hxPop .22s var(--ease)}

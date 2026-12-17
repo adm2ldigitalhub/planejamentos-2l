@@ -322,7 +322,7 @@ async function renderInicio(){
    "Lido até" fica no navegador, por login. */
 const NT={lista:[],ok:false,lidoAte:"",timer:null};
 const ntChave=()=>"nt:"+((typeof glEmail==="function"&&glEmail())||INI.perfil?.email||"demo");
-const NT_TIPO={novo:["+","Novo cliente"],status:["⇄","Situação"],form:["✎","Formulário"],contrato:["✓","Contrato"],demanda:["☑","Demanda"],lembrete:["⏰","Lembrete"]};
+const NT_TIPO={novo:["+","Novo cliente"],status:["⇄","Situação"],form:["✎","Formulário"],contrato:["✓","Contrato"],demanda:["☑","Demanda"],lembrete:["⏰","Lembrete"],cobranca:["$","Cobrança"]};
 async function ntCarregar(){
   try{
     if(store.demo){if(!NT.ok){const agora=Date.now(),cs=S.clients.slice(0,5);

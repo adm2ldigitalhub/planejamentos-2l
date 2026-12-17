@@ -303,8 +303,9 @@ html,body{background:transparent}html{background:#0a0a0a}
     var prox=grv.filter(function(g){return!g.fer})[0];
     if(tem)ch.push('<button class="chip" data-f="grv"><span>Próxima gravação</span><b>'+(lendo?"…":prox?esc(quando(prox)):grv.erro?"—":"A agendar")+"</b></button>");
     if(e&&(r.situacao==="onboarding"||e.n<4))ch.push('<button class="chip'+(e.n===4?" ok":e.vez?" vez":"")+'" data-f="impl"><span>Implementação</span><b>'+esc(e.txt)+"</b></button>");
+    if(r.apresentacao)ch.push('<button class="chip vez" data-f="apres"><span>Sua nova identidade</span><b>Ver a apresentação</b></button>');
     box.innerHTML=ch.join("");box.hidden=false;
-    [].forEach.call(box.querySelectorAll(".chip"),function(b){b.onclick=function(){abreFolha(r,grv,tr,ps,b.dataset.f,lendo)}});
+    [].forEach.call(box.querySelectorAll(".chip"),function(b){b.onclick=function(){if(b.dataset.f==="apres")abreApres();else abreFolha(r,grv,tr,ps,b.dataset.f,lendo)}});
     if(window.onresize)window.onresize()};
   var abreFolha=function(r,grv,tr,ps,foco,lendo){
     var e=implEtapa(r.impl),tem=r.videos>0||r.videos_unl,h=[];
@@ -315,10 +316,12 @@ html,body{background:transparent}html{background:#0a0a0a}
         :'<p style="margin:0;color:#8f8f89;font-size:14px">'+(lendo?"Lendo a agenda…":grv.erro?"Não deu para ler a agenda agora. Tente de novo mais tarde.":"Ainda sem data marcada. A 2L vai combinar com você.")+"</p>")}
     h.push('<h3 id="f-onb">'+(r.situacao==="onboarding"?"ONBOARDING":"ANDAMENTO")+'</h3><ul class="passos">'+ps.map(function(x){return'<li class="'+(x.ok?"ok":x.vez?"vez":"")+'"><i>'+(x.ok?"✓":"")+"</i><div><b>"+esc(x.t)+"</b><small>"+esc(x.s)+"</small></div></li>"}).join("")+"</ul>");
     if(e)h.push('<h3 id="f-impl">IMPLEMENTAÇÃO</h3><div class="etapas">'+IMPL.map(function(n,i){return'<div class="'+(e.n===4||i<e.n?"ok":i===e.n?"vez":"")+'">'+esc(n)+"</div>"}).join("")+
-      '</div><p style="margin:8px 0 0;font-size:14px;color:#cfcfc9">'+esc(e.txt)+"</p>");
+      '</div><p style="margin:8px 0 0;font-size:14px;color:#cfcfc9">'+esc(e.txt)+"</p>"+
+      (r.apresentacao?'<p style="margin:10px 0 0"><button class="ap-ver" data-apver style="font:inherit;font-weight:600;padding:9px 14px;border-radius:999px;border:0;background:#fff;color:#111;cursor:pointer">Ver a apresentação da nova identidade</button></p>':""));
     var f=$("#folha");$("#folhaCx").innerHTML=h.join("");f.hidden=false;
     var fecha=function(){f.hidden=true;document.removeEventListener("keydown",esc1)},esc1=function(ev){if(ev.key==="Escape")fecha()};
     document.addEventListener("keydown",esc1);f.onclick=function(ev){if(ev.target===f||ev.target.closest(".fx"))fecha()};
+    var av=f.querySelector("[data-apver]");if(av)av.onclick=function(){fecha();abreApres()};
     var alvo=document.getElementById("f-"+foco);if(alvo&&foco!=="plano")alvo.scrollIntoView({block:"start"})};
   // logo do cliente no topo, num selo com a cor gravada na ficha (branco, escuro ou a cor do fundo da própria imagem)
   var mostraLogo=function(r){if(!r||!r.logo||!/^https:\/\//.test(r.logo))return;var b=$("#lg"),i=b.querySelector("img");
@@ -327,6 +330,27 @@ html,body{background:transparent}html{background:#0a0a0a}
   var token=(location.hash||"").replace(/^#\/?/,"").trim();
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
+  // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
+  var abreApres=function(){
+    var j=document.createElement("div");j.className="ap-jan";
+    j.innerHTML='<div class="ap-top"><b>Sua nova identidade</b><span style="flex:1"></span><a class="ap-pdf" hidden target="_blank" rel="noopener">Baixar PDF</a><button class="ap-fx" aria-label="Fechar">×</button></div><div class="ap-load">Carregando a apresentação…</div>';
+    if(!document.getElementById("ap-st")){var st=document.createElement("style");st.id="ap-st";st.textContent=
+      ".ap-jan{position:fixed;inset:0;z-index:200;background:#050505;display:flex;flex-direction:column}"+
+      ".ap-top{display:flex;align-items:center;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));color:#fff;font-size:15px}"+
+      ".ap-pdf{color:#fff;font-size:13px;text-decoration:none;padding:7px 12px;border:1px solid rgba(255,255,255,.25);border-radius:999px}"+
+      ".ap-fx{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;cursor:pointer}"+
+      ".ap-jan iframe{flex:1;width:100%;border:0;background:#000}.ap-load{flex:1;display:flex;align-items:center;justify-content:center;color:#9a9a94}";
+      document.head.appendChild(st)}
+    document.body.appendChild(j);document.body.style.overflow="hidden";
+    var fecha=function(){j.remove();document.body.style.overflow="";document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
+    j.querySelector(".ap-fx").onclick=fecha;document.addEventListener("keydown",k);
+    rpc("cliente_apresentacao").then(function(x){return x.ok?x.json():null}).then(function(a){
+      if(!a||!a.html){j.querySelector(".ap-load").textContent="A apresentação ainda não está disponível.";return}
+      if(a.pdf&&/^https:\/\/drive\.google\.com\//.test(a.pdf)){var l=j.querySelector(".ap-pdf");l.href=a.pdf;l.hidden=false}
+      var f=document.createElement("iframe");f.setAttribute("sandbox","allow-scripts allow-popups");f.setAttribute("allow","clipboard-write; fullscreen");
+      f.setAttribute("referrerpolicy","no-referrer");f.title="Apresentação da nova identidade";f.srcdoc=a.html;
+      j.querySelector(".ap-load").replaceWith(f)
+    }).catch(function(){j.querySelector(".ap-load").textContent="Não deu para abrir agora. Tente de novo em instantes."})};
   var resumo=rpc("cliente_resumo").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   var mesP=rpc("cliente_mes").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   // gravações: a foto que a agenda tira todo dia às 6h (do dia 1º até o fim do mês que vem); sem foto ainda, lê a agenda na hora

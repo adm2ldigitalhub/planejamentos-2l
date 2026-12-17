@@ -116,6 +116,15 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - Depois do briefing vem a **Coleta dos acessos** (gestor de tráfego). Por último, os próximos passos.
 - Os designers abrem `atualizacao.html?c=<cliente>` (botão **Briefing de atualização** na ficha). Ali estão as cores com HEX para copiar, o que entregar (obrigatório e opcional) e as **regras para os templates entrarem na Esteira**.
 
+## Apresentação da atualização (ClickUp → AURIA → cliente)
+
+- O designer gera a apresentação (HTML de arquivo único + PDF) e salva os dois na pasta `01.INSTITUCIONAL` do cliente no Drive. Depois cola **o link de cada arquivo** num comentário da tarefa do cliente na lista **IMPLEMENTAÇÃO** e muda o status.
+- **pronto para aprovação**: a AURIA copia o HTML (função `apresentacao`, tabela `cliente_apresentacao`). Só a equipe vê, na ficha: passo "Apresentação da atualização" e botão **Ver apresentação**.
+- **aprovação cliente**: aparece para o cliente no link dele (chip "Sua nova identidade"). Continua aparecendo em alteração, aguardando pagamento, para aplicação e concluída.
+- Se a tarefa entra em **aprovação cliente** sem a etiqueta **pago**, o administrador recebe um aviso **Cobrança** no sino (uma vez por tarefa), para passar ao financeiro.
+- **Na hora:** o ClickUp avisa a AURIA (webhook) quando muda o status, a etiqueta ou entra um comentário. Um robô confere a lista a cada 30 minutos e religa o webhook se o ClickUp tiver suspendido. Na ficha, **↻ Puxar do ClickUp** confere na hora.
+- A apresentação abre numa janela isolada (sandbox): o arquivo não tem acesso ao login nem aos dados da AURIA. Limite de 25 MB.
+
 ## Intro, 2L, mapa, agenda e equipe do ClickUp
 
 - **Intro:** quando abre a AURIA numa aba nova (atualizar a página não repete), quando a pessoa volta depois de 2 horas sem usar, ou quando muda o período do dia, o símbolo da 2L se desenha (borda e as duas peças encaixando), aparece "Bom dia / Boa tarde / Boa noite, fulano" e o Início surge por baixo. Clique ou Esc pula.
