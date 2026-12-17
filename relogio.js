@@ -166,11 +166,20 @@ function rlTermina(s){
   // abas: pílula que desliza até a aba escolhida
   const tabs=document.getElementById("tabs");
   if(tabs){const pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");tabs.prepend(pil);
+    // ao trocar de aba a pílula "arrasta": primeiro estica até cobrir as duas abas (e afina um pouco),
+    // depois encolhe na aba nova com um leve balanço, como uma gota
+    let at=null,tm=0;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const poe=(x,w,esp)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px) scaleY(${esp?.82:1})`};
     const move=sem=>{const a=tabs.querySelector('button[aria-pressed="true"]:not(.hidden)');
-      if(!a||tabs.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;return}
-      if(sem||pil.style.opacity!=="1")pil.style.transition="none";
-      pil.style.width=a.offsetWidth+"px";pil.style.transform=`translateX(${a.offsetLeft}px)`;pil.style.opacity=1;
-      if(pil.style.transition==="none"){void pil.offsetWidth;pil.style.transition=""}
+      if(!a||tabs.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;at=null;return}
+      const novo={x:a.offsetLeft,w:a.offsetWidth};
+      if(at&&at.x===novo.x&&at.w===novo.w&&pil.style.opacity==="1")return;
+      clearTimeout(tm);
+      if(sem||!at||pil.style.opacity!=="1"||reduz){pil.style.transition="none";poe(novo.x,novo.w);pil.style.opacity=1;void pil.offsetWidth;pil.style.transition=reduz?"none":""}
+      else{const L=Math.min(at.x,novo.x),R=Math.max(at.x+at.w,novo.x+novo.w),ease="cubic-bezier(.55,0,.45,1)";
+        pil.style.transition=`transform .2s ${ease},width .2s ${ease}`;poe(L,R-L,true);
+        tm=setTimeout(()=>{const mola="cubic-bezier(.3,1.4,.5,1)";pil.style.transition=`transform .38s ${mola},width .38s ${mola}`;poe(novo.x,novo.w)},190)}
+      at=novo;
       // no celular as abas rolam: traz a escolhida para o meio
       if(tabs.scrollWidth>tabs.clientWidth+2&&!sem)tabs.scrollTo({left:a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
     new MutationObserver(()=>requestAnimationFrame(()=>move())).observe(tabs,{subtree:true,attributes:true,attributeFilter:["aria-pressed","class"]});
