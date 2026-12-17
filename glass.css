@@ -88,6 +88,11 @@ body::before{background:var(--glass)}
 h1{letter-spacing:-.025em}
 
 /* botões: um só destaque por área (o principal), resposta ao toque */
+/* troca de tema: esmaecer suave */
+html.tema-vt::view-transition-old(root),html.tema-vt::view-transition-new(root){animation-duration:.55s;animation-timing-function:cubic-bezier(.4,0,.2,1)}
+html.tema-fade,html.tema-fade *,html.tema-fade *::before,html.tema-fade *::after{transition:background-color .45s ease,color .45s ease,border-color .45s ease,fill .45s ease,box-shadow .45s ease!important}
+/* brilho de vidro líquido (reutilizável) */
+:root{--vbrilho:inset 1px 1px 1px -.5px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.22),inset 3px 3px .5px -3.5px rgba(255,255,255,.1),inset -3px -3px .5px -3.5px rgba(255,255,255,.5),inset 0 0 6px 4px rgba(255,255,255,.02)}
 .btn{border-radius:var(--r-ctl,12px);transition:transform .12s var(--ease),filter .15s,background .15s,border-color .15s,box-shadow .15s}
 .btn:active:not([disabled]){transform:scale(.97)}
 .btn.primary{box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.3),inset 1px 1px 1px -.5px rgba(255,255,255,.5),inset -1px -1px 1px -.5px rgba(255,255,255,.25),inset 0 -3px 8px -4px rgba(0,0,0,.25)}

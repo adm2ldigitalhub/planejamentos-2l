@@ -392,7 +392,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:560px){.brand span{display:none}.brand img{display:none}.wordmark{font-size:17px}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="glass.css?v=20261217vidro">
+<link rel="stylesheet" href="glass.css?v=20261217eng">
 </head>
 <body>
 <header class="top"><div class="top-in">
@@ -403,7 +403,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
   </div>
   <div class="savestate" id="saveState" aria-live="polite"></div>
   <button class="iconbtn round" id="themeBtn"></button>
-  <button class="iconbtn hidden" id="openSettings">Ajustes</button>
+  <button class="iconbtn round hidden" id="openSettings" title="Ajustes" aria-label="Ajustes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </div></header>
 <main id="main"><div class="loading">Carregando…</div></main>
 <div id="layer"></div>
@@ -1601,7 +1601,7 @@ function usersModal(){
 function themeSelect(w){
   let theme="";try{theme=localStorage.getItem("theme")||""}catch(e){}
   $("#sTheme",w).value=theme;
-  $("#sTheme",w).onchange=e=>{applyTheme(e.target.value);try{localStorage.setItem("theme",e.target.value)}catch(_){}};
+  $("#sTheme",w).onchange=e=>{trocaTema(e.target.value);try{localStorage.setItem("theme",e.target.value)}catch(_){}};
 }
 function settingsModal(){
   const s=settings(),plan=can("planejamentos");
@@ -1668,6 +1668,11 @@ const SUN=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 const MOON=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
 function paintThemeBtn(){const b=$("#themeBtn"),d=isDark(),t=d?"Usar modo claro":"Usar modo escuro";b.innerHTML=d?SUN:MOON;b.title=t;b.setAttribute("aria-label",t)}
 function applyTheme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;paintThemeBtn()}
+// troca de claro/escuro com transição suave (esmaece de um para o outro); sem suporte, as cores deslizam
+function trocaTema(t){const h=document.documentElement,vai=()=>applyTheme(t);
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return vai();
+  if(document.startViewTransition){h.classList.add("tema-vt");const vt=document.startViewTransition(vai),tira=()=>h.classList.remove("tema-vt");vt.finished.then(tira,tira);setTimeout(tira,1500);return}
+  h.classList.add("tema-fade");vai();setTimeout(()=>h.classList.remove("tema-fade"),520)}
 
 /* =================== CLIENT DOCUMENT =================== */
 const fmtHour=t=>t?t.replace(/^0(\d)/,"$1").replace(/:00$/,"h").replace(":","h"):"";
@@ -1892,7 +1897,7 @@ $("#openSettings").onclick=settingsModal;
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b||b.dataset.tab==="esteira")return;flushTimers();window.scrollTo(0,0);
   if(b.dataset.tab==="inicio")renderInicio();else if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cofre")renderCofre();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="trafego")renderTrafego();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
 brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});
-$("#themeBtn").onclick=()=>{const t=isDark()?"light":"dark";applyTheme(t);try{localStorage.setItem("theme",t)}catch(e){}};
+$("#themeBtn").onclick=()=>{const t=isDark()?"light":"dark";trocaTema(t);try{localStorage.setItem("theme",t)}catch(e){}};
 darkMQ.addEventListener("change",paintThemeBtn);
 let savedTheme="";try{savedTheme=localStorage.getItem("theme")||""}catch(e){}
 applyTheme(savedTheme);

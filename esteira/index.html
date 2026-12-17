@@ -148,7 +148,22 @@ th .ord:hover{color:var(--text)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
 </style>
-<link rel="stylesheet" href="../glass.css?v=20261217vidro">
+<link rel="stylesheet" href="../glass.css?v=20261217eng">
+<style id="vidro-esteira">
+/* vidro líquido na Esteira: brilho na borda, leve profundidade e um pouco de movimento (sem filtro pesado) */
+body{background:radial-gradient(60vmax 50vmax at 0% 0%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 70%),radial-gradient(50vmax 45vmax at 100% 100%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
+.card{background:linear-gradient(160deg,color-mix(in srgb,var(--surface) 92%,#fff 8%),var(--surface) 55%);box-shadow:var(--vbrilho),var(--card-shadow,0 10px 30px -18px rgba(0,0,0,.5));transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s,border-color .3s}
+.card:hover{border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+.selbar,.navbar{box-shadow:var(--vbrilho),0 16px 40px -12px rgba(0,0,0,.45)}
+.modal{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.modal .sheet{box-shadow:var(--vbrilho),0 30px 80px -20px rgba(0,0,0,.6);animation:vdSobe .3s cubic-bezier(.2,.7,.2,1) both}
+@keyframes vdSobe{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+html:not(.embed) .top{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);box-shadow:var(--vbrilho)}
+.lockbar{box-shadow:var(--vbrilho)}
+.thumb{box-shadow:var(--vbrilho);transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+tr:hover .thumb{transform:scale(1.06)}
+@media (prefers-reduced-motion:reduce){.modal .sheet{animation:none}}
+</style>
 <style>
 /* dentro da AURIA (aba Postagens > Esteira): sem o botão de voltar e sem topo grudado */
 html.embed .home{display:none}
