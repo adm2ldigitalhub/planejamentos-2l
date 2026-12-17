@@ -205,7 +205,7 @@ function rlPilula(box){if(box.dataset.pil)return;box.dataset.pil="1";
   top.appendChild(g);g.append(b);if(sv)g.append(sv);const nt=document.getElementById("ntBtn");if(nt)g.append(nt);g.append(th);if(aj)g.append(aj);
   // abas do topo e sub-abas (Tráfego etc.): pílula que desliza até a aba escolhida
   const tabs=document.getElementById("tabs");if(tabs)rlPilula(tabs);
-  let fila=0;const varre=()=>{fila=0;document.querySelectorAll("div.tr-sub:not([data-pil]),div.gl-sub:not([data-pil]),#traAbasB:not([data-pil])").forEach(el=>{if(el.querySelector("button"))rlPilula(el)})};
+  let fila=0;const varre=()=>{fila=0;document.querySelectorAll("div.tr-sub:not([data-pil]),div.gl-sub:not([data-pil]),#traAbasB:not([data-pil]),.tools>div.seg:not(.seg-modo):not([data-pil])").forEach(el=>{if(el.querySelector("button"))rlPilula(el)})};
   new MutationObserver(()=>{if(!fila)fila=requestAnimationFrame(varre)}).observe(document.body,{childList:true,subtree:true});varre();
   const passo=()=>{const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);
     else if(s.fim){const c=rlCfg();if(c.tique)rlTique(Math.floor(Date.now()/1e3)%2===0,c.volTique)}

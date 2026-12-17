@@ -117,6 +117,18 @@ h1{letter-spacing:-.025em}
 #traAbasB button[aria-pressed="true"]{background:transparent;color:var(--accent-ink);font-weight:600}
 #traAbasB .tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:999px;background:var(--accent);opacity:0;transform-origin:center;
   box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
+/* filtros em abas das listas (Contratos, Formulários, Clientes: Em andamento | Concluídos | ...): trilho de vidro com a pílula */
+.tools>.seg[data-pil]{display:inline-flex;width:fit-content!important;flex:0 1 auto!important;align-self:flex-start;flex-wrap:nowrap;gap:2px;padding:4px;border-radius:var(--r-ctl,12px);position:relative;isolation:isolate;max-width:100%;overflow-x:auto;scrollbar-width:none;
+  background:color-mix(in srgb,var(--surface2) 75%,transparent);box-shadow:var(--vbrilho);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
+.tools>.seg[data-pil]::-webkit-scrollbar{display:none}
+.tools>.seg[data-pil] button{border:0;background:transparent;box-shadow:none;color:var(--muted);border-radius:var(--r-sm,10px);height:34px;min-height:0;padding:0 14px;white-space:nowrap;transition:color .2s}
+.tools>.seg[data-pil] button:hover{border:0;color:var(--text);background:color-mix(in srgb,var(--text) 6%,transparent)}
+.tools>.seg[data-pil] button[aria-pressed="true"]{background:transparent;color:var(--accent-ink);border:0;font-weight:600}
+.tools>.seg[data-pil] button[aria-pressed="true"]:hover{background:transparent}
+.tools>.seg[data-pil] button b{color:var(--accent)}
+.tools>.seg[data-pil] button[aria-pressed="true"] b{color:inherit;opacity:.8}
+.tools>.seg .tab-pilula{position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:-1;pointer-events:none;border-radius:var(--r-sm,10px);background:var(--accent);opacity:0;transform-origin:center;
+  box-shadow:0 4px 14px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
 /* sub-abas (Tráfego e outras .tr-sub): a mesma pílula, dentro do trilho */
 .tr-sub,.gl-sub{position:relative;isolation:isolate}
 .gl-sub{max-width:100%;overflow-x:auto;scrollbar-width:none}
