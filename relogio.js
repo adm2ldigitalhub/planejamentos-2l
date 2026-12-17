@@ -5,7 +5,7 @@
    (continua contando mesmo trocando de tela ou recarregando). Ao terminar: som suave e aviso.
    Cada perfil (login) tem os próprios tempos, volume e estado: chaves do navegador com o e-mail de quem entrou. */
 const RL={pop:null,tituloBase:document.title};
-const RLPAD={foco:25,pausa:5,longa:15,ciclo:4,som:true,vol:.7,notif:false};
+const RLPAD={foco:25,pausa:5,longa:15,ciclo:4,som:true,vol:.7,tique:true,volTique:.35,notif:false};
 const rlK=k=>k+":"+((typeof glEmail==="function"&&glEmail())||"anon");
 function rlCfg(){let c=null;try{c=JSON.parse(localStorage.getItem(rlK("rlCfg"))||"null")}catch(e){}return{...RLPAD,...(c||{})}}
 function rlGravaCfg(c){try{localStorage.setItem(rlK("rlCfg"),JSON.stringify(c))}catch(e){}rlModos()}
@@ -114,10 +114,13 @@ function rlPopTick(){const w=RL.pop,s=rlLe(),r=rlResta(s);if(!w)return;
   if(w.querySelector("#rlVai").textContent!=="Pausar")rlPop()}
 
 /* ---------- fim do tempo ---------- */
-// som: um arquivo de áudio curto montado aqui mesmo (três notas suaves, tocadas duas vezes), tocado por <audio>.
+// som do fim: despertador (bip-bip-bip-bip, pausa, três vezes), montado aqui mesmo como arquivo de áudio e tocado por <audio>.
 // O navegador só deixa tocar depois que a pessoa clicou alguma vez na página: o primeiro clique já "destrava" o som.
-function rlWav(){if(RL.wav)return RL.wav;const sr=22050,notas=[[659.25,0],[783.99,.2],[1046.5,.4],[659.25,1.1],[783.99,1.3],[1046.5,1.5]],tot=Math.ceil(sr*2.3),pcm=new Int16Array(tot);
-  for(const[f,ini]of notas){const a=Math.floor(ini*sr),n=Math.floor(.6*sr);for(let i=0;i<n&&a+i<tot;i++){const t=i/sr,env=Math.min(1,t/.015)*Math.exp(-t*5.5);pcm[a+i]+=Math.round(Math.sin(2*Math.PI*f*t)*env*9000)}}
+function rlWav(){if(RL.wav)return RL.wav;const sr=22050,tot=Math.ceil(sr*3.6),pcm=new Int16Array(tot),bips=[];
+  for(let g=0;g<3;g++)for(let k=0;k<4;k++)bips.push(g*1.2+k*.13);
+  for(const ini of bips){const a=Math.floor(ini*sr),n=Math.floor(.085*sr);for(let i=0;i<n&&a+i<tot;i++){const t=i/sr,env=Math.min(1,t/.004,(n/sr-t)/.006);
+    // tom de despertador: 2 kHz com um pouco do harmônico (soa "digital", sem ficar estridente)
+    const s=Math.sin(2*Math.PI*2000*t)*.8+Math.sin(2*Math.PI*4000*t)*.15+Math.sin(2*Math.PI*6000*t)*.05;pcm[a+i]=Math.round(s*env*11000)}}
   const buf=new ArrayBuffer(44+tot*2),v=new DataView(buf),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,"RIFF");v.setUint32(4,36+tot*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,tot*2,true);
   for(let i=0;i<tot;i++)v.setInt16(44+i*2,pcm[i],true);RL.wav=URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));return RL.wav}
@@ -125,20 +128,30 @@ function rlSomPrepara(){if(RL.au)return;try{RL.au=new Audio(rlWav());RL.au.prelo
 function rlToca(){const c=rlCfg();try{const a=RL.au||new Audio(rlWav());RL.au=a;a.pause();a.currentTime=0;a.volume=Math.max(0,Math.min(1,c.vol));
   const p=a.play();if(p)p.catch(()=>{if(typeof toast==="function")toast("O navegador bloqueou o som: clique uma vez na AURIA para liberar.",6000)})}catch(e){}}
 document.addEventListener("pointerdown",rlSomPrepara,{once:true,capture:true});
+// tique-taque de cronômetro enquanto o tempo corre (tique e taque com timbres levemente diferentes)
+function rlAC(){try{RL.ac=RL.ac||new (window.AudioContext||window.webkitAudioContext)();if(RL.ac.state==="suspended")RL.ac.resume();return RL.ac}catch(e){return null}}
+function rlTique(par,vol){const ac=rlAC();if(!ac||ac.state!=="running")return;const t=ac.currentTime,v=Math.max(0,Math.min(1,vol))*.6;if(!v)return;
+  const n=Math.floor(ac.sampleRate*.03),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(n/7));
+  const src=ac.createBufferSource();src.buffer=b;const bp=ac.createBiquadFilter();bp.type="bandpass";bp.frequency.value=par?3200:2400;bp.Q.value=6;
+  const g=ac.createGain();g.gain.value=v*2.2;src.connect(bp).connect(g).connect(ac.destination);src.start(t)}
+document.addEventListener("pointerdown",()=>rlAC(),{capture:true});
 function rlAjustes(){const w=RL.pop;if(!w)return;const c=rlCfg();
   const n=(k,rot,min,max)=>`<label class="rl-cp"><span>${rot}</span><input class="in" type="number" min="${min}" max="${max}" data-k="${k}" value="${c[k]}"></label>`;
   w.innerHTML=`<h4><span>Seu pomodoro</span><span>só no seu perfil</span></h4>
     <div class="rl-grade">${n("foco","Foco (min)",1,120)}${n("pausa","Pausa (min)",1,60)}${n("longa","Pausa longa (min)",1,90)}${n("ciclo","Longa a cada (focos)",2,12)}</div>
-    <label class="rl-linha"><input type="checkbox" id="rlSomOn" ${c.som?"checked":""}> Tocar som ao terminar</label>
-    <label class="rl-linha"><span>Volume</span><input type="range" min="0" max="1" step="0.05" id="rlVol" value="${c.vol}" style="flex:1"><button type="button" class="rl-aj" id="rlTesta">▶ Testar</button></label>
+    <label class="rl-linha"><input type="checkbox" id="rlTiqOn" ${c.tique?"checked":""}> Tique-taque de cronômetro enquanto conta</label>
+    <label class="rl-linha"><span>Volume</span><input type="range" min="0" max="1" step="0.05" id="rlVolT" value="${c.volTique}" style="flex:1"><button type="button" class="rl-aj" id="rlTestaT">▶ Ouvir</button></label>
+    <label class="rl-linha"><input type="checkbox" id="rlSomOn" ${c.som?"checked":""}> Despertador ao terminar</label>
+    <label class="rl-linha"><span>Volume</span><input type="range" min="0" max="1" step="0.05" id="rlVol" value="${c.vol}" style="flex:1"><button type="button" class="rl-aj" id="rlTesta">▶ Ouvir</button></label>
     <label class="rl-linha"><input type="checkbox" id="rlNot" ${c.notif?"checked":""}> Avisar também no computador (quando estiver em outra janela)</label>
     <div class="rl-acoes"><button class="btn ghost" id="rlVolta">Voltar</button><button class="btn primary" id="rlSalva">Salvar</button></div>`;
   w.querySelector("#rlTesta").onclick=()=>{rlGravaCfg({...rlCfg(),vol:+w.querySelector("#rlVol").value});rlToca()};
+  w.querySelector("#rlTestaT").onclick=()=>{const v=+w.querySelector("#rlVolT").value;rlAC();[0,1,2,3].forEach(i=>setTimeout(()=>rlTique(i%2===0,v),60+i*1000))};
   w.querySelector("#rlNot").onchange=e=>{if(e.target.checked&&"Notification"in window&&Notification.permission!=="granted")Notification.requestPermission().then(p=>{if(p!=="granted"){e.target.checked=false;if(typeof toast==="function")toast("O navegador não liberou os avisos do computador.")}})};
   w.querySelector("#rlVolta").onclick=()=>rlPop();
   w.querySelector("#rlSalva").onclick=()=>{const nv={...rlCfg()};
     for(const i of w.querySelectorAll("[data-k]")){const v=Math.round(+i.value);if(!(v>=+i.min&&v<=+i.max)){if(typeof toast==="function")toast("Confira os tempos: entre "+i.min+" e "+i.max+".");return}nv[i.dataset.k]=v}
-    nv.som=w.querySelector("#rlSomOn").checked;nv.vol=+w.querySelector("#rlVol").value;nv.notif=w.querySelector("#rlNot").checked;rlGravaCfg(nv);
+    nv.som=w.querySelector("#rlSomOn").checked;nv.tique=w.querySelector("#rlTiqOn").checked;nv.volTique=+w.querySelector("#rlVolT").value;nv.vol=+w.querySelector("#rlVol").value;nv.notif=w.querySelector("#rlNot").checked;rlGravaCfg(nv);
     // se nada está correndo, o tempo novo já vale para o modo atual
     const s=rlLe();if(!s.fim&&s.resta===s.dur){const d=RLMODOS[s.modo][1]*6e4;rlGrava({...s,dur:d,resta:d})}
     if(typeof toast==="function")toast("Pomodoro ajustado no seu perfil.");rlPinta();rlPop()};
@@ -155,6 +168,33 @@ function rlTermina(s){
 }
 
 /* ---------- montagem no topo ---------- */
+// Pílula que "arrasta": ao trocar de aba estica até cobrir as duas (e afina um pouco), depois encolhe na nova com
+// um leve balanço, como uma gota. As sub-abas são redesenhadas a cada clique: a última posição de cada grupo fica
+// guardada (pela chave dos botões) para a pílula nova sair de onde a antiga estava.
+const RLPOS=new Map();
+function rlPilula(box){if(box.dataset.pil)return;box.dataset.pil="1";
+  const pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");box.prepend(pil);
+  const b0=box.querySelector("button"),chave=b0?Object.keys(b0.dataset).join(",")||box.className:box.id;
+  let at=box.id==="tabs"?null:RLPOS.get(chave)||null,tm=0;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const poe=(x,w,esp)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px) scaleY(${esp?.82:1})`};
+  const move=sem=>{if(!box.isConnected)return;const a=box.querySelector('button[aria-pressed="true"]:not(.hidden)');
+    if(!a||box.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;return}
+    const novo={x:a.offsetLeft,w:a.offsetWidth};
+    if(pil.style.opacity==="1"&&at&&at.x===novo.x&&at.w===novo.w)return;
+    clearTimeout(tm);
+    const igual=at&&at.x===novo.x&&at.w===novo.w;
+    if(reduz||!at||igual||(sem&&pil.style.opacity==="1")){pil.style.transition="none";poe(novo.x,novo.w);pil.style.opacity=1;void pil.offsetWidth;pil.style.transition=reduz?"none":""}
+    else{if(pil.style.opacity!=="1"){pil.style.transition="none";poe(at.x,at.w);pil.style.opacity=1;void pil.offsetWidth}
+      const L=Math.min(at.x,novo.x),R=Math.max(at.x+at.w,novo.x+novo.w),ease="cubic-bezier(.55,0,.45,1)";
+      pil.style.transition=`transform .2s ${ease},width .2s ${ease}`;poe(L,R-L,true);
+      tm=setTimeout(()=>{const mola="cubic-bezier(.3,1.4,.5,1)";pil.style.transition=`transform .38s ${mola},width .38s ${mola}`;poe(novo.x,novo.w)},190)}
+    at=novo;if(box.id!=="tabs")RLPOS.set(chave,novo);
+    // no celular as abas rolam: traz a escolhida para o meio
+    if(box.scrollWidth>box.clientWidth+2&&!sem)box.scrollTo({left:a.offsetLeft-(box.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
+  // se a barra for redesenhada por dentro (innerHTML), a pílula volta para o lugar
+  new MutationObserver(()=>{if(pil.parentNode!==box)box.prepend(pil);requestAnimationFrame(()=>move())}).observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:["aria-pressed","class"]});
+  new ResizeObserver(()=>move(true)).observe(box);requestAnimationFrame(()=>move())}
+
 (()=>{
   const top=document.querySelector(".top-in"),th=document.getElementById("themeBtn");if(!top||!th)return;
   rlEstilo();
@@ -163,28 +203,13 @@ function rlTermina(s){
   const b=document.createElement("button");b.id="relogio";b.className="relogio";b.type="button";b.onclick=rlAbre;
   const sv=document.getElementById("saveState"),aj=document.getElementById("openSettings");
   top.appendChild(g);g.append(b);if(sv)g.append(sv);const nt=document.getElementById("ntBtn");if(nt)g.append(nt);g.append(th);if(aj)g.append(aj);
-  // abas: pílula que desliza até a aba escolhida
-  const tabs=document.getElementById("tabs");
-  if(tabs){const pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");tabs.prepend(pil);
-    // ao trocar de aba a pílula "arrasta": primeiro estica até cobrir as duas abas (e afina um pouco),
-    // depois encolhe na aba nova com um leve balanço, como uma gota
-    let at=null,tm=0;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const poe=(x,w,esp)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px) scaleY(${esp?.82:1})`};
-    const move=sem=>{const a=tabs.querySelector('button[aria-pressed="true"]:not(.hidden)');
-      if(!a||tabs.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;at=null;return}
-      const novo={x:a.offsetLeft,w:a.offsetWidth};
-      if(at&&at.x===novo.x&&at.w===novo.w&&pil.style.opacity==="1")return;
-      clearTimeout(tm);
-      if(sem||!at||pil.style.opacity!=="1"||reduz){pil.style.transition="none";poe(novo.x,novo.w);pil.style.opacity=1;void pil.offsetWidth;pil.style.transition=reduz?"none":""}
-      else{const L=Math.min(at.x,novo.x),R=Math.max(at.x+at.w,novo.x+novo.w),ease="cubic-bezier(.55,0,.45,1)";
-        pil.style.transition=`transform .2s ${ease},width .2s ${ease}`;poe(L,R-L,true);
-        tm=setTimeout(()=>{const mola="cubic-bezier(.3,1.4,.5,1)";pil.style.transition=`transform .38s ${mola},width .38s ${mola}`;poe(novo.x,novo.w)},190)}
-      at=novo;
-      // no celular as abas rolam: traz a escolhida para o meio
-      if(tabs.scrollWidth>tabs.clientWidth+2&&!sem)tabs.scrollTo({left:a.offsetLeft-(tabs.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
-    new MutationObserver(()=>requestAnimationFrame(()=>move())).observe(tabs,{subtree:true,attributes:true,attributeFilter:["aria-pressed","class"]});
-    new ResizeObserver(()=>move(true)).observe(tabs);move(true)}
-  const passo=()=>{const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);rlPinta();if(RL.pop)rlPopTick()};
+  // abas do topo e sub-abas (Tráfego etc.): pílula que desliza até a aba escolhida
+  const tabs=document.getElementById("tabs");if(tabs)rlPilula(tabs);
+  let fila=0;const varre=()=>{fila=0;document.querySelectorAll("div.tr-sub:not([data-pil]),#traAbasB:not([data-pil])").forEach(el=>{if(el.querySelector("button"))rlPilula(el)})};
+  new MutationObserver(()=>{if(!fila)fila=requestAnimationFrame(varre)}).observe(document.body,{childList:true,subtree:true});varre();
+  const passo=()=>{const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);
+    else if(s.fim){const c=rlCfg();if(c.tique)rlTique(Math.floor(Date.now()/1e3)%2===0,c.volTique)}
+    rlPinta();if(RL.pop)rlPopTick()};
   const tick=()=>{passo();setTimeout(tick,1000-(Date.now()%1000)+15)};tick();
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)passo()});
 })();
