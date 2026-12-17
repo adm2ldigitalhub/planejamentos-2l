@@ -4,7 +4,8 @@
 // ou "aprovação cliente", esta função baixa o HTML do Drive e guarda em cliente_apresentacao:
 //   - a equipe vê na ficha desde "pronto para aprovação";
 //   - o cliente vê na área do cliente a partir de "aprovação cliente" (e depois: alteração, pagamento, aplicação, concluída);
-//   - em "aprovação cliente" sem a etiqueta "pago", avisa o administrador no sino (uma vez por tarefa) para passar ao financeiro.
+//   - em "aprovação cliente" sem a etiqueta "pago", avisa o administrador no sino (uma vez por tarefa) para passar ao financeiro;
+//   - em "aprovação cliente" com a apresentação no ar, avisa a coordenação/social para mandar ao cliente (uma vez por versão).
 // Três jeitos de rodar:
 //   1. webhook do ClickUp (na hora): mudança de status, de etiqueta ou comentário novo. Conferido pela assinatura X-Signature.
 //   2. robô (x-cron-secret, a cada 30 min): confere a lista inteira e religa o webhook se o ClickUp tiver suspendido.
@@ -84,7 +85,7 @@ async function processar(t: any, forcar = false) {
   const fechado = ["closed", "done"].includes(t.status?.type);
   const cli = await acharCliente(t);
   if (!cli) return { tarefa: t.name, erro: "Não achei o cliente desta tarefa na AURIA (ligue a tarefa na ficha)." };
-  const { data: reg } = await sb.from("cliente_apresentacao").select("html_hash,cobranca_task").eq("client_id", cli.id).maybeSingle();
+  const { data: reg } = await sb.from("cliente_apresentacao").select("html_hash,cobranca_task,aviso_cliente_hash").eq("client_id", cli.id).maybeSingle();
   // tarefa que ainda não chegou na aprovação e não tem apresentação: nada a fazer
   if (!forcar && !reg && !IMPORTA.test(st)) return { cliente: cli.name, ignorado: true };
   const pago = (t.tags || []).some((x: any) => /^pago$/i.test(x.name || ""));
@@ -126,6 +127,15 @@ async function processar(t: any, forcar = false) {
     await sb.from("cliente_apresentacao").update({ cobranca_task: t.id }).eq("client_id", cli.id);
     cobrou = true;
   }
+  // apresentação no ar para o cliente: a social manda a mensagem (uma vez por versão)
+  const hashAtual = (up.html_hash as string) || reg?.html_hash || "";
+  let avisou = false;
+  if (/aprovacao cliente/.test(st) && hashAtual && reg?.aviso_cliente_hash !== hashAtual) {
+    await sb.from("notificacoes").insert({ tipo: "apresentacao", publico: "coord", client_id: cli.id, titulo: `Mandar apresentação: ${cli.name}`,
+      texto: "A apresentação da nova identidade já está na área do cliente. Na ficha, use \"Mensagem da apresentação\" para mandar no grupo.", por: "ClickUp" });
+    await sb.from("cliente_apresentacao").update({ aviso_cliente_hash: hashAtual }).eq("client_id", cli.id);
+    avisou = true;
+  }
   // a implementação na AURIA (ficha e área do cliente) lê o guardado do ClickUp: atualiza esta tarefa nele na hora
   const { data: c } = await sb.from("clickup_cache").select("dados").eq("chave", "implantacao").maybeSingle();
   const x = (c?.dados?.tarefas || []).find((k: any) => k.id === t.id);
@@ -133,7 +143,7 @@ async function processar(t: any, forcar = false) {
     Object.assign(x, { status: t.status?.status || "", cor: t.status?.color || "", tipo: t.status?.type || "", tags: (t.tags || []).map((g: any) => g.name) });
     await sb.from("clickup_cache").update({ dados: c!.dados }).eq("chave", "implantacao");
   }
-  return { cliente: cli.name, status: t.status?.status, apresentacao: novo ? "nova versão" : up.aviso ? null : "sem mudança", aviso: up.aviso || null, cliente_ve: up.cliente_ve, cobranca: cobrou };
+  return { cliente: cli.name, status: t.status?.status, apresentacao: novo ? "nova versão" : up.aviso ? null : "sem mudança", aviso: up.aviso || null, cliente_ve: up.cliente_ve, cobranca: cobrou, aviso_social: avisou };
 }
 
 // webhook: cria se não existe e religa se o ClickUp suspendeu

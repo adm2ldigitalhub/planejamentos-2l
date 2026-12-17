@@ -121,6 +121,8 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - O designer gera a apresentação (HTML de arquivo único + PDF) e salva os dois na pasta `01.INSTITUCIONAL` do cliente no Drive. Depois cola **o link de cada arquivo** num comentário da tarefa do cliente na lista **IMPLEMENTAÇÃO** e muda o status.
 - **pronto para aprovação**: a AURIA copia o HTML (função `apresentacao`, tabela `cliente_apresentacao`). Só a equipe vê, na ficha: passo "Apresentação da atualização" e botão **Ver apresentação**.
 - **aprovação cliente**: aparece para o cliente no link dele (chip "Sua nova identidade"). Continua aparecendo em alteração, aguardando pagamento, para aplicação e concluída.
+- Em **aprovação cliente** com a apresentação no ar, a coordenação (Camila) recebe o aviso **Apresentação** no sino. Na ficha, **💬 Mensagem da apresentação** traz o texto pronto com o link da área do cliente.
+- No fim da apresentação de onboarding (slide "Próximos passos", aberta pela ficha), o card **Área do cliente** tem o link fixo do cliente e a mensagem de boas-vindas para copiar ou abrir no WhatsApp.
 - Se a tarefa entra em **aprovação cliente** sem a etiqueta **pago**, o administrador recebe um aviso **Cobrança** no sino (uma vez por tarefa), para passar ao financeiro.
 - **Na hora:** o ClickUp avisa a AURIA (webhook) quando muda o status, a etiqueta ou entra um comentário. Um robô confere a lista a cada 30 minutos e religa o webhook se o ClickUp tiver suspendido. Na ficha, **↻ Puxar do ClickUp** confere na hora.
 - A apresentação abre numa janela isolada (sandbox): o arquivo não tem acesso ao login nem aos dados da AURIA. Limite de 25 MB.

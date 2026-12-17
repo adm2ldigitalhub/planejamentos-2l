@@ -71,6 +71,18 @@ onbPassos=function(c){const out=obPassosOrig(c);if(!obPode()||c.interno)return o
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="apres"],[data-obap],[data-obpx]');if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
   if(b.matches("[data-obpx]")||!OB.p?.[c.id]?.html_hash)obApresPuxar(c,b);else obApresVer(c)});
+document.addEventListener("click",e=>{if(!e.target.closest?.("[data-obam]"))return;const c=S.clients.find(x=>x.id===S.fichaId);if(c)obApresMsg(c)});
+// mensagem para o grupo do cliente quando a apresentação entra no ar (aprovação cliente)
+async function obApresMsg(c){
+  const{data:cs}=await store.sb.from("cs_clientes").select("contato_nome,contato_tel").eq("client_id",c.id).maybeSingle();
+  const r=String(cs?.contato_nome||"").trim().split(/\s+/)[0],u=plLink(c);
+  const msg=`Olá${r?", "+r:""}! A apresentação da nova identidade da ${c.name} está pronta. 🎨\n\nÉ só abrir o link da área de vocês e tocar em "Sua nova identidade":\n${u}\n\nOlhem com calma e nos digam se aprovam ou o que querem ajustar.`;
+  const w=modal(`<h2>Mensagem da apresentação</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · a apresentação já aparece na área do cliente.</p>
+    <div class="form"><label class="field"><span>Mensagem para o grupo do cliente</span><textarea class="in" id="amM" rows="8">${esc(msg)}</textarea></label></div>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="amX">Fechar</button>${cs?.contato_tel?`<button class="btn ghost" id="amWa">Abrir no WhatsApp</button>`:""}<button class="btn primary" id="amC">Copiar mensagem</button></div>`);
+  $("#amX",w).onclick=()=>w.remove();
+  $("#amC",w).onclick=async()=>{if(await copyText($("#amM",w).value)){toast("Mensagem copiada. É só colar no grupo do cliente.");w.remove()}else toast("Não deu para copiar sozinho: selecione e use Ctrl+C.")};
+  const wa=$("#amWa",w);if(wa)wa.onclick=()=>{let d=String(cs.contato_tel).replace(/\D/g,"");if(d.length<=11)d="55"+d;window.open("https://wa.me/"+d+"?text="+encodeURIComponent($("#amM",w).value),"_blank","noopener")}}
 // confere a tarefa no ClickUp agora (sem esperar o aviso ou o robô)
 async function obApresPuxar(c,b){if(b)b.disabled=true;
   try{const{data,error}=await store.sb.functions.invoke("apresentacao",{body:{acao:"atualizar",client_id:c.id}});
@@ -168,7 +180,7 @@ fichaOnb=async function(c){
   if(bx&&!bx.hidden&&S.fichaId===c.id&&!c.interno&&(can("clientes")||can("esteira")||S.admin)){
     obEstilo();$(".ob-docs",bx)?.remove();
     const a=OB.a?.[c.id];
-    bx.insertAdjacentHTML("beforeend",`<div class="ob-docs"><button class="btn ghost small" data-obbv>💬 Boas-vindas do grupo</button><a class="btn ghost small" href="${esc(obLinkApresentacao(c))}" target="_blank" rel="noopener">🎬 Apresentação de onboarding</a>${temConteudo(c)?`${a?`<a class="btn ghost small" href="atualizacao.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">🎨 Briefing de atualização</a>`:""}${OB.p?.[c.id]?.html_hash?`<button class="btn ghost small" data-obap>🖥️ Ver apresentação</button>`:""}<button class="btn ghost small" data-obpx>↻ Puxar do ClickUp</button><a class="btn ghost small" href="briefing.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">📝 Briefing de identidade</a><a class="btn ghost small" href="esteira/modelos.html" target="_blank" rel="noopener">🖼️ Modelos de arte</a>`:""}</div>`);
+    bx.insertAdjacentHTML("beforeend",`<div class="ob-docs"><button class="btn ghost small" data-obbv>💬 Boas-vindas do grupo</button><a class="btn ghost small" href="${esc(obLinkApresentacao(c))}" target="_blank" rel="noopener">🎬 Apresentação de onboarding</a>${temConteudo(c)?`${a?`<a class="btn ghost small" href="atualizacao.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">🎨 Briefing de atualização</a>`:""}${OB.p?.[c.id]?.html_hash?`<button class="btn ghost small" data-obap>🖥️ Ver apresentação</button>${OB.p[c.id].cliente_ve?`<button class="btn ghost small" data-obam>💬 Mensagem da apresentação</button>`:""}`:""}<button class="btn ghost small" data-obpx>↻ Puxar do ClickUp</button><a class="btn ghost small" href="briefing.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">📝 Briefing de identidade</a><a class="btn ghost small" href="esteira/modelos.html" target="_blank" rel="noopener">🖼️ Modelos de arte</a>`:""}</div>`);
     const bv=$("[data-obbv]",bx);if(bv)bv.onclick=()=>typeof boasVindasModal==="function"&&boasVindasModal(c);
   }
   const box=$("#onbBox");if(!box||box.hidden||S.fichaId!==c.id||!obPode())return;

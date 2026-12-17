@@ -17,7 +17,7 @@ function ntPrio(n){const t=avNorm((n.titulo||"")+" "+(n.texto||""));
   if(n.tipo==="demanda")return /atrasad|vencend|vence hoje|venceu|hoje/.test(t)?3:2;
   // mudança de situação é aviso, não urgência: saída do cliente (inativo, aviso prévio, pausa) fica como importante
   if(n.tipo==="status")return /→\s*(inativo|em aviso|em pausa)/i.test(n.texto||"")?2:1;
-  if(n.tipo==="form"||n.tipo==="contrato"||n.tipo==="cobranca")return 2;
+  if(n.tipo==="form"||n.tipo==="contrato"||n.tipo==="cobranca"||n.tipo==="apresentacao")return 2;
   return 1}
 function avPendencias(){if(typeof iniPendencias!=="function")return[];
   try{return iniPendencias(typeof iniMeus==="function"?iniMeus():[]).map((p,i)=>({fonte:"pend",id:"p"+i,prio:p.tom==="alerta"?3:p.tom==="ok"?1:2,

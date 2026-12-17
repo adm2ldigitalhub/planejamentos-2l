@@ -226,11 +226,14 @@ const BF=await (async()=>{
     const{data}=await st.sb.auth.getSession();if(!data?.session)return st;
     st.email=(data.session.user.email||"").toLowerCase();
     const[cli,cs,reg,loja]=await Promise.all([
-      st.sb.from("clients").select("id,name,segmento").eq("id",st.id).maybeSingle(),
+      st.sb.from("clients").select("id,name,segmento,link_token").eq("id",st.id).maybeSingle(),
       st.sb.from("cs_clientes").select("contato_nome,contato_tel").eq("client_id",st.id).maybeSingle(),
       st.sb.from("cliente_atualizacao").select("*").eq("client_id",st.id).maybeSingle(),
       st.sb.from("esteira_lojas").select("nome,drive_pasta_id,dados").eq("client_id",st.id).limit(1)]);
     if(!cli.data)return st;
+    // link fixo da área do cliente (mesma regra de planejar.js: /p/nome-do-cliente#código)
+    if(/^[0-9a-f-]{36}$/i.test(cli.data.link_token||""))st.link=location.origin+location.pathname.replace(/[^/]*$/,"")+"p/"+
+      String(cli.data.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")+"#"+cli.data.link_token;
     const SEG={veiculos:"Loja de veículos",oficina:"Oficina / serviços automotivos",imoveis:"Imobiliária",outros:""};
     const lj=(loja.data||[])[0]||null;st.loja=lj;st.reg=reg.data||null;
     const pre={empresa:cli.data.name||"",resp:cs.data?.contato_nome||"",zap:cs.data?.contato_tel||lj?.dados?.whatsapp||"",
@@ -469,7 +472,11 @@ S(`<div class="kicker">Próximos passos</div><h1 class="t">O que acontece <em>de
     ${R(1,`<div class="card"><h3>Nos próximos dias</h3><ul class="chk" style="margin-top:12px">
       ${cont?"<li>Templates prontos em até 3 dias.</li><li>Identidade digital completa em até 10 dias.</li><li>Planejamento do primeiro mês para aprovação.</li>":"<li>Estratégia definida com vocês: objetivo, verba e "+(C.carro?"veículos":"produtos")+" prioritários.</li>"}
       ${temV&&!C.ed?"<li>Primeira gravação agendada.</li>":""}${C.t?"<li>Primeiras campanhas no ar.</li>":""}</ul></div>`)}
-  </div></div>`);
+  </div>${BF.on&&BF.link?R(2,`<div class="bf-gerar al-cli" style="margin-top:18px"><div style="font-size:34px;line-height:1">📲</div>
+    <div style="flex:1;min-width:0"><b style="font-size:17px">Área do cliente</b><div style="color:var(--muted);font-size:14px;margin-top:2px">Link fixo da ${loja}: planejamento do mês, gravações, implementação e, quando ficar pronta, a apresentação da nova identidade.</div>
+    <div class="al-u" style="font-size:13px;color:var(--orange);margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(BF.link)}</div></div>
+    <button class="bf-btn" data-alcp style="background:transparent;color:#fff;border:1px solid var(--line)">Copiar link</button>
+    <button class="bf-btn" data-almsg>Copiar mensagem</button>${BF.b.zap?`<button class="bf-btn" data-alwa style="background:#25d366;color:#06240f">WhatsApp</button>`:""}</div>`):""}</div>`);
 
 /* 11. encerramento */
 slides.push({cls:"closing",raw:`<img class="cover-mark" src="img/2l-marca-branca.png" alt="">
@@ -494,6 +501,16 @@ let x0=null;addEventListener("touchstart",e=>{x0=e.target.closest&&e.target.clos
 addEventListener("touchend",e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)go(n+(dx<0?1:-1));x0=null});
 const fit=()=>{const s=Math.min(innerWidth/1600,innerHeight/900);st.style.transform=`translate(-50%,-50%) scale(${s})`};
 addEventListener("resize",fit);fit();go(0);
+/* ---------- link da área do cliente (próximos passos) ---------- */
+if(BF.on&&BF.link){
+  const msg=()=>{const r=String(BF.b.resp||"").trim().split(/\s+/)[0];
+    return`Olá${r?", "+r:""}! Foi ótimo conversar com vocês hoje. 🚀\n\nEste é o link da área do cliente da ${C.nome||"loja"} na 2L. Por ele vocês acompanham o planejamento do mês, as gravações, a implementação e, quando ficar pronta, a apresentação da nova identidade:\n${BF.link}\n\nÉ sempre o mesmo link. Vale salvar nos favoritos.`};
+  const cp=async(t,b)=>{try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent="Copiado ✓";setTimeout(()=>b.textContent=o,1800)}catch(e){prompt("Copie:",t)}};
+  st.querySelector("[data-alcp]")?.addEventListener("click",e=>cp(BF.link,e.currentTarget));
+  st.querySelector("[data-almsg]")?.addEventListener("click",e=>cp(msg(),e.currentTarget));
+  st.querySelector("[data-alwa]")?.addEventListener("click",()=>{let d=String(BF.b.zap||"").replace(/\D/g,"");if(d.length<=11)d="55"+d;
+    window.open("https://wa.me/"+d+"?text="+encodeURIComponent(msg()),"_blank","noopener")});
+}
 /* ---------- briefing: liga os campos, salva sozinho e gera ---------- */
 if(BF.on){
   const B=BF.b;let tSalva=null,salvando=false;
