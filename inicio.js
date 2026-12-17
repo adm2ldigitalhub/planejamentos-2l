@@ -26,8 +26,13 @@ async function iniSistema(){
     q(sb.from("esteira_config").select("data").eq("id",1).maybeSingle())]);
   INI.sis={tpls:tpls||[],posts:posts||[],lojas:lojas||[],sem:(cfg?.data?.sem_esteira)||[],ok:!!(tpls&&posts&&lojas)};
 }
+// cliente pausado ou encerrado não gera pendência (no Início, no CS e no Tráfego); volta sozinho quando fica ativo de novo
+const cliInativo=id=>{if(!id)return false;const c=CLI().find(x=>x.id===id);return!!c&&["pausado","encerrado"].includes(stOf(c))};
 function sisPendencias(){
-  const out=[],s=INI.sis,feitos=sisFeitos();
+  const out=[],s0=INI.sis,feitos=sisFeitos();
+  // posts com erro e artes bloqueadas de loja de cliente inativo (ou loja desligada) não entram
+  const lojaFora=n=>{const l=s0?.lojas?.find(x=>x.nome===n);return!!l&&(l.ativo===false||cliInativo(l.client_id))};
+  const s=s0?.ok?{...s0,posts:s0.posts.filter(p=>!lojaFora(p.loja)),tpls:s0.tpls.filter(t=>!lojaFora(t.loja))}:s0;
   if(s?.ok){
     const nomeLoja=n=>{const l=s.lojas.find(x=>x.nome===n),c=l&&CLI().find(c=>c.id===l.client_id);return c?c.name:n};
     const lista=a=>{const u=[...new Set(a)];return u.slice(0,4).join(", ")+(u.length>4?` e mais ${u.length-4}`:"")};
@@ -151,7 +156,7 @@ function iniPendencias(meus){
   if(S.admin){
     respostasSoltas().forEach(r=>pend.push({g:"Contratos",t:`${nomeResposta(r)} preencheu o formulário`,sub:`${quando(r.criado_em)} · ligar ao cliente`,go:()=>respostaModal(r),tom:"alerta"}));
     CLI().filter(c=>live(c)&&!c.parceiro&&!docCliente(c.id)&&!faltaContrato(c).length).forEach(c=>pend.push({g:"Contratos",t:`Contrato de ${c.name} pronto para gerar`,sub:"Todos os dados preenchidos",go:()=>gerarContrato(c)}));
-    (CT.docs||[]).filter(parado).forEach(d=>pend.push({g:"Contratos",t:`${d.parte||"(sem nome)"}: ${stDoc(d).toLowerCase()}`,sub:`Parado ${quando(d.atualizado_em)}`,go:()=>docModal(d),tom:"alerta"}));
+    (CT.docs||[]).filter(d=>parado(d)&&!cliInativo(d.client_id)).forEach(d=>pend.push({g:"Contratos",t:`${d.parte||"(sem nome)"}: ${stDoc(d).toLowerCase()}`,sub:`Parado ${quando(d.atualizado_em)}`,go:()=>docModal(d),tom:"alerta"}));
     pend.push(...sisPendencias());
   }
   if(can("cs")&&typeof CSX!=="undefined"&&CSX.ok){const agora=Date.now();

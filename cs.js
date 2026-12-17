@@ -63,7 +63,9 @@ async function csCarregar(){
   if(!CSX.rodadas.length){const n=new Date(),nome=`Rodada de ${n.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}`;CSX.rodadas=[await CSDB.novaRodada(nome)]}
 }
 const csRodada=()=>CSX.rodadas[0];
-const csClientes=()=>S.clients.filter(c=>!c.interno&&stOf(c)!=="encerrado").sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+// a rodada (e as pendências de CS no Início) é só de quem a gente atende: pausado e encerrado ficam no filtro "Inativos"
+const csClientes=()=>S.clients.filter(c=>!c.interno&&!["pausado","encerrado"].includes(stOf(c))).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+const csInativos=()=>S.clients.filter(c=>!c.interno&&["pausado","encerrado"].includes(stOf(c))).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
 const csDoCliente=cid=>CSX.contatos.filter(x=>x.client_id===cid);
 const csSaudeAtual=cid=>csDoCliente(cid).find(x=>x.resultado==="atendeu"&&x.saude);
 function csSituacao(cid){
@@ -113,7 +115,9 @@ async function renderCS(){
   const sit=Object.fromEntries(todos.map(c=>[c.id,csSituacao(c.id)]));
   const feitos=todos.filter(c=>sit[c.id].col==="feito"),pct=todos.length?Math.round(feitos.length*100/todos.length):0;
   const contSaude={};feitos.forEach(c=>{const s=sit[c.id].ult.saude;if(s)contSaude[s]=(contSaude[s]||0)+1});
-  const vis=todos.filter(c=>(!q||norm(c.name).includes(q))&&(!CSX.filtro||(sit[c.id].col==="feito"&&sit[c.id].ult.saude===CSX.filtro)));
+  const ina=csInativos();if(CSX.filtro==="inativos")ina.forEach(c=>{sit[c.id]=csSituacao(c.id)});
+  const vis=CSX.filtro==="inativos"?ina.filter(c=>!q||norm(c.name).includes(q))
+    :todos.filter(c=>(!q||norm(c.name).includes(q))&&(!CSX.filtro||(sit[c.id].col==="feito"&&sit[c.id].ult.saude===CSX.filtro)));
   const agora=Date.now();
   const cols={ligar:[],retornar:[],feito:[]};vis.forEach(c=>cols[sit[c.id].col].push(c));
   const peso=s=>{const i=CS_ORDEM_SAUDE.indexOf(s);return i<0?9:i};
@@ -133,7 +137,7 @@ async function renderCS(){
       <p class="sub">${esc(r.nome)} · ${feitos.length} de ${todos.length} clientes com feedback (${pct}%)</p></div>
       <button class="btn ghost" id="csNova">Nova rodada</button></div>
     <div class="cs-prog"><i style="width:${pct}%"></i></div>
-    <div class="cs-chips"><button class="cs-chip" data-sf="" aria-pressed="${!CSX.filtro}">Todos</button>${CS_ORDEM_SAUDE.map(s=>`<button class="cs-chip" data-sf="${s}" aria-pressed="${CSX.filtro===s}">${CS_SAUDE[s].e} ${CS_SAUDE[s].t} <b>${contSaude[s]||0}</b></button>`).join("")}</div>
+    <div class="cs-chips"><button class="cs-chip" data-sf="" aria-pressed="${!CSX.filtro}">Todos</button>${CS_ORDEM_SAUDE.map(s=>`<button class="cs-chip" data-sf="${s}" aria-pressed="${CSX.filtro===s}">${CS_SAUDE[s].e} ${CS_SAUDE[s].t} <b>${contSaude[s]||0}</b></button>`).join("")}${ina.length?`<button class="cs-chip" data-sf="inativos" aria-pressed="${CSX.filtro==="inativos"}">Inativos: pausados e encerrados <b>${ina.length}</b></button>`:""}</div>
     <div class="tools"><input class="search" id="csq" type="search" placeholder="Buscar cliente" value="${esc(CSX.q)}"></div>
     <div class="cs-board">${col("ligar","📞 A ligar",cols.ligar)}${col("retornar","🔁 Retornar",cols.retornar)}${col("feito","✅ Feito",cols.feito)}</div>`;
   $("#csNova").onclick=async()=>{const n=new Date(),nome=prompt("Nome da nova rodada (todos os clientes voltam para \"A ligar\"; o histórico fica guardado):",`Rodada de ${n.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}`);
