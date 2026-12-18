@@ -161,7 +161,7 @@ html.tema-fade,html.tema-fade *,html.tema-fade *::before,html.tema-fade *::after
 .btn.primary{box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.3),inset 1px 1px 1px -.5px rgba(255,255,255,.5),inset -1px -1px 1px -.5px rgba(255,255,255,.25),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
 .btn.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}
 /* vidro líquido leve nos botões: só brilho na borda (sem filtro, não pesa) */
-.btn.ghost{background:var(--surface);border-color:var(--line);box-shadow:var(--hair),inset 1px 1px 1px -.5px rgba(255,255,255,.32),inset -1px -1px 1px -.5px rgba(255,255,255,.14),inset 0 0 6px 2px rgba(255,255,255,.025);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3)}
+.btn.ghost{background:var(--surface);border-color:var(--line);box-shadow:var(--hair),inset 1px 1px 1px -.5px rgba(255,255,255,.32),inset -1px -1px 1px -.5px rgba(255,255,255,.14),inset 0 0 6px 2px rgba(255,255,255,.025)}
 .btn.ghost:hover{border-color:var(--accent-line);transform:translateY(-1px)}
 .btn[disabled]{opacity:.55}
 .btn.busy{pointer-events:none;opacity:.85}
@@ -179,11 +179,14 @@ textarea.in{min-height:0}
 .chip{background:var(--surface2);border-color:transparent}
 
 /* janelas (modais) de vidro, entrando de baixo */
-.modal{background:rgba(10,10,14,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:gl-fade .2s ease both}
-.sheet{background:var(--glass-strong);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);border:1px solid var(--glass-line);border-radius:24px 24px 0 0;animation:gl-sheet .32s var(--ease) both}
+/* desempenho: o fundo só escurece (desfocar a tela inteira deixava Ajustes e as outras janelas lentas para abrir);
+   a janela e o aviso são quase opacos (94%), então o desfoque deles não aparecia e só pesava */
+.modal{background:rgba(10,10,14,.55);animation:gl-fade .2s ease both}
+.sheet{background:var(--glass-strong);border:1px solid var(--glass-line);border-radius:24px 24px 0 0;animation:gl-sheet .32s var(--ease) both}
 @media (min-width:640px){.sheet{border-radius:24px}}
+.sheet *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}   /* dentro da janela (já opaca) nada desfoca: as abas de Ajustes pesavam à toa */
 .actions{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border-top:1px solid var(--line)}
-.toast{background:var(--glass-strong);color:var(--text);-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:1px solid var(--glass-line);border-radius:var(--r-md,14px);font-weight:500;animation:gl-toast .32s var(--ease) both}
+.toast{background:var(--glass-strong);color:var(--text);border:1px solid var(--glass-line);border-radius:var(--r-md,14px);font-weight:500;animation:gl-toast .32s var(--ease) both}
 .toast::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:10px;vertical-align:1px}
 
 /* troca de tela: a página nova sobe de leve */
@@ -216,7 +219,7 @@ textarea.in{min-height:0}
 .dcal:hover{color:var(--accent);background:var(--accent-soft)}
 .dcal svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
 .dcal[disabled]{display:none}
-.mcal{position:fixed;z-index:90;width:272px;padding:12px;border-radius:var(--r,18px);background:var(--glass-strong);-webkit-backdrop-filter:saturate(180%) blur(26px);backdrop-filter:saturate(180%) blur(26px);border:1px solid var(--glass-line);box-shadow:var(--shadow);animation:gl-pop .18s var(--ease) both;color:var(--text)}
+.mcal{position:fixed;z-index:90;width:272px;padding:12px;border-radius:var(--r,18px);background:var(--glass-strong);border:1px solid var(--glass-line);box-shadow:var(--shadow);animation:gl-pop .18s var(--ease) both;color:var(--text)}
 .mcal.out{animation:gl-fade .14s reverse both}
 .mcal .mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .mcal .mh b{font-size:14px;font-weight:600}
