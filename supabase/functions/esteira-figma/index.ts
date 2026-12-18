@@ -132,12 +132,37 @@ async function ler(url: string) {
     const junta = (n: any, onde: string) => {
       for (const c of n.children || []) {
         if (c.visible === false) continue;
-        if (ARTE.includes(c.type) && c.absoluteBoundingBox) lista.push({ id: c.id, nome: c.name, onde, largura: Math.round(c.absoluteBoundingBox.width), altura: Math.round(c.absoluteBoundingBox.height) });
+        const grupoArte = c.type === "GROUP" && !(c.children || []).some((x: any) => ARTE.includes(x.type) || x.type === "SECTION");
+        if ((ARTE.includes(c.type) || grupoArte) && c.absoluteBoundingBox) lista.push({ id: c.id, nome: c.name, onde, largura: Math.round(c.absoluteBoundingBox.width), altura: Math.round(c.absoluteBoundingBox.height) });
         else if (c.type === "SECTION" || c.type === "GROUP") junta(c, c.name);
       }
     };
     junta(F, F.name);
-    if (!lista.length) throw new Aviso(`O link aponta para "${F.name}", que não tem nenhuma arte (frame) dentro.`);
+    // página que veio sem nada: confere pela lista geral do arquivo
+    if (!lista.length && F.type === "CANVAS") {
+      const arv = await figma(`/files/${chave}?depth=2`);
+      const pags = arv.document?.children || [];
+      const pg = pags.find((x: any) => x.id === no);
+      for (const c of pg?.children || []) if (c.visible !== false && ARTE.includes(c.type) && c.absoluteBoundingBox)
+        lista.push({ id: c.id, nome: c.name, onde: pg.name, largura: Math.round(c.absoluteBoundingBox.width), altura: Math.round(c.absoluteBoundingBox.height) });
+      if (!lista.length) throw new Aviso(`A página "${String(F.name).trim()}" está vazia no Figma. Abra a página onde está a arte, clique no frame e use botão direito → Copiar link.`);
+    }
+    // seção vazia: as artes estão na página, só posicionadas por cima dela. Busca as que ficam dentro da área
+    // (ou, se nenhuma, todas as artes da mesma página)
+    if (!lista.length && F.type !== "CANVAS") {
+      const arv = await figma(`/files/${chave}?depth=2`);
+      const pag = (arv.document?.children || []).find((pg: any) => (pg.children || []).some((c: any) => c.id === no));
+      if (pag) {
+        const bb = F.absoluteBoundingBox;
+        const dentro = (c: any) => { const b = c.absoluteBoundingBox; if (!b || !bb) return false; const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return cx >= bb.x && cx <= bb.x + bb.width && cy >= bb.y && cy <= bb.y + bb.height; };
+        const artes = (pag.children || []).filter((c: any) => c.visible !== false && c.id !== no && ARTE.includes(c.type) && c.absoluteBoundingBox);
+        const perto = artes.filter(dentro);
+        for (const c of perto.length ? perto : artes) lista.push({ id: c.id, nome: c.name, onde: pag.name, largura: Math.round(c.absoluteBoundingBox.width), altura: Math.round(c.absoluteBoundingBox.height) });
+      }
+    }
+    if (!lista.length) {
+      throw new Aviso(`O link aponta para "${String(F.name).trim()}", que não tem nenhuma arte (frame) dentro. Clique no frame da arte e use botão direito → Copiar link.`);
+    }
     return { escolher: lista.slice(0, 200), arquivo: chave, nome: F.name };
   }
   if (!F.absoluteBoundingBox || !F.children) throw new Aviso(`O link aponta para "${F.name}" (${F.type}), que é uma camada solta. Copie o link do frame da arte inteira.`);
