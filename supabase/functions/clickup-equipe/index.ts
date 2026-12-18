@@ -1,5 +1,6 @@
 // Função do Supabase: confere a equipe de cada cliente pelas tarefas em RAIZ do ClickUp e arruma os responsáveis.
 // "raiz" (administrador ou coordenação, só leitura): quem está em cada tarefa em RAIZ das listas pedidas.
+// "raiz" também aceita o robô (x-cron-secret), só leitura.
 // "ajustar" (só administrador): recebe a lista exata de tarefas e quem entra/sai. O site mostra a prévia e só chama depois do clique.
 // Usa o mesmo segredo CLICKUP_TOKEN da função "clickup".
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -23,6 +24,11 @@ const tipoDaTag = (tags: string[]) => tags.some((t) => /v[ií]deo/i.test(t)) ? "
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    const b0 = await req.clone().json().catch(() => ({}));
+    // robô (x-cron-secret): só a leitura "raiz", para a conferência de entregáveis (ficha x ClickUp)
+    const cron = req.headers.get("x-cron-secret");
+    let robo = false;
+    if (cron && b0.acao === "raiz") { const { data: ok } = await sb.rpc("trafego_cron_ok", { p: cron }); robo = ok === true; }
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await sb.auth.getUser(jwt);
     const email = (u?.user?.email || "").toLowerCase();
@@ -30,7 +36,7 @@ Deno.serve(async (req) => {
     const perms: string[] = Array.isArray(t?.perms) ? t.perms : [];
     const admin = perms.includes("acessos");   // S4: administrador = só "acessos"
     const coord = admin || perms.includes("coordenacao");
-    if (!coord) return json({ erro: "Só administrador ou coordenação." }, 403);
+    if (!coord && !robo) return json({ erro: "Só administrador ou coordenação." }, 403);
     const token = Deno.env.get("CLICKUP_TOKEN");
     if (!token) return json({ semToken: true });
     const call = async (method: string, path: string, body?: unknown, n = 0): Promise<any> => {
@@ -61,7 +67,7 @@ Deno.serve(async (req) => {
             for (const k of tasks || []) {
               if (String(k.status?.status || "").toLowerCase() !== alvo) continue;
               tarefas.push({ id: k.id, lista: String(k.list?.id || ""), nome: k.name, tipo: tipoDaTag((k.tags || []).map((x: any) => x.name)),
-                resp: (k.assignees || []).map((x: any) => Number(x.id)) });
+                resp: (k.assignees || []).map((x: any) => Number(x.id)), pai: k.parent || null });
               for (const x of k.assignees || []) if (x.id && !nomes[x.id]) nomes[x.id] = x.username || x.email || String(x.id);
             }
             if (last_page === true || (tasks || []).length < 100) break;
