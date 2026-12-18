@@ -9,6 +9,8 @@ const COL_ST={experiencia:"Em experiência",ativo:"Ativo",aviso:"Em aviso prévi
 const COL_PILL={experiencia:"onboarding",ativo:"ativo",aviso:"aviso",desligado:"encerrado"};
 // campos guardados em "dados"
 const COL_CAMPOS=[
+  ["apelido","Apelido",{}],
+  ["email_empresa","E-mail empresarial (login)",{}],
   ["cpf","CPF",{mask:"cpf"}],
   ["cnpj","CNPJ",{mask:"cnpj"}],
   ["tipo","Tipo de empresa",{list:["MEI","ME"]}],
@@ -16,7 +18,7 @@ const COL_CAMPOS=[
   ["responsavel","Representante (quem assina pela empresa, se não for a própria pessoa)",{wide:1}],
   ["telefone","Telefone/WhatsApp pessoal",{mask:"phone"}],
   ["whats_empresa","WhatsApp da empresa",{mask:"phone"}],
-  ["email","E-mail",{}],
+  ["email","E-mail pessoal",{}],
   ["nascimento","Data de nascimento",{date:1}],
   ["endereco","Endereço completo",{wide:1}],
   ["emergencia","Contato de emergência",{wide:1}],
@@ -132,7 +134,7 @@ async function renderEquipe(){
   if(S.view!=="equipe")return;
   const all=CT.colabs,q=norm(CT.eq),grupo=c=>c.status==="desligado"?"desligado":"ativo";
   const counts={ativo:0,desligado:0,experiencia:0,aviso:0,todos:all.length};all.forEach(c=>{counts[grupo(c)]++;if(c.status==="experiencia"||c.status==="aviso")counts[c.status]++});
-  const list=all.filter(c=>(CT.efiltro==="todos"||(CT.efiltro==="experiencia"||CT.efiltro==="aviso"?c.status===CT.efiltro:grupo(c)===CT.efiltro))&&(!q||norm(`${c.nome} ${c.cargo} ${eqClientes(c).map(x=>x.c.name).join(" ")}`).includes(q)));
+  const list=all.filter(c=>(CT.efiltro==="todos"||(CT.efiltro==="experiencia"||CT.efiltro==="aviso"?c.status===CT.efiltro:grupo(c)===CT.efiltro))&&(!q||norm(`${c.nome} ${c.dados?.apelido||""} ${c.dados?.email_empresa||""} ${c.cargo} ${eqClientes(c).map(x=>x.c.name).join(" ")}`).includes(q)));
   const seg=[["ativo","Ativos"],["experiencia","Em experiência"],["aviso","Em aviso prévio"],["desligado","Desligados"],["todos","Todos"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.efiltro===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const semContrato=all.filter(c=>grupo(c)==="ativo"&&!docsDoColab(c.id).some(d=>d.tipo==="prestador"&&d.status!=="cancelado")).length;
   m.innerHTML=`
@@ -142,7 +144,7 @@ async function renderEquipe(){
       <button class="btn ghost" id="eqInv">Inventário</button><button class="btn primary" id="eqNovo">Novo prestador</button></div>
     ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome, cargo ou cliente" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum prestador cadastrado</strong>Clique em Novo prestador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
-      :list.map(c=>`<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.nome)}</div>
+      :list.map(c=>`<button class="row" data-id="${c.id}"><div><div class="name">${esc(c.nome)}${c.dados?.apelido?` <span class="hint">(${esc(c.dados.apelido)})</span>`:""}</div>
         <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div>${(r=>r?`<div class="pkg" style="margin-top:2px">${esc(r[0].toUpperCase()+r.slice(1))}</div>`:"")(eqResumo(c))}</div>
         <div class="rowr"><span class="pill ${COL_PILL[c.status]||"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
   $("#eqInv").onclick=renderInventario;
@@ -160,7 +162,7 @@ function renderColab(){
   const campo=([k,label,o])=>o.list?`<label class="field"><span>${esc(label)}</span><select class="in" data-d="${k}">${optsHTML(o.list,d[k]||"","—")}</select></label>`:`<label class="field ${o.wide?"wide":""}"><span>${esc(label)}</span><input class="in" data-d="${k}" type="${o.date?"date":"text"}" ${o.mask?`data-mask="${o.mask}" inputmode="numeric"`:o.money?'inputmode="decimal"':""} value="${esc(d[k]||"")}"></label>`;
   $("#main").innerHTML=`
     <button class="back" id="back">‹ Toda a equipe</button>
-    <div class="ehead"><div class="grow"><h1>${esc(c.nome)}</h1>
+    <div class="ehead"><div class="grow"><h1>${esc(c.nome)}${d.apelido?` <span class="hint" style="font-size:.55em;font-weight:500">(${esc(d.apelido)})</span>`:""}</h1>
       <p class="sub">${esc(c.cargo||"sem cargo")} · ${COL_ST[c.status]||c.status}${c.admissao?` · desde ${brDate(c.admissao)}`:""}</p></div></div>
     <section class="sec" data-lock="cad">
       <div class="sechead"><h2>Cadastro e contrato</h2></div>

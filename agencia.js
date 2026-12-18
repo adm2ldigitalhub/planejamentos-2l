@@ -147,7 +147,7 @@ async function agAgenda(force){
   if(AG.ag&&!force&&Date.now()-AG.agEm<5*60000)return AG.ag;
   if(store.demo){const h=new Date();h.setHours(0,0,0,0);const ev=(d,hh,t,l="")=>{const a=new Date(h.getTime()+d*864e5+hh*36e5);return{ini:a.toISOString(),fim:new Date(a.getTime()+2*36e5).toISOString(),dia:false,titulo:t,local:l}};
     AG.ag={pessoas:[{nome:"Jhow",cor:"#257de0",ligada:true,eventos:[ev(0,9,"Gravação FORZA","Londrina"),ev(2,14,"Gravação JOCA MULTIMARCAS")]},
-      {nome:"João",cor:"#00b894",ligada:true,eventos:[ev(1,10,"Gravação RAPIDO MOTORS"),ev(3,8.5,"Gravação ALPHA IMÓVEIS")]},{nome:"Lucas",cor:"#f47230",ligada:false,eventos:[]}]}}
+      {nome:"Alemão",cor:"#00b894",ligada:true,eventos:[ev(1,10,"Gravação RAPIDO MOTORS"),ev(3,8.5,"Gravação ALPHA IMÓVEIS")]},{nome:"Lucas",cor:"#f47230",ligada:false,eventos:[]}]}}
   else{const{data,error}=await store.sb.functions.invoke("agenda",{body:{dias:7}});if(error)throw error;if(data?.erro)throw new Error(data.erro);AG.ag=data}
   AG.agEm=Date.now();return AG.ag}
 function agAgendaHTML(a){   // Início: próximos 3 dias, quantas gravações cada um tem e o mesmo horário lado a lado
@@ -198,7 +198,7 @@ settingsModal=function(){
   const linha=x=>`<div class="ag-fonte" data-id="${esc(x.id||"")}"><input type="color" class="ag-cor" value="${esc(x.cor||"#257de0")}" aria-label="Cor"><input class="in" data-k="nome" value="${esc(x.nome||"")}" placeholder="Nome" style="max-width:130px">
     <input class="in" data-k="url" type="password" value="${esc(x.ical_url||"")}" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off"><button type="button" class="pt-x" data-ver title="Mostrar/esconder">👁</button></div>`;
   const pinta=()=>{$("#agFontes",box).innerHTML=fontes.map(linha).join("");box.querySelectorAll("[data-ver]").forEach(b=>b.onclick=()=>{const i=b.previousElementSibling;i.type=i.type==="password"?"text":"password"})};
-  (async()=>{try{if(store.demo)fontes=[{nome:"Jhow",cor:"#257de0"},{nome:"João",cor:"#00b894"},{nome:"Lucas",cor:"#f47230"}];
+  (async()=>{try{if(store.demo)fontes=[{nome:"Jhow",cor:"#257de0"},{nome:"Alemão",cor:"#00b894"},{nome:"Lucas",cor:"#f47230"}];
       else{const{data,error}=await store.sb.from("agenda_fontes").select("*").order("ordem");if(error)throw error;fontes=data||[]}pinta()}
     catch(e){$("#agFontes",box).innerHTML=`<p class="hint">Não foi possível ler: ${esc(e.message||e)}</p>`}})();
   $("#agMais",box).onclick=()=>{fontes=lerF();fontes.push({nome:"",cor:"#6a4ce2"});pinta()};

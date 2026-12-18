@@ -211,13 +211,16 @@ async function renderContratos(){
   const m=$("#main");
   if(!CT.docs){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await carregarDocs()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar os contratos</strong>${esc(e.message||"")}</div>`;return}}
   if(S.view!=="contratos")return;
-  const all=CT.docs,q=norm(CT.q);
+  const lado=d=>d.client_id||d.tipo==="cliente"?"clientes":"equipe";
+  const nLado={clientes:0,equipe:0,todos:CT.docs.length};CT.docs.forEach(d=>nLado[lado(d)]++);
+  const all=CT.docs.filter(d=>(CT.lado||"todos")==="todos"||lado(d)===CT.lado),q=norm(CT.q);
   const grupo=d=>d.status==="concluido"?"concluidos":d.status==="cancelado"?"cancelados":"andamento";
   const counts={andamento:0,concluidos:0,cancelados:0,todos:all.length};all.forEach(d=>counts[grupo(d)]++);
   const list=all.filter(d=>(CT.filtro==="todos"||grupo(d)===CT.filtro)&&(!q||norm(`${d.parte} ${vinculoDoc(d)} ${DOC_TIPOS[d.tipo]?.nome||""}`).includes(q)));
   const ord=CT_ORDENS[CT.ordem]||CT_ORDENS.recentes;list.sort(ord.f);
   const seg=[["andamento","Em andamento"],["concluidos","Concluídos"],["cancelados","Cancelados"],["todos","Todos"]]
     .map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
+  const segLado=`<div class="seg">${[["clientes","Clientes"],["equipe","Equipe"],["todos","Todos"]].map(([k,t])=>`<button data-lado="${k}" aria-pressed="${(CT.lado||"todos")===k}">${t}<b>${nLado[k]}</b></button>`).join("")}</div>`;
   const ordSel=`<select class="in ct-ord" id="ctOrd" aria-label="Ordenar">${Object.entries(CT_ORDENS).map(([k,o])=>`<option value="${k}" ${(CT.ordem||"recentes")===k?"selected":""}>${o.t}</option>`).join("")}</select>`;
   const parados=all.filter(parado).length;
   m.innerHTML=`
@@ -227,9 +230,10 @@ async function renderContratos(){
       <button class="btn ghost" id="ctModelos">Modelos</button><button class="btn ghost" id="ctAnexar">Anexar contrato</button><button class="btn ghost" id="ctNovo">Novo documento</button>
       <button class="btn primary" id="ctForm">Enviar formulário${typeof novas==="function"&&novas()?` <span class="nbadge">${novas()}</span>`:""}</button></div>
     <style>.ct-ord{width:auto;min-width:190px;height:40px}</style>
+    ${CT.docs.length?`<div class="tools">${segLado}</div>`:""}
     ${all.length?`<div class="tools"><input class="search" id="ctq" type="search" placeholder="Buscar por nome, empresa ou tipo" value="${esc(CT.q)}">${ordSel}<div class="seg">${seg}</div></div>`:""}
     <div class="clients">${
-      !all.length?`<div class="empty"><strong>Nenhum documento ainda</strong>${CT.modelos.length?"Clique em Novo documento.":"Comece em <b>Modelos</b>: suba os arquivos .docx dos contratos uma vez só."}</div>`
+      !CT.docs.length?`<div class="empty"><strong>Nenhum documento ainda</strong>${CT.modelos.length?"Clique em Novo documento.":"Comece em <b>Modelos</b>: suba os arquivos .docx dos contratos uma vez só."}</div>`
       :!list.length?`<div class="empty">Nenhum documento nesse filtro.</div>`
       :list.map(d=>{const v=vinculoDoc(d),mostra=v&&norm(v)!==norm(d.parte);
         return`<button class="row" data-id="${d.id}"><div><div class="name">${esc(d.parte||"(sem nome)")}</div>
@@ -245,6 +249,7 @@ async function renderContratos(){
   $("#ctModelos").onclick=modelosModal;
   const qi=$("#ctq");if(qi)qi.oninput=e=>{CT.q=e.target.value;const pos=e.target.selectionStart;renderContratos();const n=$("#ctq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.filtro=b.dataset.f;renderContratos()});
+  m.querySelectorAll("[data-lado]").forEach(b=>b.onclick=()=>{CT.lado=b.dataset.lado;renderContratos()});
   const os=$("#ctOrd");if(os)os.onchange=e=>{CT.ordem=e.target.value;try{localStorage.setItem("ct-ordem",CT.ordem)}catch(_){}renderContratos()};
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>docModal(CT.docs.find(d=>d.id===b.dataset.id)));
 }

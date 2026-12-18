@@ -34,7 +34,7 @@ function gvDemo(){
   const serie=(dow,cada,hh,t,ini=-112)=>{const o=[];let d=ini;while((new Date(h.getTime()+d*864e5)).getDay()!==dow)d++;for(;d<60;d+=cada)o.push(ev(d,hh,t));return o};
   return{pessoas:[
     {nome:"Jhow",cor:"#257de0",ligada:true,eventos:[...serie(2,7,9,"Gravação "+nm(0)),...serie(4,14,14,"Gravação "+nm(2)),ev(1,15,"Reunião onboarding "+nm(3))]},
-    {nome:"João",cor:"#00b894",ligada:true,eventos:[...serie(3,7,10,"Gravação "+nm(1)),...serie(5,28,8.5,"Gravação "+nm(4))]},
+    {nome:"Alemão",cor:"#00b894",ligada:true,eventos:[...serie(3,7,10,"Gravação "+nm(1)),...serie(5,28,8.5,"Gravação "+nm(4))]},
     {nome:"Lucas",cor:"#f47230",ligada:true,eventos:[ev(-30,9,"Gravação "+nm(5)),ev(-3,16,"Gravação "+nm(5)),ev(6,11,"Gravação "+nm(5))]}]}}
 const gvTodos=a=>(a?.pessoas||[]).flatMap(p=>(p.eventos||[]).map(e=>({...e,p,dataIso:e.dia?e.ini:isoDe(new Date(e.ini))})));
 const gvHora=e=>e.dia?"dia todo":new Date(e.ini).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
@@ -87,7 +87,7 @@ function gvCombinadoTxt(g){if(!g.tipo&&!g.freq&&!g.prefere)return"";
 
 /* ---------- modal: o combinado da gravação ---------- */
 function gvModal(c,depois){
-  const g={...gvDe(c)},fontes=(GV.dados?.pessoas||[]).map(p=>p.nome);const fm=[...new Set([...fontes,"Jhow","João","Lucas"])];
+  const g={...gvDe(c)},fontes=(GV.dados?.pessoas||[]).map(p=>p.nome);const fm=[...new Set([...fontes,"Jhow","Alemão","Lucas"])];
   const opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v??"")===String(k)?"selected":""}>${esc(t)}</option>`).join("");
   const w=modal(`<h2>Gravação · ${esc(c.name)}</h2>
     <p class="sub" style="margin:-8px 0 14px">O combinado com o cliente. O que já está no Google Agenda aparece sozinho na ficha.</p>
