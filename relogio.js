@@ -26,15 +26,16 @@ function rlEstilo(){if(document.getElementById("rl-style"))return;const st=docum
     box-shadow:var(--hair),var(--vbrilho,none);transition:border-color .2s,transform .2s;white-space:nowrap}
   .relogio:hover{border-color:var(--accent-line,var(--accent));transform:translateY(-1px)}
   .relogio .rl-s{color:var(--muted);font-weight:500}
-  .relogio .rl-p{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 60%,transparent);animation:rlPulso 2s ease-out infinite}
+  .relogio .rl-p{position:relative;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .relogio .rl-p::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--accent);animation:rlPulso 2s ease-out infinite}
   .relogio svg{width:22px;height:22px;transform:rotate(-90deg);flex:none}
   .relogio svg circle{fill:none;stroke-width:3}
   .relogio .rl-tx{color:var(--muted);font-weight:500;font-size:12px}
   .relogio.roda{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
   .relogio.roda.pausa{border-color:color-mix(in srgb,var(--ok,#34c77b) 45%,var(--line))}
-  @keyframes rlPulso{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+  @keyframes rlPulso{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(2.6);opacity:0}}
   .rl-pop{position:fixed;z-index:60;width:320px;border-radius:var(--r-lg,24px);padding:18px;display:grid;gap:14px;
-    background:color-mix(in srgb,var(--surface) 82%,transparent);border:1px solid var(--line);backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);
+    background:var(--glass-strong,var(--surface));border:1px solid var(--line);
     box-shadow:var(--vbrilho,none),0 24px 60px -18px rgba(0,0,0,.5);animation:rlAbre .22s cubic-bezier(.2,.7,.2,1) both}
   @keyframes rlAbre{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
   .rl-pop h4{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}

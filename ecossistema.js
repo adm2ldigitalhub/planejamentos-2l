@@ -32,11 +32,9 @@ function ecEstilo(){if($("#ec-style"))return;const st=document.createElement("st
   .ec-tela .ec-leg{position:absolute;left:16px;top:16px;padding:9px 14px;border-radius:999px;color:var(--muted)}
   .ec-tela .ec-giro{position:absolute;left:16px;bottom:16px;padding:7px 13px;border-radius:999px;font-size:12px;color:var(--muted);pointer-events:none}
   /* vidro líquido: brilho por dentro da borda + fundo que distorce o que está atrás (Chrome/Edge) */
-  .ec-vidro{position:relative;isolation:isolate;background:rgba(26,22,20,.52);border:1px solid rgba(255,255,255,.1);
+  .ec-vidro{position:relative;isolation:isolate;background:rgba(26,22,20,.86);border:1px solid rgba(255,255,255,.1);
     box-shadow:inset 3px 3px .5px -3.5px rgba(255,255,255,.09),inset -3px -3px .5px -3.5px rgba(255,255,255,.85),inset 1px 1px 1px -.5px rgba(255,255,255,.6),
       inset -1px -1px 1px -.5px rgba(255,255,255,.6),inset 0 0 6px 6px rgba(255,255,255,.05),inset 0 0 2px 2px rgba(255,255,255,.04),0 14px 40px rgba(0,0,0,.35)}
-  .ec-vidro::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5)}
-  .ec-liquido .ec-vidro::before{backdrop-filter:url(#ecVidro) saturate(1.5)}
   .ec-lado{position:absolute;right:16px;top:16px;width:312px;max-height:calc(100% - 32px);overflow:auto;border-radius:var(--r-lg,24px);padding:18px;display:grid;gap:12px;align-content:start;scrollbar-width:thin}
   .ec-lado h3{margin:0;font-size:18px;display:flex;align-items:center;gap:10px}
   .ec-lado h3 i{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 12px currentColor}
@@ -203,7 +201,7 @@ function ec3d(A){
   A.forEach(n=>n.liga.forEach(t=>{if(M[t])links.push({a:n.id,b:t,h:(n.id.length*7+t.length*3)%10/10})}));
   links.forEach(l=>{if(vivo.has(l.a))vivo.add(l.b)});
   links.forEach(l=>l.vivo=vivo.has(l.a)&&(l.b==="aur"||vivo.has(l.b)));
-  const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches,liquido=/Chrome\//.test(navigator.userAgent);
+  const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches,liquido=false;   // vidro que distorce desligado: pesava demais com o mapa girando
   $("#ecMapa").classList.toggle("ec-liquido",liquido);
   const tam=()=>{const r=cv.getBoundingClientRect();EC3.dpr=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*EC3.dpr);cv.height=Math.round(r.height*EC3.dpr);EC3.W=r.width;EC3.H=r.height};
   tam();if(EC3.ro)EC3.ro.disconnect();EC3.ro=new ResizeObserver(tam);EC3.ro.observe(cv);

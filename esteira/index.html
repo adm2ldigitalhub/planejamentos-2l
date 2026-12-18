@@ -148,14 +148,13 @@ th .ord:hover{color:var(--text)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
 </style>
-<link rel="stylesheet" href="../glass.css?v=20261217ajx">
+<link rel="stylesheet" href="../glass.css?v=20261218leve">
 <style id="vidro-esteira">
 /* vidro líquido na Esteira: brilho na borda, leve profundidade e um pouco de movimento (sem filtro pesado) */
 body{background:radial-gradient(60vmax 50vmax at 0% 0%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 70%),radial-gradient(50vmax 45vmax at 100% 100%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
 .card{background:linear-gradient(160deg,color-mix(in srgb,var(--surface) 92%,#fff 8%),var(--surface) 55%);box-shadow:var(--vbrilho),var(--card-shadow,0 10px 30px -18px rgba(0,0,0,.5));transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s,border-color .3s}
 .card:hover{border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
 .selbar,.navbar{box-shadow:var(--vbrilho),0 16px 40px -12px rgba(0,0,0,.45)}
-.modal{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .modal .sheet{box-shadow:var(--vbrilho),0 30px 80px -20px rgba(0,0,0,.6);animation:vdSobe .3s cubic-bezier(.2,.7,.2,1) both}
 @keyframes vdSobe{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
 html:not(.embed) .top{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);box-shadow:var(--vbrilho)}
@@ -191,7 +190,7 @@ html.embed,html.embed body{background:var(--solid)}
 <style id="pilula-esteira">
 /* sub-abas da Esteira (Anúncios e vendidos | Comunicados): trilho de vidro com a pílula laranja que desliza, igual à AURIA */
 .subtabs{display:inline-flex!important;gap:2px!important;padding:4px;border:0!important;border-radius:var(--r-ctl,12px);position:relative;isolation:isolate;max-width:100%;overflow-x:auto;scrollbar-width:none;
-  background:color-mix(in srgb,var(--surface2) 75%,transparent);box-shadow:var(--vbrilho,none);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
+  background:color-mix(in srgb,var(--surface2) 75%,transparent);box-shadow:var(--vbrilho,none)}
 .subtabs button{border:0!important;margin:0!important;border-radius:var(--r-sm,10px);height:34px;padding:0 16px!important;font-size:13.5px!important;transition:color .2s;white-space:nowrap;cursor:pointer}
 .subtabs button:not(.on):hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
 .subtabs button.on{color:var(--accent-ink)!important;font-weight:600}

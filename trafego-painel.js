@@ -4,7 +4,7 @@
    onboarding (o que falta configurar) e as rotinas da semana/mês em que ele aparece.
    "Ficha completa" leva para a ficha do cliente na AURIA. */
 function trpEstilo(){if($("#trp-style"))return;const st=document.createElement("style");st.id="trp-style";st.textContent=`
-  .trp-fundo{position:fixed;inset:0;z-index:18;background:rgba(0,0,0,.42);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s}
+  .trp-fundo{position:fixed;inset:0;z-index:18;background:rgba(0,0,0,.5);opacity:0;transition:opacity .25s}
   .trp-fundo.on{opacity:1}
   .trp{position:fixed;top:0;right:0;bottom:0;z-index:19;width:min(820px,100%);background:var(--bg);border-left:1px solid var(--line);
     box-shadow:-20px 0 60px rgba(0,0,0,.35);overflow-y:auto;transform:translateX(100%);transition:transform .32s var(--ease);padding:0 0 40px}

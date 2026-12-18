@@ -196,8 +196,9 @@ function trRelogio(){
 function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement("style");st.id="tra-style";st.textContent=`
   .tra-hero{align-items:center}
   .tra-live{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:999px;background:color-mix(in srgb,#e5484d 15%,transparent);color:#e5484d;font-size:11px;font-weight:700;letter-spacing:.09em}
-  .tra-live i{width:8px;height:8px;border-radius:50%;background:#e5484d;animation:traPulse 1.4s ease-out infinite}
-  @keyframes traPulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.6);opacity:1}50%{opacity:.35}70%{box-shadow:0 0 0 7px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0);opacity:1}}
+  .tra-live i{position:relative;width:8px;height:8px;border-radius:50%;background:#e5484d}
+  .tra-live i::after{content:"";position:absolute;inset:0;border-radius:50%;background:#e5484d;animation:traPulse 1.4s ease-out infinite}
+  @keyframes traPulse{0%{transform:scale(1);opacity:.6}70%,100%{transform:scale(2.7);opacity:0}}
   .tra-hero h1{margin-top:8px}
   #traConta{font-variant-numeric:tabular-nums;color:var(--text);font-weight:600}
   .tra-hero-num{text-align:right}.tra-hero-num span{display:block;color:var(--muted);font-size:13px}
@@ -277,7 +278,7 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .tra-tab td.n,.tra-tab th.n{text-align:right;font-variant-numeric:tabular-nums}
   .tra-tab tbody tr{cursor:pointer}.tra-tab tbody tr:hover{background:var(--surface2)}
   .tra-tab small{color:var(--muted)}.tra-tab .bom{color:var(--ok)}.tra-tab .ruim{color:var(--danger,#d64545)}.tra-tab .aviso{color:var(--warn)}
-  @media (prefers-reduced-motion:reduce){.tra-live i,.tra-area .ping{animation:none}.hx-on .tra-area .lh{animation:none}}`;document.head.appendChild(st)}
+  @media (prefers-reduced-motion:reduce){.tra-live i::after,.tra-area .ping{animation:none}.hx-on .tra-area .lh{animation:none}}`;document.head.appendChild(st)}
 
 // Abas na ordem do dia do gestor. O número vermelho mostra onde tem coisa para resolver:
 // Demandas = atrasadas + vencem hoje (suas; Head/Sênior vê da equipe) · Verba = saldo crítico, acabou ou cartão falhou
