@@ -113,7 +113,9 @@ Deno.serve(async (req) => {
     const chave = (yy: number, mm: number) => { const d = new Date(Date.UTC(yy, mm, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
     const m0 = chave(y, mo), m1 = chave(y, mo + 1);
     const { data: cfg } = await sb.from("post_clientes").select("client_id,clickup_list").not("clickup_list", "is", null);
-    const { data: cls } = await sb.from("clients").select("id,status");
+    const { data: cls } = await sb.from("clients").select("id,status,due_day");
+    const venceDia: Record<string, number> = {};
+    for (const c of cls || []) venceDia[c.id] = +c.due_day || 30;
     const vivos = new Set((cls || []).filter((c: any) => !["inativo", "encerrado"].includes(String(c.status || ""))).map((c: any) => c.id));
     const porLista: Record<string, string[]> = {};
     for (const r of cfg || []) if (vivos.has(r.client_id) && idOk(r.clickup_list) && (!so || r.client_id === so)) (porLista[r.clickup_list] ||= []).push(r.client_id);
@@ -128,16 +130,23 @@ Deno.serve(async (req) => {
     };
     // só o que pode aparecer para o cliente (a regra fina fica no status-clickup.js do site)
     const visivel = (k: any) => ["closed", "done"].includes(k.status?.type) || /pronto|programad|agendad|conclu|postad/.test(sem(k.status?.status || ""));
-    // mês da arte: pela data (prazo ou entrega); sem data, pela tag do mês; sem nada, o mês atual
-    const mesDe = (k: any) => {
+    // mês da arte (regra do dono, 18/12/2026): a etiqueta do mês manda (é o pacote daquele mês), a não ser que a data da tarefa
+    // passe mais de 15 dias do vencimento do cliente para aquele pacote; aí vale o mês da data. Sem etiqueta: o mês da data; sem nada, o mês atual.
+    // Vencimento do pacote (pós-pago): quem vence dia 10 paga o pacote no dia 10 do mês seguinte; dia 20 ou 30, no próprio mês.
+    const mesDe = (k: any, cid: string) => {
       const q = +k.due_date || +k.date_done || +k.date_closed || 0;
-      if (q) { const d = new Date(q - 3 * 36e5); return chave(d.getUTCFullYear(), d.getUTCMonth()); }
+      const porData = q ? (() => { const d = new Date(q - 3 * 36e5); return chave(d.getUTCFullYear(), d.getUTCMonth()); })() : "";
+      let ty = 0, ti = -1;
       for (const t of k.tags || []) {
         const i = MESES.indexOf(sem(t.name || "")); if (i < 0) continue;
-        let yy = y; const dd = i - mo; if (dd > 6) yy--; else if (dd < -6) yy++;
-        return chave(yy, i);
+        ty = y; const dd = i - mo; if (dd > 6) ty--; else if (dd < -6) ty++; ti = i; break;
       }
-      return m0;
+      if (ti < 0) return porData || m0;
+      if (!q) return chave(ty, ti);
+      const dia = venceDia[cid] || 30, mv = ti + (dia <= 10 ? 1 : 0);
+      const ultimo = new Date(Date.UTC(ty, mv + 1, 0)).getUTCDate();
+      const limite = Date.UTC(ty, mv, Math.min(dia, ultimo) + 15, 23, 59, 59) + 3 * 36e5;   // fim do 15º dia, horário de Brasília
+      return q <= limite ? chave(ty, ti) : porData;
     };
     const tarefas: any[] = [];
     let chamadas = 0;
@@ -147,7 +156,12 @@ Deno.serve(async (req) => {
       const qs = listas.slice(i, i + 80).map((x) => `list_ids[]=${x}`).join("&");
       for (let page = 0; page < 40; page++) {
         const { tasks, last_page } = await get(`/team/${t.id}/task?${qs}&archived=false&include_closed=true&subtasks=false&date_updated_gt=${desde}&page=${page}`); chamadas++;
-        for (const k of tasks || []) if (!k.parent && ehArte(k) && visivel(k)) { const m = mesDe(k); if (m === m0 || m === m1) tarefas.push({ k, m }); }
+        for (const k of tasks || []) if (!k.parent && ehArte(k) && visivel(k)) {
+          // o mês depende do vencimento de cada cliente da lista
+          const meses: Record<string, string> = {};
+          for (const cid of porLista[String(k.list?.id || "")] || []) { const m = mesDe(k, cid); if (m === m0 || m === m1) meses[cid] = m; }
+          if (Object.keys(meses).length) tarefas.push({ k, meses });
+        }
         if (last_page === true || (tasks || []).length < 100) break;
       }
     }
@@ -157,7 +171,7 @@ Deno.serve(async (req) => {
     for (const r of antes || []) velho[r.task_id] = { drive: r.drive || [], atualizado: r.atualizado || "" };
     const em = new Date().toISOString(), linhas: any[] = [], ficam = new Set<string>();
     let lidos = 0, faltam = 0;
-    for (const { k, m } of tarefas) {
+    for (const { k, meses } of tarefas) {
       const v = velho[k.id], mudou = !v || v.atualizado !== String(k.date_updated || "");
       let drive = v ? v.drive : [], leu = false;
       if (mudou) {
@@ -180,9 +194,9 @@ Deno.serve(async (req) => {
         }
       }
       const atualizado = leu ? String(k.date_updated || "") : (v?.atualizado || "");
-      for (const cid of porLista[String(k.list?.id || "")] || []) {
+      for (const cid of Object.keys(meses)) {
         ficam.add(k.id + "|" + cid);
-        linhas.push({ task_id: k.id, client_id: cid, mes: m, nome: k.name || "", status: k.status?.status || "", tipo: k.status?.type || "",
+        linhas.push({ task_id: k.id, client_id: cid, mes: meses[cid], nome: k.name || "", status: k.status?.status || "", tipo: k.status?.type || "",
           prazo: k.due_date ? +k.due_date : null, feito: k.date_done ? +k.date_done : k.date_closed ? +k.date_closed : null, drive, atualizado, em });
       }
     }

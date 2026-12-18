@@ -817,3 +817,12 @@ AS $function$
                        from plans p where p.client_id = c.id and p.month >= '2027-01' and p.pub_html is not null), '[]'::json))
   from clients c where c.link_token = t and coalesce(c.status,'') <> 'inativo'
 $function$;
+
+-- 18/12/2026 (migration cliente_resumo_contrato_cliente_assinou): na área do cliente, "contrato" só é 'assinado' quando concluído
+-- (a 2L também assinou). Cliente já assinou e falta a 2L (status parte/so_parte) = 'cliente_assinou'. Cancelados não contam.
+--   'contrato', (select case when bool_or(d.status = 'concluido') then 'assinado'
+--                            when bool_or(d.status in ('parte','so_parte')) then 'cliente_assinou'
+--                            when count(*) > 0 then 'andamento' else null end
+--                from documentos d where d.client_id = c.id and d.tipo = 'cliente' and d.status <> 'cancelado'),
+-- 18/12/2026 robô das artes (função clickup v25): a etiqueta do mês manda; só vale o mês da data se a data passar mais de
+-- 15 dias do vencimento do pacote (vence dia 10 = dia 10 do mês seguinte; dia 20/30 = no próprio mês).
