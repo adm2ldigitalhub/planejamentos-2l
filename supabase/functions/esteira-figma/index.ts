@@ -125,7 +125,22 @@ async function ler(url: string) {
   const j = await figma(`/files/${chave}/nodes?ids=${encodeURIComponent(no)}`);
   const F = j.nodes?.[no]?.document;
   if (!F) throw new Aviso("Não achei esse frame no arquivo. Confira o link.");
-  if (!F.absoluteBoundingBox || !F.children) throw new Aviso("O link precisa apontar para um frame (a arte inteira), não para uma camada solta.");
+  // link de uma página ou seção (várias artes): devolve as artes que estão lá dentro para escolher
+  const ARTE = ["FRAME", "COMPONENT", "INSTANCE", "COMPONENT_SET"];
+  if (F.type === "CANVAS" || F.type === "SECTION" || (F.type === "GROUP" && (F.children || []).some((c: any) => ARTE.includes(c.type)))) {
+    const lista: any[] = [];
+    const junta = (n: any, onde: string) => {
+      for (const c of n.children || []) {
+        if (c.visible === false) continue;
+        if (ARTE.includes(c.type) && c.absoluteBoundingBox) lista.push({ id: c.id, nome: c.name, onde, largura: Math.round(c.absoluteBoundingBox.width), altura: Math.round(c.absoluteBoundingBox.height) });
+        else if (c.type === "SECTION" || c.type === "GROUP") junta(c, c.name);
+      }
+    };
+    junta(F, F.name);
+    if (!lista.length) throw new Aviso(`O link aponta para "${F.name}", que não tem nenhuma arte (frame) dentro.`);
+    return { escolher: lista.slice(0, 200), arquivo: chave, nome: F.name };
+  }
+  if (!F.absoluteBoundingBox || !F.children) throw new Aviso(`O link aponta para "${F.name}" (${F.type}), que é uma camada solta. Copie o link do frame da arte inteira.`);
   const box = F.absoluteBoundingBox, W = Math.round(box.width), H = Math.round(box.height);
   const avisos: string[] = [], caixas: any[] = [], abaixo: Peca[] = [], acima: Peca[] = [];
   let foto: any = null, fundo_cor: string | null = null, fundo_img: string | null = null;

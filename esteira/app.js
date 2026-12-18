@@ -1591,6 +1591,7 @@ function fotoExemplo() {
 async function figmaPrevia(url, tipo, st) {
   st("Lendo o Figma… (pode levar uns 20 segundos)");
   const r = await fn("esteira-figma", { acao: "ler", url });
+  if (r.escolher) return { escolher: r.escolher, nome: r.nome };
   st("Montando a arte…");
   const m = await figmaMontar(r);
   const tpl = { tipo, largura: r.largura, altura: r.altura, caixas: r.caixas, foto: r.foto, render: r.fundo_cor ? { fundo_cor: r.fundo_cor } : {} };
@@ -1652,6 +1653,16 @@ function novoTemplate(lojaNome) {
     try {
       if (fontes.length) { st("Enviando as fontes…"); await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; }
       x = await figmaPrevia(url, $("#f_tipo", el).value, st);
+      // o link era de uma página/seção: mostra as artes de lá para escolher uma
+      if (x.escolher) {
+        const lista = x.escolher, pagina = x.nome; x = null;
+        $("#f_res", el).innerHTML = `<div class="small" style="margin-bottom:6px">O link é de <b>${esc(pagina || "uma página")}</b>, que tem várias artes. Escolha qual vira o template:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto">${lista.map(a => `<button class="btn small ghost" data-fr="${esc(a.id)}" title="${esc(a.onde || "")}">${esc(a.nome)} <span class="muted">${a.largura}×${a.altura}</span></button>`).join("")}</div>`;
+        $$("[data-fr]", el).forEach(bt => bt.onclick = () => {
+          const u = $("#f_url", el).value.trim().replace(/([?&]node-id=)[^&#]*/, "$1" + encodeURIComponent(bt.dataset.fr.replace(/:/g, "-")));
+          $("#f_url", el).value = u; $("#f_ler", el).click(); });
+        st(""); return;
+      }
       const w = Math.min(330, x.r.largura / 3);
       $("#f_res", el).innerHTML = `<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">
         <div><div class="small muted">Como a Esteira monta (carro de exemplo)</div><img id="f_pv" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>
@@ -1693,6 +1704,7 @@ function atualizarDoFigma(t, nome) {
     const b = $("#a_ler", el); b.disabled = true;
     try {
       x = await figmaPrevia($("#a_url", el).value.trim(), t.tipo, st);
+      if (x.escolher) { x = null; throw new Error("Esse link é de uma página com várias artes. Use o link do frame da arte."); }
       $("#a_res", el).innerHTML = `<img id="a_pv" style="width:${Math.min(330, x.r.largura / 3)}px;border-radius:8px;border:1px solid var(--line)">${avisosFigma(x.r, el)}`;
       $("#a_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85); st("Confira a prévia."); $("#a_ok", el).disabled = false;
     } catch (e) { erro(e); st(""); } finally { b.disabled = false; }
