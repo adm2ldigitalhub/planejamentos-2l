@@ -1592,6 +1592,9 @@ async function figmaPrevia(url, tipo, st) {
   st("Lendo o Figma… (pode levar uns 20 segundos)");
   const r = await fn("esteira-figma", { acao: "ler", url });
   if (r.escolher) return { escolher: r.escolher, nome: r.nome };
+  return figmaPreviaDe(r, tipo, st);
+}
+async function figmaPreviaDe(r, tipo, st) {
   st("Montando a arte…");
   const m = await figmaMontar(r);
   const tpl = { tipo, largura: r.largura, altura: r.altura, caixas: r.caixas, foto: r.foto, render: r.fundo_cor ? { fundo_cor: r.fundo_cor } : {} };
@@ -1622,6 +1625,33 @@ async function figmaGravar(x, { nomeLoja, tipo, variacao, url, id }) {
   await loadBase(); [camada_path, fundo_path].filter(Boolean).forEach(k => { blobCache.delete(k); imgCache.delete(k); });
   return t;
 }
+// plugin "Mandar para a Esteira": gera o código (vale 15 min) e fica esperando a arte; chama aoReceber(dados)
+function esperarPlugin(el, caixa, aoReceber) {
+  let vivo = true, timer = null;
+  const parar = () => { vivo = false; clearTimeout(timer); };
+  (async () => {
+    caixa.innerHTML = `<span class="small muted">Gerando código…</span>`;
+    try {
+      const { codigo, expira_em } = await fn("esteira-figma", { acao: "codigo" });
+      const fim = new Date(expira_em).getTime();
+      caixa.innerHTML = `<div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">
+        <b style="font:700 26px/1 ui-monospace,Menlo,monospace;letter-spacing:6px;padding:8px 14px;border:1px dashed var(--line);border-radius:8px">${esc(codigo)}</b>
+        <span class="small muted grow" id="pl_st">No Figma: selecione a arte, abra o plugin <b>Mandar para a Esteira</b> e digite este código. Esperando a arte…</span></div>`;
+      const tick = async () => {
+        if (!vivo || !document.body.contains(el)) return;
+        if (Date.now() > fim) { caixa.innerHTML = `<span class="small muted">O código venceu. Clique em Gerar código de novo.</span>`; return; }
+        try {
+          const r = await fn("esteira-figma", { acao: "buscar", codigo });
+          if (r.vencido) { caixa.innerHTML = `<span class="small muted">O código venceu. Clique em Gerar código de novo.</span>`; return; }
+          if (r.pronto) { vivo = false; caixa.innerHTML = `<span class="small" style="color:var(--ok,#1a9d55)">✓ Arte recebida do plugin.</span>`; await aoReceber(r.dados); return; }
+        } catch (e) { console.warn(e); }
+        timer = setTimeout(tick, 3000);
+      };
+      timer = setTimeout(tick, 3000);
+    } catch (e) { erro(e); caixa.innerHTML = ""; }
+  })();
+  return parar;
+}
 function avisosFigma(r, el) {
   const falta = fontesFaltando(r);
   return (falta.length ? `<div class="small erro-txt" style="margin-bottom:6px">⚠ Fonte que ainda não está na Esteira: ${falta.map(f => esc(`${f.familia} ${f.peso}${f.italico ? " itálico" : ""}`)).join(", ")}. Suba o arquivo abaixo (a prévia usa uma fonte parecida até lá).</div>` : "")
@@ -1631,24 +1661,49 @@ function avisosFigma(r, el) {
 function novoTemplate(lojaNome) {
   const loja = lojaNome ? lojaObj(lojaNome) : null;
   const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Novo template</h2>${modoTpl("figma")}
-    <p class="sub" style="margin-top:-6px">Cole o link do frame do Figma (clique no frame → botão direito → Copiar link). No frame: textos que mudam escritos com chaves, como <b>{marca} {modelo}</b>, <b>R$ {valor}</b> e <b>De R$ {valor_de}</b> (riscado), e a camada da foto chamada <b>FOTO</b>.</p>
+    <p class="sub" style="margin-top:-6px">No frame do Figma: textos que mudam escritos com chaves, como <b>{marca} {modelo}</b>, <b>R$ {valor}</b> e <b>De R$ {valor_de}</b> (riscado), e a camada da foto chamada <b>FOTO</b>.</p>
     <div class="grid2">
       <div><label class="f">Cliente</label>${loja ? `<input value="${esc(lojaLabel(loja.nome))}" disabled>` : `<select id="f_cli"><option value="">— escolha —</option>${clientesOrdenados().filter(c => c.status !== "encerrado").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`}</div>
       <div><label class="f">Arte</label><select id="f_tipo">${Object.entries(ARTES).map(([k, a]) => `<option value="${k}">${a.nome}</option>`).join("")}</select></div>
-      <div style="grid-column:1/-1"><label class="f">Link do frame no Figma</label><input id="f_url" placeholder="https://www.figma.com/design/…?node-id=…"></div>
+      <div style="grid-column:1/-1"><label class="f">Pelo plugin do Figma (funciona no Figma gratuito)</label>
+        <div class="row" style="gap:10px;align-items:center"><button class="btn" id="f_cod" type="button">Gerar código</button><div class="grow" id="f_plug"><span class="small muted">Gere o código e digite no plugin <b>Mandar para a Esteira</b>, com a arte selecionada.</span></div></div></div>
+      <div style="grid-column:1/-1"><label class="f">Ou o link do frame (só com Figma pago: no gratuito o Figma limita a poucas leituras por mês)</label><input id="f_url" placeholder="https://www.figma.com/design/…?node-id=…"></div>
       <div><label class="f">Versão</label><input id="f_var" value="padrao" list="f_vars"><datalist id="f_vars"><option>padrao</option><option>de-por</option><option>black friday</option><option>natal</option></datalist>
         <div class="small muted">"de-por" é a do preço antigo riscado: entra sozinha quando o post tem o Preço antigo.</div></div>
       <div><label class="f">Fonte que falta (.ttf, .otf), só se pedir</label><input type="file" id="f_fon" accept=".ttf,.otf,.woff,.woff2" multiple></div>
     </div>
     <div id="f_res" style="margin-top:12px"></div>
-    <div class="row" style="margin-top:12px"><span class="grow small muted" id="f_st"></span><button class="btn" id="f_ler">Ler o Figma</button><button class="btn primary" id="f_ok" disabled>Criar template</button></div>`);
+    <div class="row" style="margin-top:12px"><span class="grow small muted" id="f_st"></span><button class="btn" id="f_ler">Ler / atualizar prévia</button><button class="btn primary" id="f_ok" disabled>Criar template</button></div>`);
   ligaModoTpl(el, fechar, lojaNome);
   const st = t => { $("#f_st", el).textContent = t; };
   let x = null, fontes = [];
   $("#f_fon", el).onchange = e => { fontes = [...e.target.files].map(f => ({ f, ...lerFonte(f.name) })); };
-  $("#f_url", el).oninput = $("#f_tipo", el).onchange = () => { x = null; $("#f_ok", el).disabled = true; };
+  $("#f_url", el).oninput = $("#f_tipo", el).onchange = () => { x = null; daPlugin = null; $("#f_ok", el).disabled = true; };
+  let daPlugin = null, pararPlugin = null;
+  const mostrar = () => {
+    const w = Math.min(330, x.r.largura / 3);
+    $("#f_res", el).innerHTML = `<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">
+      <div><div class="small muted">Como a Esteira monta (carro de exemplo)</div><img id="f_pv" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>
+      ${x.r.referencia ? `<div><div class="small muted">Como está no Figma</div><img src="data:image/png;base64,${x.r.referencia}" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>` : ""}
+      <div class="grow" style="min-width:220px"><b>${esc(x.r.nome)}</b> <span class="small muted">${x.r.largura}×${x.r.altura}</span>${avisosFigma(x.r, el)}</div></div>`;
+    $("#f_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85);
+    st("Confira a prévia. Dá para ajustar detalhes depois, na tela Ajustar.");
+    $("#f_ok", el).disabled = false;
+  };
+  $("#f_cod", el).onclick = () => {
+    if (pararPlugin) pararPlugin();
+    pararPlugin = esperarPlugin(el, $("#f_plug", el), async dados => {
+      try {
+        if (fontes.length) { st("Enviando as fontes…"); await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; }
+        daPlugin = dados; $("#f_url", el).value = dados.url || "";
+        x = await figmaPreviaDe(dados, $("#f_tipo", el).value, st); mostrar();
+      } catch (e) { erro(e); st(""); }
+    });
+  };
   $("#f_ler", el).onclick = async () => {
-    const url = $("#f_url", el).value.trim(); if (!url) return toast("Cole o link do frame.");
+    const url = $("#f_url", el).value.trim();
+    if (!url && daPlugin) { try { if (fontes.length) { await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; } x = await figmaPreviaDe(daPlugin, $("#f_tipo", el).value, st); mostrar(); } catch (e) { erro(e); } return; }
+    if (!url) return toast("Gere o código para o plugin, ou cole o link do frame.");
     const b = $("#f_ler", el); b.disabled = true; $("#f_ok", el).disabled = true; $("#f_res", el).innerHTML = "";
     try {
       if (fontes.length) { st("Enviando as fontes…"); await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; }
@@ -1663,14 +1718,7 @@ function novoTemplate(lojaNome) {
           $("#f_url", el).value = u; $("#f_ler", el).click(); });
         st(""); return;
       }
-      const w = Math.min(330, x.r.largura / 3);
-      $("#f_res", el).innerHTML = `<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">
-        <div><div class="small muted">Como a Esteira monta (carro de exemplo)</div><img id="f_pv" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>
-        ${x.r.referencia ? `<div><div class="small muted">Como está no Figma</div><img src="data:image/png;base64,${x.r.referencia}" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>` : ""}
-        <div class="grow" style="min-width:220px"><b>${esc(x.r.nome)}</b> <span class="small muted">${x.r.largura}×${x.r.altura}</span>${avisosFigma(x.r, el)}</div></div>`;
-      $("#f_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85);
-      st("Confira a prévia. Dá para ajustar detalhes depois, na tela Ajustar.");
-      $("#f_ok", el).disabled = false;
+      daPlugin = null; mostrar();
     } catch (e) { erro(e); st(""); } finally { b.disabled = false; }
   };
   $("#f_ok", el).onclick = async () => {
@@ -1686,7 +1734,7 @@ function novoTemplate(lojaNome) {
         && !confirm(`${lojaLabel(nomeLoja)} já tem ${ARTES[tipo].nome} na versão "${variacao}". Substituir pela do Figma?`)) { b.disabled = false; return; }
       st("Gravando o template…");
       await figmaGravar(x, { nomeLoja, tipo, variacao, url: $("#f_url", el).value.trim() });
-      toast("Template criado pelo Figma ✓", 5000); fechar(); viewLojas();
+      if (pararPlugin) pararPlugin(); toast("Template criado pelo Figma ✓", 5000); fechar(); viewLojas();
     } catch (e) { erro(e); b.disabled = false; st(""); }
   };
 }
@@ -1695,18 +1743,29 @@ function atualizarDoFigma(t, nome) {
   const f = t.render?.figma; if (!f) return;
   const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Atualizar do Figma</h2>
     <p class="sub" style="margin-top:-6px">${esc(nomeArte(t))} · lê de novo o frame <b>${esc(f.nome || "")}</b> e troca a arte, os textos e a área da foto pelo que está no Figma agora. Ajustes feitos na tela Ajustar são substituídos.</p>
-    <label class="f">Link do frame</label><input id="a_url" value="${esc(f.url || "")}">
+    <label class="f">Pelo plugin do Figma (funciona no Figma gratuito)</label>
+    <div class="row" style="gap:10px;align-items:center;margin-bottom:10px"><button class="btn" id="a_cod" type="button">Gerar código</button><div class="grow" id="a_plug"><span class="small muted">Selecione a arte no Figma e mande pelo plugin <b>Mandar para a Esteira</b>.</span></div></div>
+    <label class="f">Ou o link do frame (só com Figma pago)</label><input id="a_url" value="${esc(f.url || "")}">
     <div id="a_res" style="margin-top:12px"></div>
     <div class="row" style="margin-top:12px"><span class="grow small muted" id="a_st"></span><button class="btn" id="a_ler">Ler o Figma</button><button class="btn primary" id="a_ok" disabled>Atualizar</button></div>`);
   const st = s => { $("#a_st", el).textContent = s; };
-  let x = null;
+  let x = null, pararPlugin = null;
+  const mostrarA = () => {
+    $("#a_res", el).innerHTML = `<img id="a_pv" style="width:${Math.min(330, x.r.largura / 3)}px;border-radius:8px;border:1px solid var(--line)">${avisosFigma(x.r, el)}`;
+    $("#a_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85); st("Confira a prévia."); $("#a_ok", el).disabled = false;
+  };
+  $("#a_cod", el).onclick = () => {
+    if (pararPlugin) pararPlugin();
+    pararPlugin = esperarPlugin(el, $("#a_plug", el), async dados => {
+      try { if (dados.url) $("#a_url", el).value = dados.url; x = await figmaPreviaDe(dados, t.tipo, st); mostrarA(); } catch (e) { erro(e); st(""); }
+    });
+  };
   $("#a_ler", el).onclick = async () => {
     const b = $("#a_ler", el); b.disabled = true;
     try {
       x = await figmaPrevia($("#a_url", el).value.trim(), t.tipo, st);
       if (x.escolher) { x = null; throw new Error("Esse link é de uma página com várias artes. Use o link do frame da arte."); }
-      $("#a_res", el).innerHTML = `<img id="a_pv" style="width:${Math.min(330, x.r.largura / 3)}px;border-radius:8px;border:1px solid var(--line)">${avisosFigma(x.r, el)}`;
-      $("#a_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85); st("Confira a prévia."); $("#a_ok", el).disabled = false;
+      mostrarA();
     } catch (e) { erro(e); st(""); } finally { b.disabled = false; }
   };
   $("#a_ok", el).onclick = async () => {
@@ -1718,7 +1777,7 @@ function atualizarDoFigma(t, nome) {
 }
 // "Novo template": pelo link do Figma (rápido) ou manual (PNG + posicionar os textos)
 const modoTpl = (atual) => `<div class="destinos" style="margin-top:-4px">
-  <button type="button" class="dest ${atual === "figma" ? "on" : ""}" data-modo="figma" style="cursor:pointer">Pelo link do Figma <small>monta sozinho</small></button>
+  <button type="button" class="dest ${atual === "figma" ? "on" : ""}" data-modo="figma" style="cursor:pointer">Pelo Figma <small>plugin ou link, monta sozinho</small></button>
   <button type="button" class="dest ${atual === "manual" ? "on" : ""}" data-modo="manual" style="cursor:pointer">Manual <small>PNG + posicionar textos</small></button></div>`;
 const ligaModoTpl = (el, fechar, lojaNome) => $$("[data-modo]", el).forEach(b => b.onclick = () => {
   fechar(); (b.dataset.modo === "figma" ? novoTemplate : novoTemplateManual)(lojaNome); });

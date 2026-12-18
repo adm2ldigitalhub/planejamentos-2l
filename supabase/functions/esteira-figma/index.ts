@@ -7,6 +7,7 @@
 // Cada pedaço é renderizado pelo Figma em PNG e volta em base64; o navegador junta tudo no tamanho do frame.
 // Token: segredo FIGMA_TOKEN (token pessoal do Figma, só leitura de arquivos). Vai só no cabeçalho.
 // Quem pode chamar: login da AURIA com a permissão "esteira".
+// Também gera e busca os códigos do plugin "Mandar para a Esteira" (o envio do plugin chega pela esteira-figma-plugin).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const API = "https://api.figma.com/v1";
@@ -19,15 +20,49 @@ const cors = {
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-async function perms(req: Request): Promise<string[]> {
+async function quem(req: Request): Promise<{ email: string; perms: string[] }> {
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!jwt) return [];
+  if (!jwt) return { email: "", perms: [] };
   const sb = admin();
   const { data } = await sb.auth.getUser(jwt);
   const email = (data?.user?.email || "").toLowerCase();
-  if (!email) return [];
+  if (!email) return { email: "", perms: [] };
   const { data: t } = await sb.from("team").select("perms").eq("email", email).maybeSingle();
-  return t?.perms || [];
+  return { email, perms: t?.perms || [] };
+}
+
+// ---- códigos do plugin ----
+const LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+async function novoCodigo(email: string) {
+  const sb = admin();
+  // limpeza: códigos de mais de 1 dia (e o arquivo que ficou)
+  const { data: velhos } = await sb.from("esteira_figma_codigos").select("codigo,path").lt("criado_em", new Date(Date.now() - 864e5).toISOString());
+  if (velhos?.length) {
+    const arqs = velhos.map((v: any) => v.path).filter(Boolean);
+    if (arqs.length) await sb.storage.from("esteira").remove(arqs);
+    await sb.from("esteira_figma_codigos").delete().in("codigo", velhos.map((v: any) => v.codigo));
+  }
+  for (let t = 0; t < 5; t++) {
+    const r = crypto.getRandomValues(new Uint32Array(6));
+    const codigo = Array.from(r, (n) => LETRAS[n % LETRAS.length]).join("");
+    const expira_em = new Date(Date.now() + 15 * 60e3).toISOString();
+    const { error } = await sb.from("esteira_figma_codigos").insert({ codigo, email, expira_em });
+    if (!error) return { codigo, expira_em };
+  }
+  throw new Error("não consegui gerar o código");
+}
+async function buscarEnvio(email: string, codigo: string) {
+  const sb = admin();
+  const c = String(codigo || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const { data: row } = await sb.from("esteira_figma_codigos").select("*").eq("codigo", c).eq("email", email).maybeSingle();
+  if (!row) return { vencido: true };
+  if (!row.enviado_em) return new Date(row.expira_em) < new Date() ? { vencido: true } : { pronto: false };
+  const { data: arq, error } = await sb.storage.from("esteira").download(row.path);
+  if (error || !arq) throw new Aviso("A arte chegou, mas não consegui abrir o arquivo. Mande de novo pelo plugin.");
+  const dados = JSON.parse(await arq.text());
+  await sb.storage.from("esteira").remove([row.path]);
+  await sb.from("esteira_figma_codigos").delete().eq("codigo", c);
+  return { pronto: true, dados };
 }
 
 function token() {
@@ -242,9 +277,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
   try {
-    if (!(await perms(req)).includes("esteira")) return json({ erro: "Seu login não tem acesso à esteira." }, 403);
+    const eu = await quem(req);
+    if (!eu.perms.includes("esteira")) return json({ erro: "Seu login não tem acesso à esteira." }, 403);
     const b = await req.json().catch(() => ({}));
     if (b.acao === "ler") return json(await ler(String(b.url || "")));
+    if (b.acao === "codigo") return json(await novoCodigo(eu.email));
+    if (b.acao === "buscar") return json(await buscarEnvio(eu.email, b.codigo));
     return json({ erro: "Ação desconhecida." }, 400);
   } catch (e) {
     if (!(e instanceof Aviso)) console.error(e);

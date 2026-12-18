@@ -1,0 +1,68 @@
+<style>
+  body { font: 13px/1.45 Inter, system-ui, sans-serif; margin: 0; padding: 14px; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--figma-color-text-secondary, #777); font-size: 12px; margin: 0 0 12px; }
+  .caixa { border: 1px solid var(--figma-color-border, #ddd); border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+  .arte b { display: block; }
+  label { font-size: 12px; color: var(--figma-color-text-secondary, #777); display: block; margin-bottom: 4px; }
+  input { width: 100%; box-sizing: border-box; font: 600 22px/1 ui-monospace, Menlo, monospace; letter-spacing: 6px; text-align: center; text-transform: uppercase;
+    padding: 10px; border-radius: 8px; border: 1px solid var(--figma-color-border, #ccc); background: var(--figma-color-bg, #fff); color: inherit; }
+  button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 8px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer;
+    background: #f26a1b; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  #st { margin-top: 12px; font-size: 12px; min-height: 34px; }
+  .ok { color: #1a9d55; font-weight: 600; }
+  .erro { color: #d33; }
+  .aviso { color: #b7860b; }
+</style>
+<h1>Mandar para a Esteira</h1>
+<p class="sub">Na Esteira: + Template → <b>Gerar código</b>. Aqui: selecione a arte, digite o código e mande.</p>
+<div class="caixa arte" id="arte">Selecione a arte (o frame) no Figma.</div>
+<label for="cod">Código da Esteira</label>
+<input id="cod" maxlength="7" placeholder="······" autocomplete="off">
+<button id="ir" disabled>Mandar para a Esteira</button>
+<div id="st"></div>
+<script>
+  // endereço público da função que recebe (sem chave nenhuma: quem libera o envio é o código de uso único)
+  var API = "https://qzfonkzhhbifbjcxrzdb.supabase.co/functions/v1/esteira-figma-plugin";
+  var temArte = false, enviando = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var codigo = function () { return $("cod").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); };
+  var st = function (t, cls) { $("st").className = cls || ""; $("st").textContent = t || ""; };
+  var pode = function () { $("ir").disabled = enviando || !temArte || codigo().length !== 6; };
+  $("cod").oninput = pode;
+  $("cod").onkeydown = function (e) { if (e.key === "Enter" && !$("ir").disabled) $("ir").click(); };
+  $("ir").onclick = function () { enviando = true; pode(); st("Lendo a arte…"); parent.postMessage({ pluginMessage: { tipo: "ler" } }, "*"); };
+
+  async function chama(acao) {
+    var r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao: acao, codigo: codigo() }) });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(j.erro || ("erro " + r.status));
+    return j;
+  }
+  async function enviar(dados) {
+    try {
+      st("Enviando para a Esteira…");
+      var ini = await chama("inicio");
+      var put = await fetch(ini.url, { method: "PUT", headers: { "content-type": "application/json", "x-upsert": "true" }, body: JSON.stringify(dados) });
+      if (!put.ok) throw new Error("o envio do arquivo falhou (" + put.status + ")");
+      await chama("fim");
+      var av = (dados.avisos || []).length ? " (" + dados.avisos.length + " aviso(s): veja na Esteira)" : "";
+      st("✓ Arte enviada! Volte para a Esteira, a prévia aparece em instantes." + av, "ok");
+      $("cod").value = "";
+    } catch (e) { st("Não deu certo: " + e.message, "erro"); }
+    finally { enviando = false; pode(); }
+  }
+  onmessage = function (ev) {
+    var m = ev.data.pluginMessage; if (!m) return;
+    if (m.tipo === "selecao") {
+      temArte = !!m.arte;
+      $("arte").innerHTML = m.arte ? "<b></b><span class='sub'></span>" : "Selecione a arte (o frame) no Figma.";
+      if (m.arte) { $("arte").querySelector("b").textContent = m.arte.nome; $("arte").querySelector("span").textContent = m.arte.largura + " × " + m.arte.altura; }
+      pode();
+    }
+    if (m.tipo === "status") st(m.texto);
+    if (m.tipo === "erro") { enviando = false; pode(); st(m.texto, "erro"); }
+    if (m.tipo === "dados") enviar(m.dados);
+  };
+</script>

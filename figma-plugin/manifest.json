@@ -1,0 +1,14 @@
+{
+  "name": "Mandar para a Esteira (2L)",
+  "id": "2l-mandar-para-esteira",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "enablePrivatePluginApi": true,
+  "networkAccess": {
+    "allowedDomains": ["https://qzfonkzhhbifbjcxrzdb.supabase.co"],
+    "reasoning": "Envia a arte selecionada para a Esteira de posts da 2L Digital Hub."
+  }
+}
