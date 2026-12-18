@@ -40,7 +40,11 @@ async function figma(caminho: string) {
   const j = await r.json().catch(() => ({}));
   if (r.status === 403) throw new Aviso("O Figma recusou: o token não tem acesso a este arquivo (ou venceu).");
   if (r.status === 404) throw new Aviso("Não achei esse arquivo ou frame no Figma. Confira o link.");
-  if (r.status === 429) throw new Aviso("O Figma pediu para esperar um pouco (muitos pedidos). Tente de novo em 1 minuto.");
+  if (r.status === 429) {
+    const seg = +(r.headers.get("retry-after") || 0);
+    const quanto = seg > 90 ? `cerca de ${Math.ceil(seg / 60)} minutos` : seg > 0 ? `${seg} segundos` : "1 minuto";
+    throw new Aviso(`O Figma pediu para esperar (limite de leituras do plano). Tente de novo em ${quanto}.`);
+  }
   if (!r.ok || j.err || j.error) throw new Aviso("Figma: " + String(j.err || j.message || `código ${r.status}`).slice(0, 200));
   return j;
 }
@@ -138,14 +142,9 @@ async function ler(url: string) {
       }
     };
     junta(F, F.name);
-    // página que veio sem nada: confere pela lista geral do arquivo
+    // página vazia
     if (!lista.length && F.type === "CANVAS") {
-      const arv = await figma(`/files/${chave}?depth=2`);
-      const pags = arv.document?.children || [];
-      const pg = pags.find((x: any) => x.id === no);
-      for (const c of pg?.children || []) if (c.visible !== false && ARTE.includes(c.type) && c.absoluteBoundingBox)
-        lista.push({ id: c.id, nome: c.name, onde: pg.name, largura: Math.round(c.absoluteBoundingBox.width), altura: Math.round(c.absoluteBoundingBox.height) });
-      if (!lista.length) throw new Aviso(`A página "${String(F.name).trim()}" está vazia no Figma. Abra a página onde está a arte, clique no frame e use botão direito → Copiar link.`);
+      throw new Aviso(`A página "${String(F.name).trim()}" está vazia no Figma. Abra a página onde está a arte, clique no frame e use botão direito → Copiar link.`);
     }
     // seção vazia: as artes estão na página, só posicionadas por cima dela. Busca as que ficam dentro da área
     // (ou, se nenhuma, todas as artes da mesma página)
