@@ -66,11 +66,14 @@
   function campos(d) {
     d = d || {};
     const v = valorNum(d.valor);
-    const km = valorNum(d.km);
+    const km = valorNum(d.km), de = valorNum(d.valor_de);
     return {
       ...d,
       valor: v == null ? "" : fmtNum(v),
       valor_cent: v == null ? "" : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      // preço antigo da versão "De / Por" (vem riscado na arte)
+      valor_de: de == null ? "" : fmtNum(de),
+      valor_de_cent: de == null ? "" : de.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       km: km == null ? (d.km || "") : fmtNum(km),
     };
   }
@@ -281,6 +284,11 @@
         ctx.fillStyle = p.run.cor || "#000";
         ctx.textBaseline = "alphabetic";
         ctx.fillText(p.t, x, L.base);
+        // texto riscado (preço antigo do "De / Por"): linha no meio da altura das letras
+        if (p.run.riscado) {
+          const lw = Math.max(2, p.run.tamanho * 0.07), w = p.w - (L.line[L.line.length - 1] === p ? esp * p.run.tamanho : 0);
+          ctx.fillRect(x, L.base - p.run.tamanho * 0.3 - lw / 2, w, lw);
+        }
         x += p.w;
       }
     }

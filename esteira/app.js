@@ -18,7 +18,7 @@ const stDe = s => STATUS[s] ? s : "novo";
 const ST_ORDEM = { novo: 0, revisado: 1, salvo: 2, concluido: 3, postado: 4 };
 // concluído e postado saem da lista "em andamento"
 const fim = s => s === "concluido" || s === "postado";
-const CAMPOS_CARRO = [["marca", "Marca"], ["modelo", "Modelo"], ["versao", "Versão"], ["ano", "Ano"], ["km", "KM"], ["valor", "Valor (R$)"],
+const CAMPOS_CARRO = [["marca", "Marca"], ["modelo", "Modelo"], ["versao", "Versão"], ["ano", "Ano"], ["km", "KM"], ["valor", "Valor (R$)"], ["valor_de", "Preço antigo (De), só na versão De/Por"],
   ["cambio", "Câmbio"], ["motor", "Motor"], ["combustivel", "Combustível"], ["detalhes", "Detalhe curto (capa)"]];
 const CAMPOS_IMOVEL = [["tipo_imovel", "Tipo (CASA, APTO…)"], ["negocio", "Negócio (Venda/Locação)"], ["valor", "Valor (R$)"], ["bairro", "Bairro"], ["cidade", "Cidade"],
   ["condominio", "Condomínio"], ["area", "Área (m²)"], ["quartos", "Quartos"], ["suites", "Suítes"], ["banheiros", "Banheiros"], ["vagas", "Vagas"], ["destaque", "Destaque"]];
@@ -234,7 +234,7 @@ const ctaDe = loja => S.tpls.find(t => t.loja === loja && t.tipo === "cta" && t.
 function camposDaArte(tpl) {
   const s = new Set();
   for (const cx of tpl?.caixas || []) for (const md of [cx.modelo, ...(cx.trechos || []).map(r => r.modelo)])
-    for (const [, k] of String(md || "").matchAll(/\{(\w+)\}/g)) s.add(k === "valor_cent" ? "valor" : k);
+    for (const [, k] of String(md || "").matchAll(/\{(\w+)\}/g)) s.add(k === "valor_cent" ? "valor" : k === "valor_de_cent" ? "valor_de" : k);
   return s;
 }
 const tituloPost = P => P.tipo === "comunicado" ? "COMUNICADO " + lojaLabel(P.loja) : (P.tipo === "vendido" ? "VENDIDO " : "") + nomeCarro({ ...(P.dados || {}), tipo: P.tipo });
@@ -246,7 +246,7 @@ function textosDoPost(tpl, P) {
 async function capaDoPost(P, tpl, imgs) {
   await R.ensureFonts(tpl);
   const camada = await storageImg(tpl.camada_path);
-  const ft = fundoDe(tpl), fundo = ft ? await storageImg(ft.camada_path) : null;
+  const ft = fundoDe(tpl), fundo = ft ? await storageImg(ft.camada_path) : tpl.render?.fundo_path ? await storageImg(tpl.render.fundo_path) : null;
   const img = imgs[P.capa || 0];
   // post que ninguém abriu ainda: enquadra o veículo antes de montar
   let pos = P.foto_pos;
@@ -958,7 +958,7 @@ async function viewPost(id) {
     if (!tpl) return;
     await R.ensureFonts(tpl);
     const camada = await storageImg(tpl.camada_path);
-    const ft = fundoDe(tpl); const fundo = ft ? await storageImg(ft.camada_path) : null;
+    const ft = fundoDe(tpl); const fundo = ft ? await storageImg(ft.camada_path) : tpl.render?.fundo_path ? await storageImg(tpl.render.fundo_path) : null;
     const img = fotoImgs[P.capa || 0];
     if (img && !P.foto_pos) P.foto_pos = R.fotoPadrao(tpl, img);
     R.renderArte({ tpl, camada, fundo, foto: img && !comunicado ? { img, pos: P.foto_pos } : null, textos: textosFinais(), escalas: (P.textos || {})._esc, canvas: E.canvas });
@@ -1088,7 +1088,21 @@ async function viewPost(id) {
   mostrarErro();
 
   // eventos do formulário
-  $$("#campos [data-c]").forEach(el => el.oninput = () => { P.dados = { ...(P.dados || {}), [el.dataset.c]: el.value }; desenharBoxes(); desenhar(); mudou(); });
+  $$("#campos [data-c]").forEach(el => el.oninput = () => {
+    P.dados = { ...(P.dados || {}), [el.dataset.c]: el.value };
+    if (el.dataset.c === "valor_de") deporAuto();
+    desenharBoxes(); desenhar(); mudou();
+  });
+  // preço antigo preenchido: usa sozinho a versão "De / Por" da loja; apagado: volta para a padrão
+  function deporAuto() {
+    const dp = variacoes(P.loja, P.tipo).find(v => ehDePor(v)), tem = String(P.dados.valor_de || "").trim() !== "";
+    const nova = tem ? dp : ehDePor(P.variacao) ? "padrao" : null;
+    if (tem && !dp) { if (!E.avisouDePor) toast("Esta loja ainda não tem a versão De / Por do template. Peça ao designer.", 6000); E.avisouDePor = true; return; }
+    if (!nova || nova === (P.variacao || "padrao")) return;
+    P.variacao = nova; tpl = tplDo(P.loja, P.tipo, P.variacao); P.foto_pos = null;
+    if ($("#var")) $("#var").value = nova;
+    toast(tem ? "Usando a versão De / Por (preço antigo riscado)." : "Voltou para a versão padrão.", 3500);
+  }
   $("#com") && ($("#com").oninput = e => {
     P.dados = { ...(P.dados || {}), comunicado: e.target.value };
     if (/^IA /.test(P.erro || "")) { P.erro = null; mostrarErro(); sb.from("esteira_posts").update({ erro: null }).eq("id", id).then(() => {}); }
@@ -1468,7 +1482,7 @@ function editarLoja(nome) {
     ${ts.length ? `<table class="list"><thead><tr><th>Arte</th><th>Status</th><th></th></tr></thead><tbody>${ts.map(t => `<tr>
       <td><b>${esc(nomeArte(t))}</b><div class="small muted">${t.largura}×${t.altura}</div></td>
       <td>${t.liberado ? `<span class="pill salvo">liberada</span>` : `<span class="pill erro" title="${esc(t.bloqueio || "")}">bloqueada</span><div class="small muted">${esc(t.bloqueio || "")}</div>`}${t.ajustado ? ` <span class="pill">ajustada</span>` : ""}</td>
-      <td style="text-align:right">${t.caixas?.length || S.admin ? `<a class="btn small ghost" href="#ajustar/${t.id}" title="Posicionar os textos e a foto da arte">Ajustar textos</a> ` : ""}${S.admin ? `<button class="btn small ghost" data-png="${t.id}" title="Subir uma arte de fundo nova, mantendo os textos e as fontes">Trocar PNG</button> <button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Bloquear" : "Liberar"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+      <td style="text-align:right">${t.caixas?.length || S.admin ? `<a class="btn small ghost" href="#ajustar/${t.id}" title="Posicionar os textos e a foto da arte">Ajustar textos</a> ` : ""}${S.admin && t.render?.figma ? `<button class="btn small ghost" data-fig="${t.id}" title="Ler de novo o frame do Figma e trocar a arte e os textos">Atualizar do Figma</button> ` : ""}${S.admin ? `<button class="btn small ghost" data-png="${t.id}" title="Subir uma arte de fundo nova, mantendo os textos e as fontes">Trocar PNG</button> <button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Bloquear" : "Liberar"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
     : `<div class="empty">Esta loja ainda não tem arte. Clique em + Template.</div>`}`);
   if (!S.admin) return;
   $("#e_save", el).onclick = async () => {
@@ -1483,6 +1497,7 @@ function editarLoja(nome) {
   };
   $("#e_novo", el).onclick = () => { fechar(); novoTemplate(nome); };
   $$("[data-png]", el).forEach(b => b.onclick = () => { fechar(); trocarPng(S.tpls.find(x => x.id === b.dataset.png), nome); });
+  $$("[data-fig]", el).forEach(b => b.onclick = () => { fechar(); atualizarDoFigma(S.tpls.find(x => x.id === b.dataset.fig), nome); });
   $$("[data-lib]", el).forEach(b => b.onclick = async () => {
     const t = S.tpls.find(x => x.id === b.dataset.lib);
     try { ok(await sb.from("esteira_templates").update({ liberado: !t.liberado }).eq("id", t.id)); t.liberado = !t.liberado; fechar(); editarLoja(nome); } catch (e) { erro(e); }
@@ -1536,9 +1551,168 @@ async function registrarFonte(a) {
   const face = new FontFace(a.familia, `url("${await fileUrl(a.arquivo)}")`, { weight: String(a.peso), style: a.italico ? "italic" : "normal" });
   await face.load(); document.fonts.add(face);
 }
+// ---------------- TEMPLATE PELO FIGMA ----------------
+// O designer marca no frame: textos que mudam com {campo} ({marca} {modelo}, R$ {valor}, De R$ {valor_de}) e a camada FOTO.
+// A função esteira-figma lê o frame; aqui juntamos os pedaços em PNG (por baixo e por cima da foto) e montamos as caixas.
+const ehDePor = v => /de\s*[-\/ ]?\s*por/i.test(String(v || ""));
+const EXEMPLO_TPL = { marca: "TOYOTA", modelo: "COROLLA", versao: "XEI 2.0", ano: "2021", km: "45000", valor: "119900", valor_de: "129900",
+  cambio: "AUTOMÁTICO", motor: "2.0", combustivel: "FLEX", detalhes: "ÚNICO DONO", comunicado: "A loja abre normalmente neste feriado.\nTe esperamos!",
+  tipo_imovel: "CASA", bairro: "GLEBA PALHANO", cidade: "LONDRINA" };
+const b64Img = b64 => R.loadImage("data:image/png;base64," + b64);
+async function figmaMontar(r) {
+  const tela = () => { const cv = document.createElement("canvas"); cv.width = r.largura; cv.height = r.altura; return cv; };
+  const fundoImg = async x => { if (!r.fundo_img) return; const im = await b64Img(r.fundo_img), s = Math.max(r.largura / im.width, r.altura / im.height);
+    x.drawImage(im, (r.largura - im.width * s) / 2, (r.altura - im.height * s) / 2, im.width * s, im.height * s); };
+  const pinta = async (pecas, comFundo) => { const cv = tela(), x = cv.getContext("2d"); if (comFundo) await fundoImg(x);
+    for (const p of pecas) x.drawImage(await b64Img(p.png), p.x, p.y, p.w, p.h); return cv; };
+  const fundo = r.foto && (r.abaixo.length || r.fundo_img) ? await pinta(r.abaixo, true) : null;
+  return { fundo, camada: await pinta(r.acima, !r.foto) };
+}
+// fontes que o frame usa e ainda não estão cadastradas na Esteira
+const fontesFaltando = r => (r.fontes || []).filter(f => !((S.cfg.fontes?.arquivos) || []).some(a => a.familia === f.familia && +a.peso === +f.peso && !!a.italico === !!f.italico));
+async function subirFontes(fontes) {
+  const man = S.cfg.fontes || { arquivos: [] }; man.arquivos = man.arquivos || [];
+  for (const x of fontes) {
+    const arquivo = `fontes/${safeKey(x.f.name)}`;
+    ok(await sb.storage.from("esteira").upload(arquivo, x.f, { upsert: true, contentType: "font/" + (x.f.name.split(".").pop() || "ttf").toLowerCase() }));
+    const a = { familia: x.familia, peso: x.peso, italico: !!x.italico, variavel: false, arquivo };
+    man.arquivos = man.arquivos.filter(o => o.arquivo !== arquivo).concat(a);
+    try { await registrarFonte(a); } catch (e) { console.warn(e); }
+  }
+  ok(await sb.from("esteira_config").update({ data: { ...S.cfg, fontes: man } }).eq("id", 1)); S.cfg.fontes = man;
+}
+// foto de exemplo para a prévia (cinza com o texto FOTO)
+function fotoExemplo() {
+  const cv = document.createElement("canvas"); cv.width = 1200; cv.height = 900; const x = cv.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 1200, 900); g.addColorStop(0, "#5b6470"); g.addColorStop(1, "#2b3038"); x.fillStyle = g; x.fillRect(0, 0, 1200, 900);
+  x.fillStyle = "rgba(255,255,255,.35)"; x.font = "bold 120px sans-serif"; x.textAlign = "center"; x.fillText("FOTO DO CARRO", 600, 490); return cv;
+}
+// lê o frame, monta camada/fundo e desenha a prévia com um carro de exemplo
+async function figmaPrevia(url, tipo, st) {
+  st("Lendo o Figma… (pode levar uns 20 segundos)");
+  const r = await fn("esteira-figma", { acao: "ler", url });
+  st("Montando a arte…");
+  const m = await figmaMontar(r);
+  const tpl = { tipo, largura: r.largura, altura: r.altura, caixas: r.caixas, foto: r.foto, render: r.fundo_cor ? { fundo_cor: r.fundo_cor } : {} };
+  await fontsReady().catch(() => {}); await R.ensureFonts(tpl).catch(() => {});
+  const foto = r.foto ? fotoExemplo() : null;
+  const cv = R.renderArte({ tpl, camada: m.camada, fundo: m.fundo, foto: foto ? { img: foto, pos: R.fotoPadrao(tpl, foto) } : null,
+    textos: R.textosPadrao(tpl, { ...EXEMPLO_TPL, tipo }) });
+  return { r, m, tpl, cv };
+}
+// grava (novo ou atualização): PNGs no bucket e a linha do template
+async function figmaGravar(x, { nomeLoja, tipo, variacao, url, id }) {
+  const { r, m } = x, pasta = `camadas/${safeKey(nomeLoja)}`, suf = `${safeKey(ARTES[tipo].arte + " " + variacao).replace(/\s+/g, "_")}-${Date.now().toString(36)}`;
+  const sobe = async (path, cvOuB64) => {
+    const blob = typeof cvOuB64 === "string" ? await (await fetch("data:image/png;base64," + cvOuB64)).blob() : await canvasBlob(cvOuB64, "image/png");
+    ok(await sb.storage.from("esteira").upload(path, blob, { upsert: true, contentType: "image/png" })); return path;
+  };
+  const camada_path = await sobe(`${pasta}/${suf}.png`, m.camada);
+  const fundo_path = m.fundo ? await sobe(`${pasta}/${suf}-fundo.png`, m.fundo) : null;
+  const ref_path = r.referencia ? await sobe(`refs/${safeKey(nomeLoja)}/${suf}.png`, r.referencia) : null;
+  const temFoto = ["anuncio", "vendido", "imovel", "site"].includes(tipo);
+  const render = { ...(ref_path ? { ref_path } : {}), ...(fundo_path ? { fundo_path } : {}), ...(r.fundo_cor ? { fundo_cor: r.fundo_cor } : {}),
+    figma: { url, arquivo: r.arquivo, no: r.no, nome: r.nome, lido_em: new Date().toISOString(), por: S.email } };
+  const row = { loja: nomeLoja, arte: ARTES[tipo].arte, variacao, tipo, largura: r.largura, altura: r.altura, camada_path,
+    foto: r.foto || (temFoto ? { top: 0, left: 0, width: r.largura, height: r.altura } : null), render, caixas: r.caixas,
+    bloqueio: null, ajustado: true, updated_at: new Date().toISOString() };
+  const t = id ? ok(await sb.from("esteira_templates").update(row).eq("id", id).select().single())
+    : ok(await sb.from("esteira_templates").upsert({ ...row, liberado: true }, { onConflict: "loja,arte,variacao" }).select().single());
+  await loadBase(); [camada_path, fundo_path].filter(Boolean).forEach(k => { blobCache.delete(k); imgCache.delete(k); });
+  return t;
+}
+function avisosFigma(r, el) {
+  const falta = fontesFaltando(r);
+  return (falta.length ? `<div class="small erro-txt" style="margin-bottom:6px">⚠ Fonte que ainda não está na Esteira: ${falta.map(f => esc(`${f.familia} ${f.peso}${f.italico ? " itálico" : ""}`)).join(", ")}. Suba o arquivo abaixo (a prévia usa uma fonte parecida até lá).</div>` : "")
+    + (r.avisos || []).map(a => `<div class="small" style="color:#d4a017">⚠ ${esc(a)}</div>`).join("")
+    + `<div class="small muted" style="margin-top:4px">${r.caixas.length} texto(s): ${r.caixas.map(c => esc(c.modelo || (c.trechos || []).map(t => t.modelo).join(""))).join(" · ")}${r.foto ? " · com FOTO" : " · sem FOTO"}</div>`;
+}
 function novoTemplate(lojaNome) {
   const loja = lojaNome ? lojaObj(lojaNome) : null;
-  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Novo template</h2>
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Novo template</h2>${modoTpl("figma")}
+    <p class="sub" style="margin-top:-6px">Cole o link do frame do Figma (clique no frame → botão direito → Copiar link). No frame: textos que mudam escritos com chaves, como <b>{marca} {modelo}</b>, <b>R$ {valor}</b> e <b>De R$ {valor_de}</b> (riscado), e a camada da foto chamada <b>FOTO</b>.</p>
+    <div class="grid2">
+      <div><label class="f">Cliente</label>${loja ? `<input value="${esc(lojaLabel(loja.nome))}" disabled>` : `<select id="f_cli"><option value="">— escolha —</option>${clientesOrdenados().filter(c => c.status !== "encerrado").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`}</div>
+      <div><label class="f">Arte</label><select id="f_tipo">${Object.entries(ARTES).map(([k, a]) => `<option value="${k}">${a.nome}</option>`).join("")}</select></div>
+      <div style="grid-column:1/-1"><label class="f">Link do frame no Figma</label><input id="f_url" placeholder="https://www.figma.com/design/…?node-id=…"></div>
+      <div><label class="f">Versão</label><input id="f_var" value="padrao" list="f_vars"><datalist id="f_vars"><option>padrao</option><option>de-por</option><option>black friday</option><option>natal</option></datalist>
+        <div class="small muted">"de-por" é a do preço antigo riscado: entra sozinha quando o post tem o Preço antigo.</div></div>
+      <div><label class="f">Fonte que falta (.ttf, .otf), só se pedir</label><input type="file" id="f_fon" accept=".ttf,.otf,.woff,.woff2" multiple></div>
+    </div>
+    <div id="f_res" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><span class="grow small muted" id="f_st"></span><button class="btn" id="f_ler">Ler o Figma</button><button class="btn primary" id="f_ok" disabled>Criar template</button></div>`);
+  ligaModoTpl(el, fechar, lojaNome);
+  const st = t => { $("#f_st", el).textContent = t; };
+  let x = null, fontes = [];
+  $("#f_fon", el).onchange = e => { fontes = [...e.target.files].map(f => ({ f, ...lerFonte(f.name) })); };
+  $("#f_url", el).oninput = $("#f_tipo", el).onchange = () => { x = null; $("#f_ok", el).disabled = true; };
+  $("#f_ler", el).onclick = async () => {
+    const url = $("#f_url", el).value.trim(); if (!url) return toast("Cole o link do frame.");
+    const b = $("#f_ler", el); b.disabled = true; $("#f_ok", el).disabled = true; $("#f_res", el).innerHTML = "";
+    try {
+      if (fontes.length) { st("Enviando as fontes…"); await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; }
+      x = await figmaPrevia(url, $("#f_tipo", el).value, st);
+      const w = Math.min(330, x.r.largura / 3);
+      $("#f_res", el).innerHTML = `<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">
+        <div><div class="small muted">Como a Esteira monta (carro de exemplo)</div><img id="f_pv" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>
+        ${x.r.referencia ? `<div><div class="small muted">Como está no Figma</div><img src="data:image/png;base64,${x.r.referencia}" style="width:${w}px;border-radius:8px;border:1px solid var(--line)"></div>` : ""}
+        <div class="grow" style="min-width:220px"><b>${esc(x.r.nome)}</b> <span class="small muted">${x.r.largura}×${x.r.altura}</span>${avisosFigma(x.r, el)}</div></div>`;
+      $("#f_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85);
+      st("Confira a prévia. Dá para ajustar detalhes depois, na tela Ajustar.");
+      $("#f_ok", el).disabled = false;
+    } catch (e) { erro(e); st(""); } finally { b.disabled = false; }
+  };
+  $("#f_ok", el).onclick = async () => {
+    if (!x) return;
+    const tipo = $("#f_tipo", el).value, variacao = $("#f_var", el).value.trim().toLowerCase() || "padrao", cid = loja ? loja.client_id : $("#f_cli", el).value;
+    if (!loja && !cid) return toast("Escolha o cliente.");
+    if (["anuncio", "vendido", "imovel"].includes(tipo) && !x.r.foto && !confirm("O frame não tem a camada FOTO. Criar assim mesmo (a foto ocupa a arte inteira)?")) return;
+    const b = $("#f_ok", el); b.disabled = true;
+    try {
+      let nomeLoja = loja?.nome || S.lojas.find(l => l.client_id === cid)?.nome;
+      if (!nomeLoja) { nomeLoja = S.clients.find(c => c.id === cid).name; ok(await sb.from("esteira_lojas").upsert({ nome: nomeLoja, client_id: cid }, { onConflict: "nome" })); }
+      if (S.tpls.some(t => t.loja === nomeLoja && t.arte === ARTES[tipo].arte && (t.variacao || "padrao") === variacao)
+        && !confirm(`${lojaLabel(nomeLoja)} já tem ${ARTES[tipo].nome} na versão "${variacao}". Substituir pela do Figma?`)) { b.disabled = false; return; }
+      st("Gravando o template…");
+      await figmaGravar(x, { nomeLoja, tipo, variacao, url: $("#f_url", el).value.trim() });
+      toast("Template criado pelo Figma ✓", 5000); fechar(); viewLojas();
+    } catch (e) { erro(e); b.disabled = false; st(""); }
+  };
+}
+// "Atualizar do Figma": lê o mesmo frame de novo e troca arte, textos e foto (os ids das caixas ficam iguais)
+function atualizarDoFigma(t, nome) {
+  const f = t.render?.figma; if (!f) return;
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Atualizar do Figma</h2>
+    <p class="sub" style="margin-top:-6px">${esc(nomeArte(t))} · lê de novo o frame <b>${esc(f.nome || "")}</b> e troca a arte, os textos e a área da foto pelo que está no Figma agora. Ajustes feitos na tela Ajustar são substituídos.</p>
+    <label class="f">Link do frame</label><input id="a_url" value="${esc(f.url || "")}">
+    <div id="a_res" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><span class="grow small muted" id="a_st"></span><button class="btn" id="a_ler">Ler o Figma</button><button class="btn primary" id="a_ok" disabled>Atualizar</button></div>`);
+  const st = s => { $("#a_st", el).textContent = s; };
+  let x = null;
+  $("#a_ler", el).onclick = async () => {
+    const b = $("#a_ler", el); b.disabled = true;
+    try {
+      x = await figmaPrevia($("#a_url", el).value.trim(), t.tipo, st);
+      $("#a_res", el).innerHTML = `<img id="a_pv" style="width:${Math.min(330, x.r.largura / 3)}px;border-radius:8px;border:1px solid var(--line)">${avisosFigma(x.r, el)}`;
+      $("#a_pv", el).src = x.cv.toDataURL("image/jpeg", 0.85); st("Confira a prévia."); $("#a_ok", el).disabled = false;
+    } catch (e) { erro(e); st(""); } finally { b.disabled = false; }
+  };
+  $("#a_ok", el).onclick = async () => {
+    const b = $("#a_ok", el); b.disabled = true;
+    try { st("Gravando…"); await figmaGravar(x, { nomeLoja: t.loja, tipo: t.tipo, variacao: t.variacao || "padrao", url: $("#a_url", el).value.trim(), id: t.id });
+      toast("Template atualizado do Figma ✓", 4000); fechar(); editarLoja(nome); }
+    catch (e) { erro(e); b.disabled = false; st(""); }
+  };
+}
+// "Novo template": pelo link do Figma (rápido) ou manual (PNG + posicionar os textos)
+const modoTpl = (atual) => `<div class="destinos" style="margin-top:-4px">
+  <button type="button" class="dest ${atual === "figma" ? "on" : ""}" data-modo="figma" style="cursor:pointer">Pelo link do Figma <small>monta sozinho</small></button>
+  <button type="button" class="dest ${atual === "manual" ? "on" : ""}" data-modo="manual" style="cursor:pointer">Manual <small>PNG + posicionar textos</small></button></div>`;
+const ligaModoTpl = (el, fechar, lojaNome) => $$("[data-modo]", el).forEach(b => b.onclick = () => {
+  fechar(); (b.dataset.modo === "figma" ? novoTemplate : novoTemplateManual)(lojaNome); });
+function novoTemplateManual(lojaNome) {
+  const loja = lojaNome ? lojaObj(lojaNome) : null;
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Novo template</h2>${modoTpl("manual")}
     <p class="sub" style="margin-top:-6px">Suba a arte do Canva sem os textos e sem a foto (PNG com fundo transparente), o print da arte pronta e as fontes. Depois você posiciona os textos por cima do print.</p>
     <div class="grid2">
       <div><label class="f">Cliente</label>${loja ? `<input value="${esc(lojaLabel(loja.nome))}" disabled>` : `<select id="t_cli"><option value="">— escolha —</option>${clientesOrdenados().filter(c => c.status !== "encerrado").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`}</div>
@@ -1552,6 +1726,7 @@ function novoTemplate(lojaNome) {
     </div>
     <div id="t_fontes" style="margin-top:10px"></div>
     <div class="row" style="margin-top:14px"><span class="grow small muted" id="t_st"></span><button class="btn primary" id="t_ok">Criar e posicionar os textos</button></div>`);
+  ligaModoTpl(el, fechar, lojaNome);
   let fontes = [];
   const prev = () => { $("#t_prev", el).style.fontFamily = `"${$("#t_fsel", el).value}", sans-serif`; };
   $("#t_fsel", el).onchange = prev; prev();
