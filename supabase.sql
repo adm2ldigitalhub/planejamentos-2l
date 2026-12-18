@@ -826,3 +826,8 @@ $function$;
 --                from documentos d where d.client_id = c.id and d.tipo = 'cliente' and d.status <> 'cancelado'),
 -- 18/12/2026 robô das artes (função clickup v25): a etiqueta do mês manda; só vale o mês da data se a data passar mais de
 -- 15 dias do vencimento do pacote (vence dia 10 = dia 10 do mês seguinte; dia 20/30 = no próprio mês).
+
+-- 18/12/2026 (migration identidade_aprovacao_cliente): a janela da nova identidade abre toda vez que o cliente entra até aprovar.
+-- cliente_apresentacao ganhou aprovado_em e aprovado_hash (html_hash da versão aprovada). ident_pendente(a): html e cliente_ve,
+-- ClickUp em "pronto para aprovação"/"aprovação cliente"/"alteração" (ou sem status) e esta versão não aprovada pelo cliente.
+-- cliente_resumo.apresentacao = {em, pendente, aprovado}. cliente_aprova_identidade(t) (anon): grava a aprovação e avisa a coordenação.

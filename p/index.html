@@ -448,17 +448,17 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
   // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
-  var AP={em:"",wa:"",nome:""};   // versão da apresentação (para saber se já foi vista neste aparelho) e WhatsApp da 2L
-  var apVista=function(){try{return!!AP.em&&localStorage.getItem("ap-vista-"+token)===AP.em}catch(e){return false}};
+  // AP.pendente: a identidade ainda espera aprovação (ClickUp em "pronto para aprovação", "aprovação cliente" ou "alteração" e o cliente não aprovou aqui).
+  // Enquanto pendente, a janela abre toda vez que o cliente entra e a faixa fica no topo.
+  var AP={em:"",wa:"",nome:"",pendente:false,aprovou:false};
   // a apresentação (2 a 3 MB) é baixada por trás assim que a página abre; no clique ela já está pronta
   var apDados=null;
   var apBusca=function(){if(!apDados)apDados=rpc("cliente_apresentacao").then(function(x){return x.ok?x.json():null}).catch(function(){apDados=null;return Promise.reject()});return apDados};
   var abreApres=function(){
-    try{if(AP.em)localStorage.setItem("ap-vista-"+token,AP.em)}catch(e){}
-    var nb=$("#nid");if(nb)nb.hidden=true;
     var waAp=function(t){return"https://wa.me/"+AP.wa+"?text="+encodeURIComponent("Olá! Vi a apresentação da nova identidade da "+AP.nome+". "+t)};
     var j=document.createElement("div");j.className="ap-jan";
-    j.innerHTML='<div class="ap-top"><b>Sua nova identidade</b><span style="flex:1"></span>'+(AP.wa?'<a class="ap-pdf ap-ok" target="_blank" rel="noopener" href="'+esc(waAp("Aprovamos! ✅"))+'">Aprovar</a><a class="ap-pdf" target="_blank" rel="noopener" href="'+esc(waAp("Queremos ajustar: "))+'">Pedir ajuste</a>':"")+
+    j.innerHTML='<div class="ap-top"><b>Sua nova identidade</b><span style="flex:1"></span>'+(AP.pendente?'<button class="ap-pdf ap-ok" id="apAprova">Aprovar</button>':AP.aprovou?'<span class="ap-pdf">Aprovada ✓</span>':"")+
+      (AP.pendente&&AP.wa?'<a class="ap-pdf" target="_blank" rel="noopener" href="'+esc(waAp("Queremos ajustar: "))+'">Pedir ajuste</a>':"")+
       '<a class="ap-pdf ap-baixa" hidden target="_blank" rel="noopener">Baixar PDF</a><button class="ap-fx" aria-label="Fechar">×</button></div><div class="ap-load">Carregando a apresentação…</div>';
     if(!document.getElementById("ap-st")){var st=document.createElement("style");st.id="ap-st";st.textContent=
       ".ap-jan{position:fixed;inset:0;z-index:200;background:#050505;display:flex;flex-direction:column}"+
@@ -473,6 +473,16 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     document.documentElement.classList.add("ap-on");
     var fecha=function(){j.remove();document.documentElement.classList.remove("ap-on");document.body.style.overflow="";document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
     j.querySelector(".ap-fx").onclick=fecha;document.addEventListener("keydown",k);
+    // Aprovar: grava a aprovação (a equipe recebe o aviso na AURIA), tira a janela e a faixa e abre o WhatsApp com a mensagem pronta
+    var bA=j.querySelector("#apAprova");if(bA)bA.onclick=function(){
+      if(!confirm("Aprovar a nova identidade da "+(AP.nome||"sua empresa")+"?"))return;
+      var wa=AP.wa?window.open("about:blank","_blank"):null;bA.disabled=true;bA.textContent="Aprovando…";
+      rpc("cliente_aprova_identidade").then(function(x){return x.ok?x.json():null}).then(function(ok){
+        if(!ok){bA.disabled=false;bA.textContent="Aprovar";if(wa)wa.close();alert("Não deu para aprovar agora. Tente de novo em instantes.");return}
+        AP.pendente=false;AP.aprovou=true;bA.outerHTML='<span class="ap-pdf">Aprovada ✓</span>';var pa=j.querySelector(".ap-top a.ap-pdf:not(.ap-baixa)");if(pa)pa.remove();
+        var nb=$("#nid");if(nb)nb.hidden=true;
+        if(wa)wa.location.href=waAp("Aprovamos! ✅")
+      }).catch(function(){bA.disabled=false;bA.textContent="Aprovar";if(wa)wa.close();alert("Não deu para aprovar agora. Tente de novo em instantes.")})};
     apBusca().then(function(a){
       if(!a||!a.html){j.querySelector(".ap-load").textContent="A apresentação ainda não está disponível.";return}
       if(a.pdf&&/^https:\/\/drive\.google\.com\//.test(a.pdf)){var l=j.querySelector(".ap-baixa");l.href=a.pdf;l.hidden=false}
@@ -480,16 +490,17 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
       f.setAttribute("referrerpolicy","no-referrer");f.title="Apresentação da nova identidade";f.srcdoc=a.html;
       j.querySelector(".ap-load").replaceWith(f)
     }).catch(function(){j.querySelector(".ap-load").textContent="Não deu para abrir agora. Tente de novo em instantes."})};
-  // aviso de que a nova identidade ficou pronta: janela ao abrir (link direto ou ainda não vista neste aparelho) e faixa no topo até ver
+  // aviso da nova identidade: enquanto espera aprovação, janela toda vez que o cliente entra e faixa no topo; aprovada, só pelo link direto
   var avisaIdent=function(r){if(!r||!r.apresentacao)return;AP.em=String(r.apresentacao.em||"1");
+    AP.pendente=!!r.apresentacao.pendente;AP.aprovou=!!r.apresentacao.aprovado;
     setTimeout(function(){(window.requestIdleCallback||setTimeout)(function(){apBusca().catch(function(){})})},800);
     var nb=$("#nid");
-    if(!apVista()){nb.innerHTML='<div><span class="ic">🎨</span><div class="tx"><b>Sua nova identidade ficou pronta!</b><small>Veja a apresentação e nos diga se aprova ou o que quer ajustar.</small></div><button class="cta" style="margin:0;border:0;cursor:pointer;font:700 14px Poppins,system-ui,sans-serif">Ver a apresentação ›</button></div>';
+    if(AP.pendente){nb.innerHTML='<div><span class="ic">🎨</span><div class="tx"><b>Sua nova identidade ficou pronta!</b><small>Veja a apresentação e nos diga se aprova ou o que quer ajustar.</small></div><button class="cta" style="margin:0;border:0;cursor:pointer;font:700 14px Poppins,system-ui,sans-serif">Ver a apresentação ›</button></div>';
       nb.querySelector("button").onclick=abreApres;nb.hidden=false}
-    if(!pedeIdent&&apVista())return;
+    if(!pedeIdent&&!AP.pendente)return;
     var f=$("#folha");
     $("#folhaCx").innerHTML='<button class="fx" aria-label="Fechar">×</button><div class="boas"><div class="ic">🎨</div><h2>Sua nova identidade <span>ficou pronta!</span></h2>'+
-      '<p>Preparamos a apresentação com a nova identidade visual da '+esc(AP.nome||"sua empresa")+'. Veja com calma e, no fim, toque em <b>Aprovar</b> ou <b>Pedir ajuste</b>.</p>'+
+      '<p>Preparamos a apresentação com a nova identidade visual da '+esc(AP.nome||"sua empresa")+'. Veja com calma e, no fim, toque em <b>Aprovar</b> ou <b>Pedir ajuste</b>.'+(AP.pendente?' Esta janela aparece toda vez que você entrar até a identidade ser aprovada.':'')+'</p>'+
       '<button class="cta" id="boasVer">Ver a apresentação ›</button><button class="depois" id="boasDep">Ver depois</button></div>';
     f.hidden=false;
     var fecha=function(){f.hidden=true;document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
