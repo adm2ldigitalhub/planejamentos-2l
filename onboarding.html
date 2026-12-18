@@ -219,6 +219,9 @@ const temV=C.v==="∞"||C.v>0,temA=C.a==="∞"||C.a>0;
 const cont=C.s||temV||temA;   // tem conteúdo (social, artes ou vídeos); sem isso o cliente é só de tráfego
 const loja=C.carro?"loja":"empresa",prod=C.carro?"veículos":"produtos ou serviços";
 const nomeCli=C.nome?esc(C.nome):"sua empresa";
+/* logado na AURIA neste navegador? (sem login, os templates da Esteira não carregam: o slide fica de fora) */
+const LOGADO=await(async()=>{try{const CFG=window.APP_CONFIG||{};if(!window.supabase||!CFG.SUPABASE_URL)return false;
+  const{data}=await window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY).auth.getSession();return!!data?.session}catch(e){return false}})();
 /* ---------- briefing de atualização: só com login na AURIA e o id do cliente no endereço ---------- */
 const BF=await (async()=>{
   const st={on:false,id:q.get("id")||"",sb:null,email:"",b:{},reg:null,loja:null};
@@ -286,11 +289,13 @@ S(`<div class="kicker">Seu plano${C.plano?" · "+esc(C.plano):""}</div><h1 class
 
 /* 5. primeiras semanas: implementação + tráfego */
 const impl=[["Hoje","Reunião e briefing","Apresentação, combinados, briefing da marca e pedido dos acessos."],
-  ["Dia 1–2","Acessos e informações","Instagram, Facebook, TikTok e Google Meu Negócio liberados para a equipe."],
+  ["Dia 1–2","Acessos e informações","Login do Instagram e do TikTok no privado do responsável; Google Meu Negócio numa ligação à parte."],
   ["Até o dia 3","Templates prontos","Modelos"+(C.carro?" de anunciado e vendido":" de publicação")+" na identidade da marca: já dá para começar a postar"+(C.carro?" os carros.":".")],
   ["Até o dia 10","Identidade digital completa","Avatar, capa, destaques e Google Meu Negócio revisado (fotos, horário, descrição e categorias)."],
-  ["Ao longo do mês","Tudo no seu link","O planejamento e as peças aparecem na área do cliente conforme ficam prontos."]];
+];
+if(!C.t)impl.splice(1,1);
 if(temV&&!C.ed)impl.push(["Até o dia 10","Dia fixo de gravação","Combinado com vocês e colocado na agenda do filmmaker."]);
+impl.push(["Ao longo do mês","Tudo no seu link","O planejamento e as peças aparecem na área do cliente conforme ficam prontos."]);
 const traf=C.t?[["Dia 1–3","Acessos do Meta","Portfólio empresarial, página, Instagram e forma de pagamento da empresa."],
   ["Dia 4–5","Estratégia","Objetivo, verba diária, "+(C.carro?"veículos":"produtos")+" prioritários, público e região."],
   ["Dia 6–8","Campanhas no ar","Publicação e teste de recebimento dos contatos no WhatsApp."],
@@ -298,7 +303,7 @@ const traf=C.t?[["Dia 1–3","Acessos do Meta","Portfólio empresarial, página,
   ["Dia 12","Google e rastreamento","Google Ads (quando fizer parte), conversões e Tag Manager."],
   ["Dia 16","Check-in de 7 dias","Primeiras impressões dos contatos e ajustes."]]
  :[["Hoje","Acessos do Meta","Portfólio empresarial e página do Facebook, liberados na reunião."],
-  ["Dia 1–3","Instagram"+(cont?" e TikTok":"")+" e Google","Login pedido no privado do responsável; o Google Meu Negócio é feito numa ligação à parte."],
+  ["Dia 1–3","Instagram"+(cont?", TikTok":"")+" e Google","Login pedido no privado do responsável; o Google Meu Negócio é feito numa ligação à parte."],
   ["Dia 3–4","Equipe liberada","Social media com acesso para publicar e responder."]];
 const col=(t,tag,p,l)=>`<div class="col"><h3>${t}<span>${tag}</span></h3><p>${p}</p><ol>${l.map(([d,b,s],i)=>`<li class="reveal" style="--i:${i}"><span class="d">${d}</span><div class="x"><b>${b}</b><small>${s}</small></div></li>`).join("")}</ol></div>`;
 S(`<div class="kicker">Primeiras semanas</div><h1 class="t">${cont?`Duas frentes começando <em>juntas</em>.`:`Como as campanhas <em>começam</em>.`}</h1>
@@ -324,7 +329,7 @@ if(cont)S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <e
   </div></div>`);
 
 /* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado na AURIA neste navegador) */
-if(cont&&!BF.on)S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
+if(cont&&!BF.on&&LOGADO)S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
   <p class="sub">${C.carro?"Anunciado, vendido, chamada final e comunicado: ":"Posts e comunicados: "}cada cliente tem templates próprios, na identidade da marca. Estes são posts reais feitos pela nossa equipe.</p>
   <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte"></iframe></div>`);
 
@@ -342,26 +347,30 @@ if(C.t)S(`<div class="kicker">Tráfego pago</div><h1 class="t">O que esperar das
       <li>O resultado também depende de oferta, preço e atendimento: a gente aponta o que pode melhorar.</li></ul></div>`)}
   </div></div>`);
 
+/* 7b. link do cliente (exemplo com o próximo mês: 1ª segunda, quarta e sexta, e a segunda seguinte) */
+const EX=(()=>{const h=new Date(),m=new Date(h.getFullYear(),h.getMonth()+1,1),seg=new Date(m);while(seg.getDay()!==1)seg.setDate(seg.getDate()+1);
+  const f=(k,nm)=>{const x=new Date(seg);x.setDate(x.getDate()+k);return nm+" "+String(x.getDate()).padStart(2,"0")};
+  const mes=m.toLocaleDateString("pt-BR",{month:"long"});return{mes:mes[0].toUpperCase()+mes.slice(1),d:[f(0,"Seg"),f(2,"Qua"),f(4,"Sex"),f(7,"Seg")]}})();
 /* 7b. link do cliente */
 S(`<div class="ct"><div class="lk"><div>
     <div class="kicker">Seu link exclusivo</div><h1 class="t">Tudo da sua ${loja} <em>em um link só</em>.</h1>
     <p class="sub">Um endereço fixo, só da sua ${loja}, que abre no celular ou no computador sem senha. É o mesmo link todo mês: salve nos favoritos.</p>
     <div class="grid g2">
       ${C.s||temV||temA?R(0,`<div class="card"><span class="n">PLANEJAMENTO</span><h3>O mês inteiro, dia a dia</h3><p>Calendário com cada post, as artes, os vídeos e as legendas. É por ali que vocês acompanham e aprovam o planejamento.</p></div>`):""}
-      ${C.t?R(1,`<div class="card"><span class="n">RESULTADOS DO TRÁFEGO</span><h3>Números atualizados</h3><p>Investimento, conversas no WhatsApp e custo por conversa, dia a dia, sem precisar esperar o relatório.</p></div>`):""}
+      ${C.t?R(1,`<div class="card"><span class="n">LEADS DO TRÁFEGO</span><h3>Números atualizados</h3><p>Quanto foi investido, quantos leads chegaram e o custo por lead, dia a dia, sem precisar esperar o relatório.</p></div>`):""}
     </div></div>
   ${R(2,`<div class="phone"><div class="scr"><div class="bar"><img src="img/2l-logo-branco.png" alt=""><span>${nomeCli}</span></div>
     <div class="abas">${cont?`<i class="on">Planejamento</i>${C.t?"<i>Leads do tráfego</i>":""}`:`<i class="on">Leads do tráfego</i>`}</div>
-    ${cont?"<h4>Janeiro</h4>":""}
-    ${!cont?"":[["Seg 05","Vídeo · "+(C.carro?"tour pelo estoque":"bastidores")],["Qua 07","Arte · "+(C.carro?"oferta da semana":"novidade")],["Sex 09","Vídeo · depoimento"],["Seg 12","Arte · institucional"]].map(([d,t])=>`<div class="dia"><span class="th"></span><div><b>${d}</b><small>${t}</small></div></div>`).join("")}
-    ${C.t?`<div class="kp"><div><small>Conversas</small><b>—</b></div><div><small>Custo por conversa</small><b>—</b></div></div><div class="bars">${[30,45,38,60,52,70,64,80,72,90].map(h=>`<i style="height:${h}%"></i>`).join("")}</div>`:""}
+    ${cont?`<h4>${EX.mes}</h4>`:""}
+    ${!cont?"":[[EX.d[0],"Vídeo · "+(C.carro?"tour pelo estoque":"bastidores")],[EX.d[1],"Arte · "+(C.carro?"oferta da semana":"novidade")],[EX.d[2],"Vídeo · depoimento"],[EX.d[3],"Arte · institucional"]].map(([d,t])=>`<div class="dia"><span class="th"></span><div><b>${d}</b><small>${t}</small></div></div>`).join("")}
+    ${C.t?`<div class="kp"><div><small>Leads</small><b>—</b></div><div><small>Custo por lead</small><b>—</b></div></div><div class="bars">${[30,45,38,60,52,70,64,80,72,90].map(h=>`<i style="height:${h}%"></i>`).join("")}</div>`:""}
   </div></div>`)}
   </div></div>`,{tag:"Link do cliente"});
 
 /* 8. o que precisamos de você */
 const preciso=[["Acessos",cont?"Facebook (portfólio empresarial)"+(C.t?" e Google Ads":"")+" na reunião. O login do Instagram e do TikTok a gente pede no privado, e o Google Meu Negócio é feito numa ligação à parte.":"Portfólio empresarial do Facebook, Instagram, Google Ads e a forma de pagamento dos anúncios."],
   ["Identidade da marca",cont?"Logo em boa qualidade, cores e qualquer material que vocês já usam.":"Logo em boa qualidade e as cores da marca, para os anúncios."],
-  ["Fotos dos "+prod,C.carro?"Fotos de cada veículo que entra e aviso dos que forem vendidos.":"Fotos dos produtos ou serviços e das novidades."],
+  ["Fotos dos "+prod,C.carro?"Fotos de cada veículo que entra e aviso dos que forem vendidos.":"Fotos do que vocês vendem e aviso das novidades."],
   ["Um responsável","Uma pessoa da "+loja+" para falar com a gente"+(cont?" e aprovar o material. A gente manda no grupo conforme fica pronto.":" e acompanhar os resultados.")]];
 if(C.carro&&C.t)preciso.push(["Estoque em dia","Toda semana a gente confere o estoque com vocês para anunciar o que está disponível."]);
 if(C.t)preciso.push(["Atendimento rápido","Responder os contatos que chegam pelos anúncios o quanto antes."]);
@@ -393,7 +402,7 @@ S(`<div class="kicker">Alinhando expectativas</div><h1 class="t">Combinados para
 
 /* 9b. também fazemos: explicação curta do que não está no plano, caso queiram contratar depois */
 const extra=[];
-if(!C.t)extra.push(["Tráfego pago","Anúncios no Meta Ads e no Google Ads para levar a sua "+loja+" a quem está pronto para comprar. Os contatos chegam direto no WhatsApp, e você acompanha investimento, conversas e custo por conversa no seu link."]);
+if(!C.t)extra.push(["Tráfego pago","Anúncios no Meta Ads e no Google Ads para levar a sua "+loja+" a quem está pronto para comprar. Os contatos chegam direto no WhatsApp, e você acompanha o investimento, os leads e o custo por lead no seu link."]);
 if(!cont)extra.push(["Conteúdo e social media","Planejamento do mês, artes e vídeos na identidade da marca e postagens no Instagram, Facebook e TikTok. Anúncio com conteúdo bom custa menos e vende mais."]);
 if(cont&&!temV)extra.push(["Vídeos","Gravação na "+loja+" com o nosso filmmaker e edição pronta para postar e anunciar."]);
 if(extra.length)S(`<div class="kicker">Também fazemos</div><h1 class="t">Se um dia quiser <em>ir além</em>.</h1>
