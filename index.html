@@ -1564,7 +1564,7 @@ function usersModal(){
     const mostraSenha=()=>{$("#uSenhaBox",box).style.display=modo()==="senha"?"":"none"};
     box.querySelectorAll('[name="uModo"]').forEach(r=>r.onchange=mostraSenha);mostraSenha();
     const volta=location.origin+location.pathname+"?nova-senha=1";
-    const msgLink=(email,link)=>`Seu acesso à plataforma da 2L está pronto.\n\n1. Abra este link e crie a sua senha (vale por 1 hora):\n${link}\n\n2. Depois entre sempre por ${location.origin+location.pathname} com o e-mail ${email}.\n\nSe o link vencer, abra o site, clique em "Primeiro acesso" e digite o seu e-mail.`;
+    const msgLink=(email,link)=>`Seu acesso à plataforma da 2L está pronto.\n\n1. Abra este link e crie a sua senha (vale por 3 horas):\n${link}\n\n2. Depois entre sempre por ${location.origin+location.pathname} com o e-mail ${email}.\n\nSe o link vencer, abra o site, clique em "Primeiro acesso" e digite o seu e-mail.`;
     const convite=async(email,nome,perms,enviar)=>{
       const r=await store.users("convite",{email,nome,perms,enviar,volta});
       if(enviar){toast(`E-mail enviado para ${email}.`,6000);return}
