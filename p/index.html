@@ -215,6 +215,17 @@ html,body{background:transparent}html{background:#0a0a0a}
   .top{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);background:rgba(12,12,12,.78)}
   .folha{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.7)}
 }
+/* nova identidade pronta: faixa fixa abaixo do topo e janela de boas-vindas */
+.nid{max-width:1080px;margin:14px auto 0;padding:0 clamp(14px,4vw,40px)}
+.nid[hidden]{display:none}
+.nid>div{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-radius:18px;padding:14px 18px;border:1px solid rgba(255,107,26,.45);
+  background:linear-gradient(135deg,rgba(255,107,26,.24),rgba(255,107,26,.05) 70%),rgba(20,20,20,.6);box-shadow:var(--vbrilho),0 14px 40px -18px rgba(255,107,26,.5)}
+.nid .ic{font-size:26px;line-height:1}.nid .tx{flex:1 1 220px}.nid b{display:block;font-size:15.5px}.nid small{color:#cfcfc9;font-size:13px}
+.boas{text-align:center;padding:8px 4px 4px}.boas .ic{font-size:46px;line-height:1;margin:6px 0 10px}
+.boas h2{font-size:clamp(22px,5vw,28px);letter-spacing:-.02em;margin:0 0 8px;line-height:1.15}.boas h2 span{color:var(--o)}
+.boas p{color:#cfcfc9;margin:0 auto 18px;max-width:420px;font-size:14.5px}
+.boas .cta{margin:0;border:0;cursor:pointer;font:700 15px Poppins,system-ui,sans-serif}
+.boas .depois{display:block;margin:12px auto 0;border:0;background:transparent;color:#9a9a94;font:500 13px Poppins,system-ui,sans-serif;cursor:pointer}
 @media (prefers-reduced-motion:reduce){body::before,body::after,.hero::after,.selo i,.wa::after{animation:none}.kpi,.cart{animation:none}}
 </style>
 </head>
@@ -229,6 +240,7 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
 </header>
 <div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Arte"><button class="fx" aria-label="Fechar">×</button><div class="im" id="lbIm"></div></div>
 <div class="folha" id="folha" hidden role="dialog" aria-modal="true" aria-label="Seu plano e andamento"><div class="cx" id="folhaCx"></div></div>
+<div class="nid" id="nid" hidden></div>
 <main id="main"><div class="vazio"><p>Carregando…</p></div></main>
 <a class="wa" id="wa" hidden target="_blank" rel="noopener">
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3 1 2.5c.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.2z"/></svg>
@@ -427,17 +439,25 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
   var mostraLogo=function(r){if(!r||!r.logo||!/^https:\/\//.test(r.logo))return;var b=$("#lg"),i=b.querySelector("img");
     var cor=/^#[0-9a-f]{6}$/i.test(r.logo_fundo||"")?r.logo_fundo:"#ffffff";b.style.background=cor;b.classList.toggle("cheio",cor!=="#ffffff"&&cor!=="#151515");
     i.onload=function(){b.hidden=false;if(window.onresize)window.onresize()};i.alt="Logo "+(r.nome||"");i.src=r.logo};
-  var token=(location.hash||"").replace(/^#\/?/,"").trim();
+  // #código ou #código/identidade (link direto: já abre o aviso da nova identidade)
+  var hashP=(location.hash||"").replace(/^#\/?/,"").trim().split("/"),token=hashP[0],pedeIdent=/^identidade$/i.test(hashP[1]||"");
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
   // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
+  var AP={em:"",wa:"",nome:""};   // versão da apresentação (para saber se já foi vista neste aparelho) e WhatsApp da 2L
+  var apVista=function(){try{return!!AP.em&&localStorage.getItem("ap-vista-"+token)===AP.em}catch(e){return false}};
   var abreApres=function(){
+    try{if(AP.em)localStorage.setItem("ap-vista-"+token,AP.em)}catch(e){}
+    var nb=$("#nid");if(nb)nb.hidden=true;
+    var waAp=function(t){return"https://wa.me/"+AP.wa+"?text="+encodeURIComponent("Olá! Vi a apresentação da nova identidade da "+AP.nome+". "+t)};
     var j=document.createElement("div");j.className="ap-jan";
-    j.innerHTML='<div class="ap-top"><b>Sua nova identidade</b><span style="flex:1"></span><a class="ap-pdf" hidden target="_blank" rel="noopener">Baixar PDF</a><button class="ap-fx" aria-label="Fechar">×</button></div><div class="ap-load">Carregando a apresentação…</div>';
+    j.innerHTML='<div class="ap-top"><b>Sua nova identidade</b><span style="flex:1"></span>'+(AP.wa?'<a class="ap-pdf ap-ok" target="_blank" rel="noopener" href="'+esc(waAp("Aprovamos! ✅"))+'">Aprovar</a><a class="ap-pdf" target="_blank" rel="noopener" href="'+esc(waAp("Queremos ajustar: "))+'">Pedir ajuste</a>':"")+
+      '<a class="ap-pdf ap-baixa" hidden target="_blank" rel="noopener">Baixar PDF</a><button class="ap-fx" aria-label="Fechar">×</button></div><div class="ap-load">Carregando a apresentação…</div>';
     if(!document.getElementById("ap-st")){var st=document.createElement("style");st.id="ap-st";st.textContent=
       ".ap-jan{position:fixed;inset:0;z-index:200;background:#050505;display:flex;flex-direction:column}"+
       ".ap-top{display:flex;align-items:center;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));color:#fff;font-size:15px}"+
-      ".ap-pdf{color:#fff;font-size:13px;text-decoration:none;padding:7px 12px;border:1px solid rgba(255,255,255,.25);border-radius:999px}"+
+      ".ap-pdf{color:#fff;font-size:13px;text-decoration:none;padding:7px 12px;border:1px solid rgba(255,255,255,.25);border-radius:999px;white-space:nowrap}"+
+      ".ap-ok{background:#ff6b1a;border-color:#ff6b1a;color:#0a0a0a;font-weight:700}.ap-top{flex-wrap:wrap}"+
       ".ap-fx{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;cursor:pointer}"+
       ".ap-jan iframe{flex:1;width:100%;border:0;background:#000}.ap-load{flex:1;display:flex;align-items:center;justify-content:center;color:#9a9a94}";
       document.head.appendChild(st)}
@@ -446,11 +466,25 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
     j.querySelector(".ap-fx").onclick=fecha;document.addEventListener("keydown",k);
     rpc("cliente_apresentacao").then(function(x){return x.ok?x.json():null}).then(function(a){
       if(!a||!a.html){j.querySelector(".ap-load").textContent="A apresentação ainda não está disponível.";return}
-      if(a.pdf&&/^https:\/\/drive\.google\.com\//.test(a.pdf)){var l=j.querySelector(".ap-pdf");l.href=a.pdf;l.hidden=false}
+      if(a.pdf&&/^https:\/\/drive\.google\.com\//.test(a.pdf)){var l=j.querySelector(".ap-baixa");l.href=a.pdf;l.hidden=false}
       var f=document.createElement("iframe");f.setAttribute("sandbox","allow-scripts allow-popups");f.setAttribute("allow","clipboard-write; fullscreen");
       f.setAttribute("referrerpolicy","no-referrer");f.title="Apresentação da nova identidade";f.srcdoc=a.html;
       j.querySelector(".ap-load").replaceWith(f)
     }).catch(function(){j.querySelector(".ap-load").textContent="Não deu para abrir agora. Tente de novo em instantes."})};
+  // aviso de que a nova identidade ficou pronta: janela ao abrir (link direto ou ainda não vista neste aparelho) e faixa no topo até ver
+  var avisaIdent=function(r){if(!r||!r.apresentacao)return;AP.em=String(r.apresentacao.em||"1");
+    var nb=$("#nid");
+    if(!apVista()){nb.innerHTML='<div><span class="ic">🎨</span><div class="tx"><b>Sua nova identidade ficou pronta!</b><small>Veja a apresentação e nos diga se aprova ou o que quer ajustar.</small></div><button class="cta" style="margin:0;border:0;cursor:pointer;font:700 14px Poppins,system-ui,sans-serif">Ver a apresentação ›</button></div>';
+      nb.querySelector("button").onclick=abreApres;nb.hidden=false}
+    if(!pedeIdent&&apVista())return;
+    var f=$("#folha");
+    $("#folhaCx").innerHTML='<button class="fx" aria-label="Fechar">×</button><div class="boas"><div class="ic">🎨</div><h2>Sua nova identidade <span>ficou pronta!</span></h2>'+
+      '<p>Preparamos a apresentação com a nova identidade visual da '+esc(AP.nome||"sua empresa")+'. Veja com calma e, no fim, toque em <b>Aprovar</b> ou <b>Pedir ajuste</b>.</p>'+
+      '<button class="cta" id="boasVer">Ver a apresentação ›</button><button class="depois" id="boasDep">Ver depois</button></div>';
+    f.hidden=false;
+    var fecha=function(){f.hidden=true;document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
+    document.addEventListener("keydown",k);f.onclick=function(ev){if(ev.target===f||ev.target.closest(".fx"))fecha()};
+    $("#boasDep").onclick=fecha;$("#boasVer").onclick=function(){fecha();abreApres()}};
   var resumo=rpc("cliente_resumo").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   var mesP=rpc("cliente_mes").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   // gravações: a foto que a agenda tira todo dia às 6h (do dia 1º até o fim do mês que vem); sem foto ainda, lê a agenda na hora
@@ -526,7 +560,7 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
       var MM={};((d.mm&&d.mm.meses)||[]).forEach(function(m){MM[m.mes]=m});
       var prox=soma(mesAtual,1),vis={},lista=[mesAtual,prox].concat(Object.keys(pub)).filter(function(k){if(vis[k])return false;vis[k]=1;return true}).sort();
       $("#nome").textContent=d.nome;document.title="Planejamento · "+d.nome;$("#top").hidden=false;
-      UP.nome=d.nome;UP.wa=String(d.wa_upgrade||d.wa||"").replace(/\D/g,"");UP.quem=d.wa_upgrade?(d.nome_upgrade||"Ana"):"";
+      UP.nome=d.nome;AP.nome=d.nome;AP.wa=String(d.wa||"").replace(/\D/g,"");UP.wa=String(d.wa_upgrade||d.wa||"").replace(/\D/g,"");UP.quem=d.wa_upgrade?(d.nome_upgrade||"Ana"):"";
       pilula($("#meses"));pilula($("#abas"));
       var sel=mesAtual,wa=$("#wa");wa.hidden=false;
       var completo=function(k){window.scrollTo(0,0);$("#main").innerHTML='<div class="voltar"><button id="volta">‹ Voltar ao resumo de '+esc(nomeMes(k).split(" ")[0])+"</button></div>";
@@ -564,7 +598,7 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
       var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr);ligaDicas();anima()};
       mostra(sel);
       // o quadro fixo chega depois (não segura a abertura do planejamento)
-      resumo.then(function(r){if(r&&!r.trafego)montaAbas(true);mostraLogo(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,futuras(g),tr)})});
+      resumo.then(function(r){if(r&&!r.trafego)montaAbas(true);mostraLogo(r);avisaIdent(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,futuras(g),tr)})});
     })
     .catch(function(){erro("Não foi possível abrir","Confira a internet e tente de novo em instantes.")});
 })();

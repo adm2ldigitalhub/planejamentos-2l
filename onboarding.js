@@ -75,8 +75,9 @@ document.addEventListener("click",e=>{if(!e.target.closest?.("[data-obam]"))retu
 // mensagem para o grupo do cliente quando a apresentação entra no ar (aprovação cliente)
 async function obApresMsg(c){
   const{data:cs}=await store.sb.from("cs_clientes").select("contato_nome,contato_tel").eq("client_id",c.id).maybeSingle();
-  const r=String(cs?.contato_nome||"").trim().split(/\s+/)[0],u=plLink(c);
-  const msg=`Olá${r?", "+r:""}! A apresentação da nova identidade da ${c.name} está pronta. 🎨\n\nÉ só abrir o link da área de vocês e tocar em "Sua nova identidade":\n${u}\n\nOlhem com calma e nos digam se aprovam ou o que querem ajustar.`;
+  // link direto: a área do cliente já abre com o aviso "Sua nova identidade ficou pronta" e o botão para ver
+  const r=String(cs?.contato_nome||"").trim().split(/\s+/)[0],u=plLink(c)+"/identidade";
+  const msg=`Olá${r?", "+r:""}! A nova identidade da ${c.name} ficou pronta. 🎨\n\nÉ só abrir este link para ver a apresentação:\n${u}\n\nNo fim, vocês podem tocar em "Aprovar" ou "Pedir ajuste".`;
   const w=modal(`<h2>Mensagem da apresentação</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · a apresentação já aparece na área do cliente.</p>
     <div class="form"><label class="field"><span>Mensagem para o grupo do cliente</span><textarea class="in" id="amM" rows="8">${esc(msg)}</textarea></label></div>
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="amX">Fechar</button>${cs?.contato_tel?`<button class="btn ghost" id="amWa">Abrir no WhatsApp</button>`:""}<button class="btn primary" id="amC">Copiar mensagem</button></div>`);
