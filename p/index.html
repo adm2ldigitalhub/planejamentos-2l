@@ -205,10 +205,10 @@ html,body{background:transparent}html{background:#0a0a0a}
 /* anel do WhatsApp: cresce e some (só transform/opacity, a placa de vídeo faz sozinha; antes redesenhava a sombra a cada quadro) */
 .wa::after{box-shadow:none;border:2px solid rgba(255,107,26,.5);animation:anel 2.6s ease-out infinite}
 @keyframes anel{0%{transform:scale(1);opacity:.9}70%,100%{transform:scale(1.28);opacity:0}}
-/* celular e tablet: mesmo visual, menos trabalho. O vidro dos cartões vira cor quase igual (o fundo atrás já é uma luz desfocada,
+/* mesmo visual, menos trabalho (celular e computador): o vidro dos cartões vira cor quase igual (o fundo atrás já é uma luz desfocada,
    então o desfoque quase não aparecia, mas fazia o aparelho redesenhar tudo enquanto a luz andava); as luzes do fundo ficam paradas */
-@media (hover:none),(max-width:820px){
-  body::before,body::after{animation:none}
+@media all{
+  body::before,body::after{animation:none;will-change:auto}
   .kpi,.cart,.plat,.trilho,.arte .n,.ex .marca span{-webkit-backdrop-filter:none;backdrop-filter:none}
   .kpi,.cart,.plat{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015) 60%),rgba(22,22,22,.82)}
   .trilho{background:rgba(30,30,30,.85)}.arte .n{background:rgba(10,10,10,.75)}
@@ -226,13 +226,15 @@ html,body{background:transparent}html{background:#0a0a0a}
 .boas p{color:#cfcfc9;margin:0 auto 18px;max-width:420px;font-size:14.5px}
 .boas .cta{margin:0;border:0;cursor:pointer;font:700 15px Poppins,system-ui,sans-serif}
 .boas .depois{display:block;margin:12px auto 0;border:0;background:transparent;color:#9a9a94;font:500 13px Poppins,system-ui,sans-serif;cursor:pointer}
+/* apresentação aberta: a página de trás some e para (o navegador deixa de desenhar o que ninguém vê) */
+html.ap-on body>*:not(.ap-jan),html.ap-on body::before,html.ap-on body::after{visibility:hidden;animation-play-state:paused!important}
+html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-play-state:paused!important}html.ap-on .ap-jan *{animation-play-state:running!important}
 @media (prefers-reduced-motion:reduce){body::before,body::after,.hero::after,.selo i,.wa::after{animation:none}.kpi,.cart{animation:none}}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vidroP" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.05 0.05" numOctaves="1" seed="1" result="r"/><feGaussianBlur in="r" stdDeviation="2" result="rs"/><feDisplacementMap in="SourceGraphic" in2="rs" scale="60" xChannelSelector="R" yChannelSelector="B" result="t"/><feGaussianBlur in="t" stdDeviation="3"/></filter></svg>
-<script>/* vidro que distorce: só no computador (no celular ele recalcula a cada rolagem e trava a página) */
-if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:fine) and (min-width:821px)").matches)document.documentElement.classList.add("liquido")</script>
+<!-- vidro que distorce (classe "liquido"): desligado no celular e no computador, deixava a página lenta -->
 <header class="top" id="top" hidden>
   <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div>Planejamento de<strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
   <div class="fixo" id="fixo" hidden aria-label="Seu plano e andamento"></div>
@@ -446,6 +448,9 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
   // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
   var AP={em:"",wa:"",nome:""};   // versão da apresentação (para saber se já foi vista neste aparelho) e WhatsApp da 2L
   var apVista=function(){try{return!!AP.em&&localStorage.getItem("ap-vista-"+token)===AP.em}catch(e){return false}};
+  // a apresentação (2 a 3 MB) é baixada por trás assim que a página abre; no clique ela já está pronta
+  var apDados=null;
+  var apBusca=function(){if(!apDados)apDados=rpc("cliente_apresentacao").then(function(x){return x.ok?x.json():null}).catch(function(){apDados=null;return Promise.reject()});return apDados};
   var abreApres=function(){
     try{if(AP.em)localStorage.setItem("ap-vista-"+token,AP.em)}catch(e){}
     var nb=$("#nid");if(nb)nb.hidden=true;
@@ -462,9 +467,11 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
       ".ap-jan iframe{flex:1;width:100%;border:0;background:#000}.ap-load{flex:1;display:flex;align-items:center;justify-content:center;color:#9a9a94}";
       document.head.appendChild(st)}
     document.body.appendChild(j);document.body.style.overflow="hidden";
-    var fecha=function(){j.remove();document.body.style.overflow="";document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
+    // enquanto a apresentação está aberta, a página de trás fica escondida e parada (antes continuava animando por baixo)
+    document.documentElement.classList.add("ap-on");
+    var fecha=function(){j.remove();document.documentElement.classList.remove("ap-on");document.body.style.overflow="";document.removeEventListener("keydown",k)},k=function(ev){if(ev.key==="Escape")fecha()};
     j.querySelector(".ap-fx").onclick=fecha;document.addEventListener("keydown",k);
-    rpc("cliente_apresentacao").then(function(x){return x.ok?x.json():null}).then(function(a){
+    apBusca().then(function(a){
       if(!a||!a.html){j.querySelector(".ap-load").textContent="A apresentação ainda não está disponível.";return}
       if(a.pdf&&/^https:\/\/drive\.google\.com\//.test(a.pdf)){var l=j.querySelector(".ap-baixa");l.href=a.pdf;l.hidden=false}
       var f=document.createElement("iframe");f.setAttribute("sandbox","allow-scripts allow-popups");f.setAttribute("allow","clipboard-write; fullscreen");
@@ -473,6 +480,7 @@ if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:
     }).catch(function(){j.querySelector(".ap-load").textContent="Não deu para abrir agora. Tente de novo em instantes."})};
   // aviso de que a nova identidade ficou pronta: janela ao abrir (link direto ou ainda não vista neste aparelho) e faixa no topo até ver
   var avisaIdent=function(r){if(!r||!r.apresentacao)return;AP.em=String(r.apresentacao.em||"1");
+    setTimeout(function(){(window.requestIdleCallback||setTimeout)(function(){apBusca().catch(function(){})})},800);
     var nb=$("#nid");
     if(!apVista()){nb.innerHTML='<div><span class="ic">🎨</span><div class="tx"><b>Sua nova identidade ficou pronta!</b><small>Veja a apresentação e nos diga se aprova ou o que quer ajustar.</small></div><button class="cta" style="margin:0;border:0;cursor:pointer;font:700 14px Poppins,system-ui,sans-serif">Ver a apresentação ›</button></div>';
       nb.querySelector("button").onclick=abreApres;nb.hidden=false}
