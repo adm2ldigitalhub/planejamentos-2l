@@ -57,7 +57,7 @@ html.embed,html.embed body{background:transparent}
 html.embed .wrap{padding:0 6px}
 html.embed header{justify-content:center;margin-bottom:14px}
 html.embed .grid{grid-template-columns:repeat(5,minmax(0,186px));justify-content:center;gap:12px}
-html.embed figcaption{padding:6px 10px}
+html.embed figcaption,html.embed #nomes{display:none}
 /* escolha (?escolher=1, briefing de atualização): clicar marca a arte em vez de ampliar */
 html.escolher figure{cursor:pointer;position:relative}
 html.escolher figure::after{content:"";position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:8px;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.35)}
@@ -120,7 +120,7 @@ async function iniciar() {
   if (!data?.session) {
     $("#main").innerHTML = `<div class="msg">Entre na <a href="../">AURIA</a> neste navegador e abra esta página de novo.</div>`; return;
   }
-  try {
+  M.pronto = (async () => {
     const [tpls, lojas, cfg, posts, cli] = await Promise.all([
       sb.from("esteira_templates").select("*").eq("liberado", true),
       sb.from("esteira_lojas").select("nome,client_id,dados,ativo"),
@@ -131,9 +131,8 @@ async function iniciar() {
     M.tpls = ok(tpls) || []; M.lojas = ok(lojas) || []; M.cfg = (ok(cfg) || {}).data || {}; M.posts = (ok(posts) || []).filter(p => (p.fotos || []).length);
     const cs = ok(cli) || []; M.ativos = new Set(cs.filter(c => !["encerrado", "pausado"].includes(c.status)).map(c => c.id));
     for (const c of cs) M.clientes[c.id] = c.name;
-  } catch (e) {
-    $("#main").innerHTML = `<div class="msg">Não deu para abrir os modelos (${esc(e.message || e)}). Só quem tem acesso à Esteira vê esta página.</div>`; return;
-  }
+  })();
+  M.pronto.catch(e => { $("#main").innerHTML = `<div class="msg">Não deu para abrir os modelos (${esc(e.message || e)}). Só quem tem acesso à Esteira vê esta página.</div>`; });
   $("#tipos").innerHTML = Object.entries(TIPOS).map(([k, v]) => `<button data-t="${k}" class="${k === M.tipo ? "on" : ""}">${v}</button>`).join("");
   $("#tipos").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; M.tipo = b.dataset.t; $$("#tipos button").forEach(x => x.classList.toggle("on", x === b)); montar(); };
   $("#outros").onclick = () => montar(true);
@@ -185,14 +184,45 @@ async function arte(it) {
   return R.renderArte({ tpl, camada, fundo, foto, textos, escalas: post ? (post.textos || {})._esc : undefined });
 }
 
-let geracao = 0;
-async function montar(trocar) {
-  const g = ++geracao, sel = escolher(trocar);
-  if (!sel.length) { $("#main").innerHTML = `<div class="msg">Ainda não há exemplos deste tipo na Esteira.</div>`; return; }
-  M.cards = sel.map(i => ({ ...i, nome: nomeLoja(i.loja), cv: null }));
+// cache do mês: a primeira pessoa que abre no mês desenha as artes e guarda as imagens prontas; o resto do mês abre na hora.
+// Vira o mês, troca sozinho (o sorteio também é pelo mês). "Outros exemplos" sempre desenha ao vivo.
+const MES = new Date().toISOString().slice(0, 7), cacheDe = t => `modelos-cache/${MES}/${t}.json`;
+async function lerCache(t) {
+  try { const { data, error } = await sb.storage.from("esteira").download(cacheDe(t)); if (error || !data) return null; const a = JSON.parse(await data.text()); return Array.isArray(a) && a.length ? a : null; }
+  catch (e) { return null; }
+}
+async function gravarCache(t, cards) {
+  try {
+    const arr = cards.filter(c => c.cv).map(c => { const w = Math.min(560, c.cv.width), h = Math.round(c.cv.height * w / c.cv.width), cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(c.cv, 0, 0, w, h); return { loja: c.loja, nome: c.nome, img: cv.toDataURL("image/jpeg", .82) }; });
+    if (arr.length >= 3) await sb.storage.from("esteira").upload(cacheDe(t), new Blob([JSON.stringify(arr)], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+  } catch (e) { console.warn("cache", e); }
+}
+const grade = () => {
   $("#main").innerHTML = `<div class="grid">${M.cards.map((c, i) => `<figure data-i="${i}"><div class="art"><div class="spin"></div></div><figcaption><b>${esc(c.nome)}</b><span>${TIPOS[M.tipo]}</span></figcaption></figure>`).join("")}</div>`;
   $$("figure").forEach(f => f.onclick = () => ESCOLHER ? marcar(+f.dataset.i) : abrir(+f.dataset.i));
   if (ESCOLHER) pintaSel();
+};
+
+let geracao = 0;
+async function montar(trocar) {
+  const g = ++geracao, t = M.tipo;
+  if (!trocar) {
+    const ca = await lerCache(t);
+    if (g !== geracao) return;
+    if (ca) {
+      M.cards = ca.map(c => ({ loja: c.loja, nome: c.nome, cv: null })); grade();
+      await Promise.all(ca.map((c, i) => new Promise(ok => { const im = new Image(); im.onload = () => { if (g !== geracao) return ok();
+        const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext("2d").drawImage(im, 0, 0);
+        M.cards[i].cv = cv; const box = $(`figure[data-i="${i}"] .art`); if (box) { box.innerHTML = ""; box.appendChild(cv); } ok(); }; im.onerror = () => ok(); im.src = c.img; })));
+      return;
+    }
+  }
+  try { await M.pronto; } catch (e) { return; }
+  if (g !== geracao) return;
+  const sel = escolher(trocar);
+  if (!sel.length) { $("#main").innerHTML = `<div class="msg">Ainda não há exemplos deste tipo na Esteira.</div>`; return; }
+  M.cards = sel.map(i => ({ ...i, nome: nomeLoja(i.loja), cv: null }));
+  grade();
   // uma de cada vez: as fontes e as camadas ficam no cache e a página não trava
   for (const [i, c] of M.cards.entries()) {
     if (g !== geracao) return;
@@ -200,6 +230,7 @@ async function montar(trocar) {
     try { c.cv = await arte(c); if (g !== geracao) return; box.innerHTML = ""; box.appendChild(c.cv); }
     catch (e) { console.warn(c.loja, e); box.closest("figure").remove(); }
   }
+  if (!trocar && g === geracao) gravarCache(t, M.cards);
 }
 
 // ---------- escolha (briefing de atualização): manda as marcadas para a página de cima, com uma miniatura ----------

@@ -116,6 +116,8 @@ Na primeira vez que clicar em **Puxar da Google Agenda**, o Google abre uma jane
 - Depois do briefing vem a **Coleta dos acessos** (gestor de tráfego). Por último, os próximos passos.
 - Os designers abrem `atualizacao.html?c=<cliente>` (botão **Briefing de atualização** na ficha). Ali estão as cores com HEX para copiar, o que entregar (obrigatório e opcional) e as **regras para os templates entrarem na Esteira**.
 
+Templates na reunião: a galeria (`esteira/modelos.html`) guarda as artes prontas do mês em `esteira/modelos-cache/AAAA-MM/<tipo>.json` (Storage). Quem abre primeiro no mês desenha e guarda; o resto do mês abre na hora. Vira o mês, troca sozinho. "Outros exemplos" sempre desenha ao vivo.
+
 ## Apresentação da atualização (ClickUp → AURIA → cliente)
 
 - O designer gera a apresentação (HTML de arquivo único + PDF) e salva os dois na pasta `01.INSTITUCIONAL` do cliente no Drive. Depois cola **o link de cada arquivo** num comentário da tarefa do cliente na lista **IMPLEMENTAÇÃO** e muda o status.

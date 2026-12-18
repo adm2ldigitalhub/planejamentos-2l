@@ -70,6 +70,8 @@ h1.t em{font-style:normal;color:var(--orange)}
 
 /* lista com check */
 .chk{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.chk.prox{grid-template-columns:1fr 1fr;gap:14px 28px;font-size:17px}
+#confete{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50}
 .chk li{display:flex;gap:14px;align-items:flex-start;font-size:15px;line-height:1.5;color:#e9e9e9}
 .chk li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--orange);display:grid;place-items:center;font-weight:700;font-size:13px;margin-top:-1px}
 .chk li small{display:block;color:var(--muted);font-size:13px}
@@ -237,7 +239,7 @@ const BF=await (async()=>{
     const SEG={veiculos:"Loja de veículos",oficina:"Oficina / serviços automotivos",imoveis:"Imobiliária",outros:""};
     const lj=(loja.data||[])[0]||null;st.loja=lj;st.reg=reg.data||null;
     const pre={empresa:cli.data.name||"",resp:cs.data?.contato_nome||"",zap:cs.data?.contato_tel||lj?.dados?.whatsapp||"",
-      segmento:SEG[cli.data.segmento]||"",cAt:["#111111","#ffffff"],cNo:[],manter:[],estilo:[],modelos:[],pulos:{},acessos:{}};
+      segmento:SEG[cli.data.segmento]||"",cAt:[],cNo:[],manter:[],estilo:[],modelos:[],pulos:{},acessos:{}};
     st.b={...pre,...(st.reg?.briefing||{})};
     for(const k of ["empresa","resp","zap","segmento"])if(!st.b[k])st.b[k]=pre[k];
     if(!C.carro&&!st.reg)st.b.pulos.templates=!temA&&!C.s;   // sem artes nem social: começa pulado
@@ -286,17 +288,16 @@ const impl=[["Hoje","Reunião e briefing","Apresentação, combinados, briefing 
   ["Dia 1–2","Acessos e informações","Instagram, Facebook, TikTok e Google Meu Negócio liberados para a equipe."],
   ["Até o dia 3","Templates prontos","Modelos"+(C.carro?" de anunciado e vendido":" de publicação")+" na identidade da marca: já dá para começar a postar"+(C.carro?" os carros.":".")],
   ["Até o dia 10","Identidade digital completa","Avatar, capa, destaques e Google Meu Negócio revisado (fotos, horário, descrição e categorias)."],
-  ["Até o dia 10","Planejamento do 1º mês","A social media monta o calendário e envia para você aprovar."]];
+  ["Ao longo do mês","Tudo no seu link","O planejamento e as peças aparecem na área do cliente conforme ficam prontos."]];
 if(temV&&!C.ed)impl.push(["Até o dia 10","Dia fixo de gravação","Combinado com vocês e colocado na agenda do filmmaker."]);
 const traf=C.t?[["Dia 1–3","Acessos do Meta","Portfólio empresarial, página, Instagram e forma de pagamento da empresa."],
-  ["Dia 1–3","Segurança","Tudo em nome da empresa, com verificação em duas etapas."],
   ["Dia 4–5","Estratégia","Objetivo, verba diária, "+(C.carro?"veículos":"produtos")+" prioritários, público e região."],
   ["Dia 6–8","Campanhas no ar","Publicação e teste de recebimento dos contatos no WhatsApp."],
   ["Dia 9","Aviso de início","Mensagem no grupo com o que está rodando."],
   ["Dia 12","Google e rastreamento","Google Ads (quando fizer parte), conversões e Tag Manager."],
   ["Dia 16","Check-in de 7 dias","Primeiras impressões dos contatos e ajustes."]]
- :[["Dia 1–3","Acessos para postar","Portfólio empresarial, página do Facebook e Instagram profissional."],
-  ["Dia 1–3","Segurança","Tudo em nome da empresa, com verificação em duas etapas."],
+ :[["Hoje","Acessos do Meta","Portfólio empresarial e página do Facebook, liberados na reunião."],
+  ["Dia 1–3","Instagram"+(cont?" e TikTok":"")+" e Google","Login pedido no privado do responsável; o Google Meu Negócio é feito numa ligação à parte."],
   ["Dia 3–4","Equipe liberada","Social media com acesso para publicar e responder."]];
 const col=(t,tag,p,l)=>`<div class="col"><h3>${t}<span>${tag}</span></h3><p>${p}</p><ol>${l.map(([d,b,s],i)=>`<li class="reveal" style="--i:${i}"><span class="d">${d}</span><div class="x"><b>${b}</b><small>${s}</small></div></li>`).join("")}</ol></div>`;
 S(`<div class="kicker">Primeiras semanas</div><h1 class="t">${cont?`Duas frentes começando <em>juntas</em>.`:`Como as campanhas <em>começam</em>.`}</h1>
@@ -304,22 +305,27 @@ S(`<div class="kicker">Primeiras semanas</div><h1 class="t">${cont?`Duas frentes
     ${col(C.t?"Tráfego":"Acessos","Gestor de tráfego",C.t?"Contado a partir do início do contrato.":"Sem tráfego no plano: o gestor cuida só dos acessos.",traf)}</div></div>`);
 
 /* 6. o mês a mês e prazos */
-const ciclo=[["Planejamento","A social media monta o calendário do mês."],["Aprovação","Você confere e aprova (ou pede ajustes)."],
-  temV&&!C.ed?["Gravação","O filmmaker grava na "+loja+"."]:["Produção","Artes e vídeos produzidos."],["Edição e artes","Tudo pronto na identidade da marca."],["Postagem","Publicamos nos dias combinados."]];
+const porSem=q=>{const n=parseInt(q,10);return n>0?Math.max(1,Math.round(n/4)):0},vS=porSem(C.v),aS=porSem(C.a);
+const freq=[vS?`${C.v} vídeos ≈ ${vS} por semana`:"",aS?`${C.a} artes ≈ ${aS} por semana`:""].filter(Boolean).join("; ");
+const ciclo=[["Planejamento","A social media monta o calendário do mês. Você acompanha tudo pelo seu link."],
+  ["Aprovação","Mandamos no grupo conforme fica pronto. Tudo também fica na área do cliente para conferir."],
+  temV&&!C.ed?["Gravação","O filmmaker grava nos dias combinados: toda semana, a cada 15 dias ou uma vez por mês."]:["Produção","Artes e vídeos produzidos conforme o planejamento."],
+  ["Edição e artes","Construímos tudo de acordo com a estratégia alinhada."],
+  ["Postagem","Publicamos na frequência combinada, dividindo o conteúdo pelas semanas"+(freq?` (${freq}).`:".")]];
 if(cont)S(`<div class="kicker">O mês a mês</div><h1 class="t">Como funciona <em>cada mês</em> e os prazos.</h1>
-  <p class="sub">Todo mês segue o mesmo ciclo. Tudo é produzido até o dia do vencimento do seu plano; quanto antes o planejamento é aprovado e as fotos chegam, mais cedo o conteúdo vai ao ar.</p>
+  <p class="sub">Todo mês segue o mesmo ciclo, e nem tudo fica pronto de uma vez: as peças vão saindo ao longo do mês, conforme as gravações e os pedidos. Tudo é produzido até o dia do vencimento do seu plano.</p>
   <div class="ct"><div class="ciclo">${ciclo.map(([h,p],i)=>R(i,`<div class="card"><span class="n">${String(i+1).padStart(2,"0")}</span><h3>${h}</h3><p>${p}</p></div>`)).join("")}</div>
-  <div class="grid g${2+(C.t?1:0)+(temV&&!C.ed?1:0)}">
+  <div class="grid g${Math.min(4,2+(C.t?1:0)+(temV?1:0))}">
     ${R(5,`<div class="card"><h3>Conteúdo do mês</h3><p>Produzido até o dia do vencimento. Algumas postagens já ficam programadas para os dias seguintes (até 10 dias depois).</p></div>`)}
-    ${temV&&!C.ed?R(5,`<div class="card"><h3>Gravação</h3><p>Em dia fixo combinado com vocês. Se precisar remarcar, a gente se esforça para encaixar na mesma semana.</p></div>`):""}
-    ${R(6,`<div class="card"><h3>${C.carro?"Anunciado e vendido":"Pedidos do dia a dia"}</h3><p>${C.carro?"Mandou a foto do veículo, a gente monta a arte no template da marca e publica.":"Pedidos fora do planejamento entram na fila e a gente avisa o prazo."}</p></div>`)}
+    ${temV?R(5,`<div class="card"><h3>Vídeos</h3><p>${C.ed?"Editados em até <b>2 dias úteis</b> depois que recebemos o material gravado.":"Gravação em dia fixo combinado com vocês. O vídeo fica pronto em até <b>2 dias úteis</b> depois da gravação."}</p></div>`):""}
+    ${R(6,`<div class="card"><h3>${C.carro?"Anunciado e vendido":"Arte pedida"}</h3><p>${C.carro?"Mandou a foto do veículo, a arte fica pronta em até <b>1 dia útil</b> no template da marca.":"Pediu uma arte específica? Fica pronta em até <b>1 dia útil</b> depois do pedido."}</p></div>`)}
     ${C.t?R(7,`<div class="card"><h3>Tráfego</h3><p>Campanhas revisadas todos os dias, relatório toda segunda e reunião de resultados todo mês.</p></div>`):""}
   </div></div>`);
 
 /* modelos de arte: a galeria da Esteira dentro do slide (precisa estar logado na AURIA neste navegador) */
 if(cont&&!BF.on)S(`<div class="kicker">Templates</div><h1 class="t">Cada marca com a <em>sua cara</em>.</h1>
   <p class="sub">${C.carro?"Anunciado, vendido, chamada final e comunicado: ":"Posts e comunicados: "}cada cliente tem templates próprios, na identidade da marca. Estes são posts reais feitos pela nossa equipe.</p>
-  <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte" loading="lazy"></iframe></div>`);
+  <div class="ct"><iframe class="modelos" src="esteira/modelos.html?embed=1" title="Modelos de arte"></iframe></div>`);
 
 /* 7. tráfego: o que esperar */
 if(C.t)S(`<div class="kicker">Tráfego pago</div><h1 class="t">O que esperar das <em>campanhas</em>.</h1>
@@ -352,10 +358,10 @@ S(`<div class="ct"><div class="lk"><div>
   </div></div>`,{tag:"Link do cliente"});
 
 /* 8. o que precisamos de você */
-const preciso=[["Acessos",cont?"Instagram, Facebook (portfólio empresarial), TikTok"+(C.t?", Google Ads":"")+" e Google Meu Negócio.":"Portfólio empresarial do Facebook, Instagram, Google Ads e a forma de pagamento dos anúncios."],
+const preciso=[["Acessos",cont?"Facebook (portfólio empresarial)"+(C.t?" e Google Ads":"")+" na reunião. O login do Instagram e do TikTok a gente pede no privado, e o Google Meu Negócio é feito numa ligação à parte.":"Portfólio empresarial do Facebook, Instagram, Google Ads e a forma de pagamento dos anúncios."],
   ["Identidade da marca",cont?"Logo em boa qualidade, cores e qualquer material que vocês já usam.":"Logo em boa qualidade e as cores da marca, para os anúncios."],
   ["Fotos dos "+prod,C.carro?"Fotos de cada veículo que entra e aviso dos que forem vendidos.":"Fotos dos produtos ou serviços e das novidades."],
-  ["Um responsável","Uma pessoa da "+loja+" para falar com a gente"+(cont?" e aprovar o planejamento.":" e acompanhar os resultados.")]];
+  ["Um responsável","Uma pessoa da "+loja+" para falar com a gente"+(cont?" e aprovar o material. A gente manda no grupo conforme fica pronto.":" e acompanhar os resultados.")]];
 if(C.carro&&C.t)preciso.push(["Estoque em dia","Toda semana a gente confere o estoque com vocês para anunciar o que está disponível."]);
 if(C.t)preciso.push(["Atendimento rápido","Responder os contatos que chegam pelos anúncios o quanto antes."]);
 S(`<div class="kicker">Com você</div><h1 class="t">O que a gente <em>precisa</em> da sua ${loja}.</h1>
@@ -368,18 +374,20 @@ S(`<div class="kicker">Alinhando expectativas</div><h1 class="t">Combinados para
     ${R(0,`<div class="card"><h3>Da nossa parte</h3><ul class="chk" style="margin-top:12px">
       ${cont?`<li>Produzir tudo o que está no plano até o dia do vencimento.</li>
       <li>Fazer as alterações que forem necessárias até o conteúdo ficar do jeito certo.</li>
-      <li>Manter o perfil ativo e com a cara da marca.</li>`:""}
+      <li>Manter o perfil ativo e com a cara da marca.</li>
+      <li>Cuidar do feed: posts, vídeos e artes do planejamento.</li>`:""}
       ${C.t?"<li>Acompanhar as campanhas todos os dias e mostrar os números com clareza.</li>":""}
       <li>Avisar quando algo depender de vocês ou quando houver atraso.</li></ul></div>`)}
     ${R(1,`<div class="card"><h3>Da parte de vocês</h3><ul class="chk" style="margin-top:12px">
       <li>${cont?"Aprovar o planejamento e responder":"Responder"} pelo grupo do WhatsApp.</li>
       <li>Mandar fotos e informações com antecedência.</li>
+      ${cont?"<li>Cuidar dos stories: o dia a dia da "+loja+" fica com vocês (stories não fazem parte do plano).</li>":""}
       ${temV&&!C.ed?"<li>Manter o dia de gravação; se precisar remarcar, avisar o quanto antes.</li>":""}
       ${C.t?"<li>Manter a verba dos anúncios em dia e atender os contatos rápido.</li>":""}
       <li>Contar pra gente o que está vendendo, o que mudou e o que vem por aí.</li></ul></div>`)}
   </div>
   ${R(2,`<div class="card" style="margin-top:18px;display:flex;gap:26px;align-items:center"><span class="n" style="margin:0;white-space:nowrap">ATENDIMENTO</span>
-    <p style="font-size:15px;color:#e9e9e9">Atendimento <b style="color:var(--orange)">das 8h às 18h</b>, no grupo do WhatsApp: ${cont?`a social media coordenadora${C.t||C.s?" e o gestor de tráfego ficam":" fica"}`:"o gestor de tráfego fica"} no grupo com vocês.</p></div>`)}
+    <p style="font-size:15px;color:#e9e9e9">Atendimento <b style="color:var(--orange)">das 8h às 18h, de segunda a sexta</b>, no grupo do WhatsApp: ${cont?`a social media coordenadora${C.t||C.s?" e o gestor de tráfego ficam":" fica"}`:"o gestor de tráfego fica"} no grupo com vocês.</p></div>`)}
   ${R(3,`<p class="nota">Pedidos fora do planejamento são bem-vindos: a gente encaixa no ciclo e avisa o prazo. Resultado em marketing vem com constância, mês após mês.</p>`)}</div>`);
 
 /* 9b. também fazemos: explicação curta do que não está no plano, caso queiram contratar depois */
@@ -400,7 +408,7 @@ if(BF.on&&cont){
   const opts=(k,arr)=>`<div class="bo-g">${arr.map(([v,t,s])=>`<label class="bo"><input type="radio" name="bf-${k}" data-b="${k}" value="${v}" ${B[k]===v?"checked":""}><div><b>${t}</b><small>${s}</small></div></label>`).join("")}</div>`;
   const chips=(k,arr,multi=true)=>`<div class="bc-g" data-grp="${k}">${arr.map(([v,t])=>`<label class="bc"><input type="${multi?"checkbox":"radio"}" name="bf-${k}" ${multi?`data-bm="${k}"`:`data-b="${k}"`} value="${ev(v)}" ${multi?((B[k]||[]).includes(v)?"checked":""):(B[k]===v?"checked":"")}><span>${ev(t)}</span></label>`).join("")}</div>`;
   const etapa=(k,num,tit,corpo,{sub=""}={})=>{BFP.push({k,tit});
-    S(`<div class="kicker">Briefing de atualização · ${num} de 6</div><h1 class="t">${tit}</h1>${sub?`<p class="sub" style="margin-bottom:14px">${sub}</p>`:""}
+    S(`<div class="kicker">Briefing de atualização · ${num} de 5</div><h1 class="t">${tit}</h1>${sub?`<p class="sub" style="margin-bottom:14px">${sub}</p>`:""}
       <div class="bf-top"><span class="bf-salvo" data-salvo></span><button class="bf-pular" data-pular="${k}">${B.pulos?.[k]?"Etapa pulada · desfazer":"Pular esta etapa"}</button></div>
       <div class="ct">${corpo}</div>`,{tag:"Briefing",cls:"bf"+(B.pulos?.[k]?" pulado":""),pulo:k})};
 
@@ -413,32 +421,26 @@ if(BF.on&&cont){
 
   etapa("nivel","2",`Quanto vamos <em>mudar</em>?`,
     opts("nivel",[["so","Só atualizar o perfil","Manter logo, cores e fontes. Deixar tudo mais bonito e organizado."],
-      ["ajustes","Atualizar com pequenos ajustes","Manter a essência, mas pode ajustar logo, cores ou fontes."],
-      ["maior","Uma mudança maior","Pensa em trocar logo ou cores. A gente alinha isso à parte."]])+
-    `<div class="bf-nota" data-se="nivel=maior">Mudança grande de marca é um trabalho diferente da atualização. Seguimos o briefing normalmente e a equipe alinha o restante com vocês depois.</div>`,
+      ["ajustes","Atualizar com pequenos ajustes","Manter a essência, mas pode ajustar cores, fontes ou um detalhe da logo."]])+
+    `<div class="bq" style="margin-top:14px"><span>A logo</span>`+opts("logo",[["manter","Manter como está","Não mexer em nada."],["refinar","Pequeno ajuste","Trocar a fonte, limpar ou mudar um detalhe, sem mudar a ideia."]])+`</div>
+     <div class="bf-nota">Trocar a logo ou mudar a marca é rebranding: é outro trabalho, que a gente conversa à parte.</div>
+     <div class="bq"><span>Tem a logo em arquivo de boa qualidade?</span>${chips("arq",[["vetor","Sim, em vetor (PDF, AI, SVG, CDR)"],["png","Só em imagem (PNG, JPG)"],["nao","Não tem"]],false)}</div>
+     <div data-se="logo=refinar,alterar">${area("logoobs","O que ajustar na logo?","Ex.: a fonte está antiga, deixar mais limpa")}</div>`,
     {sub:"Atualizar não é começar do zero: a ideia é deixar o perfil mais profissional mantendo a cara da marca."});
 
-  etapa("logo","3",`A <em>logo</em>.`,
-    opts("logo",[["manter","Manter como está","Não mexer em nada."],["refinar","Pode refinar","Redesenhar com mais qualidade, sem mudar a ideia."],["alterar","Quer alterar","Gostaria de uma logo diferente."]])+
-    `<div class="bq"><span>Tem a logo em arquivo de boa qualidade?</span>${chips("arq",[["vetor","Sim, em vetor (PDF, AI, SVG, CDR)"],["png","Só em imagem (PNG, JPG)"],["nao","Não tem"]],false)}</div>
-     <div data-se="logo=refinar,alterar">${area("logoobs","O que mudar na logo?","Ex.: a fonte está antiga, tirar o desenho do carro, algo mais limpo")}</div>`);
-
-  etapa("cores","4",`Cores e <em>fontes</em>.`,
+  etapa("cores","3",`Cores e <em>fontes</em>.`,
     opts("cor",[["manter","Manter as cores","Usar só as cores que já tem."],["acrescentar","Manter e acrescentar","Pode incluir uma cor de apoio ou destaque."],["mudar","Quer mudar","Prefere outras cores."]])+
-    `<div class="bf-g bf-g2"><div class="bq"><span>Cores atuais <small>toque no quadrado para escolher</small></span><div class="sw-g" data-cores="cAt" data-max="5"></div></div>
-      <div class="bq" data-se="cor=acrescentar,mudar"><span>Cores que gostaria <small>opcional</small></span><div class="sw-g" data-cores="cNo" data-max="4"></div></div></div>
-     <div class="bf-g bf-g2">${txt("evitar","Alguma cor proibida?","Ex.: vermelho, cor do concorrente")}
+    `<div class="bf-g bf-g2" style="margin-top:14px">${txt("evitar","Alguma cor proibida?","Ex.: vermelho, cor do concorrente")}
       <div class="bq"><span>Fontes (letras)</span>${chips("fonte",[["manter","Manter as atuais"],["sugerir","Pode sugerir novas"],["tanto","Tanto faz"]],false)}</div></div>`);
 
-  etapa("manter","5",`O que <em>manter</em> e o que melhorar.`,
+  etapa("manter","4",`O que <em>manter</em> e o que melhorar.`,
     `<div class="bq"><span>O que precisa continuar igual?</span>${chips("manter",["Logo","Cores","Fontes","Slogan / frase","Mascote ou personagem","Estilo das fotos"].map(x=>[x,x]))}</div>
      <div class="bq"><span>Como quer que a ${loja} seja vista? <small>até 3</small></span>${chips("estilo",["Moderna","Confiável","Sofisticada / premium","Popular / acessível","Jovem","Tradicional","Divertida","Séria","Tecnológica","Acolhedora"].map(x=>[x,x]))}</div>
      <div class="bf-g bf-g2">${area("naogosta","O que não gosta no perfil hoje?","Ex.: posts sem padrão, cara de amador")}${area("refs","Perfis ou marcas que admira","@ do Instagram ou links")}</div>`);
 
-  const TP=C.carro?[["anuncio","Anúncio"],["vendido","Vendido"],["cta","Chamada final"],["comunicado","Comunicado"]]:[["comunicado","Comunicado"],["cta","Chamada final"]];
-  etapa("templates","6",`Os <em>templates</em> que mais gostou.`,
-    `<div class="bf-tipos" data-tipos>${TP.map(([k,t],i)=>`<button data-tp="${k}" class="${i?"":"on"}">${t}</button>`).join("")}<span class="bf-salvo" data-nsel style="align-self:center;padding:0 10px"></span></div>
-     <iframe class="escolha" data-escolha src="esteira/modelos.html?embed=1&escolher=1&t=${TP[0][0]}" title="Escolher modelos" loading="lazy"></iframe>
+  etapa("templates","5",`Os <em>templates</em> que mais gostou.`,
+    `<div class="bf-tipos"><span class="bf-salvo" data-nsel style="align-self:center;padding:0 10px"></span></div>
+     <iframe class="escolha" data-escolha src="esteira/modelos.html?embed=1&escolher=1&t=anuncio" title="Escolher modelos"></iframe>
      ${txt("tplobs","O que mais gostou nesses modelos?","Ex.: preço em destaque, foto do carro grande")}`,
     {sub:`Artes reais de outras lojas, que mudam todo mês. Marque as que o cliente mais gostou${C.carro?"":"; se não for usar template, pule esta etapa"}.`});
 
@@ -452,12 +454,13 @@ if(BF.on&&cont){
 }
 
 /* ---------- coleta dos acessos (gestor de tráfego): última parte da reunião ---------- */
-const ACS=[["instagram","Instagram","Perfil profissional ligado à página do Facebook."],["facebook","Página do Facebook","Acesso de administrador para a 2L."],
+const ACS=[["facebook","Página do Facebook","Acesso de administrador para a 2L."],
   ["bm","Portfólio empresarial (Meta)","Em nome da empresa, com a 2L como parceira."],
-  ...(cont?[["tiktok","TikTok","Login ou acesso de colaborador."]]:[]),
-  ["gmn","Google Meu Negócio","Acesso de administrador ao perfil da empresa."],
+  ["instagram","Instagram","Login pedido depois, no privado do responsável."],
+  ...(cont?[["tiktok","TikTok","Login pedido depois, no privado do responsável."]]:[]),
+  ["gmn","Google Meu Negócio","Feito numa ligação à parte com o responsável."],
   ...(C.t?[["gads","Google Ads","Conta de anúncios ou convite para a conta da 2L."],["pagamento","Forma de pagamento dos anúncios","Cartão ou Pix da empresa, no Meta e no Google."]]:[]),
-  ["dois","Verificação em duas etapas","Ligada em todas as contas, com o celular da empresa."]];
+];
 S(`<div class="kicker">Para fechar · ${C.g?esc(C.g)+", gestor de tráfego":"gestor de tráfego"}</div><h1 class="t">Coleta dos <em>acessos</em>.</h1>
   <p class="sub">Com os acessos liberados hoje, a implementação${C.t?" e as campanhas começam":" começa"} sem esperar. Marque o que já foi liberado.</p>
   <div class="ct"><div class="ac-g">${ACS.map(([k,t,s])=>`<label class="ac"><input type="checkbox" data-ac="${k}" ${BF.b.acessos?.[k]?"checked":""}><div><b>${t}</b><small>${s}</small></div></label>`).join("")}</div>
@@ -465,14 +468,10 @@ S(`<div class="kicker">Para fechar · ${C.g?esc(C.g)+", gestor de tráfego":"ges
 
 /* 10. próximos passos */
 S(`<div class="kicker">Próximos passos</div><h1 class="t">O que acontece <em>depois desta reunião</em>.</h1>
-  <div class="ct"><div class="grid g2">
-    ${R(0,`<div class="card"><h3>Hoje e amanhã</h3><ul class="chk" style="margin-top:12px">
-      <li>Liberar os acessos combinados nesta reunião.</li><li>Enviar logo, fotos e informações da ${loja}.</li>${C.t&&!cont?"<li>Cadastrar a forma de pagamento dos anúncios.</li>":""}
-      <li>Grupo do WhatsApp com todo o time 2L.</li></ul></div>`)}
-    ${R(1,`<div class="card"><h3>Nos próximos dias</h3><ul class="chk" style="margin-top:12px">
-      ${cont?"<li>Templates prontos em até 3 dias.</li><li>Identidade digital completa em até 10 dias.</li><li>Planejamento do primeiro mês para aprovação.</li>":"<li>Estratégia definida com vocês: objetivo, verba e "+(C.carro?"veículos":"produtos")+" prioritários.</li>"}
-      ${temV&&!C.ed?"<li>Primeira gravação agendada.</li>":""}${C.t?"<li>Primeiras campanhas no ar.</li>":""}</ul></div>`)}
-  </div>${BF.on&&BF.link?R(2,`<div class="bf-gerar al-cli" style="margin-top:18px"><div style="font-size:34px;line-height:1">📲</div>
+  <div class="ct">
+    ${R(0,`<div class="card"><h3>Nos próximos dias</h3><ul class="chk prox" style="margin-top:14px">
+      ${cont?"<li>Templates prontos em até 3 dias.</li><li>Identidade digital completa em até 10 dias.</li><li>Perfil do Google Meu Negócio atualizado.</li>":"<li>Estratégia definida com vocês: objetivo, verba e "+(C.carro?"veículos":"produtos")+" prioritários.</li>"}
+      ${C.t&&!cont?"<li>Forma de pagamento dos anúncios cadastrada.</li>":""}${temV&&!C.ed?"<li>Primeira gravação agendada.</li>":""}${C.t?"<li>Primeiras campanhas no ar.</li>":""}</ul></div>`)}${BF.on&&BF.link?R(2,`<div class="bf-gerar al-cli" style="margin-top:18px"><div style="font-size:34px;line-height:1">📲</div>
     <div style="flex:1;min-width:0"><b style="font-size:17px">Área do cliente</b><div style="color:var(--muted);font-size:14px;margin-top:2px">Link fixo da ${loja}: planejamento do mês, gravações, implementação e, quando ficar pronta, a apresentação da nova identidade.</div>
     <div class="al-u" style="font-size:13px;color:var(--orange);margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(BF.link)}</div></div>
     <button class="bf-btn" data-alcp style="background:transparent;color:#fff;border:1px solid var(--line)">Copiar link</button>
@@ -493,7 +492,18 @@ st.innerHTML=slides.map((s,i)=>s.raw!=null?`<section class="slide ${s.cls}">${s.
    <div class="ft"><span>2L Digital Hub · Onboarding</span><b>${String(i+1).padStart(2,"0")} / ${String(tot).padStart(2,"0")}</b></div></section>`).join("");
 document.title="Onboarding"+(C.nome?" · "+C.nome:"")+" · 2L Digital Hub";
 const els=[...st.children],dots=document.getElementById("dots");dots.innerHTML=els.map(()=>"<i></i>").join("");
-const go=k=>{n=Math.max(0,Math.min(tot-1,k));els.forEach((e,i)=>e.classList.toggle("active",i===n));[...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
+const confete=()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  let cv=document.getElementById("confete");if(!cv){cv=document.createElement("canvas");cv.id="confete";document.body.appendChild(cv)}
+  const W=cv.width=innerWidth,H=cv.height=innerHeight,x=cv.getContext("2d"),cores=["#ff6b1a","#ff8a3d","#ffffff","#ffb27a","#3a3a3a"];
+  const ps=Array.from({length:180},(_,i)=>{const lado=i%2;
+    return{x:lado?W+10:-10,y:H*.72,vx:(lado?-1:1)*(6+Math.random()*11),vy:-(11+Math.random()*9),r:Math.random()*Math.PI,vr:(Math.random()-.5)*.3,w:7+Math.random()*7,h:4+Math.random()*5,c:cores[i%cores.length]}});
+  const t0=performance.now();cancelAnimationFrame(confete.raf);
+  let tA=t0;const passo=t=>{const k=Math.min(4,(t-tA)/16.7);tA=t;x.clearRect(0,0,W,H);const fim=t-t0>4200;let vivos=0;
+    for(const p of ps){p.vy+=.32*k;p.vx*=Math.pow(.985,k);p.x+=p.vx*k;p.y+=p.vy*k;p.r+=p.vr*k;if(p.y<H+20)vivos++;
+      x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.globalAlpha=fim?Math.max(0,1-(t-t0-4200)/600):1;x.fillRect(-p.w/2,-p.h/2,p.w,p.h);x.restore()}
+    if(vivos&&t-t0<4800)confete.raf=requestAnimationFrame(passo);else x.clearRect(0,0,W,H)};
+  confete.raf=requestAnimationFrame(passo)};
+const go=k=>{const ant=n;n=Math.max(0,Math.min(tot-1,k));if(n===tot-1&&ant!==n)setTimeout(confete,350);els.forEach((e,i)=>e.classList.toggle("active",i===n));[...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
   document.getElementById("prev").classList.toggle("off",n===0);document.getElementById("next").classList.toggle("off",n===tot-1)};
 document.getElementById("prev").onclick=()=>go(n-1);document.getElementById("next").onclick=()=>go(n+1);
 addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest("input,textarea,select"))return;if(["ArrowRight","PageDown"," ","Enter"].includes(e.key)){e.preventDefault();go(n+1)}if(["ArrowLeft","PageUp"].includes(e.key)){e.preventDefault();go(n-1)}if(e.key==="Home")go(0);if(e.key==="End")go(tot-1)});
@@ -526,13 +536,12 @@ if(BF.on){
     const ns=st.querySelector("[data-nsel]");if(ns){const m=(B.modelos||[]).length;ns.textContent=m?`${m} marcado${m>1?"s":""}`:""}
     const r=st.querySelector("[data-resumo]");if(r)r.innerHTML=resumo();
   };
-  const NOMES={nivel:{so:"Só atualizar",ajustes:"Pequenos ajustes",maior:"Mudança maior"},logo:{manter:"Manter",refinar:"Refinar",alterar:"Alterar"},
+  const NOMES={nivel:{so:"Só atualizar",ajustes:"Pequenos ajustes",maior:"Mudança maior"},logo:{manter:"manter",refinar:"pequeno ajuste",alterar:"alterar"},
     cor:{manter:"Manter",acrescentar:"Manter e acrescentar",mudar:"Mudar"},fonte:{manter:"manter",sugerir:"sugerir novas",tanto:"tanto faz"}};
   const resumo=()=>BFP.filter(p=>p.k!=="gerar").map(p=>{const pu=B.pulos?.[p.k];let t="";
     if(p.k==="empresa")t=[B.empresa,B.resp,B.insta].filter(Boolean).join(" · ");
-    if(p.k==="nivel")t=NOMES.nivel[B.nivel]||"Sem resposta";
-    if(p.k==="logo")t=(NOMES.logo[B.logo]||"Sem resposta")+(B.arq?" · arquivo: "+({vetor:"vetor",png:"imagem",nao:"não tem"}[B.arq]):"");
-    if(p.k==="cores")t=(NOMES.cor[B.cor]||"Sem resposta")+" · "+(B.cAt||[]).join(" ").toUpperCase()+(B.fonte?" · fontes: "+NOMES.fonte[B.fonte]:"");
+    if(p.k==="nivel")t=(NOMES.nivel[B.nivel]||"Sem resposta")+(B.logo?" · logo: "+NOMES.logo[B.logo]:"")+(B.arq?" · arquivo: "+({vetor:"vetor",png:"imagem",nao:"não tem"}[B.arq]):"");
+    if(p.k==="cores")t=(NOMES.cor[B.cor]||"Sem resposta")+(B.evitar?" · evitar: "+B.evitar:"")+(B.fonte?" · fontes: "+NOMES.fonte[B.fonte]:"");
     if(p.k==="manter")t=[(B.manter||[]).join(", "),(B.estilo||[]).join(", ")].filter(Boolean).join(" · ")||"Sem resposta";
     if(p.k==="templates")t=(B.modelos||[]).length?(B.modelos.length+" modelo(s): "+[...new Set(B.modelos.map(m=>m.nome))].join(", ")):"Nenhum marcado";
     return`<div class="${pu?"pu":""}"><b>${esc(p.tit.replace(/<[^>]+>/g,""))}</b>${pu?"Pulada":esc(t)}</div>`}).join("");
@@ -555,9 +564,7 @@ if(BF.on){
   // templates: galeria em modo escolha
   const fr=st.querySelector("[data-escolha]");
   if(fr){fr.addEventListener("load",()=>fr.contentWindow.postMessage({modelosIni:B.modelos||[]},location.origin));
-    addEventListener("message",e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!Array.isArray(e.data?.modelosSel))return;B.modelos=e.data.modelosSel;muda()});
-    st.querySelector("[data-tipos]").addEventListener("click",e=>{const b=e.target.closest("[data-tp]");if(!b)return;
-      st.querySelectorAll("[data-tp]").forEach(x=>x.classList.toggle("on",x===b));fr.src=`esteira/modelos.html?embed=1&escolher=1&t=${b.dataset.tp}`})}
+    addEventListener("message",e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!Array.isArray(e.data?.modelosSel))return;B.modelos=e.data.modelosSel;muda()})}
   // gerar: PDF (página atualizacao.html) → Drive 01.INSTITUCIONAL → tarefa no ClickUp com o designer da vez
   const log=(t,cl="")=>{const ul=st.querySelector("[data-log]");if(ul.dataset.novo!=="1"){ul.innerHTML="";ul.dataset.novo="1"}ul.insertAdjacentHTML("beforeend",`<li class="${cl}">${t}</li>`)};
   const fn=async(nome,body)=>{const{data,error}=await BF.sb.functions.invoke(nome,{body});

@@ -89,7 +89,7 @@ const toast = m => { const t = document.createElement("div"); t.className = "toa
 const volta = x => { if (PDF && parent !== window) parent.postMessage({ briefingPdf: x }, location.origin); };
 const br = d => d ? new Date(d).toLocaleDateString("pt-BR") : "";
 const NIVEL = { so: ["Só atualizar o perfil", "Manter logo, cores e fontes. Deixar tudo mais bonito e organizado."], ajustes: ["Atualizar com pequenos ajustes", "Manter a essência; pode ajustar logo, cores ou fontes."], maior: ["Mudança maior", "Cliente pensa em trocar logo ou cores: alinhar com a coordenação antes de começar."] };
-const LOGO = { manter: ["Manter como está", "Não mexer na logo."], refinar: ["Pode refinar", "Redesenhar com mais qualidade, sem mudar a ideia."], alterar: ["Quer alterar", "Cliente quer uma logo diferente."] };
+const LOGO = { manter: ["Manter como está", "Não mexer na logo."], refinar: ["Pequeno ajuste", "Trocar a fonte, limpar ou mudar um detalhe, sem mudar a ideia."], alterar: ["Quer alterar", "Cliente quer uma logo diferente."] };
 const ARQ = { vetor: "Tem em vetor (PDF, AI, SVG, CDR)", png: "Só em imagem (PNG, JPG)", nao: "Não tem o arquivo" };
 const COR = { manter: ["Manter as cores", "Usar só as cores atuais."], acrescentar: ["Manter e acrescentar", "Pode incluir uma cor de apoio ou destaque."], mudar: ["Mudar as cores", "Cliente prefere outras cores."] };
 const FONTE = { manter: "Manter as fontes atuais", sugerir: "Pode sugerir fontes novas", tanto: "Tanto faz" };
@@ -147,10 +147,10 @@ function montar(c, r, lojaPasta) {
         <div class="kv">${kv.map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join("")}</div>
         ${b.publico ? `<p style="margin-top:10px"><span class="lb">Público</span>${esc(b.publico)}</p>` : ""}</section>
       <section class="card${pu.nivel ? " pulada" : ""}"><h2><span class="n">2</span>Nível de mudança</h2>${pulada("nivel")}${dec(NIVEL, b.nivel)}</section>
-      <section class="card${pu.logo ? " pulada" : ""}"><h2><span class="n">3</span>Logo</h2>${pulada("logo")}${dec(LOGO, b.logo)}
+      <section class="card${pu.logo || pu.nivel ? " pulada" : ""}"><h2><span class="n">3</span>Logo</h2>${pulada(pu.logo ? "logo" : "nivel")}${dec(LOGO, b.logo)}
         ${b.arq ? `<p><span class="lb">Arquivo</span>${esc(ARQ[b.arq])}</p>` : ""}${b.logoobs && b.logo !== "manter" ? `<p><span class="lb">O que mudar</span>${esc(b.logoobs)}</p>` : ""}</section>
       <section class="card larga${pu.cores ? " pulada" : ""}"><h2><span class="n">4</span>Cores e fontes</h2>${pulada("cores")}${dec(COR, b.cor)}
-        <span class="lb">Cores atuais (clique para copiar)</span>${cores(b.cAt)}
+        ${(b.cAt || []).length ? `<span class="lb">Cores atuais (clique para copiar)</span>${cores(b.cAt)}` : ""}
         ${b.cor && b.cor !== "manter" && (b.cNo || []).length ? `<span class="lb">Cores que o cliente gostaria</span>${cores(b.cNo)}` : ""}
         ${b.evitar ? `<p><span class="lb">Não usar</span><b class="nao">${esc(b.evitar)}</b></p>` : ""}
         <p><span class="lb">Fontes</span>${esc(FONTE[b.fonte] || "Sem resposta")}. Usar fontes gratuitas (Google Fonts): veja as regras da Esteira.</p></section>
