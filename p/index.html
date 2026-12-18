@@ -202,12 +202,26 @@ html,body{background:transparent}html{background:#0a0a0a}
 .passo3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 @media(max-width:720px){.passo3{grid-template-columns:1fr}}
 .passo3 div{border-top:3px solid var(--o);padding-top:8px}.passo3 b{display:block;font-size:14px}.passo3 small{color:#a9a9a3;font-size:12.5px}
+/* anel do WhatsApp: cresce e some (só transform/opacity, a placa de vídeo faz sozinha; antes redesenhava a sombra a cada quadro) */
+.wa::after{box-shadow:none;border:2px solid rgba(255,107,26,.5);animation:anel 2.6s ease-out infinite}
+@keyframes anel{0%{transform:scale(1);opacity:.9}70%,100%{transform:scale(1.28);opacity:0}}
+/* celular e tablet: mesmo visual, menos trabalho. O vidro dos cartões vira cor quase igual (o fundo atrás já é uma luz desfocada,
+   então o desfoque quase não aparecia, mas fazia o aparelho redesenhar tudo enquanto a luz andava); as luzes do fundo ficam paradas */
+@media (hover:none),(max-width:820px){
+  body::before,body::after{animation:none}
+  .kpi,.cart,.plat,.trilho,.arte .n,.ex .marca span{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .kpi,.cart,.plat{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015) 60%),rgba(22,22,22,.82)}
+  .trilho{background:rgba(30,30,30,.85)}.arte .n{background:rgba(10,10,10,.75)}
+  .top{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);background:rgba(12,12,12,.78)}
+  .folha{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.7)}
+}
 @media (prefers-reduced-motion:reduce){body::before,body::after,.hero::after,.selo i,.wa::after{animation:none}.kpi,.cart{animation:none}}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vidroP" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.05 0.05" numOctaves="1" seed="1" result="r"/><feGaussianBlur in="r" stdDeviation="2" result="rs"/><feDisplacementMap in="SourceGraphic" in2="rs" scale="60" xChannelSelector="R" yChannelSelector="B" result="t"/><feGaussianBlur in="t" stdDeviation="3"/></filter></svg>
-<script>if(/Chrome\//.test(navigator.userAgent))document.documentElement.classList.add("liquido")</script>
+<script>/* vidro que distorce: só no computador (no celular ele recalcula a cada rolagem e trava a página) */
+if(/Chrome\//.test(navigator.userAgent)&&matchMedia("(hover:hover) and (pointer:fine) and (min-width:821px)").matches)document.documentElement.classList.add("liquido")</script>
 <header class="top" id="top" hidden>
   <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div>Planejamento de<strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
   <div class="fixo" id="fixo" hidden aria-label="Seu plano e andamento"></div>
@@ -458,9 +472,11 @@ html,body{background:transparent}html{background:#0a0a0a}
   var segunda=function(iso){var d=new Date(iso+"T12:00:00Z"),w=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-w);return ymd(d)};
   var tituloSemana=function(seg){var f=new Date(seg+"T12:00:00Z");f.setUTCDate(f.getUTCDate()+6);var fi=ymd(f);
     return"Semana de "+(seg.slice(5,7)===fi.slice(5,7)?String(+seg.slice(8,10)).padStart(2,"0"):dm(seg))+" a "+dm(fi)};
+  // imagem do Drive em JPEG e no tamanho certo: a grade usa 600 px e a janela 1000 px (antes vinha PNG cheio, 0,4 a 1,9 MB cada; agora ~0,1 a 0,2 MB)
+  var leve=function(u,w){return String(u||"").replace(/^(https:\/\/lh3\.googleusercontent\.com\/d\/[^=]+)=w\d+$/,"$1=w"+w+"-rj")};
   var ARTES=[];
   var abreArte=function(i){var a=ARTES[i];if(!a)return;var lb=$("#lb"),st=STA(a)||{c:"",t:""};
-    $("#lbIm").innerHTML=[a.url].concat(a.cards||[]).map(function(u){return'<img src="'+esc(u)+'" alt="" loading="lazy">'}).join("")+
+    $("#lbIm").innerHTML=[a.url].concat(a.cards||[]).map(function(u){return'<img src="'+esc(leve(u,1000))+'" alt="" loading="lazy" decoding="async">'}).join("")+
       '<p><b class="st '+st.c+'" style="padding:0">'+esc(st.t)+"</b>"+((a.cards||[]).length?" · carrossel com "+((a.cards||[]).length+1)+" imagens":"")+"</p>"+(a.legenda?"<p>"+esc(a.legenda)+"</p>":"");
     lb.hidden=false;lb.scrollTop=0;var fecha=function(){lb.hidden=true;document.removeEventListener("keydown",k)},k=function(e){if(e.key==="Escape")fecha()};
     document.addEventListener("keydown",k);lb.onclick=function(e){if(e.target===lb||e.target.closest(".fx"))fecha()}};
@@ -491,7 +507,7 @@ html,body{background:transparent}html{background:#0a0a0a}
       h.push("</div>")}
     if(temArte){
       var card=function(a){var i=ARTES.indexOf(a),st=STA(a),n=(a.cards||[]).length;
-        return'<button class="arte" data-i="'+i+'"><img src="'+esc(a.url)+'" alt="'+esc(a.nome||"Arte")+'" loading="lazy">'+(n?'<span class="n">1/'+(n+1)+"</span>":"")+'<span class="st '+st.c+'">'+esc(st.t)+"</span></button>"};
+        return'<button class="arte" data-i="'+i+'"><img src="'+esc(leve(a.url,600))+'" alt="'+esc(a.nome||"Arte")+'" loading="lazy" decoding="async">'+(n?'<span class="n">1/'+(n+1)+"</span>":"")+'<span class="st '+st.c+'">'+esc(st.t)+"</span></button>"};
       var prontas=artes.filter(function(a){return STA(a).c==="pronta"}),comDia=artes.filter(function(a){return STA(a).c!=="pronta"}),sem={};
       comDia.forEach(function(a){var d=diaArte(a)||(k+"-01"),w=segunda(d);(sem[w]=sem[w]||[]).push(a)});
       if(prontas.length)h.push('<div class="cart"><h2>Prontas, aguardando data <small>'+prontas.length+" arte"+(prontas.length>1?"s":"")+'</small></h2><div class="artes">'+prontas.map(card).join("")+"</div></div>");
