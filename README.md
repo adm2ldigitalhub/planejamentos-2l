@@ -292,3 +292,10 @@ Aba **Postagens**, para quem usa Planejamentos. Um cartão por cliente ativo ou 
    **Carrossel:** suba só a capa como arte e, no cartão dela, clique em **+ Adicionar cards** (ou arraste as imagens em cima dela). O carrossel conta como uma arte do pacote e o cliente vê a capa e desliza para os outros cards. A seta ← no card 2 transforma ele em capa.
 3. **Visualizar** para conferir, **Baixar arquivo** ou **Compartilhar** (no celular abre direto o WhatsApp; no computador, **Enviar no WhatsApp Web** baixa o arquivo e abre o WhatsApp Web para você anexar na conversa). Os dois botões também copiam uma mensagem pronta com o nome da loja, o mês e as datas de gravação: cole no grupo, envie o arquivo e fixe a mensagem por 30 dias.
 4. Marque **Enviado ao cliente**. A lista mostra quem falta.
+
+## Conferência ficha x ClickUp (raiz)
+
+- Todo dia útil às 8h (cron `clickup-conferencia`), a função `clickup-equipe` (acao "conferir") compara vídeos e artes da ficha com as tarefas em **RAIZ** da lista do cliente e guarda em `conferencia_clickup`.
+- Diferença nova vira aviso **ClickUp** no sino da coordenação ("ClickUp fora do pacote: CLIENTE"). A mesma diferença não avisa de novo.
+- Cliente com `clients.conf_clickup = false` fica de fora (serviço pontual). Cliente sem vídeo e sem arte na ficha não precisa de lista.
+- Para corrigir a raiz sem mexer à mão: acao "repor" (cria VIDEO NN / ARTE NN copiando etiqueta e equipe de outra tarefa da raiz) e "duplicada" (tira a cópia mais nova de um nome repetido). Só robô ou administrador.

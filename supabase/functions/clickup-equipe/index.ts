@@ -1,6 +1,10 @@
 // Função do Supabase: confere a equipe de cada cliente pelas tarefas em RAIZ do ClickUp e arruma os responsáveis.
 // "raiz" (administrador ou coordenação, só leitura): quem está em cada tarefa em RAIZ das listas pedidas.
 // "raiz" também aceita o robô (x-cron-secret), só leitura.
+// "conferir" (robô ou coordenação): compara a ficha (vídeos/artes) com as tarefas em RAIZ de cada cliente, guarda em
+//   conferencia_clickup e avisa a coordenação no sino quando aparece uma diferença nova. Cliente com conf_clickup=false fica de fora.
+// "repor" (robô ou administrador): cria na RAIZ as tarefas que faltam (só nomes "VIDEO NN" / "ARTE NN"), copiando etiqueta e
+//   responsáveis de outra tarefa do mesmo tipo da raiz. "duplicada" (robô ou administrador): tira a cópia mais nova de um nome repetido na raiz.
 // "ajustar" (só administrador): recebe a lista exata de tarefas e quem entra/sai. O site mostra a prévia e só chama depois do clique.
 // Usa o mesmo segredo CLICKUP_TOKEN da função "clickup".
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -28,7 +32,7 @@ Deno.serve(async (req) => {
     // robô (x-cron-secret): só a leitura "raiz", para a conferência de entregáveis (ficha x ClickUp)
     const cron = req.headers.get("x-cron-secret");
     let robo = false;
-    if (cron && b0.acao === "raiz") { const { data: ok } = await sb.rpc("trafego_cron_ok", { p: cron }); robo = ok === true; }
+    if (cron && ["raiz", "conferir", "repor", "duplicada"].includes(b0.acao)) { const { data: ok } = await sb.rpc("trafego_cron_ok", { p: cron }); robo = ok === true; }
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await sb.auth.getUser(jwt);
     const email = (u?.user?.email || "").toLowerCase();
@@ -36,6 +40,7 @@ Deno.serve(async (req) => {
     const perms: string[] = Array.isArray(t?.perms) ? t.perms : [];
     const admin = perms.includes("acessos");   // S4: administrador = só "acessos"
     const coord = admin || perms.includes("coordenacao");
+    if (robo && b0.acao !== "raiz" && b0.acao !== "conferir" && b0.acao !== "repor" && b0.acao !== "duplicada") return json({ erro: "Não permitido." }, 403);
     if (!coord && !robo) return json({ erro: "Só administrador ou coordenação." }, 403);
     const token = Deno.env.get("CLICKUP_TOKEN");
     if (!token) return json({ semToken: true });
@@ -52,10 +57,9 @@ Deno.serve(async (req) => {
     };
     const b = await req.json().catch(() => ({}));
 
-    if (b.acao === "raiz") {
-      const listas: string[] = [...new Set((Array.isArray(b.listas) ? b.listas : []).map(String).filter((x: string) => /^\w+$/.test(x)))].slice(0, 300) as string[];
-      const alvo = String(b.status || "raiz").toLowerCase();
-      const tarefas: Record<string, unknown>[] = [];
+    // tarefas num status (RAIZ) de várias listas de uma vez
+    const lerStatus = async (listas: string[], alvo: string) => {
+      const tarefas: any[] = [];
       const nomes: Record<string, string> = {};
       const { teams } = await call("GET", "/team");
       for (const tm of teams || []) {
@@ -67,14 +71,97 @@ Deno.serve(async (req) => {
             for (const k of tasks || []) {
               if (String(k.status?.status || "").toLowerCase() !== alvo) continue;
               tarefas.push({ id: k.id, lista: String(k.list?.id || ""), nome: k.name, tipo: tipoDaTag((k.tags || []).map((x: any) => x.name)),
-                resp: (k.assignees || []).map((x: any) => Number(x.id)), pai: k.parent || null });
+                resp: (k.assignees || []).map((x: any) => Number(x.id)), pai: k.parent || null, tags: (k.tags || []).map((x: any) => x.name),
+                status: k.status?.status || "", criada: Number(k.date_created || 0) });
               for (const x of k.assignees || []) if (x.id && !nomes[x.id]) nomes[x.id] = x.username || x.email || String(x.id);
             }
             if (last_page === true || (tasks || []).length < 100) break;
           }
         }
       }
-      return json({ tarefas, nomes });
+      return { tarefas, nomes };
+    };
+    const NOME_OK = /^(VIDEO|VÍDEO|ARTE) \d{2}$/i;
+    const numDe = (n: string) => { const m = String(n).match(/(\d+)\s*$/); return m ? +m[1] : 0; };
+
+    if (b.acao === "raiz") {
+      const listas: string[] = [...new Set((Array.isArray(b.listas) ? b.listas : []).map(String).filter((x: string) => /^\w+$/.test(x)))].slice(0, 300) as string[];
+      const { tarefas, nomes } = await lerStatus(listas, String(b.status || "raiz").toLowerCase());
+      return json({ tarefas: tarefas.map(({ tags, status, criada, ...t }) => t), nomes });
+    }
+
+    if (b.acao === "conferir") {
+      if (!robo && !coord) return json({ erro: "Só coordenação." }, 403);
+      const [{ data: cls }, { data: pcs }] = await Promise.all([
+        sb.from("clients").select("id,name,videos,arts,videos_unl,arts_unl,status,interno,conf_clickup"),
+        sb.from("post_clientes").select("client_id,clickup_list"),
+      ]);
+      const listaDe: Record<string, string> = {};
+      for (const p of pcs || []) if (p.clickup_list) listaDe[p.client_id] = String(p.clickup_list);
+      const vivos = (cls || []).filter((c: any) => !["encerrado", "pausado"].includes(c.status) && !c.interno && c.conf_clickup !== false);
+      const { tarefas } = await lerStatus([...new Set(vivos.map((c: any) => listaDe[c.id]).filter(Boolean))], "raiz");
+      const { data: antes } = await sb.from("conferencia_clickup").select("client_id,assinatura");
+      const ant: Record<string, string> = {};
+      for (const a of antes || []) ant[a.client_id] = a.assinatura;
+      const linhas: any[] = [], avisos: any[] = [], resumo: any[] = [];
+      for (const c of vivos) {
+        const ev = c.videos_unl ? null : Math.max(0, +c.videos || 0), ea = c.arts_unl ? null : Math.max(0, +c.arts || 0);
+        const probs: string[] = [];
+        const l = listaDe[c.id];
+        if (!l) { if ((ev || 0) + (ea || 0) > 0) probs.push(`Sem lista no ClickUp (pacote: ${ev || 0} vídeos e ${ea || 0} artes).`); }
+        else {
+          const ts = tarefas.filter((t) => t.lista === l && !t.pai);
+          for (const [tipo, esp, rot] of [["video", ev, "Vídeos"], ["arte", ea, "Artes"]] as [string, number | null, string][]) {
+            const xs = ts.filter((t) => t.tipo === tipo);
+            const cont: Record<string, number> = {};
+            for (const t of xs) { const k = String(t.nome).trim().toUpperCase(); cont[k] = (cont[k] || 0) + 1; }
+            const dup = Object.entries(cont).filter(([, n]) => n > 1).map(([k]) => k);
+            if (dup.length) probs.push(`${rot}: repetida na raiz: ${dup.join(", ")}.`);
+            if (esp === null || xs.length === esp) continue;
+            const tem = new Set(xs.map((t) => numDe(t.nome)));
+            const falta: string[] = []; for (let i = 1; i <= esp; i++) if (!tem.has(i)) falta.push(String(i).padStart(2, "0"));
+            probs.push(`${rot}: pacote ${esp}, raiz ${xs.length}` + (falta.length && xs.length < esp ? ` (faltam ${falta.join(", ")})` : "") + ".");
+          }
+          const sem = ts.filter((t) => !t.tipo).map((t) => t.nome);
+          if (sem.length) probs.push(`Sem etiqueta de vídeo ou arte na raiz: ${sem.slice(0, 5).join(", ")}.`);
+        }
+        const ass = probs.join(" ");
+        linhas.push({ client_id: c.id, problemas: probs, assinatura: ass, em: new Date().toISOString() });
+        if (probs.length) resumo.push({ cliente: c.name, problemas: probs });
+        if (ass && ass !== (ant[c.id] || "")) avisos.push({ tipo: "clickup", publico: "coord", client_id: c.id, titulo: `ClickUp fora do pacote: ${c.name}`, texto: ass, por: "Conferência" });
+      }
+      for (let i = 0; i < linhas.length; i += 200) await sb.from("conferencia_clickup").upsert(linhas.slice(i, i + 200), { onConflict: "client_id" });
+      if (avisos.length) await sb.from("notificacoes").insert(avisos);
+      return json({ conferidos: vivos.length, com_problema: resumo.length, avisos: avisos.length, resumo });
+    }
+
+    if (b.acao === "repor" || b.acao === "duplicada") {
+      if (!robo && !admin) return json({ erro: "Só o administrador." }, 403);
+      const lista = String(b.lista || "");
+      if (!/^\w+$/.test(lista)) return json({ erro: "Lista inválida." }, 400);
+      const { tarefas } = await lerStatus([lista], "raiz");
+      const raiz = tarefas.filter((t) => t.lista === lista && !t.pai);
+      if (b.acao === "duplicada") {
+        const nome = String(b.nome || "").trim().toUpperCase();
+        const iguais = raiz.filter((t) => String(t.nome).trim().toUpperCase() === nome).sort((x, y) => x.criada - y.criada);
+        if (iguais.length < 2) return json({ removidas: 0, aviso: "Não está repetida." });
+        let removidas = 0;
+        for (const t of iguais.slice(1)) { await call("DELETE", `/task/${t.id}`); removidas++; }
+        return json({ removidas, ficou: iguais[0].id });
+      }
+      const nomes = (Array.isArray(b.nomes) ? b.nomes : []).map((x: any) => String(x).trim().toUpperCase()).filter((x: string) => NOME_OK.test(x)).slice(0, 30);
+      const ja = new Set(raiz.map((t) => String(t.nome).trim().toUpperCase()));
+      const st = raiz[0]?.status || "raiz";
+      const criadas: string[] = [], avisos: string[] = [];
+      for (const nome of nomes) {
+        if (ja.has(nome)) { avisos.push(`${nome} já existe na raiz.`); continue; }
+        const tipo = /^ARTE/i.test(nome) ? "arte" : "video";
+        const mod = raiz.filter((t) => t.tipo === tipo).sort((x, y) => numDe(x.nome) - numDe(y.nome))[0];
+        if (!mod) { avisos.push(`${nome}: não há outra tarefa de ${tipo} na raiz para copiar etiqueta e equipe.`); continue; }
+        await call("POST", `/list/${lista}/task`, { name: nome, status: st, tags: mod.tags, assignees: mod.resp });
+        criadas.push(nome); ja.add(nome);
+      }
+      return json({ criadas, avisos });
     }
 
     if (b.acao === "ajustar") {
