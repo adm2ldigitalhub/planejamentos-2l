@@ -627,7 +627,8 @@ function anexarModal(pre={}){
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="axNo">Cancelar</button><button class="btn primary" id="axOk">Anexar</button></div>`);
   const tipoAtual=()=>$("#axTipo",w)?.value||pre.tipo||tipos[0];
   const pinta=()=>{const t=tipoAtual(),et=$("#axEtapa",w),antes=et.value;
-    et.innerHTML=anexoEtapas(t).map(([k,l])=>`<option value="${k}" ${k===(antes||"concluido")?"selected":""}>${esc(l)}</option>`).join("");
+    // sem etapa marcada de saída: "Concluído" só quando a 2L também assinou (senão a área do cliente mostraria "Assinado" antes da hora)
+    et.innerHTML=`<option value="">Escolha quem já assinou…</option>`+anexoEtapas(t).map(([k,l])=>`<option value="${k}" ${k===antes?"selected":""}>${esc(l)}</option>`).join("");
     $("#axDataL",w).classList.toggle("hidden",!DOC_TIPOS[t].campos.some(([k])=>k==="data da assinatura"));
     const q=$("#axQuem",w);if(!q)return;const colab=t!=="cliente",v=q.value;
     $("#axQuemL",w).textContent=colab?"Prestador":"Cliente";
@@ -637,6 +638,7 @@ function anexarModal(pre={}){
   $("#axNo",w).onclick=()=>w.remove();
   $("#axOk",w).onclick=async e=>{
     const file=$("#axFile",w).files[0];if(!file){toast("Escolha o arquivo PDF.");return}
+    if(!$("#axEtapa",w).value){toast("Escolha em que etapa ele está (quem já assinou).");$("#axEtapa",w).focus();return}
     if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){toast("O arquivo precisa ser PDF.");return}
     const t=tipoAtual(),colab=t!=="cliente",quem=fixo||$("#axQuem",w).value;
     if(!quem){toast(colab?"Escolha o prestador.":"Escolha o cliente.");return}

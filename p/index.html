@@ -364,7 +364,9 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     var v=r.videos_unl?"vídeos ilimitados":r.videos>0?r.videos+" vídeo"+(r.videos>1?"s":""):"",a=r.artes_unl?"artes ilimitadas":r.artes>0?r.artes+" arte"+(r.artes>1?"s":""):"";
     if(v)p.push(v);if(a)p.push(a);if(r.social)p.push("social media");if(r.trafego)p.push("tráfego pago");return p};
   var passos=function(r,grv,tr,lendo){var out=[],tem=r.videos>0||r.videos_unl,e=implEtapa(r.impl),rn=r.reuniao;
-    out.push(r.contrato==="assinado"?{ok:1,t:"Contrato",s:"Assinado"}:{t:"Contrato",s:r.contrato==="andamento"?"Aguardando assinatura":"Em preparação",vez:r.contrato==="andamento"});
+    // assinado = todas as assinaturas (inclusive a da 2L); cliente_assinou = o cliente já assinou e falta só a 2L
+    out.push(r.contrato==="assinado"?{ok:1,t:"Contrato",s:"Assinado por todos"}:r.contrato==="cliente_assinou"?{t:"Contrato",s:"Você já assinou ✓ Falta a assinatura da 2L"}
+      :{t:"Contrato",s:r.contrato==="andamento"?"Aguardando a sua assinatura":"Em preparação",vez:r.contrato==="andamento"});
     out.push(rn&&rn.feita?{ok:1,t:"Reunião de onboarding",s:"Feita"}:rn&&rn.em?{t:"Reunião de onboarding",s:"Marcada para "+quando({ini:rn.em}),vez:true}:{t:"Reunião de onboarding",s:"A marcar"});
     if(e)out.push(e.n===4?{ok:1,t:"Implementação",s:"Concluída"}:{t:"Implementação",s:e.txt,vez:e.vez});
     if(tem)out.push(grv.length||(r.gravacao&&r.gravacao.agendado)?{ok:1,t:"Gravações agendadas",s:grv.length?"Próxima: "+quando(grv.filter(function(g){return!g.fer})[0]||grv[0]):combTxt(r.gravacao)||"Na agenda"}:{t:"Gravações agendadas",s:lendo?"Lendo a agenda…":"A agendar"});
