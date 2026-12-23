@@ -34,7 +34,7 @@ async function renderFormularios(origem){
   const seg=[["novas","Novas"],["soltas","Sem vínculo"],["todas","Todas"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${FR.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo);
   const linkBox=(tipo,label)=>{const g=geral(tipo);return`<div class="sec" style="padding:14px;margin:0">
-    <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Para quem ainda não está cadastrado. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
+    <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Link fixo: é sempre o mesmo, serve para todos os clientes e não expira. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
     ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn ghost small" data-cp="${esc(urlForm(g.token))}">Copiar</button>${tipo==="cliente"?`<button class="btn primary small" data-bv="${esc(urlForm(g.token))}">Copiar com mensagem</button>`:`<button class="btn primary small" data-bvc="${esc(urlForm(g.token))}">Copiar com mensagem</button>`}</div>
     ${tipo==="colaborador"?`<button class="btn ghost small" style="margin-top:8px" data-ctc="1">Mensagem para enviar o contrato</button>`:""}`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
   const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
@@ -44,7 +44,7 @@ async function renderFormularios(origem){
       <p class="sub">${counts.novas?`${counts.novas} nova${counts.novas>1?"s":""}`:"Nenhuma nova"}${counts.soltas?` · ${counts.soltas} sem vínculo`:""}</p></div></div>
     <div class="grid2" style="margin-bottom:20px">${linkBox("cliente","Link geral de cliente")}${linkBox("colaborador","Link geral de colaborador")}</div>
     ${all.length?`<div class="tools"><div class="seg">${seg}</div></div>`:""}
-    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhuma resposta ainda</strong>Gere um link na ficha do cliente, na ficha do colaborador ou use os links gerais acima.</div>`
+    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhuma resposta ainda</strong>Mande os links acima para clientes e colaboradores.</div>`
       :!list.length?`<div class="empty">Nada nesse filtro.</div>`
       :list.map(r=>`<button class="row" data-id="${r.id}"><div><div class="name">${esc(nomeResposta(r))}</div>
         <div class="pkg">${r.tipo==="colaborador"?"Colaborador":"Cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${ligado(r)?"ligado a "+esc(ref(r)):"sem vínculo"}</div></div>
@@ -176,7 +176,7 @@ function msgColabModal(tipo,link){
 }
 
 /* ---------- mensagem de boas-vindas para o grupo do cliente ----------
-   Abre depois de cadastrar um cliente (com o link do formulário DAQUELE cliente: a resposta já chega ligada a ele)
+   Abre depois de cadastrar um cliente, sempre com o link fixo do formulário (o mesmo para todos; a resposta chega em Formulários e você liga ao cliente)
    e em Formulários > Link geral de cliente ("Copiar com mensagem": o link geral, só trocar o nome).
    A marcação (@) fica sozinha: no WhatsApp, coloque o cursor depois do @ e escolha o contato. */
 const BV_CHAVE="bv-apresentacao";
@@ -188,8 +188,8 @@ Esse grupo vai facilitar nossa comunicação durante nossa jornada juntos. ${o.m
 Nesse primeiro momento, precisamos de algumas informações para a elaboração do contrato. Segue o link do formulário — peço que preencham assim que possível. Qualquer dúvida, é só chamar!
 
 ${o.link||"[link do formulário]"}`}
-async function bvLink(c){   // link do cliente (não respondido) > cria um > link geral
-  try{if(c){const fs=await store.listForms();const f=fs.find(x=>x.client_id===c.id&&!x.submitted_at&&!x.geral);return urlForm((f||await store.createForm(c.id)).token)}}catch(e){console.warn(e)}
+async function bvLink(){   // sempre o MESMO link (geral, aberto, nunca fecha); a função do banco atende quem não tem a permissão de contratos
+  try{if(store.sb){const{data}=await store.sb.rpc("link_form_cliente");if(data)return urlForm(data)}}catch(e){console.warn(e)}
   try{if(!FR.links)FR.links=await store.listLinks();let g=linkGeralCliente();
     if(!g&&S.admin){g=await store.createLink({tipo:"cliente",geral:true,nome:"Link geral"});FR.links=[...(FR.links||[]),g]}
     return g?urlForm(g.token):""}catch(e){return""}}
@@ -212,7 +212,7 @@ async function boasVindasModal(c,linkPronto){
   $w("#bvT").addEventListener("input",()=>mexeu=true);
   monta();
   if(!link){$w("#bvH").insertAdjacentHTML("afterbegin","<span id='bvL'>Gerando o link do formulário… </span>");
-    link=await bvLink(c);if(!w.isConnected)return;$w("#bvL")?.remove();
+    link=await bvLink();if(!w.isConnected)return;$w("#bvL")?.remove();
     if(!link)$w("#bvH").insertAdjacentHTML("afterbegin","<b class='pt-red'>Não consegui o link do formulário: cole no lugar de [link do formulário]. </b>");
     if(!mexeu)monta();else $w("#bvT").value=$w("#bvT").value.replace("[link do formulário]",link||"[link do formulário]")}
   $w("#bvX").onclick=()=>w.remove();
