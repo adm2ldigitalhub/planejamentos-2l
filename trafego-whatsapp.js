@@ -8,7 +8,7 @@
    Quem vê: quem vê o Tráfego. Quem marca passos: quem vê o Tráfego. Quem adiciona ou tira loja: Head/Sênior. */
 // app "Auria WPP 2L" na Meta. Nenhum dos dois é segredo; a chave do app fica só no cofre do Supabase.
 // config = "ID da configuração" do Login do Facebook para Empresas (modelo Cadastro incorporado do WhatsApp).
-const TWMETA={app:"1889520795406432",config:"",graph:"v27.0",cadastro:"v5"};
+const TWMETA={app:"1889520795406432",config:"997320883458161",graph:"v27.0",cadastro:"v5"};
 const TW={d:null,em:0,carregando:false,busca:"",so:""};
 
 const TW2L=[
