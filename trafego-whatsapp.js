@@ -6,6 +6,9 @@
    - A situação da loja sai dos passos marcados (ou de "Com problema / Pausada / Desligada", escolhidos à mão).
    Tabela whatsapp_conexoes: só o final do número (4 dígitos), nunca o telefone inteiro nem token.
    Quem vê: quem vê o Tráfego. Quem marca passos: quem vê o Tráfego. Quem adiciona ou tira loja: Head/Sênior. */
+// app "Auria WPP 2L" na Meta. Nenhum dos dois é segredo; a chave do app fica só no cofre do Supabase.
+// config = "ID da configuração" do Login do Facebook para Empresas (modelo Cadastro incorporado do WhatsApp).
+const TWMETA={app:"1889520795406432",config:"",graph:"v27.0",cadastro:"v5"};
 const TW={d:null,em:0,carregando:false,busca:"",so:""};
 
 const TW2L=[
@@ -14,7 +17,7 @@ const TW2L=[
   ["tech","2L como provedora de tecnologia (Tech Provider)","No painel do app: WhatsApp › Primeiros passos › seguir o caminho de Tech Provider."],
   ["permissoes","Permissões aprovadas pela Meta","Acesso avançado a whatsapp_business_management e whatsapp_business_messaging (análise do app pela Meta, com vídeo)."],
   ["webhook","Endereço da AURIA que recebe as conversas","Função no Supabase da AURIA que confere a assinatura da Meta e grava as conversas. Feita pela equipe técnica."],
-  ["pagina","Página de conexão pronta","Página só da equipe, com o botão \"Conectar WhatsApp\" (cadastro incorporado da Meta, com coexistência ligada)."],
+  ["pagina","Botão \"Conectar WhatsApp\" pronto","Fica na ficha de cada loja, só para o Head/Sênior. Precisa da configuração de login criada na Meta."],
   ["aditivo","Termo de WhatsApp pronto","Contratos novos já saem com a cláusula (Cláusula 12, parágrafos 7º a 10º). Clientes atuais: mensagem no grupo da loja, que responde \"De acordo\"."]
 ];
 
@@ -26,14 +29,14 @@ const TWPASSOS=[
   ["antes","acesso","Quem administra a loja no Facebook vai estar junto","Precisa entrar com o Facebook de quem administra o Gerenciador de Negócios DA LOJA (ou a 2L já ser administradora dele)."],
   ["antes","aparelhos","Anotados os aparelhos ligados ao WhatsApp da loja","Na conexão, WhatsApp Web e outros aparelhos ligados são desconectados e precisam ser ligados de novo. WhatsApp para Windows não funciona junto; use o WhatsApp Web no navegador."],
   ["antes","agenda","Dia e hora marcados com a loja","Celular da loja em mãos, carregado e com internet. Reserve uns 20 minutos."],
-  ["dia","abrir","Abrir a página de conexão da AURIA e clicar em \"Conectar WhatsApp\"",""],
+  ["dia","abrir","Abrir esta ficha na AURIA e clicar em \"Conectar WhatsApp\"","Os 5 passos desta parte são marcados sozinhos quando a conexão dá certo."],
   ["dia","login","Entrar com o Facebook e escolher o portfólio DA LOJA","Cuidado para não escolher o portfólio da 2L. Escolha (ou crie) a conta do WhatsApp da loja."],
   ["dia","numero","Digitar o número que a loja já usa no app e copiar o código","Use o mesmo número do WhatsApp Business do celular. A tela mostra um código: copie."],
   ["dia","celular","No celular: aceitar a conexão e colar o código","No WhatsApp Business chega uma mensagem da conta oficial do Facebook Business: tocar em Conectar › Conectar à Plataforma Business › confirmar o compartilhamento do histórico › colar o código."],
   ["dia","concluido","Tela de \"concluído\" apareceu","Anote o final do número (4 dígitos) na ficha desta loja."],
-  ["sinc","aberto","App aberto no celular até a sincronização terminar","Contatos e até 6 meses de histórico precisam ser puxados em até 24 horas; se passar disso, a conexão tem que ser refeita do zero."],
+  ["sinc","aberto","App aberto no celular até a sincronização terminar","O histórico precisa ser puxado em até 24 horas (a AURIA guarda só os últimos 90 dias); se passar disso, a conexão tem que ser refeita do zero."],
   ["sinc","religar","Aparelhos da loja ligados de novo","WhatsApp Web e os outros aparelhos anotados antes (até 4)."],
-  ["sinc","historico","Contatos e histórico chegaram à AURIA","Confira nesta ficha: \"Última conversa recebida\" precisa aparecer."],
+  ["sinc","historico","Histórico chegou à AURIA","Confira nesta ficha: \"Última conversa recebida\" precisa aparecer."],
   ["sinc","teste","Mensagem de teste apareceu na AURIA","Alguém da equipe manda \"teste\" do próprio celular para a loja e confere se chegou. A AURIA nunca envia nada."],
   ["fim","orientada","Loja orientada sobre o dia a dia","Se o celular ficar uns 14 dias sem abrir o WhatsApp Business, a conexão cai. Para desligar: no app, Configurações › Conta › Plataforma Business."],
   ["fim","ok","Conexão conferida e encerrada","Marque quando tudo acima estiver certo. A loja passa a aparecer como Conectada."]
@@ -158,12 +161,13 @@ function twFicha(id,el){
     </div>
     <label class="tw-campos" style="grid-template-columns:1fr"><span style="font-size:12px;color:var(--muted)">Observações (sem telefone, senha ou dado pessoal)</span><textarea class="in" id="twObs" rows="2" maxlength="600">${esc(c.obs||"")}</textarea></label>
     ${c.ultima_msg_em?`<p class="hint">Última conversa recebida ${toHa(c.ultima_msg_em)}.</p>`:""}
+    <div id="twMeta"></div>
     <div id="twPassos">${twPassosHtml(lista,c.passos,TWFASES)}</div>
     <div class="foot">${lider?`<button class="btn ghost" id="twTira" style="color:var(--danger,#d64545)">Tirar da lista</button>`:""}<span class="spacer"></span><button class="btn primary" id="twFecha">Salvar e fechar</button></div>`);
   const st=()=>{const s=twStatus(c);w.querySelector("#twSt").innerHTML=`<span class="tw-pill" style="--c:${s.c}"><i></i>${esc(s.t)}</span> · ${twFeitos(c)} de ${TWPASSOS.length} passos`};st();
   const liga=()=>w.querySelectorAll("[data-p]").forEach(i=>i.onchange=async()=>{i.disabled=true;
     const ok=await twMarca(c,i.dataset.p,i.checked);if(!ok)i.checked=!i.checked;
-    w.querySelector("#twPassos").innerHTML=twPassosHtml(lista,c.passos,TWFASES);liga();st()});liga();
+    w.querySelector("#twPassos").innerHTML=twPassosHtml(lista,c.passos,TWFASES);liga();st();twMeta(w,c,el)});liga();twMeta(w,c,el);
   w.querySelector("#twFecha").onclick=async()=>{
     const fim=w.querySelector("#twFim").value.replace(/\D/g,"");
     if(fim&&fim.length!==4){toast("O final do número tem 4 dígitos.");return}
@@ -172,11 +176,81 @@ function twFicha(id,el){
     if(error){toast("Não foi possível salvar: "+error.message);return}
     Object.assign(c,muda);w.remove();twPinta(el);if(typeof trAbasPinta==="function")trAbasPinta();toast("Salvo.")};
   const ti=w.querySelector("#twTira");if(ti)ti.onclick=async()=>{
-    if(!confirm(`Tirar ${twNome(c)} da lista de conexões? Os passos marcados se perdem. (Isso não desliga nada na Meta.)`))return;
+    if(!confirm(`Tirar ${twNome(c)} da lista de conexões? Os passos marcados e as conversas guardadas desta loja se perdem. (Isso não desliga nada na Meta.)`))return;
     const{error}=await store.sb.from("whatsapp_conexoes").delete().eq("id",c.id);
     if(error){toast("Não foi possível tirar: "+error.message);return}
     TW.d.lojas=TW.d.lojas.filter(x=>x.id!==c.id);w.remove();twPinta(el);toast("Loja tirada da lista.")};
 }
+
+/* ---------- conectar pela janela oficial da Meta ----------
+   A tela só abre a janela e repassa o código de uso único; quem conclui é a função whatsapp-conectar. */
+let twSdkP=null;
+function twSdk(){return twSdkP||(twSdkP=new Promise((ok,erro)=>{
+  const pronto=()=>{FB.init({appId:TWMETA.app,version:TWMETA.graph,xfbml:false,autoLogAppEvents:false,cookie:false});ok()};
+  if(window.FB)return pronto();
+  window.fbAsyncInit=pronto;
+  const j=document.createElement("script");j.src="https://connect.facebook.net/pt_BR/sdk.js";j.async=true;j.crossOrigin="anonymous";
+  j.onerror=()=>{twSdkP=null;j.remove();erro(new Error("bloqueado"))};document.head.appendChild(j)}))}
+async function twChama(body){
+  const{data,error}=await store.sb.functions.invoke("whatsapp-conectar",{body});
+  if(error){let m="";try{m=(await error.context.json()).erro}catch(e){}throw new Error(m||"A AURIA não respondeu. Tente de novo.")}
+  if(data&&data.erro)throw new Error(data.erro);return data;
+}
+function twMeta(w,c,el){
+  const m=w.querySelector("#twMeta");if(!m)return;
+  const ligada=!!c.phone_number_id&&c.situacao!=="desligada",h=c.conectado_em?(Date.now()-new Date(c.conectado_em))/36e5:0;
+  if(!twLider()){m.innerHTML=ligada?`<p class="hint">Ligada à Meta. Quem conecta ou refaz é o Head/Sênior do tráfego.</p>`:"";return}
+  const falta=!TWMETA.config?"Falta criar a configuração de login na Meta (feita pelo dono).":!twFeito(c,"aditivo")?"Marque antes o passo \"Loja aceitou o termo de WhatsApp\".":"";
+  m.innerHTML=`<div class="to-card" style="--c:${ligada?"var(--ok)":"var(--accent)"};margin:12px 0 4px">
+    <h4><span>${ligada?"Ligada à Meta":"Conectar pela Meta"}</span></h4>
+    <div class="to-lin" id="twMsg" role="status">${ligada?`Conectada em ${esc(new Date(c.conectado_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))}${c.conectado_por?` por ${esc(String(c.conectado_por).split("@")[0])}`:""}.${c.historico_em?" Histórico pedido.":h<24?" O histórico ainda não foi pedido.":" O histórico não foi pedido nas primeiras 24 h."}`
+      :falta?esc(falta):"Tenha ao lado quem administra o Facebook da loja e o celular dela. Use o número que a loja já usa no WhatsApp Business."}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn small ${ligada?"ghost":"primary"}" id="twLiga" ${falta?"disabled":""}>${ligada?"Conectar de novo":"Conectar WhatsApp"}</button>
+      ${ligada&&!c.historico_em&&h<24?`<button class="btn small primary" id="twHist">Pedir o histórico</button>`:""}</div></div>`;
+  const b=m.querySelector("#twLiga"),msg=t=>{const x=m.querySelector("#twMsg");if(x)x.textContent=t};
+  const fim=async(t)=>{toast(t,7000);await twCarregar().catch(()=>{});if(w.isConnected){w.remove();twPinta(el);twFicha(c.id,el)}else twPinta(el)};
+  const erro=e=>{msg(String(e&&e.message||e));b.disabled=false};
+  const hi=m.querySelector("#twHist");if(hi)hi.onclick=async()=>{hi.disabled=true;msg("Pedindo o histórico…");
+    try{await twChama({acao:"historico",conexao:c.id});await fim("Histórico pedido. Deixe o WhatsApp Business aberto no celular da loja.")}catch(e){erro(e);hi.disabled=false}};
+  if(falta)return;
+  // a janela só abre se o SDK já estiver carregado na hora do clique (senão o navegador bloqueia)
+  b.disabled=true;twSdk().then(()=>{b.disabled=false}).catch(()=>msg("O navegador bloqueou a janela da Meta. Desligue o bloqueador de anúncios nesta página e abra a ficha de novo."));
+  b.onclick=()=>{
+    if(ligada&&!confirm("Esta loja já está ligada. Refazer a conexão mesmo assim?"))return;
+    b.disabled=true;msg("Siga os passos na janela da Meta…");
+    let waba=null,parou="";
+    const ouve=ev=>{
+      let host="";try{host=new URL(ev.origin).hostname}catch(e){return}
+      if(host!=="facebook.com"&&!host.endsWith(".facebook.com"))return;
+      let d;try{d=typeof ev.data==="string"?JSON.parse(ev.data):ev.data}catch(e){return}
+      if(!d||d.type!=="WA_EMBEDDED_SIGNUP")return;
+      if(String(d.event).startsWith("FINISH"))waba=d.data&&d.data.waba_id||null;
+      else if(d.event==="ERROR")parou=`A Meta deu erro na janela: ${String(d.data&&d.data.error_message||"sem detalhe").slice(0,200)}`;
+      else if(d.event==="CANCEL")parou="A janela foi fechada antes de terminar. Nada foi conectado."};
+    window.addEventListener("message",ouve);
+    const volta=async r=>{
+      const code=r&&r.authResponse&&r.authResponse.code;
+      if(code&&!waba)await new Promise(ok=>setTimeout(ok,1500)); // o aviso da janela pode chegar depois do código
+      window.removeEventListener("message",ouve);
+      if(!code){erro(parou||"A janela foi fechada antes de terminar. Nada foi conectado.");return}
+      msg("Concluindo a conexão… não feche esta tela.");
+      try{
+        let d=await twChama({acao:"concluir",conexao:c.id,code,waba});
+        if(d.escolher){const id=await twEscolhe(d.escolher);
+          if(!id){erro("Nenhum número escolhido. Clique em Conectar WhatsApp e refaça.");return}
+          d=await twChama({acao:"escolher",conexao:c.id,numero:id})}
+        await fim(d.aviso_historico?"Conectada, mas o histórico não foi pedido. Tente de novo pelo botão da ficha.":"Conectada! Deixe o WhatsApp Business aberto no celular da loja.");
+      }catch(e){erro(e)}};
+    try{FB.login(r=>{volta(r)},{config_id:TWMETA.config,response_type:"code",override_default_response_type:true,extras:{setup:{},version:TWMETA.cadastro}})}
+    catch(e){window.removeEventListener("message",ouve);erro("A janela da Meta não abriu. Recarregue a página e tente de novo.")}};
+}
+function twEscolhe(ns){return new Promise(ok=>{
+  const w=modal(`<h2 style="margin:0 0 8px">Qual é o número da loja?</h2><p class="hint">A conta tem mais de um. Confira o final no celular da loja.</p>
+    <div style="display:grid;gap:8px;margin:12px 0">${ns.map(n=>`<button class="btn ghost" data-n="${esc(n.id)}">final ${esc(n.final)}</button>`).join("")}</div>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="twNao">Cancelar</button></div>`);
+  const sai=v=>{w.remove();ok(v)};w.onclick=e=>{if(e.target===w)sai(null)};
+  w.querySelector("#twNao").onclick=()=>sai(null);w.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>sai(b.dataset.n))})}
 
 async function twFicha2L(el){
   let r=TW.d.l2;

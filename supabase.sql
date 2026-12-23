@@ -838,3 +838,7 @@ $function$;
 --   RLS: lê = trafego_ve(); ninguém grava pela tela. Só service_role: whatsapp_receber(jsonb), whatsapp_conta_mudou,
 --   whatsapp_segredos (Vault: whatsapp_app_secret, whatsapp_verify_token, whatsapp_hash_key), whatsapp_apagar_antigas.
 --   Cron whatsapp-apagar-90-dias (todo dia 4h10 de Brasília): apaga mensagens com mais de 90 dias e contatos sem mensagem.
+
+-- (migração whatsapp_conectar, 23/12/2026) Botão "Conectar WhatsApp": função whatsapp-conectar conclui a conexão.
+--   whatsapp_conexoes ganhou conectado_em, conectado_por e historico_em (só a função grava).
+--   Chave de cada loja só no Vault (whatsapp_token_<id>): whatsapp_token_salvar/ler, só service_role; some quando a loja sai da lista.
