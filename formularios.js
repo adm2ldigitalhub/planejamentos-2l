@@ -32,7 +32,7 @@ async function renderFormularios(origem){
   const counts=Object.fromEntries(Object.entries(grupos).map(([k,f])=>[k,all.filter(f).length]));
   const list=all.filter(grupos[FR.filtro]);
   const seg=[["novas","Novas"],["soltas","Sem vínculo"],["todas","Todas"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${FR.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
-  const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo);
+  const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo&&f.nome==="Link geral");
   const linkBox=(tipo,label)=>{const g=geral(tipo);return`<div class="sec" style="padding:14px;margin:0">
     <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Link fixo: é sempre o mesmo, serve para todos os clientes e não expira. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
     ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn ghost small" data-cp="${esc(urlForm(g.token))}">Copiar</button>${tipo==="cliente"?`<button class="btn primary small" data-bv="${esc(urlForm(g.token))}">Copiar com mensagem</button>`:`<button class="btn primary small" data-bvc="${esc(urlForm(g.token))}">Copiar com mensagem</button>`}</div>

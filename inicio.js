@@ -69,7 +69,7 @@ const EMP_CURTO={"razão social":"razão social","CNPJ contratante":"CNPJ","ende
   "nome do financeiro":"financeiro","contato do financeiro":"telefone do financeiro"};
 function faltaEmpresa(p){return F_CLIENT.filter(([k,,o])=>o.req&&!String(p[k]||"").trim()).map(([k])=>EMP_CURTO[k]||k)}
 const respostasSoltas=()=>(typeof FR!=="undefined"?FR.lista||[]:[]).filter(r=>r.tipo!=="colaborador"&&!r.client_id&&!r.colaborador_id);
-const linkGeralCliente=()=>(typeof FR!=="undefined"?FR.links||[]:[]).find(f=>f.geral&&f.tipo==="cliente");
+const linkGeralCliente=()=>(typeof FR!=="undefined"?FR.links||[]:[]).find(f=>f.geral&&f.tipo==="cliente"&&f.nome==="Link geral");
 
 /* ---------- checklist do onboarding de um cliente ---------- */
 const temConteudo=c=>!!(c.social||(+c.videos||0)>0||(+c.arts||0)>0||c.videos_unl||c.arts_unl);
