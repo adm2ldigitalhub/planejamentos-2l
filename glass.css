@@ -103,7 +103,7 @@ h1{letter-spacing:-.025em}
 .tabs{padding:0!important;gap:0!important;position:relative;isolation:isolate;background:color-mix(in srgb,var(--surface2) 75%,transparent);box-shadow:var(--vbrilho)}
 .tabs .tab-pilula{position:absolute;top:0;bottom:0;left:0;transform-origin:center;width:0;z-index:-1;pointer-events:none;border-radius:999px;background:var(--accent);opacity:0;
   box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset -1px -1px 1px -.5px rgba(255,255,255,.25),inset 0 -3px 8px -4px rgba(0,0,0,.25);
-  transition:transform .5s cubic-bezier(.3,1.25,.5,1),width .5s cubic-bezier(.3,1.25,.5,1),opacity .2s}
+  transition:transform .34s cubic-bezier(.32,.72,0,1),width .34s cubic-bezier(.32,.72,0,1),opacity .2s}
 .tabs button,.tabs a{height:40px!important}
 .tabs button[aria-pressed="true"]{background:transparent!important;box-shadow:none!important;color:var(--accent-ink)!important}
 .tabs button[aria-pressed="true"]::after{display:none}

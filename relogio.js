@@ -5,6 +5,8 @@
    (continua contando mesmo trocando de tela ou recarregando). Ao terminar: som suave e aviso.
    Cada perfil (login) tem os próprios tempos, volume e estado: chaves do navegador com o e-mail de quem entrou. */
 const RL={pop:null,tituloBase:document.title};
+// relógio, tique-taque e despertador só existem para quem entrou na AURIA (login e formulário público ficam sem nada)
+const rlLogado=()=>typeof S!=="undefined"&&!!S.loaded;
 const RLPAD={foco:25,pausa:5,longa:15,ciclo:4,som:true,vol:.7,tique:true,volTique:.35,notif:false};
 const rlK=k=>k+":"+((typeof glEmail==="function"&&glEmail())||"anon");
 function rlCfg(){let c=null;try{c=JSON.parse(localStorage.getItem(rlK("rlCfg"))||"null")}catch(e){}return{...RLPAD,...(c||{})}}
@@ -24,6 +26,7 @@ function rlEstilo(){if(document.getElementById("rl-style"))return;const st=docum
   .relogio{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border-radius:999px;border:1px solid var(--line);
     background:var(--surface);color:var(--text);font:600 14px/1 Poppins,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;cursor:pointer;
     box-shadow:var(--hair),var(--vbrilho,none);transition:border-color .2s,transform .2s;white-space:nowrap}
+  .relogio[hidden]{display:none}
   .relogio:hover{border-color:var(--accent-line,var(--accent));transform:translateY(-1px)}
   .relogio .rl-s{color:var(--muted);font-weight:500}
   .relogio .rl-p{position:relative;width:8px;height:8px;border-radius:50%;background:var(--accent)}
@@ -61,6 +64,7 @@ function rlEstilo(){if(document.getElementById("rl-style"))return;const st=docum
 /* ---------- desenho do botão do relógio ---------- */
 function rlPinta(){
   const b=document.getElementById("relogio");if(!b)return;
+  b.hidden=!rlLogado();if(b.hidden){if(RL.pop)rlFecha();return}
   const s=rlLe(),ativo=!!s.fim,pausado=!s.fim&&s.resta<s.dur;
   if(ativo||pausado){
     const r=rlResta(s),p=1-r/s.dur,C=2*Math.PI*9,cor=s.modo==="foco"?"var(--accent)":"var(--ok,#34c77b)";
@@ -102,7 +106,7 @@ function rlPop(){
   w.querySelectorAll("[data-m]").forEach(x=>x.onclick=()=>{const k=x.dataset.m,dur=RLMODOS[k][1]*6e4;rlGrava({...rlLe(),modo:k,dur,resta:dur,fim:null});rlPinta();rlPop()});
   w.querySelector("#rlVai").onclick=()=>{const s=rlLe();
     if(s.fim)rlGrava({...s,resta:rlResta(s),fim:null});
-    else{rlSomPrepara();rlGrava({...s,fim:Date.now()+s.resta})}
+    else{rlAC();rlGrava({...s,fim:Date.now()+s.resta})}
     rlPinta();rlPop()};
   w.querySelector("#rlZera").onclick=()=>{const s=rlLe();rlGrava({...s,resta:s.dur,fim:null});rlPinta();rlPop()};
   w.querySelector("#rlAj").onclick=()=>rlAjustes();
@@ -115,27 +119,27 @@ function rlPopTick(){const w=RL.pop,s=rlLe(),r=rlResta(s);if(!w)return;
   if(w.querySelector("#rlVai").textContent!=="Pausar")rlPop()}
 
 /* ---------- fim do tempo ---------- */
-// som do fim: despertador (bip-bip-bip-bip, pausa, três vezes), montado aqui mesmo como arquivo de áudio e tocado por <audio>.
-// O navegador só deixa tocar depois que a pessoa clicou alguma vez na página: o primeiro clique já "destrava" o som.
-function rlWav(){if(RL.wav)return RL.wav;const sr=22050,tot=Math.ceil(sr*3.6),pcm=new Int16Array(tot),bips=[];
-  for(let g=0;g<3;g++)for(let k=0;k<4;k++)bips.push(g*1.2+k*.13);
-  for(const ini of bips){const a=Math.floor(ini*sr),n=Math.floor(.085*sr);for(let i=0;i<n&&a+i<tot;i++){const t=i/sr,env=Math.min(1,t/.004,(n/sr-t)/.006);
+// som do fim: despertador (bip-bip-bip-bip, pausa, três vezes), pelo mesmo canal de áudio do tique-taque.
+// Nada toca ao abrir a página nem ao tocar na tela: o canal só é ligado ao apertar "Começar" (ou "Ouvir").
+function rlBips(ac){if(RL.bips)return RL.bips;const sr=ac.sampleRate,tot=Math.ceil(sr*3.6),buf=ac.createBuffer(1,tot,sr),pcm=buf.getChannelData(0),n=Math.floor(.085*sr);
+  for(let g=0;g<3;g++)for(let k=0;k<4;k++){const a=Math.floor((g*1.2+k*.13)*sr);
     // tom de despertador: 2 kHz com um pouco do harmônico (soa "digital", sem ficar estridente)
-    const s=Math.sin(2*Math.PI*2000*t)*.8+Math.sin(2*Math.PI*4000*t)*.15+Math.sin(2*Math.PI*6000*t)*.05;pcm[a+i]=Math.round(s*env*11000)}}
-  const buf=new ArrayBuffer(44+tot*2),v=new DataView(buf),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
-  w(0,"RIFF");v.setUint32(4,36+tot*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,tot*2,true);
-  for(let i=0;i<tot;i++)v.setInt16(44+i*2,pcm[i],true);RL.wav=URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));return RL.wav}
-function rlSomPrepara(){if(RL.au)return;try{RL.au=new Audio(rlWav());RL.au.preload="auto";RL.au.volume=0;const p=RL.au.play();if(p)p.then(()=>{RL.au.pause();RL.au.currentTime=0}).catch(()=>{RL.au=null})}catch(e){RL.au=null}}
-function rlToca(){const c=rlCfg();try{const a=RL.au||new Audio(rlWav());RL.au=a;a.pause();a.currentTime=0;a.volume=Math.max(0,Math.min(1,c.vol));
-  const p=a.play();if(p)p.catch(()=>{if(typeof toast==="function")toast("O navegador bloqueou o som: clique uma vez na AURIA para liberar.",6000)})}catch(e){}}
-document.addEventListener("pointerdown",rlSomPrepara,{once:true,capture:true});
+    for(let i=0;i<n&&a+i<tot;i++){const t=i/sr,env=Math.min(1,t/.004,(n/sr-t)/.006);
+      pcm[a+i]=(Math.sin(2*Math.PI*2000*t)*.8+Math.sin(2*Math.PI*4000*t)*.15+Math.sin(2*Math.PI*6000*t)*.05)*env*.34}}
+  return RL.bips=buf}
+function rlToca(){const ac=rlAC();if(!ac)return;const vol=Math.max(0,Math.min(1,rlCfg().vol));
+  const vai=()=>{if(RL.src)try{RL.src.stop()}catch(e){}const src=RL.src=ac.createBufferSource(),g=ac.createGain();src.buffer=rlBips(ac);g.gain.value=vol;src.connect(g).connect(ac.destination);src.start()};
+  if(ac.state==="running")return vai();
+  // áudio ainda bloqueado: espera um instante; se não liberar, desiste (nunca toca atrasado)
+  setTimeout(()=>{if(ac.state==="running")vai();else if(typeof toast==="function")toast("O navegador bloqueou o som do pomodoro.",6000)},400)}
 // tique-taque de cronômetro enquanto o tempo corre (tique e taque com timbres levemente diferentes)
 function rlAC(){try{RL.ac=RL.ac||new (window.AudioContext||window.webkitAudioContext)();if(RL.ac.state==="suspended")RL.ac.resume();return RL.ac}catch(e){return null}}
 function rlTique(par,vol){const ac=rlAC();if(!ac||ac.state!=="running")return;const t=ac.currentTime,v=Math.max(0,Math.min(1,vol))*.6;if(!v)return;
   const n=Math.floor(ac.sampleRate*.03),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(n/7));
   const src=ac.createBufferSource();src.buffer=b;const bp=ac.createBiquadFilter();bp.type="bandpass";bp.frequency.value=par?3200:2400;bp.Q.value=6;
   const g=ac.createGain();g.gain.value=v*2.2;src.connect(bp).connect(g).connect(ac.destination);src.start(t)}
-document.addEventListener("pointerdown",()=>rlAC(),{capture:true});
+// recarregou a página com o pomodoro correndo: o primeiro clique religa o canal (sem tocar nada)
+document.addEventListener("click",()=>{if(rlLogado()&&rlLe().fim)rlAC()},{capture:true});
 function rlAjustes(){const w=RL.pop;if(!w)return;const c=rlCfg();
   const n=(k,rot,min,max)=>`<label class="rl-cp"><span>${rot}</span><input class="in" type="number" min="${min}" max="${max}" data-k="${k}" value="${c[k]}"></label>`;
   w.innerHTML=`<h4><span>Seu pomodoro</span><span>só no seu perfil</span></h4>
@@ -158,37 +162,36 @@ function rlAjustes(){const w=RL.pop;if(!w)return;const c=rlCfg();
     if(typeof toast==="function")toast("Pomodoro ajustado no seu perfil.");rlPinta();rlPop()};
 }
 function rlTermina(s){
-  let prox="pausa",msg;
+  let prox="pausa",msg;const fimEra=s.fim;
   if(s.modo==="foco"){const d=rlDia();d.n++;d.min+=Math.round(s.dur/6e4);try{localStorage.setItem(rlK("rlPomoDia"),JSON.stringify(d))}catch(e){}
     const seguidos=(s.seguidos||0)+1;prox=seguidos%rlCfg().ciclo===0?"longa":"pausa";s.seguidos=seguidos;
     msg=`🍅 Foco concluído! ${prox==="longa"?`${rlCfg().ciclo} seguidos: agora uma pausa longa de ${RLMODOS.longa[1]} min.`:`Hora de uma pausa de ${RLMODOS.pausa[1]} min.`}`}
   else{prox="foco";msg="Pausa acabou. Bora para o próximo foco?"}
   const dur=RLMODOS[prox][1]*6e4;rlGrava({...s,modo:prox,dur,resta:dur,fim:null});
-  const c=rlCfg();if(c.som)rlToca();if(typeof toast==="function")toast(msg,8000);
-  if(c.notif&&document.hidden&&"Notification"in window&&Notification.permission==="granted")try{new Notification("AURIA · Pomodoro",{body:msg.replace(/^🍅 /,""),tag:"aura-pomodoro"})}catch(e){}
+  // se o tempo acabou com a AURIA fechada, só avisa: som apenas para quem estava com ela aberta na hora
+  const c=rlCfg(),aoVivo=RL.viu===fimEra&&Date.now()-fimEra<12e4;if(c.som&&aoVivo)rlToca();if(typeof toast==="function")toast(msg,8000);
+  if(c.notif&&aoVivo&&document.hidden&&"Notification"in window&&Notification.permission==="granted")try{new Notification("AURIA · Pomodoro",{body:msg.replace(/^🍅 /,""),tag:"aura-pomodoro"})}catch(e){}
 }
 
 /* ---------- montagem no topo ---------- */
-// Pílula que "arrasta": ao trocar de aba estica até cobrir as duas (e afina um pouco), depois encolhe na nova com
-// um leve balanço, como uma gota. As sub-abas são redesenhadas a cada clique: a última posição de cada grupo fica
-// guardada (pela chave dos botões) para a pílula nova sair de onde a antiga estava.
+// Pílula das abas: desliza direto da aba antiga para a nova, com freada suave (sem esticar nem balançar).
+// As sub-abas são redesenhadas a cada clique: a última posição de cada grupo fica guardada (pela chave dos
+// botões) para a pílula nova sair de onde a antiga estava.
+const RLDESLIZA="transform .34s cubic-bezier(.32,.72,0,1),width .34s cubic-bezier(.32,.72,0,1)";
 const RLPOS=new Map();
 function rlPilula(box){if(box.dataset.pil)return;box.dataset.pil="1";
   const pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");box.prepend(pil);
   const b0=box.querySelector("button"),chave=b0?Object.keys(b0.dataset).join(",")||box.className:box.id;
-  let at=box.id==="tabs"?null:RLPOS.get(chave)||null,tm=0;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const poe=(x,w,esp)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px) scaleY(${esp?.82:1})`};
+  let at=box.id==="tabs"?null:RLPOS.get(chave)||null;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const poe=(x,w)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px)`};
   const move=sem=>{if(!box.isConnected)return;const a=box.querySelector(':scope>button[aria-pressed="true"]:not(.hidden),:scope>button.on:not(.hidden)');
     if(!a||box.classList.contains("hidden")||!a.offsetWidth){pil.style.opacity=0;return}
     const novo={x:a.offsetLeft,w:a.offsetWidth};
     if(pil.style.opacity==="1"&&at&&at.x===novo.x&&at.w===novo.w)return;   // já está indo para lá: deixa terminar
-    clearTimeout(tm);
     const igual=at&&at.x===novo.x&&at.w===novo.w;
     if(reduz||!at||igual||(sem&&pil.style.opacity==="1")){pil.style.transition="none";poe(novo.x,novo.w);pil.style.opacity=1;void pil.offsetWidth;pil.style.transition=reduz?"none":""}
     else{if(pil.style.opacity!=="1"){pil.style.transition="none";poe(at.x,at.w);pil.style.opacity=1;void pil.offsetWidth}
-      const L=Math.min(at.x,novo.x),R=Math.max(at.x+at.w,novo.x+novo.w),ease="cubic-bezier(.55,0,.45,1)";
-      pil.style.transition=`transform .2s ${ease},width .2s ${ease}`;poe(L,R-L,true);
-      tm=setTimeout(()=>{const mola="cubic-bezier(.3,1.4,.5,1)";pil.style.transition=`transform .38s ${mola},width .38s ${mola}`;poe(novo.x,novo.w)},190)}
+      pil.style.transition=RLDESLIZA;poe(novo.x,novo.w)}
     at=novo;if(box.id!=="tabs")RLPOS.set(chave,novo);
     // no celular as abas rolam: traz a escolhida para o meio
     if(box.scrollWidth>box.clientWidth+2&&!sem)box.scrollTo({left:a.offsetLeft-(box.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
@@ -227,7 +230,7 @@ if(typeof settingsModal==="function"){const rlSetBase=settingsModal;
   rlEstilo();
   // grupo do canto: relógio, "Salvo", sino (entra depois, antes do tema), tema e engrenagem
   const g=document.createElement("div");g.className="top-acoes";
-  const b=document.createElement("button");b.id="relogio";b.className="relogio";b.type="button";b.onclick=rlAbre;
+  const b=document.createElement("button");b.id="relogio";b.className="relogio";b.type="button";b.hidden=true;b.onclick=rlAbre;
   const sv=document.getElementById("saveState"),aj=document.getElementById("openSettings");
   top.appendChild(g);g.append(b);if(sv)g.append(sv);const nt=document.getElementById("ntBtn");if(nt)g.append(nt);g.append(th);if(aj)g.append(aj);
   // abas do topo e sub-abas (Tráfego etc.): pílula que desliza até a aba escolhida
@@ -237,9 +240,12 @@ if(typeof settingsModal==="function"){const rlSetBase=settingsModal;
   let fila=0;const varre=()=>{fila=0;document.querySelectorAll("div.tr-sub:not([data-pil]),div.gl-sub:not([data-pil]),#traAbasB:not([data-pil]),.tools>div.seg:not(.seg-modo):not([data-pil])").forEach(el=>{if(el.querySelector("button"))rlPilula(el)});
     document.querySelectorAll("#main :is("+GEN+"):not([data-pil]),.av-jan :is("+GEN+"):not([data-pil])").forEach(el=>{if(el.querySelectorAll(":scope>button").length>1){el.classList.add("pil-trilho");rlPilula(el)}})};
   new MutationObserver(()=>{if(!fila)fila=requestAnimationFrame(varre)}).observe(document.body,{childList:true,subtree:true});varre();
-  const passo=()=>{const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);
-    else if(s.fim){const c=rlCfg();if(c.tique)rlTique(Math.floor(Date.now()/1e3)%2===0,c.volTique)}
+  const passo=()=>{if(!rlLogado()){rlPinta();return}
+    const s=rlLe();if(s.fim&&Date.now()>=s.fim)rlTermina(s);
+    else if(s.fim){RL.viu=s.fim;const c=rlCfg();if(c.tique)rlTique(Math.floor(Date.now()/1e3)%2===0,c.volTique)}
     rlPinta();if(RL.pop)rlPopTick()};
+  // entrou: o relógio aparece junto com o topo, sem esperar o próximo segundo
+  if(typeof renderTop==="function"){const base=renderTop;renderTop=function(...a){const r=base.apply(this,a);rlPinta();return r}}
   const tick=()=>{passo();setTimeout(tick,1000-(Date.now()%1000)+15)};tick();
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)passo()});
 })();

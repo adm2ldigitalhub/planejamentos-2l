@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Esteira de posts · AURIA</title>
 <link rel="icon" type="image/png" href="/img/favicon.png?v=2l1">
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2l1"><text y='.9em' font-size='90'>🚗</text></svg>">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2l1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -149,7 +149,7 @@ th .ord:hover{color:var(--text)}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
 </style>
-<link rel="stylesheet" href="../glass.css?v=20261218leve">
+<link rel="stylesheet" href="../glass.css?v=20261223calmo">
 <style id="vidro-esteira">
 /* vidro líquido na Esteira: brilho na borda, leve profundidade e um pouco de movimento (sem filtro pesado) */
 body{background:radial-gradient(60vmax 50vmax at 0% 0%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 70%),radial-gradient(50vmax 45vmax at 100% 100%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
@@ -200,17 +200,15 @@ html.embed,html.embed body{background:var(--solid)}
   box-shadow:0 4px 14px -6px color-mix(in srgb,var(--accent) 75%,transparent),inset 0 1px 0 rgba(255,255,255,.38),inset 1px 1px 1px -.5px rgba(255,255,255,.55),inset 0 -3px 8px -4px rgba(0,0,0,.25)}
 </style>
 <script>
-/* a tela é redesenhada a cada troca: a pílula nova sai de onde a antiga estava (estica até a aba nova e encolhe com balanço) */
+/* a tela é redesenhada a cada troca: a pílula nova sai de onde a antiga estava (desliza com freada suave) */
 (function(){let ult=null;const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const liga=box=>{box.dataset.pil="1";const pil=document.createElement("span");pil.className="tab-pilula";pil.setAttribute("aria-hidden","true");box.prepend(pil);
-    const poe=(x,w,esp)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px) scaleY(${esp?.82:1})`};
+    const poe=(x,w)=>{pil.style.width=w+"px";pil.style.transform=`translateX(${x}px)`};
     requestAnimationFrame(()=>{const a=box.querySelector("button.on");if(!a)return;const novo={x:a.offsetLeft,w:a.offsetWidth};
       pil.style.transition="none";
       if(!ult||reduz||(ult.x===novo.x&&ult.w===novo.w)){poe(novo.x,novo.w);pil.style.opacity=1}
       else{poe(ult.x,ult.w);pil.style.opacity=1;void pil.offsetWidth;
-        const L=Math.min(ult.x,novo.x),R=Math.max(ult.x+ult.w,novo.x+novo.w),ease="cubic-bezier(.55,0,.45,1)";
-        pil.style.transition=`transform .2s ${ease},width .2s ${ease}`;poe(L,R-L,true);
-        setTimeout(()=>{const m="cubic-bezier(.3,1.4,.5,1)";pil.style.transition=`transform .38s ${m},width .38s ${m}`;poe(novo.x,novo.w)},190)}
+        const m="cubic-bezier(.32,.72,0,1)";pil.style.transition=`transform .34s ${m},width .34s ${m}`;poe(novo.x,novo.w)}
       ult=novo})};
   let fila=0;const varre=()=>{fila=0;document.querySelectorAll(".subtabs:not([data-pil])").forEach(b=>{if(b.querySelector("button"))liga(b)})};
   new MutationObserver(()=>{if(!fila)fila=requestAnimationFrame(varre)}).observe(document.body,{childList:true,subtree:true});varre()})();
