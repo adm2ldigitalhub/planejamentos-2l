@@ -831,3 +831,10 @@ $function$;
 -- cliente_apresentacao ganhou aprovado_em e aprovado_hash (html_hash da versão aprovada). ident_pendente(a): html e cliente_ve,
 -- ClickUp em "pronto para aprovação"/"aprovação cliente"/"alteração" (ou sem status) e esta versão não aprovada pelo cliente.
 -- cliente_resumo.apresentacao = {em, pendente, aprovado}. cliente_aprova_identidade(t) (anon): grava a aprovação e avisa a coordenação.
+
+-- (migração whatsapp_conversas, 23/12/2026) Conversas do WhatsApp das lojas, só leitura. Quem grava: função whatsapp-receptor.
+--   whatsapp_contatos: um por cliente da loja (contato_hash = HMAC do telefone; telefone só mascarado; último anúncio de origem)
+--   whatsapp_mensagens: texto já sem telefone/CPF/cartão/e-mail; msg_hash = HMAC do wamid (o wamid traz o telefone dentro)
+--   RLS: lê = trafego_ve(); ninguém grava pela tela. Só service_role: whatsapp_receber(jsonb), whatsapp_conta_mudou,
+--   whatsapp_segredos (Vault: whatsapp_app_secret, whatsapp_verify_token, whatsapp_hash_key), whatsapp_apagar_antigas.
+--   Cron whatsapp-apagar-90-dias (todo dia 4h10 de Brasília): apaga mensagens com mais de 90 dias e contatos sem mensagem.
