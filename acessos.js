@@ -1,17 +1,17 @@
 /* =================== SENHAS: acessos da 2L (cofre) ===================
    As senhas ficam no cofre criptografado do Supabase (Vault). A lista só traz nome, login e link;
    a senha só sai quando alguém clica em "Ver" ou "Copiar", e cada vez fica registrada (quem e quando).
-   Privado = só administrador vê. Equipe = qualquer login da equipe vê. Só o administrador altera. */
+   Privado = só administrador vê. Sem função marcada = administrador e coordenação (S3, 16/12/2026). Só o administrador altera. */
 const CF={lista:null,q:"",abertos:new Set()};
 const cfRpc=async(fn,args)=>{const{data,error}=await store.sb.rpc(fn,args||{});if(error)throw error;return data};
 
-/* grupos da tela e quem vê (ver vazio = toda a equipe; privada = só administrador) */
+/* grupos da tela e quem vê (ver vazio = administrador e coordenação; privada = só administrador; a coordenação vê todas as não privadas) */
 const CF_GRUPOS=["Contas da empresa","Redes sociais da 2L","Logins por função","Ferramentas","Cursos","Outros"];
 const CF_FUN=[["trafego","Tráfego"],["social","Social media"],["coordenacao","Coordenação"]];
 const cfQuem=a=>a.privado?"privada":(a.ver||[]).length?[...a.ver].sort().join(","):"equipe";
-const cfQuemTxt=q=>q==="privada"?"Só administrador":q==="equipe"?"Toda a equipe":q.split(",").map(k=>(CF_FUN.find(f=>f[0]===k)||[,k])[1]).join(" + ");
+const cfQuemTxt=q=>q==="privada"?"Só administrador":q==="equipe"?"Administrador e coordenação":q.split(",").map(k=>(CF_FUN.find(f=>f[0]===k)||[,k])[1]).join(" + ");
 /* etiqueta curta na lista (o texto completo aparece ao passar o mouse) */
-const cfTagTxt=q=>q==="privada"?"ADM":q==="equipe"?"Equipe":q.split(",").map(k=>({trafego:"Tráfego",social:"Social",coordenacao:"Coord"})[k]||k).join(" + ");
+const cfTagTxt=q=>q==="privada"?"ADM":q==="equipe"?"ADM + Coord":q.split(",").map(k=>({trafego:"Tráfego",social:"Social",coordenacao:"Coord"})[k]||k).join(" + ");
 const cfDoQuem=q=>q==="privada"?{privado:true,ver:[]}:q==="equipe"?{privado:false,ver:[]}:{privado:false,ver:q.split(",")};
 const CF_QUEM_OPC=["privada","equipe","trafego","social","coordenacao","coordenacao,social","coordenacao,trafego"];
 const cfGrupo=a=>CF_GRUPOS.includes(a.grupo)?a.grupo:"Outros";
@@ -34,7 +34,7 @@ async function renderCofre(){
       ${adm?`<button class="btn ghost small" data-ed="${a.id}">Editar</button>`:""}</div></div>`;
   const grupos=CF_GRUPOS.map(g=>[g,vis.filter(a=>cfGrupo(a)===g)]).filter(([,l])=>l.length);
   m.innerHTML=`<div class="listhead"><div class="grow"><h1>Senhas</h1>
-      <p class="sub">Logins das contas da 2L. ${adm?"Cada senha mostra quem vê: só administrador, toda a equipe ou só uma função (Tráfego, Social media, Coordenação).":"Estas são as contas liberadas para a sua função."} Toda vez que alguém vê ou copia uma senha, fica registrado.</p></div>
+      <p class="sub">Logins das contas da 2L. ${adm?"Cada senha mostra quem vê: só administrador, administrador e coordenação, ou também uma função (Tráfego, Social media).":"Estas são as contas liberadas para a sua função."} Toda vez que alguém vê ou copia uma senha, fica registrado.</p></div>
       ${adm?`<button class="btn ghost" id="cfImp">Importar arquivo</button><button class="btn primary" id="cfNovo">Nova senha</button>`:""}</div>
     ${CF.lista.length?`<div class="tools"><input class="search" id="cfq" type="search" placeholder="Buscar conta ou e-mail" value="${esc(CF.q)}"></div>`:""}
     ${!CF.lista.length?`<div class="empty"><strong>Nenhuma senha guardada ainda</strong>${adm?"Clique em <b>Importar arquivo</b> e escolha o documento de acessos que você exportou, ou em <b>Nova senha</b>.":"O administrador ainda não liberou nenhuma."}</div>`:""}
@@ -65,9 +65,9 @@ function cfForm(a){
     <div class="two"><label class="field"><span>Site (opcional)</span><input class="in" id="fUrl" value="${esc(a.url||"")}" placeholder="canva.com"></label>
     <label class="field"><span>Observação (opcional)</span><input class="in" id="fObs" value="${esc(a.obs||"")}" placeholder="Ex.: entrar com o Google"></label></div>
     <div class="two"><label class="field"><span>Grupo</span><select class="in" id="fGrupo">${CF_GRUPOS.map(g=>`<option ${cfGrupo(a)===g?"selected":""}>${g}</option>`).join("")}</select></label>
-    <label class="field"><span>Quem vê</span><select class="in" id="fQuem"><option value="privada" ${quem==="privada"?"selected":""}>Só administrador (privada)</option><option value="equipe" ${quem==="equipe"?"selected":""}>Toda a equipe</option><option value="funcoes" ${quem==="funcoes"?"selected":""}>Só algumas funções</option></select></label></div>
+    <label class="field"><span>Quem vê</span><select class="in" id="fQuem"><option value="privada" ${quem==="privada"?"selected":""}>Só administrador (privada)</option><option value="equipe" ${quem==="equipe"?"selected":""}>Administrador e coordenação</option><option value="funcoes" ${quem==="funcoes"?"selected":""}>Só algumas funções</option></select></label></div>
     <div id="fFun" class="rowbtns" style="gap:14px;${quem==="funcoes"?"":"display:none"}">${CF_FUN.map(([k,t])=>`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-fun="${k}" ${(a.ver||[]).includes(k)?"checked":""}> ${t}</label>`).join("")}</div>
-    <p class="hint" style="margin:0">O administrador vê tudo. Tráfego = logins com Tráfego; Social media = logins com Postagens ou Esteira; Coordenação = logins com Coordenação.</p>
+    <p class="hint" style="margin:0">O administrador vê tudo; a coordenação vê todas as que não são privadas. Tráfego = logins com Tráfego; Social media = logins com Postagens ou Esteira; Coordenação = logins com Coordenação.</p>
     ${isNew?"":`<details><summary class="hint">Quem viu esta senha</summary><div id="fHist" class="hint">Carregando…</div></details>`}</div>
     <div class="foot">${isNew?"":`<button class="btn danger" id="fDel">Excluir</button>`}<span class="spacer"></span><button class="btn ghost" id="fBack">Cancelar</button><button class="btn primary" id="fSave">Salvar</button></div>`);
   $("#fBack",w).onclick=()=>w.remove();
