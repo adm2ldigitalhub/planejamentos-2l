@@ -86,7 +86,8 @@ function avisoModal(c,depois){
     ${c.due_day?"":`<p class="hint" style="margin-top:8px">Sem dia de vencimento na ficha: contei 30 dias corridos.</p>`}
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="avNo">Cancelar</button><button class="btn primary" id="avOk">Colocar em aviso prévio</button></div>`);
   $("#avEm",w).onchange=e=>{if(e.target.value)$("#avFim",w).value=fimDoAviso(c,e.target.value)||""};
-  $("#avNo",w).onclick=()=>{w.remove();depois&&depois()};
+  const sai=()=>{w.remove();depois&&depois()};   // cancelar ou clicar fora: a tela volta a mostrar a situação salva
+  $("#avNo",w).onclick=sai;w.onclick=e=>{if(e.target===w)sai()};
   $("#avOk",w).onclick=()=>{c.status="aviso";c.aviso_em=$("#avEm",w).value||hoje;c.end_date=$("#avFim",w).value||fimDoAviso(c,c.aviso_em);
     saveClientSoon(c);w.remove();toast(`${c.name} em aviso prévio: atende até ${brDate(c.end_date)}.`);depois&&depois()};
 }
