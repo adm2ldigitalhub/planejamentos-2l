@@ -355,7 +355,7 @@ function gvHorariosModal(){const k=gvCfg();
     <div class="foot"><button class="btn ghost" id="hrX">Cancelar</button><button class="btn primary" id="hrOk">Salvar</button></div>`);
   $("#hrX",w).onclick=()=>w.remove();
   $("#hrOk",w).onclick=async()=>{const n={janelas:gvJanTxt(gvJan($("#hrS",w).value)),sabado:gvJanTxt(gvJan($("#hrB",w).value))};
-    try{const s={...S.settings,agendaCfg:n};await store.saveSettings(s);S.settings=s;w.remove();toast("Janelas salvas.");if(S.view==="agenda"&&GV.dados)gvPintar(GV.dados)}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}}}
+    try{S.settings=await store.saveSettings({agendaCfg:n});w.remove();toast("Janelas salvas.");if(S.view==="agenda"&&GV.dados)gvPintar(GV.dados)}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000)}}}
 function gvEvModal(e){const c=gvClienteDo(e),g=c?gvDe(c):{};
   const w=modal(`<h2>${esc(e.titulo)}</h2>
     <p class="sub" style="margin:-8px 0 12px"><i class="gv-dot" style="background:${e.p.cor}"></i>${esc(e.p.nome)} · ${esc(cap(new Date(e.dataIso+"T12:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})))} · ${esc(gvHora(e))}${e.dia?"":" às "+new Date(e.fim).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</p>

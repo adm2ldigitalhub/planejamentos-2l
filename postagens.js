@@ -978,7 +978,7 @@ async function cuoAjustesModal(depois){
       nomeArte:$("#cuoNA",w).value.trim()||"ARTE",nomeVideo:$("#cuoNV",w).value.trim()||"VIDEO",tagArte:$("#cuoTA",w).value.trim(),tagVideo:$("#cuoTV",w).value.trim(),
       views:[...w.querySelectorAll("[data-vw]:checked")].map(x=>x.value),papeis,nomes:Object.fromEntries(info.membros.map(m=>[m.id,m.nome]))};
     e.target.disabled=true;
-    try{const data={...S.settings,clickupOnb:novo};await store.saveSettings(data);S.settings=data;w.remove();toast("Ajustes do onboarding salvos.");
+    try{S.settings=await store.saveSettings({clickupOnb:novo});w.remove();toast("Ajustes do onboarding salvos.");
       const faltam=(await cuoRows()).filter(r=>r.clickup_list&&!r.equipe).length;
       if(faltam&&confirm(`${ptPlural(faltam,"cliente já ligado ao ClickUp ainda não tem","clientes já ligados ao ClickUp ainda não têm")} a equipe definida na AURIA. Quer puxar a equipe de cada um pelas tarefas do ClickUp agora? (Você confere antes de salvar.)`))cuoPuxarModal(depois);
       else depois&&depois()}

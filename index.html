@@ -480,7 +480,7 @@ function makeDemoStore(){
     async listPlans(month){const out={};for(const p of Object.values(load().plans))if(p.month===month)out[p.client_id]=p;return out},
     async savePlan(p){const db=load();db.plans[p.client_id+"_"+p.month]=p;save(db)},
     async getSettings(){return load().settings||{}},
-    async saveSettings(s){const db=load();db.settings=s;save(db)},
+    async saveSettings(s){const db=load();db.settings={...(db.settings||{}),...s};save(db);return db.settings},
     async uploadImage(blob){const url=await blobToDataURL(blob);return{path:"",url}},
     async removeImages(){},
     async oldPlans(cut){return Object.values(load().plans).filter(p=>p.month<cut)},
@@ -527,7 +527,8 @@ function makeSupaStore(){
     async listPlans(month){const out={};for(const p of ok(await sb.from("plans").select("*").eq("month",month)))out[p.client_id]=p;return out},
     async savePlan(p){ok(await sb.from("plans").upsert({...p,updated_at:new Date().toISOString()}))},
     async getSettings(){const d=ok(await sb.from("settings").select("data").eq("id",1).maybeSingle());return d?d.data||{}:{}},
-    async saveSettings(s){ok(await sb.from("settings").upsert({id:1,data:s}))},
+    // recebe só o que mudou: junta com o que está salvo agora (tráfego, agenda e dados da 2L moram na mesma linha)
+    async saveSettings(s){const d={...(await this.getSettings()),...s};ok(await sb.from("settings").upsert({id:1,data:d}));return d},
     async uploadImage(blob,month){
       const path=`${month}/${crypto.randomUUID?crypto.randomUUID():rid("i")}.jpg`;
       ok(await sb.storage.from("artes").upload(path,blob,{contentType:"image/jpeg",cacheControl:"31536000"}));
@@ -1646,7 +1647,7 @@ function settingsModal(){
   if(!plan)return;
   $("#sSave",w).onclick=async()=>{
     const data={instagram:$("#sIg",w).value.trim(),site:$("#sSite",w).value.trim(),whatsapp:$("#sWa",w).value.trim(),keyword:($("#sKw",w)?.value??s.keyword).trim(),holidays:($("#sHol",w)?.value??s.holidays??"").trim()};
-    try{await store.saveSettings(data);S.settings=data;w.remove();toast("Ajustes salvos.")}catch(e){toast("Não foi possível salvar os ajustes.")}
+    try{S.settings=await store.saveSettings(data);w.remove();toast("Ajustes salvos.")}catch(e){toast("Não foi possível salvar os ajustes.")}
   };
   $("#sBackup",w).onclick=async()=>{
     try{const data=await store.dumpAll();saveFile(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),`backup-planejamentos-${new Date().toISOString().slice(0,10)}.json`);toast("Backup baixado.")}
@@ -1933,15 +1934,15 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="trafego-estoque.js?v=20261215cat1"></script>
 <script src="trafego-whatsapp.js?v=20261223con2"></script>
 <script src="status-clickup.js?v=20261216b"></script>
-<script src="postagens.js?v=20261217prog"></script>
+<script src="postagens.js?v=20261228aj"></script>
 <script src="inicio.js?v=20261223fy"></script>
 <script src="clientes.js?v=20261228zel"></script>
 <script src="logos.js?v=20261214logo"></script>
 <script src="planejar.js?v=20261216ver"></script>
 <script src="acessos.js?v=20261228zel"></script>
 <script src="ui.js?v=20261217fecha"></script>
-<script src="agencia.js?v=20261218eq"></script>
-<script src="agenda.js?v=20261228zel"></script>
+<script src="agencia.js?v=20261228aj"></script>
+<script src="agenda.js?v=20261228aj"></script>
 <script src="onboarding.js?v=20261218ident"></script>
 <script src="ecossistema.js?v=20261218leve"></script>
 <script src="relogio.js?v=20261228cel"></script>

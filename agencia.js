@@ -32,7 +32,7 @@ function agDadosModal(){
     const q=[novo.endereco,novo.cidade&&novo.uf?`${novo.cidade} - ${novo.uf}`:novo.cidade,novo.cep].filter(Boolean).join(", ");
     if(q&&(q!==novo.geo?.q||novo.geo?.v!==2)){sv.disabled=true;sv.textContent="Localizando…";const g=await mpGeocode(q,novo.cep,novo.cidade,novo.uf,novo.endereco);novo.geo=g?{...g,q}:null}
     sv.disabled=true;sv.textContent="Salvando…";
-    try{const s={...S.settings,agencia:novo};await store.saveSettings(s);S.settings=s;w.remove();toast("Dados da 2L salvos.");if(S.view==="clients")renderClients();if(S.view==="mapa")renderMapa()}
+    try{S.settings=await store.saveSettings({agencia:novo});w.remove();toast("Dados da 2L salvos.");if(S.view==="clients")renderClients();if(S.view==="mapa")renderMapa()}
     catch(e){sv.disabled=false;sv.textContent="Salvar";toast("Não foi possível salvar: "+(e.message||e),7000)}};
 }
 // cartão fixo da 2L em cima da lista de clientes
