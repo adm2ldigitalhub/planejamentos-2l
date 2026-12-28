@@ -4,9 +4,11 @@
    regressiva com um anel de progresso e o título da aba mostra o tempo. Fica salvo no navegador
    (continua contando mesmo trocando de tela ou recarregando). Ao terminar: som suave e aviso.
    Cada perfil (login) tem os próprios tempos, volume e estado: chaves do navegador com o e-mail de quem entrou. */
+const CELMQ=matchMedia("(max-width:700px),(max-width:950px) and (max-height:500px) and (pointer:coarse)");
 const RL={pop:null,tituloBase:document.title};
 // relógio, tique-taque e despertador só existem para quem entrou na AURIA (login e formulário público ficam sem nada)
-const rlLogado=()=>typeof S!=="undefined"&&!!S.loaded;
+const rlLogado=()=>typeof S!=="undefined"&&!!S.loaded&&!CELMQ.matches;
+// tela de celular (em pé ou deitado): lá não existe relógio nem pomodoro, e um tempo que estivesse correndo fica mudo
 const RLPAD={foco:25,pausa:5,longa:15,ciclo:4,som:true,vol:.7,tique:true,volTique:.35,notif:false};
 const rlK=k=>k+":"+((typeof glEmail==="function"&&glEmail())||"anon");
 function rlCfg(){let c=null;try{c=JSON.parse(localStorage.getItem(rlK("rlCfg"))||"null")}catch(e){}return{...RLPAD,...(c||{})}}
@@ -64,7 +66,8 @@ function rlEstilo(){if(document.getElementById("rl-style"))return;const st=docum
 /* ---------- desenho do botão do relógio ---------- */
 function rlPinta(){
   const b=document.getElementById("relogio");if(!b)return;
-  b.hidden=!rlLogado();if(b.hidden){if(RL.pop)rlFecha();return}
+  b.hidden=!rlLogado();if(b.hidden){if(RL.pop)rlFecha();if(document.title.startsWith("⏱"))document.title=RL.tituloBase;
+    if(RL.src){try{RL.src.stop()}catch(e){}RL.src=null}return}
   const s=rlLe(),ativo=!!s.fim,pausado=!s.fim&&s.resta<s.dur;
   if(ativo||pausado){
     const r=rlResta(s),p=1-r/s.dur,C=2*Math.PI*9,cor=s.modo==="foco"?"var(--accent)":"var(--ok,#34c77b)";
