@@ -4,7 +4,7 @@
    Head/Sênior organiza os dias (ou distribui automático, equilibrando a semana).
    Meu Negócio: perfis do Google de cada cliente. Registrar a atualização (com os itens feitos) marca a rotina do Google;
    "Atualizado" fica em dia por 90 dias e depois volta para "Revisar". */
-const TE={d:null,carregando:false,em:0,vis:"estoque",evis:"hoje",gf:"acao",abre:null,ord:"az"};
+const TE={d:null,carregando:false,em:0,vis:"estoque",evis:"hoje",gf:"acao",abre:null,ord:"az",resp:null};
 const TEDIA={1:"Segunda",2:"Terça",3:"Quarta",4:"Quinta",5:"Sexta",6:"Sábado"};
 const TEGSIT={pegar_acesso:"Pegar acesso",precisa_inserir_fotos:"Precisa inserir fotos",a_atualizar:"A atualizar",atualizado:"Atualizado"};
 const TEGEST={sem_perfil:{r:"Ligar o perfil",o:0,cor:"var(--danger,#d64545)"},pegar_acesso:{r:"Pegar acesso",o:1,cor:"var(--danger,#d64545)"},
@@ -41,7 +41,7 @@ function teEstilo(){if($("#te-style"))return;const st=document.createElement("st
   .te-alerta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,var(--surface));border-radius:var(--r-md,14px);padding:10px 14px;margin:0 0 12px;font-size:13px}
   .te-alerta>div{flex:1;min-width:220px}.te-alerta b{color:var(--text)}.te-alerta small{display:block;color:var(--muted);margin-top:2px}
   .te-semdia{font-style:normal;font-size:12px;font-weight:600;color:color-mix(in srgb,var(--warn) 75%,var(--text));background:color-mix(in srgb,var(--warn) 16%,transparent);border-radius:999px;padding:2px 9px;display:inline-block;margin-top:3px}
-  .te-dias{display:flex;gap:4px}
+  .te-dias{display:flex;gap:4px;flex-wrap:wrap}.te-dias select{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-xs,8px);padding:5px 8px;font:inherit;font-size:12px}
   .te-dias button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:var(--r-xs,8px);padding:5px 8px;font:inherit;font-size:12px;cursor:pointer;min-width:38px}
   .te-dias button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .te-form{display:grid;gap:8px;padding:12px 14px;background:var(--surface2);border-top:1px solid var(--line)}
@@ -60,17 +60,20 @@ function trTelaEstoque(el){
   }
   tePinta(el);
 }
-function teFiltra(l){const f=TR.filtro.trim().toLowerCase();return l.filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))}
+// estoque filtra por quem cuida do estoque da loja; o Google, pelo gestor do cliente
+function teFiltra(l,est){const f=TR.filtro.trim().toLowerCase(),q=est?TE.resp:TR.gestor;return l.filter(c=>{const p=String((est?c.resp:c.gestor)||"").toLowerCase();return(!f||String(c.nome).toLowerCase().includes(f))&&(!q||(q==="sem"?!p:p===q))})}
 // a aba "Estoque" mostra o estoque e a aba "Google" mostra os perfis do Meu Negócio
 const teAba=()=>TR.aba==="estoque"||TR.aba==="google";
 function tePinta(el){
-  const d=TE.d,lojas=teFiltra(d.lojas||[]);
-  TE.vis=TR.aba==="google"?"gmn":"estoque";
+  const d=TE.d,est=TR.aba!=="google",eu=(typeof glEmail==="function"&&glEmail())||"";
+  if(TE.resp==null)TE.resp=!teLider()&&trDaFuncao("estoque").includes(eu)?eu:"";
+  const lojas=teFiltra(d.lojas||[],true);
+  TE.vis=est?"estoque":"gmn";
   const gm=teFiltra(d.gmn||[]).map(teGEstado);
   el.innerHTML=`<div class="tr-subbar">
-      <select class="in" id="teGestor" style="margin-left:auto;max-width:220px"><option value="">Todos os gestores</option>${TR.equipe.map(p=>`<option value="${esc(p.email)}" ${TR.gestor===p.email?"selected":""}>${esc(p.nome)}</option>`).join("")}<option value="sem" ${TR.gestor==="sem"?"selected":""}>Sem gestor</option></select>
+      <select class="in" id="teGestor" style="margin-left:auto;max-width:220px"><option value="">${est?"Todos os responsáveis":"Todos os gestores"}</option>${(est?TR.equipe.filter(p=>trDaFuncao("estoque").includes(p.email)):TR.equipe).map(p=>`<option value="${esc(p.email)}" ${(est?TE.resp:TR.gestor)===p.email?"selected":""}>${esc(p.nome)}</option>`).join("")}<option value="sem" ${(est?TE.resp:TR.gestor)==="sem"?"selected":""}>${est?"Sem responsável":"Sem gestor"}</option></select>
       <a href="#" id="teAtualiza" style="align-self:center">Atualizar</a></div><div id="teCorpo"></div>`;
-  $("#teGestor").onchange=e=>{TR.gestor=e.target.value;tePinta(el)};
+  $("#teGestor").onchange=e=>{if(est)TE.resp=e.target.value;else TR.gestor=e.target.value;tePinta(el)};
   $("#teAtualiza").onclick=e=>{e.preventDefault();TE.em=0;trTelaEstoque(el)};
   const c=$("#teCorpo");c.innerHTML=TE.vis==="gmn"?teGmn(gm):teEstoque(lojas);
   c.querySelectorAll("[data-cli]").forEach(b=>b.onclick=e=>{e.preventDefault();trPainel(b.dataset.cli)});
@@ -85,7 +88,7 @@ function teEstoque(lojas){
   const evis=[["hoje",`Hoje${hd<=6?` (${TEDIA[hd]})`:""}`],["semana","Semana"],...(lider?[["organizar","Organizar dias"]]:[])];
   const linha=l=>{const st=l.baixa?`<span class="te-ok">✓ Feita</span> por ${esc(tePessoa(l.baixa.por))} ${teDM(l.baixa.em)}${l.baixa.obs?` · ${esc(l.baixa.obs)}`:""}`
       :!l.dia?"Sem dia definido":l.dia<hd?`<span style="color:var(--danger,#d64545);font-weight:600">Atrasada</span> · era ${TEDIA[l.dia].toLowerCase()}`:l.dia===hd?`<span style="color:var(--warn);font-weight:600">Hoje</span>`:TEDIA[l.dia];
-    return`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b><small>${st}${l.gestor?` · ${esc(tePessoa(l.gestor))}`:""}</small></div>
+    return`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b><small>${st}${l.resp?` · ${esc(tePessoa(l.resp))}`:""}</small></div>
       <div class="te-bt">${pode?`<button data-carros="${esc(l.id)}">Veículos</button>`:""}${pode&&!l.baixa?`<button class="pri" data-baixa="${esc(l.id)}">Dar baixa</button>`:""}
         ${pode&&l.baixa?`<button data-desfaz="${esc(l.id)}">Desfazer</button>`:""}</div></div>
       ${TE.abre===l.id?`<div class="te-form"><label style="display:block">Observação (opcional)<br><input type="text" id="teObs" placeholder="Ex.: vendeu o Onix, entrou uma CB 500" style="width:100%"></label>
@@ -95,10 +98,10 @@ function teEstoque(lojas){
   const ordena=ls=>[...ls].sort((a,b)=>TE.ord==="dia"?((a.dia||9)-(b.dia||9))||az(a,b)
     :TE.ord==="semdia"?((!!a.dia)-(!!b.dia))||((a.dia||9)-(b.dia||9))||az(a,b)
     :TE.ord==="pend"?((!!a.baixa)-(!!b.baixa))||az(a,b)
-    :TE.ord==="gestor"?String(tePessoa(a.gestor)||"~").localeCompare(String(tePessoa(b.gestor)||"~"),"pt-BR")||az(a,b)
+    :TE.ord==="gestor"?String(a.resp?tePessoa(a.resp):"~").localeCompare(String(b.resp?tePessoa(b.resp):"~"),"pt-BR")||az(a,b)
     :az(a,b));
-  const ords=TE.evis==="organizar"?[["az","A a Z"],["dia","Por dia"],["semdia","Sem dia primeiro"],["gestor","Por gestor"]]
-    :[["az","A a Z"],["pend","Pendentes primeiro"],["gestor","Por gestor"]];
+  const ords=TE.evis==="organizar"?[["az","A a Z"],["dia","Por dia"],["semdia","Sem dia primeiro"],["gestor","Por responsável"]]
+    :[["az","A a Z"],["pend","Pendentes primeiro"],["gestor","Por responsável"]];
   if(!ords.some(o=>o[0]===TE.ord))TE.ord="az";
   const alerta=semDia.length?`<div class="te-alerta"><span aria-hidden="true">⚠️</span><div><b>${semDia.length} loja${semDia.length>1?"s":""} sem dia para conferir o estoque</b>
       <small>${semDia.map(l=>esc(l.nome)).join(", ")}</small></div>${lider&&TE.evis!=="organizar"?`<div class="te-bt"><button data-tee="organizar">Definir os dias</button></div>`:lider?"":`<small>O Head/Sênior escolhe o dia.</small>`}</div>`:"";
@@ -109,10 +112,10 @@ function teEstoque(lojas){
       ${comDia.some(l=>l.dia===6)?`<div class="te-bloco"><h4><span>Sábado</span></h4>${ordena(comDia.filter(l=>l.dia===6)).map(linha).join("")}</div>`:""}`;
   }else if(TE.evis==="organizar"&&lider){
     const cont=k=>lojas.filter(l=>l.dia===k).length;
-    corpo=`${alerta}<div class="tra-sec"><h3>Organizar os dias</h3><span>${[1,2,3,4,5].map(k=>`${TEDIA[k].slice(0,3)} ${cont(k)}`).join(" · ")}${semDia.length?` · <b>${semDia.length} sem dia</b>`:""}</span></div>
+    corpo=`${alerta}<div class="tra-sec"><h3>Organizar os dias</h3><span>${[1,2,3,4,5].map(k=>`${TEDIA[k].slice(0,3)} ${cont(k)}`).join(" · ")}${semDia.length?` · <b>${semDia.length} sem dia</b>`:""} · ${trDaFuncao("estoque").map(e=>`${esc(tePessoa(e).split(" ")[0])} ${(d.lojas||[]).filter(l=>l.resp===e).length}`).join(" · ")}</span></div>
       ${semDia.length?`<div class="te-bt" style="justify-content:flex-start;margin-bottom:10px"><button class="pri" id="teDistribui">Distribuir as ${semDia.length} lojas sem dia (equilibra a semana)</button></div>`:""}
-      <div class="te-bloco">${ordena(lojas).map(l=>`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b>${l.dia?`<small>${TEDIA[l.dia]}${l.gestor?` · ${esc(tePessoa(l.gestor))}`:""}</small>`:`<em class="te-semdia">⚠ Sem dia para conferir</em>`}</div>
-        <div class="te-dias">${[1,2,3,4,5,6].map(k=>`<button data-dia="${k}" data-loja="${esc(l.id)}" aria-pressed="${l.dia===k}">${TEDIA[k].slice(0,3)}</button>`).join("")}</div></div>`).join("")}</div>`;
+      <div class="te-bloco">${ordena(lojas).map(l=>`<div class="te-linha"><div><b class="n" data-cli="${esc(l.id)}">${esc(l.nome)}</b>${l.dia?`<small>${TEDIA[l.dia]}</small>`:`<em class="te-semdia">⚠ Sem dia para conferir</em>`}</div>
+        <div class="te-dias"><select data-resp="${esc(l.id)}" aria-label="Responsável pelo estoque"><option value="">Dividir sozinho</option>${trDaFuncao("estoque").map(e=>`<option value="${esc(e)}" ${l.resp===e?"selected":""}>${esc(tePessoa(e).split(" ")[0])}</option>`).join("")}</select>${[1,2,3,4,5,6].map(k=>`<button data-dia="${k}" data-loja="${esc(l.id)}" aria-pressed="${l.dia===k}">${TEDIA[k].slice(0,3)}</button>`).join("")}</div></div>`).join("")}</div>`;
   }else{
     const lista=[...atras,...hoje].sort((a,b)=>(!!a.baixa-!!b.baixa)||a.dia-b.dia||String(a.nome).localeCompare(b.nome));
     corpo=`<div class="te-bloco"><h4><span>${hd>6?"Domingo: sem estoque hoje":"Para atualizar hoje"}${atras.length?` + ${atras.length} atrasada${atras.length>1?"s":""} da semana`:""}</span><span>${hoje.filter(l=>l.baixa).length}/${hoje.length} de hoje</span></h4>
@@ -192,6 +195,12 @@ function teLiga(c,el){
     const{error}=await store.sb.from("trafego_cliente").upsert({client_id:id,dia_estoque:novo,atualizado_em:new Date().toISOString(),atualizado_por:(typeof glEmail==="function"&&glEmail())||null},{onConflict:"client_id"});
     if(error){toast("Não foi possível salvar: "+error.message,6000);return}
     l.dia=novo;re();
+  });
+  c.querySelectorAll("[data-resp]").forEach(b=>b.onchange=async()=>{
+    const l=acha(b.dataset.resp),novo=b.value||null;if(!l)return;
+    const{error}=await store.sb.from("trafego_cliente").upsert({client_id:l.id,resp_estoque:novo,atualizado_em:new Date().toISOString(),atualizado_por:(typeof glEmail==="function"&&glEmail())||null},{onConflict:"client_id"});
+    if(error){toast("Não foi possível salvar: "+error.message,6000);b.value=l.resp||"";return}
+    l.resp=novo;toast(novo?"Responsável trocado. Vale para as próximas tarefas.":"O robô escolhe na próxima vez que criar as tarefas.");re();
   });
   const dist=$("#teDistribui");if(dist)dist.onclick=async()=>{
     const lojas=TE.d.lojas||[],sem=lojas.filter(l=>!l.dia),n={1:0,2:0,3:0,4:0,5:0};lojas.forEach(l=>{if(n[l.dia]!=null)n[l.dia]++});

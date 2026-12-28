@@ -122,6 +122,8 @@ async function fichaTrafego(c){
    Atualiza sozinha logo depois de cada leitura do robô (de hora em hora, :27) com cronômetro na tela.
    Filtros: situação, fase (ativo, onboarding, aviso, pausado), segmento e gestor; várias ordenações.
    Quem vê: administrador, coordenação, Tráfego e Head/Sênior. */
+// Quem cuida de cada função (verba, estoque, onboarding): fica nos Ajustes do banco, em trafego.funcoes
+const trDaFuncao=f=>{const x=S.settings&&S.settings.trafego&&S.settings.trafego.funcoes;return(x&&x[f]&&x[f].pessoas)||[]};
 const TR={aba:"hoje",cv:"hoje",pre:0,hq:null,d:null,filtro:"",so:null,fase:"",seg:"",gestor:null,ordem:"prioridade",ord:"gasto",equipe:[],relogio:null,proxima:0,tent:0,buscando:false};
 async function trCarregar(){
   const[a,b]=await Promise.all([store.sb.rpc("trafego_painel"),TR.equipe.length?Promise.resolve({data:TR.equipe}):store.sb.rpc("trafego_equipe")]);
@@ -129,7 +131,7 @@ async function trCarregar(){
   const tod=(TR.d&&TR.d.clientes)||[];if(TR.d){TR.d.inativos=tod.filter(trCliInativo);TR.d.clientes=tod.filter(c=>!trCliInativo(c))}
   if(TR.fase==="pausado")TR.fase="inativo";
   if(typeof TD!=="undefined"&&!TD.equipe.length)TD.equipe=TR.equipe;
-  if(TR.gestor==null){const eu=(typeof glEmail==="function"&&glEmail())||"";TR.gestor=!(S.admin||can("trafego_lider"))&&TR.equipe.some(x=>x.email===eu)?eu:""}
+  if(TR.gestor==null){const eu=(typeof glEmail==="function"&&glEmail())||"";TR.gestor=!(S.admin||can("trafego_lider"))&&TR.equipe.some(x=>x.email===eu)&&((TR.d&&TR.d.clientes)||[]).some(c=>String(c.gestor||"").toLowerCase()===eu)?eu:""} // quem não tem carteira (verba, estoque) começa vendo todos
 }
 
 function trSituacao(c,hora){

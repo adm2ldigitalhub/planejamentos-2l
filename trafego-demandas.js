@@ -131,7 +131,7 @@ function tdLinha(d){
   const pz=d.prazo?`<span class="td-pz ${!ok&&d.status!=="com_cliente"?d.prazo<hoje?"atraso":d.prazo===hoje?"hoje":"":""}">${d.prazo===hoje?"hoje":trDiaMes(d.prazo)}</span>`:"";
   return`<div class="td-it ${ok?"ok":""}" data-td="${esc(d.id)}"><input type="checkbox" data-tdok="${esc(d.id)}" ${ok?"checked":""} ${tdPodeMexer(d)?"":"disabled"} aria-label="Concluir">
     <div class="tt"><b>${esc(d.titulo)}</b><div class="mt">${cli?`<span>${esc(cli)}</span>`:""}${p.t?`<span><i class="td-prog"><i style="width:${Math.round(p.f/p.t*100)}%"></i></i>${p.f}/${p.t}</span>`:""}
-      ${d.processo?`<span>${TD_PROC[d.processo]}</span>`:`<span>${esc(d.categoria)}</span>`}${d.lembrar_em&&!ok?`<span class="td-lemb">⏰ ${new Date(d.lembrar_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(","," às")}</span>`:""}${d.status==="fazendo"?"<span>· fazendo</span>":""}${d.motivo&&d.status==="com_cliente"?`<span>· ${esc(d.motivo)}</span>`:""}</div></div>
+      ${d.processo?`<span>${TD_PROC[d.processo]}</span>`:`<span>${esc(d.categoria)}</span>`}${d.lembrar_em&&!ok?`<span class="td-lemb">⏰ ${new Date(d.lembrar_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(","," às")}</span>`:""}${d.passada_de&&!ok?`<span>· passou de ${esc(tdNomePessoa(d.passada_de).split(" ")[0])} por atraso</span>`:""}${d.status==="fazendo"?"<span>· fazendo</span>":""}${d.motivo&&d.status==="com_cliente"?`<span>· ${esc(d.motivo)}</span>`:""}</div></div>
     <div class="dir"><i class="td-pri ${esc(d.prioridade)}" title="Prioridade ${TD_PRI[d.prioridade]||""}"></i><span>${esc(tdNomePessoa(d.responsavel))}</span>${pz}</div></div>`;
 }
 function tdGrupo(titulo,ls,cls,obs){
@@ -276,7 +276,9 @@ function trHojePinta(el){
     .map(c=>({c,...trSituacao(c,hora)}));
   const crit=contas.filter(x=>x.s==="atencao").sort((a,b)=>(b.c.problemas?1:0)-(a.c.problemas?1:0)||(a.dias??1e9)-(b.dias??1e9));
   const abaixo=contas.filter(x=>x.s==="abaixo").sort((a,b)=>(a.v??0)-(b.v??0));
-  const saldo=contas.filter(x=>x.dias!=null&&x.dias<5).sort((a,b)=>a.dias-b.dias);
+  // saldo: quem cuida da verba vê o de todos os clientes, e não só os da carteira
+  const saldo=(pessoa&&trDaFuncao("verba").includes(pessoa)?(TR.d.clientes||[]).filter(c=>+c.contas>0&&(!f||String(c.nome).toLowerCase().includes(f))).map(c=>({c,...trSituacao(c,hora)})):contas)
+    .filter(x=>x.dias!=null&&x.dias<5).sort((a,b)=>a.dias-b.dias);
   // demandas
   const minha=d=>!pessoa||d.responsavel===pessoa||(d.envolvidos||[]).includes(pessoa)||(TR.hq==="meus"&&!d.responsavel&&tdLider());
   const ds=TD.lista.filter(d=>tdAberta(d)&&minha(d)&&(!d.aparece_em||d.aparece_em<=hoje)&&(!f||d.titulo.toLowerCase().includes(f)||tdNomeCli(d.client_id).toLowerCase().includes(f)));
