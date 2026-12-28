@@ -1,10 +1,9 @@
-/* =================== TRÁFEGO → DEMANDAS ===================
-   Lista simples do que fazer: atrasadas, hoje e próximos dias. O trabalho é feito na aba certa: clicar numa rotina de
-   estoque, verba ou Google abre a aba dela, com uma faixa no topo (concluir, passar para outra pessoa, voltar).
-   As outras abrem uma janela com os itens de check; o resto dos campos fica em "Mais detalhes".
+/* =================== DEMANDAS DENTRO DO TRÁFEGO ===================
+   A tela de demandas é a de demandas.js (todas as equipes). Aqui ficam: a leitura das demandas do tráfego, a linha usada em
+   Tráfego › Hoje e no painel do cliente, e a faixa que aparece quando uma rotina abre a aba dela (Estoque, Verba, Google).
    Quem mexe: Head/Sênior e administrador em tudo; os demais no que é deles (o banco confere). */
 
-const TD={lista:null,equipe:[],quem:null,vista:"lista",programadas:false,em:0,foco:null};
+const TD={lista:null,equipe:[],em:0,foco:null};
 const TD_ST={a_fazer:"A fazer",fazendo:"Fazendo",com_cliente:"Com o cliente",feito:"Feito",nao_se_aplica:"Não se aplica"};
 const TD_PRI={urgente:"Urgente",alta:"Alta",normal:"Normal",baixa:"Baixa"};
 const TD_CAT=["Meta Ads","Google Ads","Financeiro / verba","Criativos","Relatórios","Estoque","Google Meu Negócio","Rastreamento","Presença digital","Atendimento ao cliente","Onboarding","Offboarding","Interno 2L","Outros"];
@@ -44,19 +43,18 @@ function tdFocoPinta(){const b=$("#tdFoco");if(!b)return;
   if(est&&typeof TE!=="undefined"&&TE.d){const ids=tdFocoLojas(),l=(TE.d.lojas||[]).filter(x=>ids.has(x.id)),f=l.filter(x=>x.baixa).length;fim=l.length>0&&f===l.length;sub=`${f} de ${l.length} loja${l.length===1?"":"s"} com baixa · `+sub}
   b.innerHTML=`<div class="td-foco ${fim?"ok":""}"><button class="btn small ghost" id="tdFVolta">← Demandas</button><div><b>${fim?"✓ Pronto: ":""}${esc(d.titulo)}</b><small>${sub}</small></div>
     ${fim?"":tdPassarHtml(d)}${est||!tdPodeMexer(d)?"":`<button class="btn small primary" id="tdFOk">Concluir</button>`}</div>`;
-  const volta=()=>{TD.foco=null;TR.aba="demandas";trPinta()};
+  const volta=()=>{TD.foco=null;renderDemandas()};
   $("#tdFVolta").onclick=volta;tdPassarLiga(b,d,volta);
   const ok=$("#tdFOk");if(ok)ok.onclick=async()=>{ok.disabled=true;try{await tdSalvar(d.id,{status:"feito"});toast("Demanda concluída.");volta()}catch(e){ok.disabled=false;toast("Não foi possível: "+(e.message||e),6000)}}}
 
 async function tdCarregar(){
   const desde=new Date(Date.now()-7*864e5).toISOString();
   const[a,b]=await Promise.all([
-    store.sb.from("trafego_demandas").select("*").or(`status.in.(a_fazer,fazendo,com_cliente),concluida_em.gte.${desde}`).order("prazo",{ascending:true,nullsFirst:false}).limit(2000),
+    store.sb.from("trafego_demandas").select("*").eq("equipe","trafego").or(`status.in.(a_fazer,fazendo,com_cliente),concluida_em.gte.${desde}`).order("prazo",{ascending:true,nullsFirst:false}).limit(2000),
     TD.equipe.length?Promise.resolve({data:TD.equipe}):store.sb.rpc("trafego_equipe")]);
   if(a.error)throw a.error;if(b.error)throw b.error;
   // demanda de cliente pausado ou encerrado sai da operação (menos as de offboarding, que são para desligar o cliente)
   TD.lista=(a.data||[]).filter(d=>d.processo==="offboarding"||!(typeof trInativoId==="function"&&trInativoId(d.client_id)));TD.equipe=b.data||[];TD.em=Date.now();
-  if(TD.quem==null)TD.quem=tdLider()?"todos":"meus";
 }
 async function tdSalvar(id,patch){
   const{data,error}=await store.sb.from("trafego_demandas").update(patch).eq("id",id).select().maybeSingle();
@@ -65,13 +63,6 @@ async function tdSalvar(id,patch){
 }
 
 function tdEstilo(){if($("#td-style"))return;const st=document.createElement("style");st.id="td-style";st.textContent=`
-  .td-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-  .td-bar .in{width:auto;min-width:170px}.td-bar .sp{flex:1}
-  .td-seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm,10px);overflow:hidden}
-  .td-seg button{border:0;background:var(--surface);color:var(--muted);padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
-  .td-seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
-  .td-grupo{margin:16px 0 6px;display:flex;align-items:baseline;gap:8px}.td-grupo h3{margin:0;font-size:14px}.td-grupo span{color:var(--muted);font-size:12px}
-  .td-grupo.atraso h3{color:#c0392b}
   .td-lista{border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--surface);overflow:hidden}
   .td-it{display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer}
   .td-it:first-child{border-top:0}.td-it:hover{background:var(--surface2)}
@@ -85,198 +76,31 @@ function tdEstilo(){if($("#td-style"))return;const st=document.createElement("st
   .td-pri{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--line)}
   .td-pri.urgente{background:#c0392b}.td-pri.alta{background:#d98a1e}
   .td-prog{display:inline-block;width:46px;height:5px;border-radius:4px;background:var(--surface2);overflow:hidden;vertical-align:middle;margin-right:4px}.td-prog i{display:block;height:100%;background:#2e9e5b}
-  .td-quadro{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;align-items:start}
-  .td-col{background:var(--surface2);border-radius:var(--r-ctl,12px);padding:10px}.td-col h3{font-size:13px;margin:2px 4px 8px;display:flex;justify-content:space-between}
-  .td-col .td-it{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm,10px);margin-bottom:8px;grid-template-columns:1fr}
-  .td-col .td-it input{display:none}
-  .td-sts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
-  .td-sts button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
-  .td-sts button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
-  .td-ps{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm,10px)}
-  .td-ps li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-top:1px solid var(--line);font-size:14px}.td-ps li:first-child{border-top:0}
-  .td-ps li input{width:18px;height:18px;margin-top:1px;accent-color:#2e9e5b;flex:none}
-  .td-ps li.ok span{text-decoration:line-through;color:var(--muted)}
-  .td-ps li small{display:block;color:var(--muted);font-size:11px}
-  .td-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.td-grid2{grid-template-columns:1fr}}
-  .td-hist{font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6}
   .td-foco{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--accent);background:var(--accent-soft,var(--surface2));border-radius:var(--r-md,14px);padding:10px 14px;margin:0 0 14px}
   .td-foco>div{flex:1;min-width:200px}.td-foco small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}.td-foco.ok{border-color:#2e9e5b}
   .td-passa.in{width:auto;min-height:34px;padding:5px 10px;font-size:13px}
   .td-ir{color:var(--accent);font-weight:600}.td-mais{border:0;background:none;color:var(--muted);font:inherit;font-size:17px;line-height:1;cursor:pointer;padding:6px}
   .td-op{position:relative}.td-op>summary{list-style:none;cursor:pointer}.td-op>div{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:10px;min-width:220px;padding:12px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-ctl,12px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
-  .td-dt{margin-top:14px}.td-dt>summary{cursor:pointer;color:var(--muted);font-size:13px}
-  @media(max-width:560px){.td-it .dir{flex-direction:column;align-items:flex-end;gap:4px}}
-  .td-acoes{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}`;document.head.appendChild(st)}
+  @media(max-width:560px){.td-it .dir{flex-direction:column;align-items:flex-end;gap:4px}}`;document.head.appendChild(st)}
 
-async function trTelaDemandas(el){
-  tdEstilo();
-  if(!TD.lista||Date.now()-TD.em>60e3){if(!TD.lista)el.innerHTML=`<div class="loading">Carregando as demandas…</div>`;
-    try{await tdCarregar()}catch(e){console.error(e);el.innerHTML=`<div class="empty"><strong>Não foi possível carregar as demandas</strong>${esc(e.message||"")}</div>`;return}}
-  if(S.view!=="trafego"||TR.aba!=="demandas")return;
-  tdPinta(el);
-}
-function tdFiltradas(){
-  const hoje=tdHoje(),f=(TR.filtro||"").trim().toLowerCase(),eu=tdEu();
-  return TD.lista.filter(d=>{
-    if(!TD.programadas&&d.aparece_em&&d.aparece_em>hoje&&tdAberta(d))return false;
-    if(TD.quem==="meus"&&!(d.responsavel===eu||(d.envolvidos||[]).includes(eu)))return false;
-    if(TD.quem==="sem"&&d.responsavel)return false;
-    if(TD.quem&&TD.quem.includes("@")&&d.responsavel!==TD.quem)return false;
-    if(f&&!(d.titulo.toLowerCase().includes(f)||tdNomeCli(d.client_id).toLowerCase().includes(f)||(d.passos||[]).some(p=>String(p.texto).toLowerCase().includes(f))))return false;
-    return true});
-}
-function tdPinta(el){
+// redesenha o que estiver aberto no Tráfego: o painel do cliente ou o Hoje
+function tdPinta(){
   if(typeof TRP!=="undefined"&&TRP.id&&$("#trp"))trpPinta();
-  if(typeof TR!=="undefined"&&TR.aba==="hoje"){trHojePinta();return}
-  el=el||$("#traCorpo");if(!el)return;
-  const hoje=tdHoje(),ls=tdFiltradas(),ab=ls.filter(tdAberta);
-  const atras=ab.filter(d=>d.status!=="com_cliente"&&d.prazo&&d.prazo<hoje),deHoje=ab.filter(d=>d.status!=="com_cliente"&&d.prazo===hoje);
-  const semana=ab.filter(d=>d.status!=="com_cliente"&&d.prazo&&d.prazo>hoje&&d.prazo<=tdSomaDias(hoje,7));
-  const depois=ab.filter(d=>d.status!=="com_cliente"&&(!d.prazo||d.prazo>tdSomaDias(hoje,7))),comCli=ab.filter(d=>d.status==="com_cliente");
-  const feitas=ls.filter(d=>!tdAberta(d)).sort((a,b)=>String(b.concluida_em).localeCompare(String(a.concluida_em)));
-  const pessoas=TD.equipe.map(p=>`<option value="${esc(p.email)}" ${TD.quem===p.email?"selected":""}>${esc(p.nome)}</option>`).join("");
-  const fecha=(t,l)=>l.length?`<details style="margin-top:16px"><summary class="hint" style="cursor:pointer">${t} (${l.length})</summary>${tdGrupo("",l)}</details>`:"";
-  el.innerHTML=`<div class="td-bar">
-      <select class="in" id="tdQuem" aria-label="De quem"><option value="meus" ${TD.quem==="meus"?"selected":""}>Minhas demandas</option><option value="todos" ${TD.quem==="todos"?"selected":""}>Toda a equipe</option><option value="sem" ${TD.quem==="sem"?"selected":""}>Sem responsável</option>${pessoas}</select>
-      <span class="sp"></span><button class="btn primary small" id="tdNova">+ Nova demanda</button>
-      <details class="td-op"><summary class="btn small ghost" aria-label="Mais opções">⋯</summary><div>
-        <span class="td-seg"><button data-tv="lista" aria-pressed="${TD.vista==="lista"}">Lista</button><button data-tv="quadro" aria-pressed="${TD.vista==="quadro"}">Quadro</button></span>
-        <label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="tdProg" ${TD.programadas?"checked":""}> ver as programadas</label>
-        <button class="btn small" id="tdLemb">⏰ Novo lembrete</button></div></details></div>
-    ${TD.vista==="quadro"?tdQuadro(ls):
-      (atras.length+deHoje.length+semana.length?"":`<div class="empty"><strong>Tudo em dia ✓</strong>${TD.quem==="meus"?"Nada seu para os próximos 7 dias.":"Nada para os próximos 7 dias."}</div>`)+
-      tdGrupo("Atrasadas",atras,"atraso")+tdGrupo("Hoje",deHoje)+tdGrupo("Próximos 7 dias",semana)+
-      fecha("Esperando o cliente",comCli)+fecha("Mais adiante e sem prazo",depois)+fecha("Feitas nos últimos 7 dias",feitas)}`;
-  $("#tdQuem").onchange=e=>{TD.quem=e.target.value;tdPinta()};
-  $("#tdProg").onchange=e=>{TD.programadas=e.target.checked;tdPinta()};
-  el.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{TD.vista=b.dataset.tv;tdPinta()});
-  $("#tdNova").onclick=()=>tdForm();$("#tdLemb").onclick=()=>tdForm(null,true);
-  el.querySelectorAll("[data-td]").forEach(r=>r.onclick=e=>{if(e.target.matches("input"))return;if(e.target.closest("[data-tdm]"))tdAbrir(r.dataset.td);else tdIr(r.dataset.td)});
-  el.querySelectorAll("[data-tdok]").forEach(c=>c.onchange=async()=>{
-    const d=TD.lista.find(x=>x.id===c.dataset.tdok);if(!d)return;
-    const p=tdPassos(d);
-    if(c.checked&&p.t&&p.f<p.t&&!confirm(`Ainda faltam ${p.t-p.f} de ${p.t} itens. Concluir mesmo assim?`)){c.checked=false;return}
-    try{await tdSalvar(d.id,{status:c.checked?"feito":"a_fazer"});toast(c.checked?"Demanda concluída.":"Demanda reaberta.");tdPinta()}
-    catch(e){c.checked=!c.checked;toast("Não foi possível: "+(e.message||e),6000)}});
+  if(S.view==="trafego"&&TR.aba==="hoje")trHojePinta();
 }
 function tdLinha(d){
   const hoje=tdHoje(),p=tdPassos(d),ok=!tdAberta(d),cli=tdNomeCli(d.client_id);
   const pz=d.prazo?`<span class="td-pz ${!ok&&d.status!=="com_cliente"?d.prazo<hoje?"atraso":d.prazo===hoje?"hoje":"":""}">${d.prazo===hoje?"hoje":trDiaMes(d.prazo)}</span>`:"";
-  const ir=tdDestino(d),veTodos=TR.aba==="hoje"?TR.hq!=="meus":TD.quem!=="meus";
+  const ir=tdDestino(d),veTodos=TR.hq!=="meus";
   const info=[cli?esc(cli):"",p.t?`${p.f} de ${p.t} feitos`:"",d.status==="fazendo"?"fazendo":"",d.status==="com_cliente"?"esperando o cliente"+(d.motivo?": "+esc(d.motivo):""):"",
     d.lembrar_em&&!ok?"⏰ "+new Date(d.lembrar_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(","," às"):"",veTodos||!d.responsavel?esc(tdNomePessoa(d.responsavel).split(" ").slice(0,d.responsavel?1:2).join(" ")):""].filter(Boolean);
   return`<div class="td-it ${ok?"ok":""}" data-td="${esc(d.id)}"><input type="checkbox" data-tdok="${esc(d.id)}" ${ok?"checked":""} ${tdPodeMexer(d)?"":"disabled"} aria-label="Concluir">
     <div class="tt"><b>${d.prioridade==="urgente"&&!ok?'<i class="td-pri urgente" title="Urgente"></i> ':""}${esc(d.titulo)}</b><div class="mt"><span>${info.join(" · ")}</span></div></div>
     <div class="dir">${pz}${ir?`<span class="td-ir">${ir[1]} ›</span><button class="td-mais" data-tdm title="Detalhes" aria-label="Detalhes">⋯</button>`:""}</div></div>`;
 }
-function tdGrupo(titulo,ls,cls,obs){
-  if(!ls.length)return"";
-  return`${titulo?`<div class="td-grupo ${cls||""}"><h3>${titulo}</h3><span>${ls.length}${obs?" · "+obs:""}</span></div>`:""}<div class="td-lista">${ls.map(tdLinha).join("")}</div>`;
-}
-function tdQuadro(ls){
-  const cols=[["a_fazer"],["fazendo"],["com_cliente"],["feito","nao_se_aplica"]];
-  return`<div class="td-quadro">${cols.map(st=>{const it=ls.filter(d=>st.includes(d.status));
-    return`<div class="td-col"><h3><span>${TD_ST[st[0]]}</span><span class="hint">${it.length}</span></h3>${it.map(tdLinha).join("")||`<p class="hint" style="margin:4px">—</p>`}</div>`}).join("")}</div>`;
-}
-
-// ---------- abrir uma demanda ----------
-async function tdAbrir(id){
-  const d=TD.lista.find(x=>x.id===id);if(!d)return;
-  const pode=tdPodeMexer(d),lider=tdLider(),p=d.passos||[];
-  const pessoas=`<option value="">Sem responsável</option>`+TD.equipe.map(x=>`<option value="${esc(x.email)}" ${d.responsavel===x.email?"selected":""}>${esc(x.nome)}</option>`).join("");
-  const w=modal(`<h2 style="margin-bottom:6px">${esc(d.titulo)}</h2>
-    <p class="hint" style="margin:0 0 12px">${[d.client_id?`<a href="#" id="tdCli">${esc(tdNomeCli(d.client_id))}</a>`:"",d.processo?TD_PROC[d.processo]:esc(d.categoria),"criada "+(d.criado_por==="robô"?"pelo robô":"por "+esc(tdNomePessoa(d.criado_por)))].filter(Boolean).join(" · ")}</p>
-    ${p.length?`<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px"><b style="font-size:14px">Itens (${tdPassos(d).f}/${p.length})</b>${pode?`<a href="#" id="tdTodos" class="hint">marcar todos</a>`:""}</div>
-      <ul class="td-ps">${p.map((x,i)=>`<li class="${x.feito?"ok":""}"><input type="checkbox" data-ps="${i}" ${x.feito?"checked":""} ${pode?"":"disabled"}><span>${x.client_id&&typeof trPainel==="function"&&S.view==="trafego"?`<a href="#" data-pcli="${esc(x.client_id)}">${esc(x.texto)}</a>`:esc(x.texto)}${x.feito&&x.feito_por?`<small>${esc(tdNomePessoa(x.feito_por))} · ${trHora(x.feito_em)}</small>`:""}</span></li>`).join("")}</ul>`:""}
-    ${pode?`<div style="display:flex;gap:8px;margin-top:8px"><input class="in" id="tdNovoPasso" placeholder="Adicionar item"><button class="btn small ghost" id="tdAddPasso">Adicionar</button></div>`:""}
-    <div class="td-acoes"><button class="btn small ghost" id="tdFechar">Fechar</button>${tdPassarHtml(d)}${pode&&tdAberta(d)?`<button class="btn small primary" id="tdFeito">Concluir</button>`:""}</div>
-    <details class="td-dt" ${p.length||!d.descricao?"":"open"}><summary>Mais detalhes (situação, prazo, descrição)</summary>
-    <div class="td-sts">${Object.keys(TD_ST).map(s=>`<button data-st="${s}" aria-pressed="${d.status===s}" ${pode?"":"disabled"}>${TD_ST[s]}</button>`).join("")}</div>
-    <label class="field" id="tdMotivoBox" ${d.status==="com_cliente"||d.status==="nao_se_aplica"?"":"hidden"}><span>Motivo (o que falta do cliente / por que não se aplica)</span><input class="in" id="tdMotivo" value="${esc(d.motivo||"")}" ${pode?"":"disabled"}></label>
-    <div class="td-grid2" style="margin-top:10px">
-      <label class="field"><span>Responsável</span><select class="in" id="tdResp" ${pode?"":"disabled"}>${pessoas}</select></label>
-      <label class="field"><span>Prazo</span><input class="in" type="date" id="tdPrazo" value="${esc(d.prazo||"")}" ${pode?"":"disabled"}></label>
-      <label class="field"><span>Prioridade</span><select class="in" id="tdPri" ${pode?"":"disabled"}>${Object.keys(TD_PRI).map(k=>`<option value="${k}" ${d.prioridade===k?"selected":""}>${TD_PRI[k]}</option>`).join("")}</select></label>
-      <label class="field"><span>Categoria</span><select class="in" id="tdCat" ${pode?"":"disabled"}>${TD_CAT.map(k=>`<option ${d.categoria===k?"selected":""}>${esc(k)}</option>`).join("")}</select></label>
-    </div>
-    <label class="field" style="margin-top:10px"><span>Descrição</span><textarea class="in" id="tdDesc" ${pode?"":"disabled"}>${esc(d.descricao||"")}</textarea></label>
-    <div class="td-hist" id="tdHist"></div>
-    <div class="td-acoes">${lider?`<button class="btn small ghost" id="tdApagar" style="margin-right:auto">Apagar</button>`:""}${pode?`<button class="btn small" id="tdOk">Salvar detalhes</button>`:""}</div></details>`);
-  const fecha=()=>{w.remove();tdPinta()};
-  w.querySelector("#tdFechar").onclick=fecha;
-  const cl=w.querySelector("#tdCli");if(cl)cl.onclick=e=>{e.preventDefault();w.remove();openFicha(d.client_id)};
-  tdPassarLiga(w,d,fecha);
-  const ft=w.querySelector("#tdFeito");if(ft)ft.onclick=async()=>{const t=tdPassos(d);
-    if(t.t&&t.f<t.t&&!confirm(`Ainda faltam ${t.t-t.f} de ${t.t} itens. Concluir mesmo assim?`))return;
-    ft.disabled=true;try{await tdSalvar(d.id,{status:"feito"});toast("Demanda concluída.");fecha()}catch(e){ft.disabled=false;toast("Não foi possível: "+(e.message||e),6000)}};
-  w.querySelectorAll("[data-pcli]").forEach(x=>x.onclick=e=>{e.preventDefault();w.remove();trPainel(x.dataset.pcli)});
-  let st=d.status;
-  w.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{st=b.dataset.st;w.querySelectorAll("[data-st]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
-    w.querySelector("#tdMotivoBox").hidden=!(st==="com_cliente"||st==="nao_se_aplica")});
-  const salvaPassos=async ps=>{try{const n=await tdSalvar(d.id,{passos:ps});Object.assign(d,n)}catch(e){toast("Não foi possível: "+(e.message||e),6000)}};
-  w.querySelectorAll("[data-ps]").forEach(c=>c.onchange=async()=>{
-    const ps=(d.passos||[]).map(x=>({...x}));const x=ps[+c.dataset.ps];x.feito=c.checked;x.feito_por=c.checked?tdEu():null;x.feito_em=c.checked?new Date().toISOString():null;
-    c.closest("li").classList.toggle("ok",c.checked);await salvaPassos(ps);
-    const t=tdPassos(d);if(t.f===t.t&&tdAberta(d))toast("Todos os itens feitos. Clique em Concluir.",5000)});
-  const todos=w.querySelector("#tdTodos");if(todos)todos.onclick=async e=>{e.preventDefault();const agora=new Date().toISOString();
-    await salvaPassos((d.passos||[]).map(x=>x.feito?x:{...x,feito:true,feito_por:tdEu(),feito_em:agora}));w.remove();tdAbrir(d.id)};
-  const add=w.querySelector("#tdAddPasso");if(add)add.onclick=async()=>{const t=w.querySelector("#tdNovoPasso").value.trim();if(!t)return;
-    await salvaPassos([...(d.passos||[]),{texto:t,feito:false}]);w.remove();tdAbrir(d.id)};
-  const ok=w.querySelector("#tdOk");if(ok)ok.onclick=async()=>{
-    const motivo=w.querySelector("#tdMotivo").value.trim();
-    if((st==="com_cliente"||st==="nao_se_aplica")&&!motivo){toast("Escreva o motivo.");return}
-    const t=tdPassos(d);if(st==="feito"&&d.status!=="feito"&&t.t&&t.f<t.t&&!confirm(`Ainda faltam ${t.t-t.f} de ${t.t} itens. Concluir mesmo assim?`))return;
-    ok.disabled=true;
-    try{await tdSalvar(d.id,{status:st,motivo:motivo||null,responsavel:w.querySelector("#tdResp").value||null,prazo:w.querySelector("#tdPrazo").value||null,
-        prioridade:w.querySelector("#tdPri").value,categoria:w.querySelector("#tdCat").value,descricao:w.querySelector("#tdDesc").value.trim()||null});
-      toast("Salvo.");fecha()}catch(e){ok.disabled=false;toast("Não foi possível salvar: "+(e.message||e),6000)}};
-  const ap=w.querySelector("#tdApagar");if(ap)ap.onclick=async()=>{if(!confirm("Apagar esta demanda? Não dá para desfazer. (Se só não for mais preciso, use \"Não se aplica\".)"))return;
-    const{error}=await store.sb.from("trafego_demandas").delete().eq("id",d.id);if(error){toast("Não foi possível apagar: "+error.message,6000);return}
-    TD.lista=TD.lista.filter(x=>x.id!==d.id);toast("Apagada.");fecha()};
-  // histórico
-  const{data:h}=await store.sb.from("trafego_demandas_hist").select("*").eq("demanda_id",d.id).order("em",{ascending:false}).limit(20);
-  const hb=w.querySelector("#tdHist");if(hb&&h&&h.length){const v=(c,x)=>c==="status"?TD_ST[x]||x:c==="responsavel"?tdNomePessoa(x):c==="prazo"?(x?trDiaMes(x):"sem prazo"):c==="prioridade"?TD_PRI[x]||x:x;
-    hb.innerHTML="<b>Histórico</b><br>"+h.map(r=>`${trHora(r.em)} · ${esc(tdNomePessoa(r.quem))}: ${esc({status:"situação",responsavel:"responsável",prazo:"prazo",prioridade:"prioridade"}[r.campo]||r.campo)} ${esc(v(r.campo,r.de)||"—")} → ${esc(v(r.campo,r.para)||"—")}`).join("<br>")}
-}
-
-// ---------- nova demanda ----------
-function tdForm(cliente,lembrete){
-  const eu=tdEu(),souDoTrafego=TD.equipe.some(x=>x.email===eu);
-  const clis=S.clients.filter(c=>["ativo","onboarding","pausado"].includes(c.status)).sort((a,b)=>a.name.localeCompare(b.name));
-  const amanha9=(()=>{const d=new Date(Date.now()+864e5);d.setHours(9,0,0,0);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)})();
-  const w=modal(`<h2>${lembrete?"Novo lembrete":"Nova demanda"}</h2>
-    ${lembrete?`<p class="sub" style="margin:-8px 0 12px">Anote o que o cliente pediu. No dia e hora marcados, a AURIA avisa na hora: aviso vermelho na tela e no sino.</p>`:""}
-    <label class="field"><span>O que precisa ser feito</span><input class="in" id="tnTit" maxlength="160" ${lembrete?`placeholder="Ex.: pausar a campanha do cliente X"`:""}></label>
-    <label class="field td-lemb-f" style="margin-top:10px"><span>⏰ Me lembrar em ${lembrete?"":"(opcional)"}</span><input class="in" type="datetime-local" id="tnLemb" value="${lembrete?amanha9:""}"></label>
-    <div class="td-grid2" style="margin-top:10px">
-      <label class="field"><span>Cliente</span><select class="in" id="tnCli"><option value="">Nenhum (interno)</option>${clis.map(c=>`<option value="${esc(c.id)}" ${cliente===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
-      <label class="field"><span>Responsável</span><select class="in" id="tnResp"><option value="">Sem responsável</option>${TD.equipe.map(x=>`<option value="${esc(x.email)}" ${souDoTrafego&&x.email===eu?"selected":""}>${esc(x.nome)}</option>`).join("")}</select></label>
-      <label class="field"><span>Prazo</span><input class="in" type="date" id="tnPrazo" value="${tdHoje()}"></label>
-      <label class="field"><span>Prioridade</span><select class="in" id="tnPri">${Object.keys(TD_PRI).map(k=>`<option value="${k}" ${k==="normal"?"selected":""}>${TD_PRI[k]}</option>`).join("")}</select></label>
-      <label class="field"><span>Categoria</span><select class="in" id="tnCat">${TD_CAT.map(k=>`<option ${k==="Meta Ads"?"selected":""}>${esc(k)}</option>`).join("")}</select></label>
-    </div>
-    <label class="field" style="margin-top:10px"><span>Descrição (opcional)</span><textarea class="in" id="tnDesc"></textarea></label>
-    <label class="field" style="margin-top:10px"><span>Itens de check (opcional, um por linha)</span><textarea class="in" id="tnPassos" placeholder="Ex.: Pausar o anúncio do Onix&#10;Subir o novo criativo"></textarea></label>
-    <div class="td-acoes"><button class="btn small ghost" id="tnX">Cancelar</button><button class="btn small primary" id="tnOk">Criar</button></div>`);
-  w.querySelector("#tnX").onclick=()=>w.remove();
-  if(lembrete){["#tnPrazo","#tnPri"].forEach(q=>w.querySelector(q).closest("label").hidden=true)}
-  setTimeout(()=>w.querySelector("#tnTit").focus(),50);
-  w.querySelector("#tnOk").onclick=async()=>{
-    const titulo=w.querySelector("#tnTit").value.trim();if(!titulo){toast("Escreva o que precisa ser feito.");return}
-    const b=w.querySelector("#tnOk");b.disabled=true;
-    const lv=w.querySelector("#tnLemb").value,lemb=lv?new Date(lv):null;
-    if(lembrete&&!lemb){b.disabled=false;toast("Escolha o dia e a hora do lembrete.");return}
-    const ldia=lemb?lemb.toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}):null;
-    const passos=w.querySelector("#tnPassos").value.split("\n").map(s=>s.trim()).filter(Boolean).map(texto=>({texto,feito:false}));
-    const{data,error}=await store.sb.from("trafego_demandas").insert({titulo,client_id:w.querySelector("#tnCli").value||null,responsavel:w.querySelector("#tnResp").value||null,
-      prazo:ldia||w.querySelector("#tnPrazo").value||null,prioridade:lemb?"urgente":w.querySelector("#tnPri").value,
-      lembrar_em:lemb?lemb.toISOString():null,aparece_em:ldia,categoria:w.querySelector("#tnCat").value,
-      descricao:w.querySelector("#tnDesc").value.trim()||null,passos}).select().single();
-    if(error){b.disabled=false;toast("Não foi possível criar: "+error.message,6000);return}
-    TD.lista.push(data);w.remove();toast(lemb?`Lembrete marcado para ${lemb.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})} às ${lemb.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.`:"Demanda criada.");
-    if(lemb&&typeof tlPedePermissao==="function")tlPedePermissao();if(S.view==="trafego"&&(TR.aba==="demandas"||TR.aba==="hoje"))tdPinta();
-  };
-}
+// abrir e criar: a mesma janela da tela Demandas (demandas.js)
+function tdAbrir(id){const d=[...(TD.lista||[]),...(DM.lista||[])].find(x=>x.id===id);if(d)return dmJanela(d)}
+function tdForm(cliente,lembrete){return dmJanela(null,{equipe:"trafego",cliente,lembrete})}
 
 /* =================== TRÁFEGO → HOJE ===================
    A central do dia: uma lista só, do mais urgente para o mais tranquilo.

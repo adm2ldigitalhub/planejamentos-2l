@@ -283,12 +283,10 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   @media (prefers-reduced-motion:reduce){.tra-live i::after,.tra-area .ping{animation:none}.hx-on .tra-area .lh{animation:none}}`;document.head.appendChild(st)}
 
 // Abas na ordem do dia do gestor. O número vermelho mostra onde tem coisa para resolver:
-// Demandas = atrasadas + vencem hoje (suas; Head/Sênior vê da equipe) · Verba = saldo crítico, acabou ou cartão falhou
+// (as demandas de todas as equipes ficam em demandas.js, no menu principal) · Verba = saldo crítico, acabou ou cartão falhou
 // Estoque = lojas do dia (ou atrasadas) sem baixa · Agentes = sugestões esperando o Head/Sênior decidir.
-const TRABAS=[["hoje","Hoje"],["demandas","Demandas"],["clientes","Clientes"],["financeiro","Verba"],["estoque","Estoque"],["google","Google"],["agentes","Agentes"],["whatsapp","WhatsApp"],["operacao","Operação"]];
+const TRABAS=[["hoje","Hoje"],["clientes","Clientes"],["financeiro","Verba"],["estoque","Estoque"],["google","Google"],["agentes","Agentes"],["whatsapp","WhatsApp"],["operacao","Operação"]];
 function trSelos(){const s={};
-  try{if(typeof TD!=="undefined"&&TD.lista){const h=tdHoje(),eu=tdEu(),todos=tdLider();
-      s.demandas=TD.lista.filter(d=>tdAberta(d)&&d.status!=="com_cliente"&&d.prazo&&d.prazo<=h&&(!d.aparece_em||d.aparece_em<=h)&&(todos||d.responsavel===eu)).length}}catch(e){}
   try{if(typeof TF!=="undefined"&&TF.d&&typeof tfCalc==="function")s.financeiro=(TF.d.clientes||[]).map(c=>tfCalc(c,TF.d)).filter(x=>tfPassa(x,"urgentes")).length}catch(e){}
   try{if(typeof TE!=="undefined"&&TE.d){const hd=teDiaHoje();s.estoque=(TE.d.lojas||[]).filter(l=>!l.baixa&&l.dia&&l.dia<=hd).length;
       s.google=(TE.d.gmn||[]).map(teGEstado).filter(x=>x.e!=="em_dia").length}}catch(e){}
@@ -308,6 +306,7 @@ function trPreCarrega(){if(Date.now()-TR.pre<5*60e3)return;TR.pre=Date.now();
   if(j.length)Promise.allSettled(j).then(()=>{if(S.view==="trafego")trAbasPinta()})}
 
 async function renderTrafego(aba){
+  if(aba==="demandas")return renderDemandas();   // avisos e lembretes antigos ainda chamam por aqui
   flushTimers();S.view="trafego";S.fichaId=null;if(aba)TR.aba=aba;if(TR.aba==="vivo"){TR.aba="clientes";TR.cv="hoje"}renderTop();$("#layer").innerHTML="";trEstilo();trEstiloAba();
   const m=$("#main");
   if(!TR.d||Date.now()-TR.em>5*60e3){if(!TR.d)m.innerHTML=`<div class="hx-skel"><i></i><i></i><i></i></div>`;
@@ -343,7 +342,6 @@ function trLista(){const f=TR.filtro.trim().toLowerCase();return(TR.d.clientes||
 function trCorpo(){
   const el=$("#traCorpo");if(!el)return;
   if(typeof tdFocoPinta==="function")tdFocoPinta();
-  if(TR.aba==="demandas"){el.innerHTML="";if(typeof trTelaDemandas==="function")trTelaDemandas(el);return}
   if(TR.aba==="hoje"){if(typeof trTelaHoje==="function")trTelaHoje(el);return}
   if(TR.aba==="estoque"||TR.aba==="google"){el.classList.remove("hx-on");if(typeof trTelaEstoque==="function")trTelaEstoque(el);return}
   if(TR.aba==="agentes"){el.classList.remove("hx-on");if(typeof trTelaAgentes==="function")trTelaAgentes(el);return}
