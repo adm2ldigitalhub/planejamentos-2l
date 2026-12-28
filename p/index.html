@@ -82,7 +82,10 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .ant{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ant div span{display:block;color:#8f8f89;font-size:12px}.ant div b{font-size:18px}
 .nota{color:#8f8f89;font-size:13px;margin-top:18px}
 /* relatório semanal: últimos 7 dias até ontem (#código/semana abre direto aqui) */
-.sem{border-color:rgba(255,107,26,.35)}.sem .kpis{margin:0 0 14px}.sem .kpi{background:#101010}.sem .cols{height:110px;gap:8px}.sem .cols i{width:min(34px,70%)}.sem .eixo{gap:8px}
+.sem{border-color:rgba(255,107,26,.35)}
+/* retrospectiva: cliente que encerrou (só esta tela) ou que cancelou um serviço (aba própria) */
+.retro .fica{margin:0;padding-left:20px;color:#d6d6d0;line-height:1.7}.retro .obg{text-align:center;padding:26px 20px}.retro .obg b{display:block;font-size:20px;margin-bottom:6px}.retro .obg p{color:#a9a9a3;margin:0}.retro .msg{white-space:pre-line;color:#d6d6d0;line-height:1.6;margin:0}
+@media(max-width:720px){.retro .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.retro .kpi{padding:12px 14px}.retro .kpi b{font-size:19px;white-space:nowrap}.retro .cart h2{flex-direction:column;gap:2px}}.sem .kpis{margin:0 0 14px}.sem .kpi{background:#101010}.sem .cols{height:110px;gap:8px}.sem .cols i{width:min(34px,70%)}.sem .eixo{gap:8px}
 /* quadro fixo do topo: plano, gravações, onboarding e implementação (sempre à vista) */
 .fixo{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;max-width:1080px;margin:10px auto 0;padding-bottom:2px}
 .fixo::-webkit-scrollbar{display:none}.fixo[hidden],.folha[hidden]{display:none}
@@ -240,7 +243,7 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vidroP" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.05 0.05" numOctaves="1" seed="1" result="r"/><feGaussianBlur in="r" stdDeviation="2" result="rs"/><feDisplacementMap in="SourceGraphic" in2="rs" scale="60" xChannelSelector="R" yChannelSelector="B" result="t"/><feGaussianBlur in="t" stdDeviation="3"/></filter></svg>
 <!-- vidro que distorce (classe "liquido"): desligado no celular e no computador, deixava a página lenta -->
 <header class="top" id="top" hidden>
-  <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div>Planejamento de<strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
+  <div class="row"><div class="brand"><b>2L</b> DIGITAL HUB</div><div class="cli"><div><span id="nomeRot">Planejamento de</span><strong id="nome"></strong></div><span class="lg" id="lg" hidden><img alt=""></span></div></div>
   <div class="fixo" id="fixo" hidden aria-label="Seu plano e andamento"></div>
   <div class="barra"><nav class="abas trilho" id="abas" hidden aria-label="Áreas"></nav><nav class="meses trilho" id="meses" aria-label="Meses"></nav></div>
 </header>
@@ -294,21 +297,30 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
         return'<div class="'+(o.fut?"fut":"")+'"'+(o.fut?"":' data-d="'+esc(dm(o.k)+": "+N(o.x.resultados)+" lead"+(+o.x.resultados===1?"":"s")+" · "+R(o.x.gasto)+" investidos")+'"')+'><i style="--h:'+((+o.x.resultados||0)*100/max).toFixed(1)+'%"></i></div>'}).join("")+
       '</div><div class="eixo">'+lista.map(function(o){return"<span>"+(o.i===1||o.i%5===0?o.i:"")+"</span>"}).join("")+"</div>"};
   // números inventados da demonstração: o mesmo dia dá sempre o mesmo número
-  var demoDados=function(){var ontem=new Date(HOJE+"T12:00:00Z");ontem.setUTCDate(ontem.getUTCDate()-1);var fim=ymd(ontem);
+  var demoDados=function(tipo){var ontem=new Date(HOJE+"T12:00:00Z");ontem.setUTCDate(ontem.getUTCDate()-1);var fim=ymd(ontem);
     var dia=function(iso){var h=0;for(var i=0;i<iso.length;i++)h=(h*31+iso.charCodeAt(i))%9973;return{dia:iso,resultados:3+h%7,gasto:38+(h%23)+(h%10)/10}};
     var faixa=function(ini,fimI){var l=[],d=new Date(ini+"T12:00:00Z"),f=new Date(fimI+"T12:00:00Z");while(d<=f){l.push(dia(ymd(d)));d.setUTCDate(d.getUTCDate()+1)}return l};
     var menos=function(n){var d=new Date(fim+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-n);return ymd(d)};
     var soma=function(l,k){return l.reduce(function(a,x){return a+x[k]},0)};
     var mesL=faixa(fim.slice(0,8)+"01",fim),s=faixa(menos(6),fim),a=faixa(menos(13),menos(7));
     var ma=new Date(fim.slice(0,8)+"01T12:00:00Z");ma.setUTCMonth(ma.getUTCMonth()-1);
-    return{cliente_link:{nome:"Loja Demonstração",wa:"5500000000000",meses:[]},
+    var r={cliente_link:{nome:"Loja Demonstração",wa:"5500000000000",meses:[]},
       cliente_resumo:{nome:"Loja Demonstração",plano:"Completo",videos:4,artes:8,social:true,trafego:true,contrato:"assinado",situacao:"ativo"},
       cliente_mes:{meses:[],grav_em:new Date().toISOString(),gravacoes:[],folgas:[]},
       cliente_trafego:{ate:fim,mes:fim.slice(0,8)+"01",gasto:soma(mesL,"gasto"),resultados:soma(mesL,"resultados"),dias:mesL,tem_contas:true,
         plataformas:[{plataforma:"meta",gasto:soma(mesL,"gasto")*.7,resultados:Math.round(soma(mesL,"resultados")*.75)},{plataforma:"google",gasto:soma(mesL,"gasto")*.3,resultados:Math.round(soma(mesL,"resultados")*.25)}],
         anterior:{mes:ymd(ma),gasto:1480,resultados:160,gasto_periodo:soma(mesL,"gasto")*.92,resultados_periodo:Math.round(soma(mesL,"resultados")*.88)}},
       cliente_semana:{ini:menos(6),fim:fim,tem_dados:true,gasto:soma(s,"gasto"),resultados:soma(s,"resultados"),dias:s,plataformas:[],
-        anterior:{ini:menos(13),fim:menos(7),tem_dados:true,gasto:soma(a,"gasto"),resultados:soma(a,"resultados")}}}};
+        anterior:{ini:menos(13),fim:menos(7),tem_dados:true,gasto:soma(a,"gasto"),resultados:soma(a,"resultados")}}};
+    var tr={ini:"2026-09-01",fim:"2026-12-20",gasto:5240.5,resultados:612,plataformas:[{plataforma:"meta",gasto:4105.2,resultados:498},{plataforma:"google",gasto:1135.3,resultados:114}],
+      meses:[{mes:"2026-09",gasto:1180,resultados:121},{mes:"2026-10",gasto:1395.4,resultados:158},{mes:"2026-11",gasto:1520.1,resultados:189},{mes:"2026-12",gasto:1145,resultados:144}]};
+    if(tipo==="encerrado"){var o={};o.cliente_retro={tipo:"encerramento",nome:"Loja Demonstração",ini:"2026-03-10",fim:"2026-12-20",trafego:tr,
+        criativo:{ini:"2026-11-24",fim:"2026-12-20",artes:38,videos:6,posts:52},
+        texto:"Foi muito bom construir essa presença com vocês: a loja ganhou cara nova no Instagram e os anúncios trouxeram conversas todos os dias.",
+        fica:["As contas de anúncio, a página e o Instagram continuam no nome da loja.","As artes e os vídeos entregues são de vocês e podem continuar sendo usados."]};return o}
+    if(tipo==="sem_trafego"){r.cliente_trafego=null;r.cliente_semana=null;r.cliente_resumo.trafego=false;
+      r.cliente_retro={tipo:"trafego",nome:"Loja Demonstração",ini:"2026-09-01",fim:"2026-12-20",trafego:tr}}
+    return r};
   // relatório semanal: últimos 7 dias até ontem, comparando com os 7 dias antes; sem número, "dado não disponível" (nunca inventa)
   var DS=["dom","seg","ter","qua","qui","sex","sáb"];
   var blocoSemana=function(s){if(!s)return"";var a=s.anterior||{},nd="Dado não disponível";
@@ -325,6 +337,32 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
       '<div class="cols" role="img" aria-label="Leads por dia na semana">'+(s.dias||[]).map(function(x){
         return'<div data-d="'+esc(dm(x.dia)+": "+N(x.resultados)+" lead"+(+x.resultados===1?"":"s")+" · "+R(x.gasto)+" investidos")+'"><i style="--h:'+((+x.resultados||0)*100/max).toFixed(1)+'%"></i></div>'}).join("")+
       '</div><div class="eixo">'+(s.dias||[]).map(function(x){return"<span>"+DS[new Date(x.dia+"T12:00:00Z").getUTCDay()]+" "+String(x.dia).slice(8,10)+"</span>"}).join("")+"</div></div>"};
+  // retrospectiva (dados congelados no dia da saída e conferidos pela equipe antes de o cliente ver).
+  // Bloco sem dado não aparece; nunca zero nem número inventado; sem comparação, próximos passos, valores ou motivo da saída.
+  var MESC=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+  var mesAno=function(iso){return MESC[+String(iso).slice(5,7)-1]+"/"+String(iso).slice(0,4)};
+  var dma=function(iso){return dm(iso)+"/"+String(iso).slice(0,4)};
+  var tempoJunto=function(ini,fim){var a=new Date(ini+"T12:00:00Z"),b=new Date(fim+"T12:00:00Z"),m=(b.getUTCFullYear()-a.getUTCFullYear())*12+b.getUTCMonth()-a.getUTCMonth()+(b.getUTCDate()>=a.getUTCDate()?0:-1);
+    return m>=12?Math.floor(m/12)+(Math.floor(m/12)>1?" anos":" ano")+(m%12?" e "+m%12+(m%12>1?" meses":" mês"):""):m>=1?m+(m>1?" meses":" mês"):"Menos de um mês"};
+  var telaRetro=function(x){var fim=x.tipo==="encerramento",t=x.trafego,c=x.criativo,h=[];
+    var nm=esc(x.nome||"");
+    h.push('<section class="tr retro"><div class="hero"><div><span class="selo"><i></i>'+(fim?"RETROSPECTIVA":x.tipo==="trafego"?"SEU TRÁFEGO COM A 2L":"SEU CONTEÚDO COM A 2L")+"</span>"+
+      (fim?"<h1>Obrigado, <span>"+nm+"</span></h1>":"<h1>"+(x.tipo==="trafego"?"Tráfego pago":"Conteúdo")+" <span>com a 2L</span></h1>")+
+      '<p class="sub">'+(fim?esc(tempoJunto(x.ini,x.fim))+" de parceria, de "+esc(mesAno(x.ini))+" a "+esc(mesAno(x.fim))+".":"Um resumo do período em que este serviço esteve com a 2L, de "+esc(mesAno(x.ini))+" a "+esc(mesAno(x.fim))+".")+"</p></div></div>");
+    if(fim&&x.texto)h.push('<div class="cart"><h2>Da equipe 2L</h2><p class="msg">'+esc(x.texto)+"</p></div>");
+    var ks=function(l){l=l.filter(function(k){return Number(k[1])>0});return l.length?'<div class="kpis">'+l.map(function(k){return'<div class="kpi"><span>'+k[0]+"</span><b>"+(k[2]?k[2](k[1]):N(k[1]))+"</b>"+(k[3]?"<small>"+k[3]+"</small>":"")+"</div>"}).join("")+"</div>":""};
+    if(c&&(fim||x.tipo==="criativo")){var kc=ks([["Artes postadas",c.artes],["Vídeos entregues",c.videos],["Posts feitos",c.posts]]);
+      if(kc)h.push('<div class="cart"><h2>O que foi feito <small>registros de '+esc(dma(c.ini))+" a "+esc(dma(c.fim))+"</small></h2>"+kc+"</div>")}
+    if(t&&(fim||x.tipo==="trafego")&&Number(t.resultados)>0){var c2=cpr(t.gasto,t.resultados),mx=Math.max.apply(null,[1].concat((t.meses||[]).map(function(m){return+m.resultados||0}))),PL={meta:"Meta (Facebook e Instagram)",google:"Google"};
+      h.push('<div class="cart"><h2>Resultados do tráfego <small>números de '+esc(dma(t.ini))+" a "+esc(dma(t.fim))+"</small></h2>"+
+        ks([["Leads",t.resultados],["Investido",t.gasto,R],["Custo por lead",c2,R]])+
+        ((t.meses||[]).length>1?'<div class="cols" role="img" aria-label="Leads por mês">'+t.meses.map(function(m){return'<div data-d="'+esc(nomeMes(m.mes)+": "+N(m.resultados)+" leads · "+R(m.gasto)+" investidos")+'"><i style="--h:'+((+m.resultados||0)*100/mx).toFixed(1)+'%"></i></div>'}).join("")+
+          '</div><div class="eixo">'+t.meses.map(function(m){return"<span>"+esc(mesAno(m.mes+"-01"))+"</span>"}).join("")+"</div>":"")+
+        ((t.plataformas||[]).filter(function(p){return Number(p.gasto)>0}).length>1?'<div class="plats" style="margin-top:14px">'+t.plataformas.filter(function(p){return Number(p.gasto)>0}).map(function(p){return'<div class="plat"><b>'+esc(PL[p.plataforma]||p.plataforma)+"</b>"+R(p.gasto)+" · "+N(p.resultados)+" leads</div>"}).join("")+"</div>":"")+
+        '<p class="nota" style="margin-top:12px">Lead = pessoa que iniciou conversa pelo anúncio ou deixou o contato num formulário. Os números vêm direto das plataformas de anúncio.</p></div>')}
+    if(fim&&(x.fica||[]).length)h.push('<div class="cart"><h2>O que fica com você</h2><ul class="fica">'+x.fica.map(function(f){return"<li>"+esc(f)+"</li>"}).join("")+"</ul></div>");
+    h.push('<div class="cart obg"><b>'+(fim?"Obrigado pela confiança!":"Obrigado por esse período com a gente!")+"</b><p>"+(fim?"Foi um prazer fazer parte dessa história. Equipe 2L Digital Hub.":"Seguimos juntos no que continua no seu pacote.")+"</p></div>");
+    h.push("</section>");return h.join("")};
   var telaTrafego=function(t,s){
     var a=t.anterior||{},mesA=mesDe(a.mes),c=cpr(t.gasto,t.resultados),ca=cpr(a.gasto_periodo,a.resultados_periodo);
     var fechado=String(t.ate).slice(0,7)!==String(new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})).slice(0,7);
@@ -483,7 +521,9 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
   // demonstração: dados inventados, para testar e mostrar sem usar dado de cliente (p/#00000000-0000-4000-8000-000000000000)
-  if(token==="00000000-0000-4000-8000-000000000000"){var DD=demoDados();rpc=function(fn){return Promise.resolve({ok:true,json:function(){return Promise.resolve(DD[fn]||null)}})}}
+  // ...0001: cliente que encerrou (só a retrospectiva); ...0002: cliente que segue, mas cancelou o tráfego (aba com o resumo do tráfego)
+  var DEMO={"00000000-0000-4000-8000-000000000000":"normal","00000000-0000-4000-8000-000000000001":"encerrado","00000000-0000-4000-8000-000000000002":"sem_trafego"}[token];
+  if(DEMO){var DD=demoDados(DEMO);rpc=function(fn){return Promise.resolve({ok:true,json:function(){return Promise.resolve(DD[fn]||null)}})}}
   // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
   // AP.pendente: a identidade ainda espera aprovação (ClickUp em "pronto para aprovação", "aprovação cliente" ou "alteração" e o cliente não aprovou aqui).
   // Enquanto pendente, a janela abre toda vez que o cliente entra e a faixa fica no topo.
@@ -548,9 +588,11 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
   // gravações: a foto que a agenda tira todo dia às 6h (do dia 1º até o fim do mês que vem); sem foto ainda, lê a agenda na hora
   var gravs=mesP.then(function(m){if(m)addFolgas(m.folgas);
     if(m&&m.grav_em)return limpa(m.gravacoes);
+    if(DEMO)return[];
     return fetch(CFG.SUPABASE_URL+"/functions/v1/agenda",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({link:token})})
       .then(function(r){return r.ok?r.json():null}).then(function(j){var g=limpa((j&&j.gravacoes)||[]);if(!j)g.erro=true;return g}).catch(function(){var g=[];g.erro=true;return g})});
   var trafego=rpc("cliente_trafego").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
+  var retroP=rpc("cliente_retro").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   var semanaP=rpc("cliente_semana").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   // ---------- planejamento do mês: montado sozinho (agenda, pacote e artes); a social media só sobe as artes ----------
   // status pela regra única (status-clickup.js); só chega aqui arte pronta, programada ou postada
@@ -612,9 +654,13 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     h.push("</section>");return h.join("")};
   rpc("cliente_link")
     .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .then(function(d){return Promise.all([trafego,mesP,semanaP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1];d.sem=x[2]}return d})})
+    .then(function(d){return Promise.all([trafego,mesP,semanaP,retroP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1];d.sem=x[2];d.retro=x[3]&&x[3].tipo!=="encerramento"?x[3]:null}return d})})
     .then(function(d){
-      if(!d){erro("Link não encontrado","Fale com a 2L para receber o link certo.");return}
+      // cliente que encerrou: o link abre só a retrospectiva (o resto continua fechado)
+      if(!d){retroP.then(function(x){if(!x||x.tipo!=="encerramento"){erro("Link não encontrado","Fale com a 2L para receber o link certo.");return}
+          $("#nomeRot").textContent="Retrospectiva de";$("#nome").textContent=x.nome||"";document.title="Retrospectiva · "+(x.nome||"2L");$("#top").hidden=false;$("#meses").hidden=true;
+          var fx=document.querySelector("#top .fixo");if(fx)fx.hidden=true;
+          $("#main").innerHTML=telaRetro(x);ligaDicas();anima()});return}
       var pub={};(d.meses||[]).forEach(function(m){if(m.mes>=INICIO&&m.html)pub[m.mes]=m});
       var MM={};((d.mm&&d.mm.meses)||[]).forEach(function(m){MM[m.mes]=m});
       var prox=soma(mesAtual,1),vis={},lista=[mesAtual,prox].concat(Object.keys(pub)).filter(function(k){if(vis[k])return false;vis[k]=1;return true}).sort();
@@ -645,12 +691,15 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
       // abas: Planejamento | Leads do tráfego (quem tem conta de anúncio ligada) | Tráfego pago (quem ainda não contratou: resumo para vender)
       var aba="plan",tr=d.tr&&d.tr.tem_contas?d.tr:null;
       var pintaAbas=function(){[].forEach.call(document.querySelectorAll("#abas>button"),function(b){b.classList.toggle("on",b.dataset.a===aba)})};
-      var montaAbas=function(venda){var l=[["plan","Planejamento"]];if(tr)l.push(["tr","Leads do tráfego"]);else if(venda)l.push(["venda",'Tráfego pago <span class="pt"></span>']);
+      var montaAbas=function(venda){var l=[["plan","Planejamento"]];if(tr)l.push(["tr","Leads do tráfego"]);else if(venda&&!(d.retro&&d.retro.tipo==="trafego"))l.push(["venda",'Tráfego pago <span class="pt"></span>']);
+        // serviço cancelado (tráfego ou criativo): aba com o resumo curto só daquele setor
+        if(d.retro)l.push(["retro",d.retro.tipo==="trafego"?"Seu tráfego com a 2L":"Seu conteúdo com a 2L"]);
         var ab=$("#abas");if(l.length<2){ab.hidden=true;return}
         ab.querySelectorAll(":scope>button").forEach(function(b){b.remove()});
         l.forEach(function(x){var b=document.createElement("button");b.type="button";b.dataset.a=x[0];b.innerHTML=x[1];
-          b.onclick=function(){if(x[0]==="tr")mostraTrafego();else if(x[0]==="venda")mostraVenda();else mostra(sel)};ab.appendChild(b)});
+          b.onclick=function(){if(x[0]==="retro")mostraRetro();else if(x[0]==="tr")mostraTrafego();else if(x[0]==="venda")mostraVenda();else mostra(sel)};ab.appendChild(b)});
         ab.hidden=false;pintaAbas()};
+      var mostraRetro=function(){aba="retro";pintaAbas();$("#meses").hidden=true;wa.hidden=true;window.onresize=null;window.scrollTo(0,0);$("#main").innerHTML=telaRetro(d.retro);ligaDicas();anima()};
       montaAbas(false);
       var mostraVenda=function(){aba="venda";pintaAbas();$("#meses").hidden=true;window.onresize=null;wa.hidden=!UP.wa;$("#waTxt").textContent=UP.quem?"Falar com "+UP.quem:"Falar com a 2L";
         wa.href=waUp("tráfego pago");window.scrollTo(0,0);$("#main").innerHTML=telaVenda()};

@@ -55,6 +55,13 @@ Deno.serve(async (req) => {
         : { acao: "arquivar", tipo: String(b.tipo || "cliente"), pessoa: String(b.pessoa || ""), nome: String(b.nome || "contrato.pdf"), base64: b.base64 };
       return json(await script(corpo, jwtDe(req), "contratos_script_url"));
     }
+    // offboarding: pasta do cliente de Ativos para Inativos (ou de volta), pelo id que a Esteira guarda (esteira_lojas.drive_pasta_id)
+    if (b.acao === "mover_cliente") {
+      if (!["clientes", "coordenacao", "acessos"].some((p) => perms.includes(p))) return json({ erro: "Seu login não pode mover pastas de clientes." }, 403);
+      const { data: l } = await admin().from("esteira_lojas").select("drive_pasta_id").eq("client_id", String(b.client_id || "")).not("drive_pasta_id", "is", null).limit(1).maybeSingle();
+      if (!l?.drive_pasta_id) throw new Aviso("Este cliente não tem a pasta do Drive ligada na Esteira. Mova à mão.");
+      return json(await script({ acao: "mover_cliente", pasta: String(l.drive_pasta_id), para: b.para === "ativos" ? "ativos" : "inativos" }, jwtDe(req)));
+    }
     if (!perms.includes("esteira")) return json({ erro: "Seu login não tem acesso à esteira." }, 403);
     if (b.acao === "pasta") {
       // caminho relativo à pasta do cliente, ex.: "06.CARROS/2026/11.NOVEMBRO/CARROS/VOLKSWAGEN SAVEIRO 2023"

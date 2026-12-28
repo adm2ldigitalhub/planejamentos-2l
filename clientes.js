@@ -134,7 +134,7 @@ function clPainel(c){
       ${co&&IMPL.d?`<select class="in cl-ligar" data-q="task"><option value="">${i?.t?"Trocar a tarefa…":"Ligar a uma tarefa…"}</option>${c.impl_task?`<option value="-">Voltar ao automático (pelo nome)</option>`:""}${ts.map(t=>`<option value="${t.id}">${esc(t.nome)} · ${esc(t.status)}</option>`).join("")}</select>`:""}
       <span class="spacer"></span><button class="btn ghost small" data-q="atu" ${IMPL.busy?"disabled":""}>${IMPL.busy?"Atualizando…":"Atualizar"}</button>${quando?`<span class="hint">lido às ${quando}</span>`:""}
     </div>`:""}
-    <div class="rowbtns" style="margin-top:14px"><button class="btn primary small" data-q="ficha">Abrir ficha</button>${live(c)&&can("planejamentos")?`<button class="btn ghost small" data-q="plan" title="A mesma tela que o cliente vê, com os botões de enviar relatório semanal e identidade">Ver área do cliente</button>`:""}${live(c)&&(can("planejamentos")||coord())?`<button class="btn ghost small" data-q="link" title="Link fixo do cliente, sem login, com o planejamento de cada mês">Copiar link do cliente</button>`:""}</div>
+    <div class="rowbtns" style="margin-top:14px"><button class="btn primary small" data-q="ficha">Abrir ficha</button>${["aviso","encerrado"].includes(stOf(c))&&(can("clientes")||coord())?`<button class="btn ghost small" data-q="saida">Passo a passo de saída</button>`:""}${can("clientes")||coord()?`<button class="btn ghost small" data-q="retro" title="Resumo do que foi feito, para quem encerrou ou cancelou um serviço">Retrospectiva</button>`:""}${live(c)&&can("planejamentos")?`<button class="btn ghost small" data-q="plan" title="A mesma tela que o cliente vê, com os botões de enviar relatório semanal e identidade">Ver área do cliente</button>`:""}${live(c)&&(can("planejamentos")||coord())?`<button class="btn ghost small" data-q="link" title="Link fixo do cliente, sem login, com o planejamento de cada mês">Copiar link do cliente</button>`:""}</div>
   </div>`;
 }
 function clEstilo(){if($("#cl-style"))return;const st=document.createElement("style");st.id="cl-style";st.textContent=`
@@ -177,6 +177,8 @@ function clBindPainel(box,c){
   q("ficha").onclick=()=>openFicha(c.id);
   const pl=q("plan");if(pl)pl.onclick=()=>{flushTimers();openClient(c.id)};
   const lk=q("link");if(lk)lk.onclick=()=>plCopiarLink(c);
+  const rt=q("retro");if(rt)rt.onclick=()=>plRetro(c);
+  const sd=q("saida");if(sd)sd.onclick=()=>plSaida(c);
 }
 // redesenha sem atrapalhar quem está digitando
 function clRepinta(force){

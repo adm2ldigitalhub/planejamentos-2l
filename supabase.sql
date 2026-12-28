@@ -848,3 +848,11 @@ $function$;
 -- Só leitura, security definer, anon/authenticated; devolve nulo para cliente sem conta de anúncio ou inativo.
 -- 28/12/2026 · migração s11_link_encerrado_e_semana_trafego: cliente_link e cliente_trafego barram "inativo" e "encerrado" (S11);
 -- cliente_semana passa a exigir clients.traffic = true e barra "inativo" e "encerrado".
+-- 28/12/2026 · migrações cliente_retrospectiva, retro_gerar_fim_pelo_dado e cliente_retro_servico_so_com_dado:
+-- tabela cliente_retrospectiva (retrato congelado de quem encerrou ou cancelou tráfego/conteúdo; equipe confere, aprova e pode desligar; sem prazo);
+-- retro_gerar(p_client, p_tipo) para a equipe (clientes/coordenação/admin); cliente_retro(t) para o link: só aprovada e ligada,
+-- encerramento só para encerrado, resumo de serviço só para quem segue sem aquele serviço e tem número guardado.
+-- 28/12/2026 · migração cliente_offboarding: passo a passo de saída (cliente_offboarding.passos {passo:{em,por,...}};
+-- RLS clientes/coordenação/admin) e offboarding_resumo(p_client): gravações depois da saída, retrospectiva aprovada,
+-- demandas de offboarding do tráfego (feitas/total) e se a pasta do Drive está ligada. esteira-drive v17: acao "mover_cliente"
+-- (Ativos <-> Inativos, perms clientes/coordenacao/acessos), que chama o script Drive 2L (acao mover_cliente no doPost).
