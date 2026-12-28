@@ -269,13 +269,15 @@ function renderCSCliente(cid){
   const pinta=()=>{const y=window.scrollY;renderCSCliente(cid);window.scrollTo(0,y)};
   const repinta=()=>{ler();pinta()};
   $("#back").onclick=()=>{ler();renderCS()};
-  m.addEventListener("input",e=>{if(e.target.matches("textarea"))ler()});
-  m.addEventListener("change",e=>{if(e.target.matches("#csRetDia,#csRetHora")){ler();csGuardaRascunho(cid);pinta()}});
+  // na seção (refeita a cada desenho), não no #main: lá as escutas do cliente anterior ficavam vivas e gravavam o texto deste no rascunho dele
+  const lig=$("#csLig",m);
+  lig.addEventListener("input",e=>{if(e.target.matches("textarea"))ler()});
+  lig.addEventListener("change",e=>{if(e.target.matches("#csRetDia,#csRetHora")){ler();csGuardaRascunho(cid);pinta()}});
   // contato
   const salvaContato=()=>saveSoon("cs:"+cid,async()=>{CSX.clientes[cid]=await CSDB.salvarCliente({client_id:cid,contato_nome:$("#csNome").value.trim(),contato_tel:$("#csTelIn").value.trim()})});
   $("#csNome").oninput=salvaContato;
   $("#csTelIn").oninput=e=>{const v=mask("phone",e.target.value);if(v!==e.target.value)e.target.value=v;salvaContato()};
-  $("#csTelIn").onblur=()=>{flushTimers();setTimeout(repinta,300)};
+  $("#csTelIn").onblur=()=>{flushTimers();setTimeout(()=>{if(lig.isConnected)repinta()},300)};   // já saiu desta tela: não volta para ela
   // resultado, notas, nps, saúde, retorno
   m.querySelectorAll("[data-res]").forEach(b=>b.onclick=()=>{ler();f.resultado=b.dataset.res;if(f.resultado!=="atendeu"&&!f.retorno_em)f.retorno_em=csLocalISO(csRetornos().find(r=>r[0]==="Amanhã de manhã")[1]);repinta()});
   m.querySelectorAll("[data-nota]").forEach(b=>b.onclick=()=>{ler();const r=f.respostas[b.dataset.nota]||{};r.nota=r.nota===b.dataset.v?"":b.dataset.v;f.respostas[b.dataset.nota]=r;repinta()});
