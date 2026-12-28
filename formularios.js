@@ -34,7 +34,7 @@ async function renderFormularios(origem){
   const seg=[["novas","Novas"],["soltas","Sem vínculo"],["todas","Todas"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${FR.filtro===k}">${t}<b>${counts[k]}</b></button>`).join("");
   const geral=tipo=>(FR.links||[]).find(f=>f.geral&&f.tipo===tipo&&f.nome==="Link geral");
   const linkBox=(tipo,label)=>{const g=geral(tipo);return`<div class="sec" style="padding:14px;margin:0">
-    <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Link fixo: é sempre o mesmo, serve para todos os clientes e não expira. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para colaborador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
+    <strong>${label}</strong><p class="hint" style="margin:4px 0 10px">${tipo==="cliente"?"Link fixo: é sempre o mesmo, serve para todos os clientes e não expira. A resposta chega aqui e você liga ao cliente (ou cria o cliente com os dados).":"Para prestador novo. A resposta chega aqui e você liga à pessoa na Equipe (ou cria o cadastro)."}</p>
     ${g?`<div class="linkbox"><input class="in" readonly value="${esc(urlForm(g.token))}"><button class="btn ghost small" data-cp="${esc(urlForm(g.token))}">Copiar</button>${tipo==="cliente"?`<button class="btn primary small" data-bv="${esc(urlForm(g.token))}">Copiar com mensagem</button>`:`<button class="btn primary small" data-bvc="${esc(urlForm(g.token))}">Copiar com mensagem</button>`}</div>
     ${tipo==="colaborador"?`<button class="btn ghost small" style="margin-top:8px" data-ctc="1">Mensagem para enviar o contrato</button>`:""}`:`<button class="btn primary small" data-novo="${tipo}">Criar link geral</button>`}</div>`};
   const ref=r=>r.client_id?(S.clients.find(c=>c.id===r.client_id)?.name||"cliente"):r.colaborador_id?((CT.colabs||[]).find(c=>c.id===r.colaborador_id)?.nome||"colaborador"):"";
@@ -42,12 +42,12 @@ async function renderFormularios(origem){
     <button class="back" id="back">‹ ${FR.voltar==="contratos"?"Contratos":FR.voltar==="inicio"?"Início":"Clientes"}</button>
     <div class="listhead"><div class="grow"><h1>Formulários e respostas</h1>
       <p class="sub">${counts.novas?`${counts.novas} nova${counts.novas>1?"s":""}`:"Nenhuma nova"}${counts.soltas?` · ${counts.soltas} sem vínculo`:""}</p></div></div>
-    <div class="grid2" style="margin-bottom:20px">${linkBox("cliente","Link geral de cliente")}${linkBox("colaborador","Link geral de colaborador")}</div>
+    <div class="grid2" style="margin-bottom:20px">${linkBox("cliente","Link geral de cliente")}${linkBox("colaborador","Link geral de prestador")}</div>
     ${all.length?`<div class="tools"><div class="seg">${seg}</div></div>`:""}
-    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhuma resposta ainda</strong>Mande os links acima para clientes e colaboradores.</div>`
+    <div class="clients">${!all.length?`<div class="empty"><strong>Nenhuma resposta ainda</strong>Mande os links acima para clientes e prestadores.</div>`
       :!list.length?`<div class="empty">Nada nesse filtro.</div>`
       :list.map(r=>`<button class="row" data-id="${r.id}"><div><div class="name">${esc(nomeResposta(r))}</div>
-        <div class="pkg">${r.tipo==="colaborador"?"Colaborador":"Cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${ligado(r)?"ligado a "+esc(ref(r)):"sem vínculo"}</div></div>
+        <div class="pkg">${r.tipo==="colaborador"?"Prestador":"Cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${ligado(r)?"ligado a "+esc(ref(r)):"sem vínculo"}</div></div>
         <div class="rowr">${!r.visto_em?`<span class="pill sent">Nova</span>`:ligado(r)?`<span class="pill">Vista</span>`:`<span class="pill prog">Ligar</span>`}</div></button>`).join("")}</div>`;
   $("#back").onclick=()=>FR.voltar==="contratos"?renderContratos():FR.voltar==="inicio"?renderInicio():renderClients();
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{FR.filtro=b.dataset.f;renderFormularios()});
@@ -90,15 +90,15 @@ function respostaModal(r){
   const opts=colab?(CT.colabs||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")
     :[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${sug?.id===c.id?"selected":""}>${esc(c.name)}</option>`).join("");
   const w=modal(`<h2>${esc(nomeResposta(r))}</h2>
-    <p class="sub" style="margin:-10px 0 14px">${colab?"Formulário de colaborador":"Formulário de cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p>
+    <p class="sub" style="margin:-10px 0 14px">${colab?"Formulário de prestador":"Formulário de cliente"} · ${new Date(r.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p>
     <div class="d4">${campos.filter(([k])=>d[k]).map(([k,l])=>`<div class="d4row"><code>${esc(l)}</code><span class="v">${esc(d[k])}</span><span></span></div>`).join("")}</div>
     ${ligado?`<p class="hint" style="margin-top:14px">Os dados já estão na ficha. Se algo veio errado, corrija direto na ficha.</p>${!colab&&r.client_id?proximoContrato(r.client_id):""}`
-    :`<h3 style="margin-top:18px">Ligar a ${colab?"um colaborador":"um cliente"}</h3>
+    :`<h3 style="margin-top:18px">Ligar a ${colab?"um prestador":"um cliente"}</h3>
       ${sug?`<p class="hint" style="margin:4px 0 0">Pelo nome, parece ser <b>${esc(sug.name)}</b>. Confira e clique em ligar.</p>`:""}
-      <div class="rowbtns" style="margin-top:8px"><select class="in" id="rqSel" style="flex:1;min-width:200px"><option value="">Escolher ${colab?"colaborador":"cliente"} existente…</option>${opts}</select>
+      <div class="rowbtns" style="margin-top:8px"><select class="in" id="rqSel" style="flex:1;min-width:200px"><option value="">Escolher ${colab?"prestador":"cliente"} existente…</option>${opts}</select>
         <button class="btn primary small" id="rqLigar">Ligar e copiar os dados</button></div>
       <p class="hint" style="margin:10px 0 6px">Ou, se ainda não existe:</p>
-      <button class="btn ghost small" id="rqCriar">${colab?"Criar colaborador com esses dados":"Criar cliente com esses dados"}</button>`}
+      <button class="btn ghost small" id="rqCriar">${colab?"Criar prestador com esses dados":"Criar cliente com esses dados"}</button>`}
     <div class="foot">${ligado?`<button class="btn ghost" id="rqAbrir">Abrir ficha</button>`:""}<span class="spacer"></span><button class="btn ghost" id="rqOk">Fechar</button></div>`);
   if(!r.visto_em)store.salvarResposta({id:r.id,visto_em:new Date().toISOString()}).then(n=>{Object.assign(r,n);atualizarAvisos()}).catch(console.error);
   const fim=()=>{w.remove();if(S.view==="forms")renderFormularios()};
@@ -153,7 +153,7 @@ Pra gente dar início ao seu cadastro, preciso que preencha esse formulário rap
 
 Qualquer dúvida, é só chamar!`}
 function msgColabModal(tipo,link){
-  const w=modal(`<h2>Mensagem para colaborador</h2>
+  const w=modal(`<h2>Mensagem para prestador</h2>
     <p class="sub" style="margin:-8px 0 14px">Para mandar no WhatsApp da pessoa. Ajuste o que precisar e copie.</p>
     <div class="grid2">
       <label class="field"><span>Mensagem</span><select class="in" id="mcT"><option value="boas">Boas-vindas (cadastro)</option><option value="contrato">Envio do contrato</option></select></label>
