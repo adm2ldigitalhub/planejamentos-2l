@@ -215,10 +215,13 @@ async function dmJanela(d,o={}){
     b.querySelectorAll("[data-i]").forEach(c=>c.onchange=()=>{const n=passos.map(p=>({...p})),p=n[+c.dataset.i];p.feito=c.checked;p.feito_por=c.checked?eu:null;p.feito_em=c.checked?new Date().toISOString():null;salvaI(n,+c.dataset.i)})};
   const salvaI=async(n,foco)=>{const y=b=>w.querySelectorAll("[data-i]").forEach(c=>c.disabled=b);y(true);
     try{const r=await dmSalvar(d,{passos:n});passos=(r.passos||[]).map(p=>({...p}))}catch(e){dmErro(e)}
-    const l=w.querySelector(".dm-it"),t=l?l.scrollTop:0;pintaI();const l2=w.querySelector(".dm-it");if(l2)l2.scrollTop=t;w.querySelector(`[data-i="${foco}"]`)?.focus()};
+    pintaI();w.querySelector(`[data-i="${foco}"]`)?.focus({preventScroll:true})};
   const ai=q("djAI");if(ai){const add=async()=>{const t=v("djNI");if(!t)return;ai.disabled=true;await salvaI([...passos,{texto:t,feito:false}],-1);ai.disabled=false;q("djNI").value="";q("djNI").focus()};
     ai.onclick=add;q("djNI").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();add()}}}
-  pintaSt();pintaI();f0=foto();
+  // a descrição cresce com o texto: nada de barra de rolagem dentro da janela
+  const cresce=()=>{const t=q("djD"),s=w.querySelector(".sheet"),y=s?s.scrollTop:0;t.style.height="auto";t.style.height=t.scrollHeight+t.offsetHeight-t.clientHeight+"px";if(s)s.scrollTop=y};
+  q("djD").addEventListener("input",cresce);let larg=0;new ResizeObserver(e=>{const l=e[0].contentRect.width;if(l!==larg){larg=l;cresce()}}).observe(q("djD").parentElement);
+  pintaSt();pintaI();cresce();f0=foto();
   if(novo)setTimeout(()=>q("djT")?.focus(),50);
   const ok=q("djOk");if(ok)ok.onclick=async()=>{
     const lv=v("djL"),lemb=lv?new Date(lv):null,p={responsavel:v("djR")||null,prazo:v("djP")||null,descricao:v("djD")||null,prioridade:v("djPr")};
@@ -276,7 +279,7 @@ function dmEstilo(){if($("#dm-style"))return;const st=document.createElement("st
   .dm-solta div{display:grid;place-items:center;min-height:84px;border-radius:var(--r-ctl,12px);border:1.5px dashed color-mix(in srgb,var(--text) 35%,transparent);font-size:14px;font-weight:600;text-align:center}
   .dm-solta .aqui{opacity:.4}.dm-solta .sobre{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);opacity:1}
   .dm-voz{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .sheet:has(.dm-j){background:var(--bg2)}
+  .sheet:has(.dm-j){background:var(--bg2);max-width:720px}.dm-j #djD{resize:none;overflow:hidden;line-height:1.55}
   .dm-j{display:grid;gap:14px}.dm-j [hidden]{display:none!important}.dm-j h2{margin:0;overflow-wrap:anywhere}.dm-j .dm-sub{margin:-8px 0 0;color:var(--muted)}.dm-j .foot{margin-top:4px;position:sticky;bottom:-20px;padding-bottom:12px;margin-bottom:-12px;background:var(--bg2)}.dm-j a{color:inherit;text-underline-offset:3px}
   .dm-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .dm-sts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:var(--r-ctl,12px);background:var(--surface2)}
@@ -285,7 +288,7 @@ function dmEstilo(){if($("#dm-style"))return;const st=document.createElement("st
   .dm-abas{display:none}.dm-abas button{font-size:13.5px}.dm-abas span{opacity:.65}
   .dm-ck{display:flex;gap:10px;align-items:center;font-size:14px}.dm-ck input,.dm-it input{width:18px;height:18px;flex:none;accent-color:var(--accent)}
   .dm-ih{font-size:14px;font-weight:600;margin-bottom:6px}.dm-ih span{color:var(--muted);font-weight:400;margin-left:4px}
-  .dm-it{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}.dm-it label{display:flex;gap:10px;padding:8px 0;font-size:14px}.dm-it .ok span{color:var(--muted);text-decoration:line-through}
+  .dm-it{list-style:none;margin:0;padding:0}.dm-it label{display:flex;gap:10px;padding:8px 0;font-size:14px}.dm-it .ok span{color:var(--muted);text-decoration:line-through}
   .dm-op summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4px 0}.dm-op .field,.dm-op .dm-2,.dm-op .dm-add{margin-top:10px}.dm-op .dm-2 .field{margin:0}
   .dm-add{display:flex;gap:8px}.dm-h{font-size:12.5px;color:var(--muted);margin:14px 0}.dm-h ul{margin:4px 0 0;padding:0;list-style:none;line-height:1.7}.dm-h:empty{display:none}
   @media (max-width:760px){
