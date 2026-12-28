@@ -154,8 +154,12 @@ async function renderEquipe(){
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{CT.efiltro=b.dataset.f;renderEquipe()});
   m.querySelectorAll(".row[data-id]").forEach(b=>b.onclick=()=>abrirColab(b.dataset.id));
 }
-async function abrirColab(id){if(!CT.docs)await carregarDocs();await eqCarregarCU();if(CT.colabId!==id)S.unlocked.clear();CT.colabId=id;window.scrollTo(0,0);renderColab()}
+async function abrirColab(id){if(!CT.docs)await carregarDocs();await eqCarregarCU();S.unlocked.clear();S._secAb=new Set();CT.eqCliAberto=false;S._colabRen=null;   // abriu a ficha: todas as partes começam fechadas
+  CT.colabId=id;window.scrollTo(0,0);renderColab()}
 function renderColab(){
+  // redesenhar a mesma ficha mantém a rolagem, o campo em uso e as partes abertas
+  const mesma=S._colabRen===CT.colabId&&S.view==="colab"&&!!$("#colabForm"),y0=window.scrollY,ativo=document.activeElement,velho=mesma?$("#colabForm"):null,
+    foco=!mesma||!ativo?"":ativo.id?"#"+ativo.id:ativo.dataset?.d?`[data-d="${ativo.dataset.d}"]`:"";
   flushTimers();S.view="colab";renderTop();$("#layer").innerHTML="";
   const c=CT.colabs.find(x=>x.id===CT.colabId);if(!c){renderEquipe();return}
   c.dados=c.dados||{};const d=c.dados,docs=docsDoColab(c.id);
@@ -164,7 +168,7 @@ function renderColab(){
     <button class="back" id="back">‹ Toda a equipe</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.nome)}${d.apelido?` <span class="hint" style="font-size:.55em;font-weight:500">(${esc(d.apelido)})</span>`:""}</h1>
       <p class="sub">${esc(c.cargo||"sem cargo")} · ${COL_ST[c.status]||c.status}${c.admissao?` · desde ${brDate(c.admissao)}`:""}</p></div></div>
-    <section class="sec" data-lock="cad">
+    <section class="sec" id="cCadSec" data-lock="cad">
       <div class="sechead"><h2>Cadastro e contrato</h2></div>
       <div class="grid2">
         <label class="field"><span>Nome completo</span><input class="in" id="cNome" value="${esc(c.nome)}" style="text-transform:uppercase"></label>
@@ -178,11 +182,11 @@ function renderColab(){
       </div>
       <p class="hint" style="margin-top:12px">MEI no próprio nome: deixe razão social e representante em branco, que o contrato usa o nome e o CPF da pessoa. ME (ou MEI com outro nome): escolha o tipo, preencha a razão social e o representante; o CPF acima é o do representante.</p>
     </section>
-    <section class="sec">
+    <section class="sec" id="cFormSec">
       <div class="sechead"><h2>Formulário do prestador</h2></div>
       <div id="colabForm"></div>
     </section>
-    <section class="sec">
+    <section class="sec" id="cDocsSec">
       <div class="sechead"><h2>Contratos e termos</h2></div>
       <div class="rowbtns" style="margin-bottom:12px"><button class="btn primary small" data-gen="prestador">Gerar contrato</button><button class="btn ghost small" data-gen="comodato">Termo de comodato</button><button class="btn ghost small" data-gen="encerramento">Termo de encerramento</button>
         <button class="btn ghost small" id="cAnexo">Anexar contrato feito fora</button></div>
@@ -191,6 +195,9 @@ function renderColab(){
     </section>
     ${eqClientesHTML(c)}
     <div class="foot" style="display:flex;gap:10px"><button class="btn danger small" id="cDel">Excluir cadastro</button></div>`;
+  if(velho)$("#colabForm").replaceWith(velho);S._colabRen=c.id;
+  queueMicrotask(()=>{if(S.view!=="colab")return;if(typeof glCartoes==="function")glCartoes();
+    if(mesma){if(foco)$("#main "+foco)?.focus({preventScroll:true});window.scrollTo(0,y0)}});
   const m=$("#main");
   const salvar=()=>saveSoon("colab:"+c.id,async()=>{const n=await DOCS.salvarColab({...c});c.atualizado_em=n.atualizado_em});
   $("#back").onclick=renderEquipe;

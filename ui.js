@@ -79,33 +79,33 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
 })();
 
 /* ---------- telas longas (ficha do cliente e parecidas): cada seção vira um cartão que abre e fecha ----------
-   Na ficha do cliente tudo abre fechado e fica como você deixou só enquanto está naquele cliente.
+   Na ficha do cliente e na da equipe tudo abre fechado e fica como você deixou só enquanto está naquela ficha.
    Nas outras telas só a primeira começa aberta e a escolha de cada pessoa fica guardada neste navegador. */
 (()=>{
-  const CH="gl-cartoes",chave=()=>"glFecha:"+(glEmail()||"demo");
+  const daFicha=()=>S.view==="ficha"||S.view==="colab",CH="gl-cartoes",chave=()=>"glFecha:"+(glEmail()||"demo");
   const le=()=>{try{return JSON.parse(localStorage.getItem(chave())||"{}")}catch(e){return{}}};
   const grava=o=>{try{localStorage.setItem(chave(),JSON.stringify(o))}catch(e){}};
-  const nome=s=>S.view==="ficha"&&s.id?s.id:(s.querySelector(":scope>.sechead h2")?.textContent||"").trim();
+  const nome=s=>daFicha()&&s.id?s.id:(s.querySelector(":scope>.sechead h2")?.textContent||"").trim();
   const passa=()=>{
     const ss=[...document.querySelectorAll("#main section.sec")].filter(s=>s.querySelector(":scope>.sechead h2"));
-    const ficha=S.view==="ficha";
+    const ficha=daFicha();
     if(ss.length<3&&!ficha)return;
     const g=le(),ab=S._secAb||(S._secAb=new Set());
     ss.forEach((s,i)=>{if(s.dataset.glC)return;s.dataset.glC="1";s.classList.add(CH);
       const n=nome(s),fechado=ficha?!ab.has(n):n in g?g[n]:i>0;
       if(fechado&&!s.classList.contains("editing"))s.classList.add("gl-fechado")});
   };
-  // ficha do cliente: fecha na hora, antes de aparecer. Outras telas: espera montar (as seções chegam aos poucos) para saber qual é a primeira
-  let t=0;new MutationObserver(()=>{clearTimeout(t);if(S.view==="ficha")passa();else t=setTimeout(passa,300)}).observe($("#main"),{childList:true,subtree:true});
+  // fichas (cliente e equipe): fecha na hora, antes de aparecer. Outras telas: espera montar (as seções chegam aos poucos) para saber qual é a primeira
+  let t=0;new MutationObserver(()=>{clearTimeout(t);if(daFicha())passa();else t=setTimeout(passa,300)}).observe($("#main"),{childList:true,subtree:true});
   $("#main").addEventListener("click",e=>{const h=e.target.closest("section.gl-cartoes>.sechead");
     if(!h||e.target.closest("button,a,input,select,textarea,label"))return;
     const s=h.parentElement,f=s.classList.toggle("gl-fechado");
-    if(S.view==="ficha"){const ab=S._secAb||(S._secAb=new Set());f?ab.delete(nome(s)):ab.add(nome(s));return}
+    if(daFicha()){const ab=S._secAb||(S._secAb=new Set());f?ab.delete(nome(s)):ab.add(nome(s));return}
     const g=le();g[nome(s)]=f;grava(g)});
   window.glCartoes=passa;
-  window.glAbreCartao=s=>{if(!s.classList.contains(CH))return;s.classList.remove("gl-fechado");if(S.view==="ficha")(S._secAb||(S._secAb=new Set())).add(nome(s))};
+  window.glAbreCartao=s=>{if(!s.classList.contains(CH))return;s.classList.remove("gl-fechado");if(daFicha())(S._secAb||(S._secAb=new Set())).add(nome(s))};
   // ao clicar em Editar numa seção fechada, ela abre
-  $("#main").addEventListener("click",e=>{const s=e.target.closest("section.gl-fechado");if(s&&e.target.closest(".sechead button")){s.classList.remove("gl-fechado");if(S.view==="ficha")(S._secAb||(S._secAb=new Set())).add(nome(s))}},true);
+  $("#main").addEventListener("click",e=>{const s=e.target.closest("section.gl-fechado");if(s&&e.target.closest(".sechead button")){s.classList.remove("gl-fechado");if(daFicha())(S._secAb||(S._secAb=new Set())).add(nome(s))}},true);
 })();
 
 // a Esteira abre aqui dentro (mesmo login), sem sair da AURIA
