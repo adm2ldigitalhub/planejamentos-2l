@@ -198,6 +198,23 @@ function ptRef(W=PT.wk){const c=ptCurMon().getTime(),w=W.getTime();if(w===c){con
 function ptPeriodo(per,day){const d=ptParse(day);if(per==="mes"){const S=new Date(d.getFullYear(),d.getMonth(),1),E=new Date(d.getFullYear(),d.getMonth()+1,0);return[ptIso(S),ptIso(E)]}
   if(per==="quinz"){const k=Math.floor(ptDias(PT_INICIO,day)/14);const S=ptAdd(ptParse(PT_INICIO),k*14);return[ptIso(S),ptIso(ptAdd(S,13))]}const S=ptMonday(d);return[ptIso(S),ptIso(ptAdd(S,6))]}
 function ptPeriodoAnterior(per,S){const s=ptParse(S);if(per==="mes"){const P=new Date(s.getFullYear(),s.getMonth()-1,1);return[ptIso(P),ptIso(ptAdd(s,-1))]}const n=per==="quinz"?14:7;return[ptIso(ptAdd(s,-n)),ptIso(ptAdd(s,-1))]}
+/* Cliente com pacote antigo em andamento (ficou parado, voltou e ainda estamos entregando o mês passado):
+   é o que as tags do ClickUp mostram, ou seja, a última postagem ainda é de um pacote que já fechou.
+   Aqui o que vale é a frequência combinada: soma as últimas semanas (semana com postagem a mais compensa a que teve a menos)
+   e o que faltou na semana passada só é cobrado quando falta pelo menos uma semana inteira de postagem. Some sozinho quando ele volta para o pacote do mês. */
+function ptPacoteAntigo(c,tipo,ate){
+  if(!ptCuOn(c.id))return"";
+  const m=ptMarcasDe(c.id,tipo).filter(t=>t.pacote&&t.d<=ate).pop();if(!m)return"";
+  return m.pacote<ptCicloDoDia(c.venc,m.d).id&&m.d>ptCicloPorId(c.venc,m.pacote).limite?m.pacote:"";
+}
+function ptFrequencia(c,per,min,ts,S,ini){   // períodos já fechados antes de S: 4 semanas, 2 quinzenas ou 1 pacote
+  let ps=S,n=0,feitos=0;
+  for(let i=per==="sem"?4:per==="quinz"?2:1;i>0;i--){
+    const[a,b]=per==="mes"?(k=>[k.S,k.E])(ptCicloPorId(c.venc,ptMesSeg(ptCicloDoDia(c.venc,ps).id,-1))):ptPeriodoAnterior(per,ps);
+    if(a<ini)break;n++;feitos+=ts.filter(t=>t.d>=a&&t.d<=b).length;ps=a}
+  const comb=min*n,deve=Math.max(0,comb-feitos);
+  return{n,feitos,comb,deve:deve>=min?deve:0};
+}
 function ptLinha(c,tipo,W=PT.wk){
   const cfg=c[tipo];if(!cfg)return null;
   const r=ptRef(W),wkS=ptIso(W),wkE=ptIso(ptAdd(W,6));
@@ -218,17 +235,19 @@ function ptLinha(c,tipo,W=PT.wk){
   const total=ptDias(S,E)+1,passed=r.fut?0:Math.max(0,Math.min(total,ptDias(S,r.passEnd)));
   const expected=Math.floor(min*passed/total);
   const[PS,PE]=per==="mes"?(k=>[k.S,k.E])(ptCicloPorId(c.venc,pmId)):ptPeriodoAnterior(per,S);
-  const prevDef=PS>=ini?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0;
+  const antigo=ptPacoteAntigo(c,tipo,wkE<ptHoje()?wkE:ptHoje()),frq=antigo?ptFrequencia(c,per,min,ts,S,ini):null;
+  const def0=PS>=ini?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0,prevDef=frq?Math.min(def0,frq.deve):def0;   // só alivia, nunca cobra a mais
   const feitos=inP.length,need=min+prevDef;
   // o que falta e já está programado para depois desta semana, dentro do mesmo pacote, não conta como falta nem atraso
   // (a equipe produziu adiantado e distribuiu as postagens pelas semanas)
   const prog=r.fut?0:tsAll.filter(t=>t.d>wkE&&pac[t.id]===mId).length;
   const atras0=Math.max(0,prevDef+expected-feitos),faltam0=Math.max(0,need-feitos),cob=Math.min(prog,faltam0);
   const atras=Math.max(0,atras0-prog),faltam=Math.max(0,faltam0-prog);
-  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef,atras,faltam,cob,boxes:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,...prod};
+  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef,atras,faltam,cob,boxes:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,antigo,frq,...prod};
 }
 function ptCliente(c,W=PT.wk){const a=ptLinha(c,"arte",W),v=ptLinha(c,"video",W),ls=[a,v].filter(Boolean);
   return{c,a,v,st:!ls.length?"zero":ls.every(l=>l.pre)?"pre":ls.some(l=>l.st==="late")?"late":ls.some(l=>l.st==="pend")?"pend":"ok"}}
+const ptMesNome=id=>PT_MESN[+String(id).slice(5,7)-1]||"";
 const ptFreq=l=>{if(l.livre)return"ilimitado";const q=l.max>l.min?`${l.min} a ${l.max}`:l.min;return l.per==="quinz"?`${q} a cada 15 dias`:l.per==="mes"?`${q} por mês`:`${q} por semana`};
 // números do mês inteiro (visão Mês, produção e resumo)
 // id = pacote (aaaa-mm do mês em que fecha)
@@ -350,7 +369,7 @@ function ptEstilo2(){if($("#pt-style2"))return;const st=document.createElement("
   .pt-bar2{display:flex;gap:3px;min-width:0}.pt-bar2 i{flex:1;max-width:28px;height:10px;border-radius:3px;background:color-mix(in srgb,var(--text) 12%,transparent)}
   .pt-bar2 i.on{background:#2e9e5b}.pt-bar2 i.pg{background:repeating-linear-gradient(45deg,#0a5cff 0 3px,color-mix(in srgb,#0a5cff 35%,transparent) 3px 6px)}
   .pt-bar2 i.lt{background:#d93025}.pt-bar2 i.opt{background:transparent;outline:1px dashed color-mix(in srgb,var(--text) 30%,transparent);outline-offset:-1px}
-  .pt-sub{font-size:12px;color:var(--muted);padding-left:62px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.pt-sub .r{color:#d93025;font-weight:700}.pt-sub .b{color:#0a5cff;font-weight:600}.pt-sub .g{color:#2e9e5b;font-weight:600}
+  .pt-sub{font-size:12px;color:var(--muted);padding-left:62px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.pt-sub .r{color:#d93025;font-weight:700}.pt-sub .b{color:#0a5cff;font-weight:600}.pt-sub .g{color:#2e9e5b;font-weight:600}.pt-sub .ob{color:var(--text);font-weight:600}
   .pt-cf{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}.pt-cf .r{color:#d93025;font-weight:700}
   .pt-cf .sp{flex:1}
   .pt-lk{background:none;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;color:var(--text);cursor:pointer}.pt-lk:hover{border-color:var(--text)}
@@ -384,7 +403,11 @@ function ptLinhaCard(c,l,cu){
     q=`${l.feitos}<small>/${l.need}</small>`;bar=ptBarra(l);
     if(l.per!=="sem")sub.push(l.per==="mes"?"meta do pacote":"meta da quinzena");
     if(l.atras)sub.push(`<span class="r">${l.atras} atrasad${o}${l.atras>1?"s":""}</span>`);
-    if(l.prevDef)sub.push(`inclui ${l.prevDef} que sobr${l.prevDef>1?"aram":"ou"} ${l.per==="mes"?"do pacote passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}`);
+    if(l.antigo){const f=l.frq,un=l.per==="mes"?"no pacote passado":l.per==="quinz"?(f.n>1?`nas últimas ${f.n} quinzenas`:"na última quinzena"):f.n>1?`nas últimas ${f.n} semanas`:"na última semana";
+      sub.push(`<span class="ob" title="A última postagem ainda é do pacote de ${ptMesNome(l.antigo)}. Enquanto isso, o que vale é manter a frequência combinada.">Entregando o pacote de ${ptMesNome(l.antigo)}</span>`);
+      if(f.n)sub.push(`${f.feitos} de ${f.comb} ${un}`);
+      if(l.prevDef)sub.push(`inclui ${l.prevDef} que falt${l.prevDef>1?"aram":"ou"} antes`)}
+    else if(l.prevDef)sub.push(`inclui ${l.prevDef} que sobr${l.prevDef>1?"aram":"ou"} ${l.per==="mes"?"do pacote passado":l.per==="quinz"?"da quinzena passada":"da semana passada"}`);
   }
   const pg=l.inWeek.filter(t=>t.d>TD).length;if(pg)sub.push(`<span class="b">${pg} programad${o}${pg>1?"s":""}</span>`);
   if(l.cob&&!l.pre&&!l.livre)sub.push(`<span class="g" title="O que falta nesta semana já está programado no ClickUp para sair dentro do pacote">✓ ${l.cob} já programad${o}${l.cob>1?"s":""} no pacote</span>`);
@@ -401,9 +424,11 @@ function ptPill(x){
 }
 function ptCard(x){
   const c=x.c,cu=ptCuOn(c.id),TD=ptHoje(),k=x.ciclo;
-  const fp=(x.ma&&x.ma.falta||0)+(x.mv&&x.mv.falta||0),dias=ptDias(TD,k.E),perto=fp>0&&dias>=0&&dias<=7;
+  const fp=(x.a?.antigo?0:x.ma&&x.ma.falta||0)+(x.v?.antigo?0:x.mv&&x.mv.falta||0),dias=ptDias(TD,k.E),perto=fp>0&&dias>=0&&dias<=7;
   const meta=[`<span>${esc(c.resp||"Sem responsável")}</span>`,c.oculto?"<span>fora do controle</span>":"",c.obs?`<span title="${esc(c.obs)}">${esc(c.obs.length>40?c.obs.slice(0,38)+"…":c.obs)}</span>`:""].filter(Boolean).join("·");
-  const pac=(s,t)=>!s||s.livre||!s.mensal?"":`${PT_NOME[t][1]} ${s.post}/${s.mensal}${s.aMais<0?` <span class="r">falta produzir ${-s.aMais}</span>`:s.aMais>0?` <span style="color:#2e9e5b;font-weight:700">+${s.aMais}</span>`:""}`;
+  // pacote antigo em andamento: não cobra em vermelho o pacote do mês (a produção continua na tabela Produção)
+  const ant=t=>!!(t==="arte"?x.a:x.v)?.antigo;
+  const pac=(s,t)=>!s||s.livre||!s.mensal?"":ant(t)&&s.aMais<0?`${PT_NOME[t][1]} ${s.post}/${s.mensal}`:`${PT_NOME[t][1]} ${s.post}/${s.mensal}${s.aMais<0?` <span class="r">falta produzir ${-s.aMais}</span>`:s.aMais>0?` <span style="color:#2e9e5b;font-weight:700">+${s.aMais}</span>`:""}`;
   const pk=[pac(x.ma,"arte"),pac(x.mv,"video")].filter(Boolean).join(" · ");
   return`<article class="pt-card ${x.st}">
     <div class="pt-ch"><button class="cn" data-e="${c.id}" title="${esc(c.nome)}: metas, responsável e observação">${esc(c.nome)}</button>${ptPill(x)}</div>
