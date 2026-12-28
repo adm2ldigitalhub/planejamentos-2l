@@ -846,3 +846,5 @@ $function$;
 -- 28/12/2026 · migração cliente_semana: relatório semanal da área do cliente (#código/semana).
 -- cliente_semana(t uuid) → json: últimos 7 dias até ontem e os 7 dias antes (gasto, leads, por dia e por plataforma).
 -- Só leitura, security definer, anon/authenticated; devolve nulo para cliente sem conta de anúncio ou inativo.
+-- 28/12/2026 · migração s11_link_encerrado_e_semana_trafego: cliente_link e cliente_trafego barram "inativo" e "encerrado" (S11);
+-- cliente_semana passa a exigir clients.traffic = true e barra "inativo" e "encerrado".
