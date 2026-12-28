@@ -858,3 +858,5 @@ $function$;
 -- (Ativos <-> Inativos, perms clientes/coordenacao/acessos), que chama o script Drive 2L (acao mover_cliente no doPost).
 -- 28/12/2026 · migração demandas_quem_ve_todas_as_equipes: team.equipe aceita "todas" (com coordena = true vê e coordena
 -- todas as equipes na tela Demandas, sem ser administrador); demanda_coordena e demandas_equipe passaram a considerar isso.
+-- 28/12/2026 · migração cliente_trafego_so_com_trafego: cliente_trafego passa a exigir clients.traffic = true
+-- (cliente sem tráfego na ficha não vê a aba de leads, mesmo com conta de anúncio ligada).
