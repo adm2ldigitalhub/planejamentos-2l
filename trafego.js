@@ -297,7 +297,7 @@ function trSelos(){const s={};
   return s}
 function trAbasPinta(){const b=$("#traAbasB");if(!b)return;const s=trSelos();
   b.innerHTML=TRABAS.map(([k,r])=>`<button data-tra="${k}" aria-pressed="${TR.aba===k}">${r}${s[k]?`<i class="tra-selo" title="pede ação">${s[k]}</i>`:""}</button>`).join("");
-  b.querySelectorAll("[data-tra]").forEach(x=>x.onclick=()=>{TR.aba=x.dataset.tra;TR.so=null;trPinta()})}
+  b.querySelectorAll("[data-tra]").forEach(x=>x.onclick=()=>{TR.aba=x.dataset.tra;TR.so=null;if(typeof TD!=="undefined")TD.foco=null;trPinta()})}
 // carrega em segundo plano o que falta para os números das abas (no máximo a cada 5 minutos)
 function trPreCarrega(){if(Date.now()-TR.pre<5*60e3)return;TR.pre=Date.now();
   const j=[];
@@ -333,7 +333,7 @@ function trPinta(){
         <small class="${v==null?"":v>=0?"tra-up":"tra-down"}">${v==null?"":`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% `}<span style="color:var(--muted);font-weight:500">contra ontem até agora (${trN(ont)})</span></small></div></section>
     <div class="tra-abas"><span class="tra-abas-b" id="traAbasB"></span><span class="sp"></span>
       <input class="tra-busca" id="traBusca" placeholder="Buscar cliente" value="${esc(TR.filtro)}"></div>
-    <div id="traCorpo"></div>`;
+    <div id="tdFoco"></div><div id="traCorpo"></div>`;
   trAbasPinta();trPreCarrega();
   const bu=$("#traBusca");bu.oninput=()=>{TR.filtro=bu.value;trCorpo()};
   if(typeof iniAnima==="function")iniAnima(m.querySelector(".tra-hero"));
@@ -342,6 +342,7 @@ function trPinta(){
 function trLista(){const f=TR.filtro.trim().toLowerCase();return(TR.d.clientes||[]).filter(c=>!f||String(c.nome).toLowerCase().includes(f))}
 function trCorpo(){
   const el=$("#traCorpo");if(!el)return;
+  if(typeof tdFocoPinta==="function")tdFocoPinta();
   if(TR.aba==="demandas"){el.innerHTML="";if(typeof trTelaDemandas==="function")trTelaDemandas(el);return}
   if(TR.aba==="hoje"){if(typeof trTelaHoje==="function")trTelaHoje(el);return}
   if(TR.aba==="estoque"||TR.aba==="google"){el.classList.remove("hx-on");if(typeof trTelaEstoque==="function")trTelaEstoque(el);return}

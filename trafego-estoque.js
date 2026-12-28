@@ -75,13 +75,16 @@ function tePinta(el){
       <a href="#" id="teAtualiza" style="align-self:center">Atualizar</a></div><div id="teCorpo"></div>`;
   $("#teGestor").onchange=e=>{if(est)TE.resp=e.target.value;else TR.gestor=e.target.value;tePinta(el)};
   $("#teAtualiza").onclick=e=>{e.preventDefault();TE.em=0;trTelaEstoque(el)};
-  const c=$("#teCorpo");c.innerHTML=TE.vis==="gmn"?teGmn(gm):teEstoque(lojas);
+  const foco=typeof tdFocoLojas==="function"?tdFocoLojas():null; // veio de uma demanda: só as lojas dela
+  if(foco)el.querySelector(".tr-subbar").style.display="none";
+  const c=$("#teCorpo");c.innerHTML=TE.vis==="gmn"?teGmn(gm):foco?teEstoque((d.lojas||[]).filter(l=>foco.has(l.id)),true):teEstoque(lojas);
+  if(typeof tdFocoPinta==="function")tdFocoPinta();
   c.querySelectorAll("[data-cli]").forEach(b=>b.onclick=e=>{e.preventDefault();trPainel(b.dataset.cli)});
   teLiga(c,el);
 }
 
 /* ---------- Estoque ---------- */
-function teEstoque(lojas){
+function teEstoque(lojas,foco){
   const d=TE.d,hd=teDiaHoje(),pode=tePode(),lider=teLider();
   const feitas=lojas.filter(l=>l.baixa),comDia=lojas.filter(l=>l.dia),semDia=lojas.filter(l=>!l.dia);
   const hoje=comDia.filter(l=>l.dia===hd),atras=comDia.filter(l=>l.dia<hd&&!l.baixa);
@@ -93,6 +96,7 @@ function teEstoque(lojas){
         ${pode&&l.baixa?`<button data-desfaz="${esc(l.id)}">Desfazer</button>`:""}</div></div>
       ${TE.abre===l.id?`<div class="te-form"><label style="display:block">Observação (opcional)<br><input type="text" id="teObs" placeholder="Ex.: vendeu o Onix, entrou uma CB 500" style="width:100%"></label>
         <div class="te-bt" style="justify-content:flex-start"><button class="pri" data-confirma="${esc(l.id)}">Confirmar baixa</button><button data-cancela>Cancelar</button></div></div>`:""}`};
+  if(foco)return`<div class="te-bloco">${[...lojas].sort((a,b)=>(!!a.baixa-!!b.baixa)||String(a.nome).localeCompare(b.nome,"pt-BR")).map(linha).join("")||`<div class="te-linha"><small>Nenhuma loja</small></div>`}</div>`;
   // ordem escolhida pela pessoa (A a Z, por dia, pendentes primeiro, por gestor, sem dia primeiro)
   const az=(a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR");
   const ordena=ls=>[...ls].sort((a,b)=>TE.ord==="dia"?((a.dia||9)-(b.dia||9))||az(a,b)
