@@ -3,15 +3,18 @@
    - Arrastar o cartão muda só a situação. No celular: segurar o cartão e soltar numa das três faixas que aparecem embaixo.
      Sem arrastar: os botões de situação dentro da janela.
    - Clicar abre a janela (data, responsável, descrição). Rotina de estoque, verba ou Google abre a aba dela no Tráfego;
-     nesses cartões a janela abre no "⋯".
+     nesses cartões a janela abre no "⋯". A janela de uma demanda de offboarding leva ao
+     passo a passo de saída do cliente (plSaida, em planejar.js): os passos do cliente ficam só lá.
+   - Filtros: equipe (só o administrador), responsável (quem coordena) e ordem (data ou urgência). No celular ficam num botão.
    - O banco guarda 5 situações: "com_cliente" fica em Em andamento e "nao_se_aplica" em Concluído, as duas com um selo.
    Quem vê: o administrador escolhe a equipe; quem coordena vê a equipe dele; os demais, só as próprias (o banco confere).
    Mesma tabela do tráfego (trafego_demandas), com o campo "equipe". Quem é de cada equipe: função demandas_equipe. */
 
-const DM={lista:null,pessoas:[],eu:null,equipe:null,em:0,depois:false,col:"a_fazer",soltou:0};
+const DM={lista:null,pessoas:[],eu:null,equipe:null,em:0,depois:false,col:"a_fazer",resp:"",ordem:null,filtros:false,soltou:0};
 const DM_EQ={social:"Social media",audiovisual:"Audiovisual",trafego:"Tráfego"};
 const DM_COL=[["a_fazer","Pendente",["a_fazer"]],["fazendo","Em andamento",["fazendo","com_cliente"]],["feito","Concluído",["feito","nao_se_aplica"]]];
 const DM_SELO={com_cliente:"Esperando o cliente",nao_se_aplica:"Não se aplica"};
+const DM_URG={urgente:0,alta:1,normal:2,baixa:3};
 const dmCol=s=>DM_COL.find(c=>c[2].includes(s))||DM_COL[0];
 const dmDono=()=>can("acessos");
 const dmLidera=eq=>dmDono()||!!(DM.eu&&DM.eu.coordena&&DM.eu.equipe===eq)||eq==="trafego"&&can("trafego_lider");
@@ -60,39 +63,52 @@ function dmEquipeAtual(){
 function dmPinta(){
   const m=$("#main"),eq=dmEquipeAtual(),hoje=tdHoje();if(!m||S.view!=="demandas")return;
   if(!eq){m.innerHTML=`<div class="empty"><strong>Seu login ainda não está em uma equipe</strong>Peça para o administrador escolher a sua.</div>`;return}
-  const lid=dmLidera(eq),todas=DM.lista.filter(d=>(d.equipe||"trafego")===eq&&(lid||dmMinha(d)));
+  const lid=dmLidera(eq),gente=DM.pessoas.filter(p=>p.equipe===eq);
+  if(DM.ordem==null){try{DM.ordem=localStorage.getItem("dm-ordem")||"data"}catch(e){DM.ordem="data"}}
+  if(!lid||DM.resp!=="sem"&&!gente.some(p=>p.email===DM.resp))DM.resp="";
+  const urg=DM.ordem==="urgencia",todas=DM.lista.filter(d=>(d.equipe||"trafego")===eq&&(lid?!DM.resp||(DM.resp==="sem"?!d.responsavel:d.responsavel===DM.resp):dmMinha(d)));
   const adiante=d=>d.aparece_em&&d.aparece_em>hoje&&tdAberta(d),nAd=todas.filter(adiante).length,ls=todas.filter(d=>DM.depois||!adiante(d));
   const n={},corpo=c=>{const it=ls.filter(d=>c[2].includes(d.status));
     if(c[0]==="feito")it.sort((a,b)=>String(b.concluida_em||b.atualizado_em).localeCompare(String(a.concluida_em||a.atualizado_em)));
-    else it.sort((a,b)=>String(a.prazo||"9999").localeCompare(String(b.prazo||"9999")));
+    else it.sort((a,b)=>(urg?DM_URG[a.prioridade]-DM_URG[b.prioridade]:0)||String(a.prazo||"9999").localeCompare(String(b.prazo||"9999")));
     n[c[0]]=it.length;return`<section class="dm-col ${DM.col===c[0]?"vis":""}" data-col="${c[0]}" aria-label="${c[1]}"><h2>${c[1]} <span>${it.length}</span></h2>
       <div class="dm-ls">${it.map(d=>dmCartao(d,lid)).join("")||`<p class="dm-vz">${c[0]==="feito"?"Nada concluído nos últimos 7 dias":"Nada aqui"}</p>`}</div>
       ${c[0]==="a_fazer"&&nAd?`<button class="dm-ad" id="dmAd">${DM.depois?"Esconder as programadas":`Ver ${nAd} programada${nAd>1?"s":""} para depois`}</button>`:""}</section>`};
-  const quadro=DM_COL.map(corpo).join("");
+  const op=(v,t,at)=>`<option value="${esc(v)}" ${v===at?"selected":""}>${esc(t)}</option>`,quadro=DM_COL.map(corpo).join("");
   m.innerHTML=`<div class="dm-topo"><h1>${lid?"Demandas":"Minhas demandas"}</h1>
-      ${dmDono()?`<select class="in" id="dmEq" aria-label="Equipe">${Object.keys(DM_EQ).map(k=>`<option value="${k}" ${k===eq?"selected":""}>${DM_EQ[k]}</option>`).join("")}</select>`:lid?`<span class="dm-eq">${DM_EQ[eq]}</span>`:""}
+      ${lid&&!dmDono()?`<span class="dm-eq">${DM_EQ[eq]}</span>`:""}
+      <button class="btn ghost dm-fb" id="dmFb" aria-expanded="${DM.filtros}">${esc([dmDono()?DM_EQ[eq]:"",DM.resp?DM.resp==="sem"?"Sem responsável":dmCurto(DM.resp):"",urg?"por urgência":""].filter(Boolean).join(" · ")||"Filtros")} <i>▾</i></button>
+      <div class="dm-fl ${DM.filtros?"ab":""}">
+        ${dmDono()?`<select class="in" id="dmEq" aria-label="Equipe">${Object.keys(DM_EQ).map(k=>op(k,DM_EQ[k],eq)).join("")}</select>`:""}
+        ${lid?`<select class="in" id="dmRe" aria-label="Responsável">${op("","Todos os responsáveis",DM.resp)}${gente.map(p=>op(p.email,p.nome,DM.resp)).join("")}${op("sem","Sem responsável",DM.resp)}</select>`:""}
+        <select class="in" id="dmOr" aria-label="Ordem">${op("data","Por data",DM.ordem)}${op("urgencia","Por urgência",DM.ordem)}</select></div>
       <button class="btn primary" id="dmNova">Nova demanda</button></div>
     <div class="dm-sts dm-abas" role="group" aria-label="Coluna">${DM_COL.map(c=>`<button data-ab="${c[0]}" aria-pressed="${DM.col===c[0]}">${c[1]} <span>${n[c[0]]}</span></button>`).join("")}</div>
     <div class="dm-quadro">${quadro}</div><div class="dm-voz" id="dmVoz" aria-live="polite"></div>`;
-  const s=$("#dmEq");if(s)s.onchange=()=>{DM.equipe=s.value;DM.depois=false;try{localStorage.setItem("dm-equipe",s.value)}catch(e){}dmPinta()};
-  $("#dmNova").onclick=()=>dmJanela(null,{equipe:eq});
+  const s=$("#dmEq");if(s)s.onchange=()=>{DM.equipe=s.value;DM.depois=false;DM.resp="";try{localStorage.setItem("dm-equipe",s.value)}catch(e){}dmPinta()};
+  const re=$("#dmRe");if(re)re.onchange=()=>{DM.resp=re.value;dmPinta();$("#dmRe").focus()};
+  $("#dmOr").onchange=e=>{DM.ordem=e.target.value;try{localStorage.setItem("dm-ordem",DM.ordem)}catch(x){}dmPinta();$("#dmOr").focus()};
+  $("#dmFb").onclick=()=>{DM.filtros=!DM.filtros;dmPinta();$("#dmFb").focus()};
+  $("#dmNova").onclick=()=>dmJanela(null,{equipe:eq,resp:DM.resp});
   m.querySelectorAll("[data-ab]").forEach(b=>b.onclick=()=>{DM.col=b.dataset.ab;dmPinta()});   // só no celular: uma coluna por vez
   const ad=$("#dmAd");if(ad)ad.onclick=()=>{DM.depois=!DM.depois;dmPinta()};
   m.querySelectorAll("[data-dm]").forEach(el=>{const d=DM.lista.find(x=>x.id===el.dataset.dm);
-    el.querySelector(".dm-t").onclick=()=>{if(Date.now()-DM.soltou<400)return;dmDestino(d)?dmIr(d):dmJanela(d)};
+    el.querySelector(".dm-t").onclick=()=>{if(Date.now()-DM.soltou<400)return;const v=dmDestino(d);v?v.go():dmJanela(d)};
     const mais=el.querySelector(".dm-mais");if(mais)mais.onclick=()=>{if(Date.now()-DM.soltou>400)dmJanela(d)};
     if(dmPode(d))dmArrasta(el,d)});
 }
-const dmDestino=d=>trVe()?tdDestino(d):null;
-function dmIr(d){const k=tdDestino(d)[0];TD.foco={aba:k,d};TR.so=null;window.scrollTo(0,0);renderTrafego(k)}
+// para onde o clique leva: rotina com aba própria no Tráfego, ou nada (abre a janela)
+function dmDestino(d){
+  const k=trVe()&&tdDestino(d);return k?{t:`Abre a aba ${k[1]} do Tráfego`,go:()=>{TD.foco={aba:k[0],d};TR.so=null;window.scrollTo(0,0);renderTrafego(k[0])}}:null;
+}
 function dmCartao(d,lid){
   const hoje=tdHoje(),p=tdPassos(d),cli=tdNomeCli(d.client_id),ab=tdAberta(d),ir=dmDestino(d);
   const q=!d.prazo?"":ab&&d.status!=="com_cliente"&&d.prazo<=hoje?d.prazo<hoje?"atr":"hj":"";
   const pz=!d.prazo?"":q==="atr"?`Atrasada, ${trDiaMes(d.prazo)}`:d.prazo===hoje?"Hoje":trDiaMes(d.prazo);
   return`<article class="dm-c ${dmPode(d)?"mv":""}" data-dm="${esc(d.id)}">
-    <button class="dm-t" ${ir?`title="Abre a aba ${ir[1]} do Tráfego"`:""}>${esc(d.titulo)}</button>
+    <button class="dm-t" ${ir?`title="${ir.t}"`:""}>${esc(d.titulo)}</button>
     ${cli?`<div class="dm-cl">${esc(cli)}</div>`:""}
-    ${DM_SELO[d.status]?`<div class="dm-selo">${DM_SELO[d.status]}</div>`:""}
+    ${[ab&&d.prioridade==="urgente"?"Urgente":"",DM_SELO[d.status]].filter(Boolean).map(t=>`<span class="dm-selo">${t}</span>`).join(" ")}
     <div class="dm-pe"><span>${esc(lid||!d.responsavel?dmCurto(d.responsavel):"")}${p.t?`${lid||!d.responsavel?" · ":""}${p.f} de ${p.t}`:""}</span>${pz?`<b class="${q}">${pz}</b>`:""}</div>
     ${ir?`<button class="dm-mais" aria-label="Detalhes de ${esc(d.titulo)}" title="Detalhes">⋯</button>`:""}</article>`;
 }
@@ -151,16 +167,17 @@ async function dmJanela(d,o={}){
   dmEstilo();try{await dmPessoas()}catch(e){console.error(e)}
   const novo=!d,eq=novo?o.equipe||"trafego":d.equipe||"trafego",pode=novo||dmPode(d),x=d||{},tr=eq==="trafego",dis=pode?"":"disabled",eu=tdEu();
   const gente=DM.pessoas.filter(p=>p.equipe===eq),fora=x.responsavel&&!gente.some(p=>p.email===x.responsavel);
-  const resp=novo?gente.some(p=>p.email===eu)?eu:"":x.responsavel||"";
+  const resp=novo?gente.some(p=>p.email===o.resp)?o.resp:gente.some(p=>p.email===eu)?eu:"":x.responsavel||"";
   const clis=S.clients.filter(c=>["ativo","onboarding","pausado"].includes(c.status)).sort((a,b)=>a.name.localeCompare(b.name));
   const local=v=>{if(!v)return"";const t=new Date(v);t.setMinutes(t.getMinutes()-t.getTimezoneOffset());return t.toISOString().slice(0,16)};
   const am9=()=>{const t=new Date(Date.now()+864e5);t.setHours(9,0,0,0);return local(t)};
   const lemb0=novo?o.lembrete?am9():"":local(x.lembrar_em);
+  const cx=S.clients.find(c=>c.id===x.client_id),saida=x.processo==="offboarding"&&cx&&["aviso","encerrado"].includes(cx.status)&&typeof plSaida==="function"&&(can("clientes")||coord());
   let passos=(x.passos||[]).map(p=>({...p})),st=x.status||"a_fazer";
   const w=modal(`<div class="dm-j">
     ${novo?`<h2>${o.lembrete?"Novo lembrete":"Nova demanda"}</h2><label class="field"><span>O que precisa ser feito</span><input class="in" id="djT" maxlength="160"></label>
       <label class="field"><span>Cliente</span><select class="in" id="djC"><option value="">Nenhum (interno)</option>${clis.map(c=>`<option value="${esc(c.id)}" ${o.cliente===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>`
-      :`<h2>${esc(x.titulo)}</h2>${tdNomeCli(x.client_id)?`<p class="dm-sub">${canClients()?`<a href="#" id="djCli">${esc(tdNomeCli(x.client_id))}</a>`:esc(tdNomeCli(x.client_id))}</p>`:""}
+      :`<h2>${esc(x.titulo)}</h2>${tdNomeCli(x.client_id)?`<p class="dm-sub">${canClients()?`<a href="#" id="djCli">${esc(tdNomeCli(x.client_id))}</a>`:esc(tdNomeCli(x.client_id))}${saida?` · <a href="#" id="djSa">Passo a passo de saída</a>`:""}</p>`:""}
       <div class="dm-sts" role="group" aria-label="Situação">${DM_COL.map(c=>`<button data-st="${c[0]}" ${dis}>${c[1]}</button>`).join("")}</div>
       <label class="dm-ck" id="djEB"><input type="checkbox" id="djE" ${dis}><span></span></label>
       <label class="field" id="djMB"><span></span><input class="in" id="djM" value="${esc(x.motivo||"")}" ${dis}></label>`}
@@ -184,6 +201,7 @@ async function dmJanela(d,o={}){
   const esc_=e=>{if(e.key==="Escape"&&document.body.contains(w)&&[...document.querySelectorAll(".modal")].pop()===w){e.stopPropagation();sai()}};
   addEventListener("keydown",esc_,true);w.onclick=e=>{if(e.target===w)sai()};q("djF").onclick=sai;
   const cl=q("djCli");if(cl)cl.onclick=async e=>{e.preventDefault();if(foto()!==f0&&!await dmPergunta("Sair sem salvar?","O que você mudou aqui será perdido.","Sair"))return;removeEventListener("keydown",esc_,true);w.remove();openFicha(x.client_id)};
+  const sa=q("djSa");if(sa)sa.onclick=e=>{e.preventDefault();plSaida(cx)};   // abre por cima; ao fechar, volta para cá
   // situação: três botões; "esperando o cliente" e "não se aplica" são uma marca dentro da coluna
   const pintaSt=()=>{if(novo)return;const c=dmCol(st)[0],esp=c==="fazendo"?"com_cliente":c==="feito"?"nao_se_aplica":null;
     w.querySelectorAll("[data-st]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.st===c)));
@@ -235,7 +253,7 @@ async function dmJanela(d,o={}){
 
 function dmEstilo(){if($("#dm-style"))return;const st=document.createElement("style");st.id="dm-style";st.textContent=`
   .dm-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 20px}.dm-topo h1{margin:0;font-size:26px;letter-spacing:-.02em}
-  .dm-topo .in{width:auto;min-width:170px}.dm-topo .btn{margin-left:auto}.dm-eq{color:var(--muted);font-size:15px}
+  .dm-topo .in{width:auto;min-width:0;min-height:40px;font-size:13.5px}.dm-fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dm-fb{display:none}.dm-fb i{font-style:normal;font-size:11px;opacity:.6}.dm-topo .btn{margin-left:auto}.dm-eq{color:var(--muted);font-size:15px}
   .dm-quadro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
   .dm-col{background:var(--surface2);border-radius:var(--r,18px);padding:14px 12px;min-height:58vh;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .12s}
   .dm-col.sobre{outline-color:var(--accent)}
@@ -271,6 +289,7 @@ function dmEstilo(){if($("#dm-style"))return;const st=document.createElement("st
   .dm-op summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4px 0}.dm-op .field,.dm-op .dm-2,.dm-op .dm-add{margin-top:10px}.dm-op .dm-2 .field{margin:0}
   .dm-add{display:flex;gap:8px}.dm-h{font-size:12.5px;color:var(--muted);margin:14px 0}.dm-h ul{margin:4px 0 0;padding:0;list-style:none;line-height:1.7}.dm-h:empty{display:none}
   @media (max-width:760px){
-    .dm-topo{gap:10px;margin:0 0 14px}.dm-topo h1{font-size:23px;flex:1 0 100%}.dm-topo .in{flex:1;min-width:0}.dm-quadro{grid-template-columns:1fr}.dm-col{display:none;min-height:0;padding:0;background:none}.dm-col.vis{display:block}.dm-col h2{display:none}
+    .dm-topo{gap:10px;margin:0 0 14px}.dm-topo h1{font-size:23px}.dm-eq{flex:1 0 50%;white-space:nowrap}.dm-topo .in{width:100%;font-size:16px}
+    .dm-topo .dm-fb{display:inline-flex;order:2;margin:0;flex:1;min-width:0}.dm-topo #dmNova{order:3;margin:0;flex:1}.dm-topo h1{flex:1 0 auto}.dm-topo h1:has(+.dm-fb){flex:1 0 100%}.dm-fl{display:none;order:4;width:100%}.dm-fl.ab{display:grid}.dm-quadro{grid-template-columns:1fr}.dm-col{display:none;min-height:0;padding:0;background:none}.dm-col.vis{display:block}.dm-col h2{display:none}
     .dm-abas{display:grid;margin-bottom:12px}}
   @media (max-width:420px){.dm-2{grid-template-columns:1fr}.dm-sts{grid-template-columns:1fr 1.25fr 1fr}.dm-sts button{font-size:13px;padding:4px 2px}}`;document.head.appendChild(st)}
