@@ -166,11 +166,14 @@ function clBind(m){
 function clBindPainel(box,c){
   if(!c)return;
   const q=k=>box.querySelector(`[data-q="${k}"]`),salva=()=>{saveClientSoon(c);renderClients()};
+  // datas: salva sem redesenhar a lista (o navegador avisa a cada número digitado)
+  const data=(el,fn)=>()=>{if(el.value&&el.value<"1990")return;fn(el.value||null);saveClientSoon(c);const f=q("first");if(f!==el)f.value=primeiroVenc(c)||"";
+    const res=box.closest(".cl-item")?.querySelector(".cl-res"),h=clResumo(c);if(res&&h)res.innerHTML=h};
   q("st").onchange=e=>mudarStatus(c,e.target.value,()=>renderClients());
   q("due").onchange=e=>{c.due_day=+e.target.value||null;salva()};
-  q("start").onchange=e=>{c.start_date=e.target.value||null;salva()};
-  q("first").onchange=e=>{const v=e.target.value||null;c.first_due=v&&v!==primeiroVencAuto(c)?v:null;salva()};
-  const f=q("fim");if(f)f.onchange=e=>{c.end_date=e.target.value||null;salva()};
+  q("start").onchange=data(q("start"),v=>{c.start_date=v});
+  q("first").onchange=data(q("first"),v=>{c.first_due=v&&v!==primeiroVencAuto(c)?v:null});
+  const f=q("fim");if(f)f.onchange=data(f,v=>{c.end_date=v});
   const pg=q("pago");if(pg)pg.onchange=e=>{pg.disabled=true;implMarcarPago(c,e.target.checked)};
   const tk=q("task");if(tk)tk.onchange=e=>{const v=e.target.value;if(!v)return;c.impl_task=v==="-"?null:v;salva()};
   const at=q("atu");if(at)at.onclick=()=>implLer(true);
@@ -182,7 +185,7 @@ function clBindPainel(box,c){
 }
 // redesenha sem atrapalhar quem está digitando
 function clRepinta(force){
-  if(S.view==="clients"){const a=document.activeElement;if(!force&&a&&a.closest&&a.closest("#main")&&/INPUT|TEXTAREA/.test(a.tagName))return;
+  if(S.view==="clients"){const a=document.activeElement;if(!force&&a&&a.closest&&a.closest("#main")&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
     const y=window.scrollY;renderClients();window.scrollTo(0,y)}
   else if(S.view==="ficha"&&S.fichaId&&typeof fichaOnb==="function"){const c=S.clients.find(x=>x.id===S.fichaId);if(c)fichaOnb(c)}
 }

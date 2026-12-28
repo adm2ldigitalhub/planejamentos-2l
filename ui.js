@@ -65,6 +65,7 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
 (()=>{
   const LIM=110,SEL="#main p.hint:not([data-gl-r]),#main p.sub:not([data-gl-r])";
   const passa=()=>document.querySelectorAll(SEL).forEach(p=>{
+    if(p.closest(".gl-fechado,details:not([open])"))return;   // parte fechada: mede quando ela abrir
     p.dataset.glR="1";
     if(p.closest(".login,.pub,.hx-hero,.sheet,.gl-resumo-nao")||(p.textContent||"").trim().length<LIM)return;
     p.classList.add("gl-resumo");
@@ -72,6 +73,7 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
     p.title="Toque para ler tudo";
   });
   let t=0;new MutationObserver(()=>{cancelAnimationFrame(t);t=requestAnimationFrame(passa)}).observe($("#main"),{childList:true,subtree:true});
+  $("#main").addEventListener("click",e=>{if(e.target.closest(".sechead,summary,[data-onb]")){cancelAnimationFrame(t);t=requestAnimationFrame(()=>requestAnimationFrame(passa))}});
   $("#main").addEventListener("click",e=>{const p=e.target.closest("p.gl-resumo");if(!p||e.target.closest("a,button,input,select,textarea"))return;
     const ab=p.classList.toggle("gl-aberto");p.title=ab?"":"Toque para ler tudo"});
 })();
@@ -83,7 +85,7 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
   const CH="gl-cartoes",chave=()=>"glFecha:"+(glEmail()||"demo");
   const le=()=>{try{return JSON.parse(localStorage.getItem(chave())||"{}")}catch(e){return{}}};
   const grava=o=>{try{localStorage.setItem(chave(),JSON.stringify(o))}catch(e){}};
-  const nome=s=>(s.querySelector(":scope>.sechead h2")?.textContent||"").trim();
+  const nome=s=>S.view==="ficha"&&s.id?s.id:(s.querySelector(":scope>.sechead h2")?.textContent||"").trim();
   const passa=()=>{
     const ss=[...document.querySelectorAll("#main section.sec")].filter(s=>s.querySelector(":scope>.sechead h2"));
     const ficha=S.view==="ficha";
@@ -93,13 +95,15 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
       const n=nome(s),fechado=ficha?!ab.has(n):n in g?g[n]:i>0;
       if(fechado&&!s.classList.contains("editing"))s.classList.add("gl-fechado")});
   };
-  // espera a tela terminar de montar (as seções chegam aos poucos) antes de decidir qual fica aberta
-  let t=0;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(passa,300)}).observe($("#main"),{childList:true,subtree:true});
+  // ficha do cliente: fecha na hora, antes de aparecer. Outras telas: espera montar (as seções chegam aos poucos) para saber qual é a primeira
+  let t=0;new MutationObserver(()=>{clearTimeout(t);if(S.view==="ficha")passa();else t=setTimeout(passa,300)}).observe($("#main"),{childList:true,subtree:true});
   $("#main").addEventListener("click",e=>{const h=e.target.closest("section.gl-cartoes>.sechead");
     if(!h||e.target.closest("button,a,input,select,textarea,label"))return;
     const s=h.parentElement,f=s.classList.toggle("gl-fechado");
     if(S.view==="ficha"){const ab=S._secAb||(S._secAb=new Set());f?ab.delete(nome(s)):ab.add(nome(s));return}
     const g=le();g[nome(s)]=f;grava(g)});
+  window.glCartoes=passa;
+  window.glAbreCartao=s=>{if(!s.classList.contains(CH))return;s.classList.remove("gl-fechado");if(S.view==="ficha")(S._secAb||(S._secAb=new Set())).add(nome(s))};
   // ao clicar em Editar numa seção fechada, ela abre
   $("#main").addEventListener("click",e=>{const s=e.target.closest("section.gl-fechado");if(s&&e.target.closest(".sechead button")){s.classList.remove("gl-fechado");if(S.view==="ficha")(S._secAb||(S._secAb=new Set())).add(nome(s))}},true);
 })();

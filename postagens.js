@@ -827,7 +827,7 @@ async function ptFichaClickup(c){
   const box=$("#cuFicha");if(!box)return;
   const adm=S.admin||can("acessos");
   const cab=`<div class="sechead"><h2>ClickUp e equipe</h2></div>`;   // enquanto carrega
-  box.innerHTML=cab+`<p class="hint">Carregando…</p>`;
+  if(!box.children.length)box.innerHTML=cab+`<p class="hint">Carregando…</p>`;   // já na tela: atualiza no lugar
   const rows=await cuoRows(),k=cuoCfg();
   if(!$("#cuFicha")||S.fichaId!==c.id)return;
   const row=rows.find(r=>r.client_id===c.id),lig=row?.clickup_list;

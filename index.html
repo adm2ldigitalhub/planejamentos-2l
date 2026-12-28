@@ -1231,20 +1231,25 @@ function renderClients(){
   $("#newClient").onclick=()=>clientModal();
   const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios("clients");
   // contratos ainda não carregados: busca uma vez e redesenha com o aviso de contrato pendente
-  if(S.admin&&typeof CT!=="undefined"&&!CT.docs&&!S.ctLoading){S.ctLoading=true;carregarDocs().then(()=>{if(S.view==="clients")renderClients()}).catch(e=>console.error(e)).finally(()=>{S.ctLoading=false})}
+  if(S.admin&&typeof CT!=="undefined"&&!CT.docs&&!S.ctLoading){S.ctLoading=true;carregarDocs().then(()=>{if(S.view==="clients")clRepinta()}).catch(e=>console.error(e)).finally(()=>{S.ctLoading=false})}
   const qi=$("#cq");if(qi)qi.oninput=e=>{S.cq=e.target.value;const pos=e.target.selectionStart;renderClients();const n=$("#cq");n.focus();n.setSelectionRange(pos,pos)};
   m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{S.cfilter=b.dataset.f;renderClients()});
   clBind(m);if(typeof agBindCard==="function")agBindCard(m);
 }
 
 async function openFicha(id){
-  flushTimers();if(S.fichaId!==id){S.unlocked.clear();S.verValores=false;S._secAb=new Set()}S.view="ficha";S.fichaId=id;S._fichaRen=null;window.scrollTo(0,0);
+  flushTimers();S.unlocked.clear();if(S.fichaId!==id)S.verValores=false;
+  S._secAb=new Set();if(typeof OB!=="undefined"&&OB.aberto)delete OB.aberto[id];   // abriu a ficha: todas as partes começam fechadas
+  S.view="ficha";S.fichaId=id;S._fichaRen=null;window.scrollTo(0,0);
   if(coord()){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
   if(S.view==="ficha"&&S.fichaId===id)renderFicha();
 }
 function renderFicha(){
-  // redesenhar a mesma ficha (ex.: depois de salvar) mantém a rolagem e as partes abertas
-  const mesma=S._fichaRen===S.fichaId,y0=window.scrollY,chave=d=>(d.querySelector("summary")||{}).textContent?.trim().slice(0,40)||"",abertas=mesma?new Map([...document.querySelectorAll("#main details")].map(d=>[chave(d),d.open])):null;
+  // redesenhar a mesma ficha (ex.: depois de salvar) mantém a rolagem, o campo em uso e as partes abertas;
+  // as partes que leem de fora (CS, tráfego, ClickUp…) ficam na tela e se atualizam no lugar, sem encolher a página
+  const mesma=S._fichaRen===S.fichaId&&!!$("#pkgSec"),y0=window.scrollY,ativo=document.activeElement,foco=!mesma||!ativo?"":ativo.id?"#"+ativo.id:ativo.dataset?.p?`[data-p="${ativo.dataset.p}"]`:ativo.dataset?.k?`[data-k="${ativo.dataset.k}"]`:"",
+    abertas=mesma?[...document.querySelectorAll("#main details[id]")].filter(d=>d.open).map(d=>d.id):[],
+    velhas=mesma?["onbBox","trBox","csBox","cuFicha","ctSec","gvSec"].map(k=>$("#"+k)).filter(Boolean):[];
   renderTop();$("#layer").innerHTML="";
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c){renderClients();return}
   const p=S.priv[c.id]||{},st=stOf(c),admin=S.admin,co=coord();
@@ -1328,6 +1333,8 @@ function renderFicha(){
     </details>`:""}
 
     <div class="foot" style="display:flex;gap:10px;flex-wrap:wrap">${can("clientes")?`<button class="btn danger small" id="delClient">Excluir cliente</button>`:""}</div>`;
+  velhas.forEach(v=>{const n=$("#"+v.id);if(n)n.replaceWith(v);else if(v.id==="gvSec")(co?$("#onbBox").after(v):$("#pkgSec").before(v))});
+  abertas.forEach(k=>{const d=$("#"+k);if(d)d.open=true});
   bindFicha(c);
   m.querySelectorAll('#dealSec [data-money]').forEach(el=>el.classList.add("valor"));
   const vb=$("#verValores");if(vb)vb.onclick=()=>{S.verValores=!S.verValores;pintaValores()};pintaValores();
@@ -1339,7 +1346,9 @@ function renderFicha(){
   if(admin&&typeof fichaContratos==="function")fichaContratos(c);
   if(co&&typeof ptFichaClickup==="function")ptFichaClickup(c);
   S._fichaRen=S.fichaId;
-  if(mesma){document.querySelectorAll("#main details").forEach(d=>{const k=chave(d);if(abertas.has(k))d.open=abertas.get(k)});window.scrollTo(0,y0)}
+  // depois que a tela inteira estiver montada, e antes de aparecer: fecha as partes e volta ao mesmo ponto
+  queueMicrotask(()=>{if(S.view!=="ficha")return;if(typeof glCartoes==="function")glCartoes();
+    if(mesma){if(foco)$("#main "+foco)?.focus({preventScroll:true});window.scrollTo(0,y0)}})
 }
 /* valores do cliente ficam escondidos; o olhinho no topo da ficha mostra (vale até trocar de cliente) */
 function pintaValores(){document.body.classList.toggle("valores-ocultos",S.view==="ficha"&&!S.verValores);
@@ -1357,6 +1366,9 @@ function bindFicha(c){
   const m=$("#main"),cid=c.id;
   const depois=()=>{pintaFold(c);if(typeof fichaOnb==="function"&&coord())fichaOnb(c);if(S.admin&&typeof fichaContratos==="function")fichaContratos(c)};
   const chg=(fn,re)=>()=>{fn();saveClientSoon(c);re?renderFicha():depois()};
+  // datas: salva sem redesenhar (o navegador avisa a cada número digitado); só atualiza as datas calculadas
+  const data=(el,fn)=>()=>{if(el.value&&el.value<"1990")return;fn(el.value||null);saveClientSoon(c);
+    const poe=(id,v)=>{const x=$(id);if(x&&x!==el)x.value=v||""};poe("#kFirst",primeiroVenc(c));poe("#kFim",c.end_date);depois()};
   $("#back").onclick=renderClients;
   const tp=$("#toPlan");if(tp)tp.onclick=()=>{flushTimers();openClient(cid)};
   $("#kName").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.name=v;saveClientSoon(c);$("h1",m).textContent=v};
@@ -1368,13 +1380,13 @@ function bindFicha(c){
   $("#kArt").oninput=chg(()=>{c.arts=Math.max(0,+$("#kArt").value||0)});
   $("#kVidU").onchange=chg(()=>{c.videos_unl=$("#kVidU").checked},true);
   $("#kArtU").onchange=chg(()=>{c.arts_unl=$("#kArtU").checked},true);
-  $("#kFirst").onchange=chg(()=>{const v=$("#kFirst").value||null;c.first_due=v&&v!==primeiroVencAuto(c)?v:null},true);
-  const ka=$("#kAviso");if(ka)ka.onchange=chg(()=>{c.aviso_em=ka.value||null;if(ka.value)c.end_date=fimDoAviso(c,ka.value)},true);
-  const kf=$("#kFim");if(kf)kf.onchange=chg(()=>{c.end_date=kf.value||null},true);
+  $("#kFirst").onchange=data($("#kFirst"),v=>{c.first_due=v&&v!==primeiroVencAuto(c)?v:null});
+  const ka=$("#kAviso");if(ka)ka.onchange=data(ka,v=>{c.aviso_em=v;if(v)c.end_date=fimDoAviso(c,v)});
+  const kf=$("#kFim");if(kf)kf.onchange=data(kf,v=>{c.end_date=v});
   $("#kTraf").onchange=chg(()=>{c.traffic=$("#kTraf").checked},true);
   $("#kSoc").onchange=chg(()=>{c.social=$("#kSoc").checked},true);
   const kp=$("#kParc");if(kp)kp.onchange=chg(()=>{c.parceiro=kp.checked},true);
-  $("#kStart").onchange=chg(()=>{c.start_date=$("#kStart").value||null},true);
+  $("#kStart").onchange=data($("#kStart"),v=>{c.start_date=v});
   const kc=$("#kCal");if(kc)kc.oninput=()=>{c.calendar_name=kc.value.trim();saveClientSoon(c)};
   $("#kNotes").oninput=e=>{c.pkg_notes=e.target.value;saveClientSoon(c)};
   const dc=$("#delClient");if(dc)dc.onclick=async()=>{
@@ -1393,7 +1405,7 @@ function bindFicha(c){
   });
 }
 // abre uma parte da ficha já em modo de edição (usado pelos "Próximos passos")
-function abrirParte(id){const s=$("#"+id);if(!s)return;if(s.tagName==="DETAILS")s.open=true;const b=s.querySelector(".lockbtn");if(b&&b.textContent==="Editar")b.click();s.scrollIntoView({behavior:"smooth",block:"start"})}
+function abrirParte(id){const s=$("#"+id);if(!s)return;if(s.tagName==="DETAILS")s.open=true;if(typeof glAbreCartao==="function")glAbreCartao(s);const b=s.querySelector(".lockbtn");if(b&&b.textContent==="Editar")b.click();s.scrollIntoView({behavior:"smooth",block:"start"})}
 
 /* ---- formulário que o cliente preenche (abre pelo link, sem login) ---- */
 async function renderPublicForm(token){
@@ -1935,15 +1947,15 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="trafego-estoque.js?v=20261228simp"></script>
 <script src="trafego-whatsapp.js?v=20261223con2"></script>
 <script src="status-clickup.js?v=20261216b"></script>
-<script src="postagens.js?v=20261228aj"></script>
-<script src="inicio.js?v=20261223fy"></script>
-<script src="clientes.js?v=20261228saida"></script>
+<script src="postagens.js?v=20261228ficha"></script>
+<script src="inicio.js?v=20261228ficha"></script>
+<script src="clientes.js?v=20261228ficha"></script>
 <script src="logos.js?v=20261214logo"></script>
 <script src="planejar.js?v=20261228saida"></script>
 <script src="acessos.js?v=20261228zel"></script>
-<script src="ui.js?v=20261217fecha"></script>
+<script src="ui.js?v=20261228ficha"></script>
 <script src="agencia.js?v=20261228aj"></script>
-<script src="agenda.js?v=20261228aj"></script>
+<script src="agenda.js?v=20261228ficha"></script>
 <script src="onboarding.js?v=20261228semana"></script>
 <script src="ecossistema.js?v=20261218leve"></script>
 <script src="relogio.js?v=20261228cel"></script>

@@ -112,9 +112,9 @@ function gvModal(c,depois){
 
 /* ---------- ficha: seção Gravações ---------- */
 async function gvFicha(c){
-  if(c.interno&&!gvTemVideo(c))return;if(!gvTemVideo(c)&&!c.gravacao)return;
-  const onb=$("#onbBox"),pk=$("#pkgSec");if(!pk||$("#gvSec"))return;
-  const sec=document.createElement("section");sec.className="sec";sec.id="gvSec";if(onb)onb.after(sec);else pk.before(sec);
+  if(!gvTemVideo(c)&&(c.interno||!c.gravacao)){$("#gvSec")?.remove();return}
+  const onb=$("#onbBox"),pk=$("#pkgSec");if(!pk)return;
+  let sec=$("#gvSec");if(!sec){sec=document.createElement("section");sec.className="sec";sec.id="gvSec";if(onb)onb.after(sec);else pk.before(sec)}
   const g=gvDe(c),comb=gvCombinadoTxt(g),pode=coord();
   const pinta=(a,erro)=>{if(S.fichaId!==c.id||!sec.isConnected)return;
     const evs=a?gvDoCliente(c,a):[],hoje=isoDe(new Date()),prox=evs.filter(e=>e.dataIso>=hoje).slice(0,4),p=gvPadrao(evs);
@@ -128,8 +128,8 @@ async function gvFicha(c){
           :`${p?`<p class="gv-big">${esc(gvPadraoTxt(p))}</p><p class="hint">${p.n} ${p.n===1?"gravação":"gravações"} desde 1º de dezembro${p.ultimo?` · última em ${brDate(p.ultimo.dataIso)}`:""}</p>`:`<p class="hint">${evs.length?"Só uma gravação na agenda, ainda não dá para saber a frequência.":"Nenhum evento com o nome do cliente desde 1º de dezembro."}</p>`}
             ${prox.length?`<ul class="gv-prox">${prox.map(e=>`<li><i style="background:${e.p.cor}"></i><b>${esc(cap(new Date(e.dataIso+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".","")))}</b> ${esc(gvHora(e))} · ${esc(e.p.nome)}</li>`).join("")}</ul>`:evs.length?`<p class="hint">Nenhuma gravação marcada daqui para frente.</p>`:""}`}
         </div></div>`;
-    const b=$("#gvEd",sec);if(b)b.onclick=()=>gvModal(c,()=>{sec.remove();gvFicha(c);if(typeof fichaOnb==="function")fichaOnb(c)})};
-  pinta(null);
+    const b=$("#gvEd",sec);if(b)b.onclick=()=>gvModal(c,()=>{gvFicha(c);if(typeof fichaOnb==="function")fichaOnb(c)})};
+  pinta(GV.dados||null);
   const tinha=!!GV.dados;try{pinta(await gvCarregar());if(!tinha&&typeof fichaOnb==="function"&&S.fichaId===c.id)fichaOnb(c)}catch(e){pinta(null,e.message||String(e))}}
 const gvFichaOrig=renderFicha;
 renderFicha=function(){const r=gvFichaOrig.apply(this,arguments);const c=S.clients.find(x=>x.id===S.fichaId);if(c&&S.view==="ficha")gvFicha(c);return r};
@@ -142,7 +142,7 @@ onbPassos=function(c){const out=gvPassosOrig(c);if(!coord()||!gvTemVideo(c)||c.i
     info:gvAgendado(c)?(comb||"Na agenda")+(g.filmmaker?" · "+g.filmmaker:""):[g.resp==="jhow"?"Jhow agenda":g.resp==="guilherme"?"Guilherme agenda na reunião":"",comb||"definir dia e frequência"].filter(Boolean).join(" · "),
     acao:"Definir gravação"});return out};
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="gravacao"]');if(!b)return;const c=S.clients.find(x=>x.id===S.fichaId);
-  if(c)gvModal(c,()=>{$("#gvSec")?.remove();renderFicha()})});
+  if(c)gvModal(c,()=>renderFicha())});
 
 /* ---------- aba Agenda ---------- */
 GL_GRUPOS.postagens.views.push("agenda");

@@ -120,7 +120,7 @@ async function fichaOnb(c){
       if(await copyText(txt))toast("Mensagem com o link copiada. Quando o cliente responder, ligue a resposta aqui.",6000);else msgModal(txt);
     }
     else if(k==="contrato"){const d=docCliente(c.id);if(d)docModal(d);else gerarContrato(c)}
-    else if(k==="clickup"){const s=$("#cuFicha");if(s)s.scrollIntoView({behavior:"smooth",block:"start"})}
+    else if(k==="clickup"){abrirParte("cuFicha")}
     else if(k==="impl"){const x=onbPassos(c).find(y=>y.k==="impl");if(x?.url)window.open(x.url,"_blank","noopener")}
   });
 }
