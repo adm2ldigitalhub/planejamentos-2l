@@ -842,3 +842,7 @@ $function$;
 -- (migração whatsapp_conectar, 23/12/2026) Botão "Conectar WhatsApp": função whatsapp-conectar conclui a conexão.
 --   whatsapp_conexoes ganhou conectado_em, conectado_por e historico_em (só a função grava).
 --   Chave de cada loja só no Vault (whatsapp_token_<id>): whatsapp_token_salvar/ler, só service_role; some quando a loja sai da lista.
+
+-- 28/12/2026 · migração cliente_semana: relatório semanal da área do cliente (#código/semana).
+-- cliente_semana(t uuid) → json: últimos 7 dias até ontem e os 7 dias antes (gasto, leads, por dia e por plataforma).
+-- Só leitura, security definer, anon/authenticated; devolve nulo para cliente sem conta de anúncio ou inativo.

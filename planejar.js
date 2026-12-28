@@ -155,11 +155,58 @@ function openClient(id){
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
       <p class="sub">É a mesma tela que o cliente vê no link. As artes entram sozinhas conforme a tarefa anda no ClickUp (pronto, programado, postado), com a imagem do Drive dos comentários; as gravações vêm da Agenda.</p>
       <div class="pkgline">${typeof pkgChips==="function"?pkgChips(c):""}</div></div>
-      <div><button class="btn ghost" id="plAba">Abrir em nova aba</button> <button class="btn primary" id="plLink">Copiar link</button></div></div>
+      <div><button class="btn ghost" id="plAba">Abrir em nova aba</button> <button class="btn primary" id="plLink">Copiar link</button>
+        <div class="rowbtns" style="margin-top:8px;justify-content:flex-end"><button class="btn ghost small" id="plSem" style="display:none">📊 Enviar relatório semanal</button><button class="btn ghost small" id="plIdent" style="display:none">🎨 Enviar identidade</button></div></div></div>
     <iframe id="plVer" src="${esc(u)}" title="Planejamento de ${esc(c.name)}" style="display:block;width:100%;height:78vh;margin-top:14px;border:1px solid var(--line,#333);border-radius:14px;background:#0b0b0b"></iframe>`;
   $("#back").onclick=closeClient;
   $("#plLink").onclick=()=>plCopiarLink(c);
   $("#plAba").onclick=()=>window.open(u,"_blank","noopener");
+  // relatório semanal: só para quem tem conta de anúncio ligada (cliente_semana vem vazio para quem não tem)
+  plSemanaDados(c).then(s=>{const b=$("#plSem");if(!s||!b||S.clientId!==c.id)return;b.style.display="";b.onclick=()=>plEnviarSemana(c,s)}).catch(()=>{});
+  // identidade: só quando a apresentação já está no ar para o cliente
+  (store.demo?Promise.resolve({data:null}):store.sb.from("cliente_apresentacao").select("cliente_ve,html_hash").eq("client_id",c.id).maybeSingle())
+    .then(({data})=>{const b=$("#plIdent");if(!b||!data?.html_hash||!data.cliente_ve||S.clientId!==c.id||typeof obApresMsg!=="function")return;b.style.display="";b.onclick=()=>obApresMsg(c)}).catch(()=>{});
 }
+/* ---------- mensagens prontas para o grupo do cliente ----------
+   A pessoa escreve a observação ("fizemos X e Y"), confere e copia; quem envia é ela, no grupo. Nada sai sozinho.
+   Número que não existe vira "dado não disponível" (nunca inventa). */
+const plR=n=>"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const plN=n=>Number(n||0).toLocaleString("pt-BR",{maximumFractionDigits:0});
+const plDm=iso=>String(iso).slice(8,10)+"/"+String(iso).slice(5,7);
+async function plSemanaDados(c){
+  if(store.demo){const d=new Date();d.setDate(d.getDate()-1);const f=d.toLocaleDateString("en-CA"),i=new Date(d);i.setDate(i.getDate()-6);
+    return{ini:i.toLocaleDateString("en-CA"),fim:f,tem_dados:true,gasto:346,resultados:42,anterior:{tem_dados:true,gasto:309,resultados:42}}}
+  if(!c.link_token)return null;
+  const{data,error}=await store.sb.rpc("cliente_semana",{t:c.link_token});if(error)throw error;return data}
+function plMsgSemana(c,s,obs){
+  const nd="dado não disponível",a=s.anterior||{},tem=!!s.tem_dados;
+  const cpl=tem&&+s.resultados>0?plR(s.gasto/s.resultados):nd;
+  const vs=tem&&a.tem_dados&&+a.resultados>0?(p=>Math.round(p)===0?" (igual aos 7 dias antes)":` (${p>0?"+":""}${p.toFixed(0)}% vs os 7 dias antes)`)((s.resultados-a.resultados)/a.resultados*100):"";
+  return`Olá! Segue o resumo da semana da ${c.name}, de ${plDm(s.ini)} a ${plDm(s.fim)}: 📊
+
+• Leads: ${tem?plN(s.resultados)+vs:nd}
+• Investido em anúncios: ${tem?plR(s.gasto):nd}
+• Custo por lead: ${cpl}${obs.trim()?"\n\n"+obs.trim():""}
+
+Os números dia a dia ficam sempre atualizados aqui:
+${plLink(c)}/semana`}
+// janela comum: observação em cima, mensagem pronta embaixo (pode editar), copiar ou abrir no WhatsApp
+function plMsgModal({titulo,sub,ph,monta,tel,ver}){
+  const w=modal(`<h2>${esc(titulo)}</h2><p class="hint" style="margin-top:-6px">${esc(sub)}</p>
+    <div class="form"><label class="field"><span>Observação (opcional)</span><textarea class="in" id="pmO" rows="3" placeholder="${esc(ph)}"></textarea></label>
+    <label class="field"><span>Mensagem para o grupo do cliente</span><textarea class="in" id="pmM" rows="11"></textarea></label></div>
+    <div class="foot">${ver?`<button class="btn ghost" id="pmV">Ver como o cliente vê</button>`:""}<span class="spacer"></span><button class="btn ghost" id="pmX">Fechar</button><button class="btn ghost" id="pmWa">Abrir no WhatsApp</button><button class="btn primary" id="pmC">Copiar mensagem</button></div>`);
+  const m=$("#pmM",w),o=$("#pmO",w);let mexeu=false;
+  const pinta=()=>{if(!mexeu)m.value=monta(o.value)};pinta();
+  o.oninput=pinta;m.oninput=()=>{mexeu=true};
+  $("#pmX",w).onclick=()=>w.remove();
+  $("#pmC",w).onclick=async()=>{if(await copyText(m.value)){toast("Mensagem copiada. É só colar no grupo do cliente.");w.remove()}else toast("Não deu para copiar sozinho: selecione e use Ctrl+C.")};
+  $("#pmWa",w).onclick=()=>{let d=String(tel||"").replace(/\D/g,"");if(d&&d.length<=11)d="55"+d;window.open("https://wa.me/"+d+"?text="+encodeURIComponent(m.value),"_blank","noopener")};
+  const v=$("#pmV",w);if(v)v.onclick=()=>{w.remove();ver()};
+  return w}
+function plEnviarSemana(c,s){
+  plMsgModal({titulo:"Relatório semanal",sub:`${c.name} · ${plDm(s.ini)} a ${plDm(s.fim)} (últimos 7 dias até ontem). O link abre direto no relatório.`,
+    ph:"Ex.: Nesta semana ajustamos o público e subimos 2 anúncios novos.",monta:obs=>plMsgSemana(c,s,obs),
+    ver:()=>{const f=$("#plVer");if(!f)return;f.src=plLink(c)+"/semana";setTimeout(()=>{try{f.contentWindow.location.reload()}catch(_){}},60);f.scrollIntoView({behavior:"smooth"})}})}
 // a sequência "Gerar planejamentos" saiu do fluxo
 function plGerarModal(){toast("Os planejamentos agora se montam sozinhos no link do cliente.")}

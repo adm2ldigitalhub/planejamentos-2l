@@ -81,6 +81,8 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .plat b{display:block}
 .ant{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ant div span{display:block;color:#8f8f89;font-size:12px}.ant div b{font-size:18px}
 .nota{color:#8f8f89;font-size:13px;margin-top:18px}
+/* relatório semanal: últimos 7 dias até ontem (#código/semana abre direto aqui) */
+.sem{border-color:rgba(255,107,26,.35)}.sem .kpis{margin:0 0 14px}.sem .kpi{background:#101010}.sem .cols{height:110px;gap:8px}.sem .cols i{width:min(34px,70%)}.sem .eixo{gap:8px}
 /* quadro fixo do topo: plano, gravações, onboarding e implementação (sempre à vista) */
 .fixo{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;max-width:1080px;margin:10px auto 0;padding-bottom:2px}
 .fixo::-webkit-scrollbar{display:none}.fixo[hidden],.folha[hidden]{display:none}
@@ -291,7 +293,39 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     return'<div class="cols" role="img" aria-label="Leads por dia">'+lista.map(function(o){
         return'<div class="'+(o.fut?"fut":"")+'"'+(o.fut?"":' data-d="'+esc(dm(o.k)+": "+N(o.x.resultados)+" lead"+(+o.x.resultados===1?"":"s")+" · "+R(o.x.gasto)+" investidos")+'"')+'><i style="--h:'+((+o.x.resultados||0)*100/max).toFixed(1)+'%"></i></div>'}).join("")+
       '</div><div class="eixo">'+lista.map(function(o){return"<span>"+(o.i===1||o.i%5===0?o.i:"")+"</span>"}).join("")+"</div>"};
-  var telaTrafego=function(t){
+  // números inventados da demonstração: o mesmo dia dá sempre o mesmo número
+  var demoDados=function(){var ontem=new Date(HOJE+"T12:00:00Z");ontem.setUTCDate(ontem.getUTCDate()-1);var fim=ymd(ontem);
+    var dia=function(iso){var h=0;for(var i=0;i<iso.length;i++)h=(h*31+iso.charCodeAt(i))%9973;return{dia:iso,resultados:3+h%7,gasto:38+(h%23)+(h%10)/10}};
+    var faixa=function(ini,fimI){var l=[],d=new Date(ini+"T12:00:00Z"),f=new Date(fimI+"T12:00:00Z");while(d<=f){l.push(dia(ymd(d)));d.setUTCDate(d.getUTCDate()+1)}return l};
+    var menos=function(n){var d=new Date(fim+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-n);return ymd(d)};
+    var soma=function(l,k){return l.reduce(function(a,x){return a+x[k]},0)};
+    var mesL=faixa(fim.slice(0,8)+"01",fim),s=faixa(menos(6),fim),a=faixa(menos(13),menos(7));
+    var ma=new Date(fim.slice(0,8)+"01T12:00:00Z");ma.setUTCMonth(ma.getUTCMonth()-1);
+    return{cliente_link:{nome:"Loja Demonstração",wa:"5500000000000",meses:[]},
+      cliente_resumo:{nome:"Loja Demonstração",plano:"Completo",videos:4,artes:8,social:true,trafego:true,contrato:"assinado",situacao:"ativo"},
+      cliente_mes:{meses:[],grav_em:new Date().toISOString(),gravacoes:[],folgas:[]},
+      cliente_trafego:{ate:fim,mes:fim.slice(0,8)+"01",gasto:soma(mesL,"gasto"),resultados:soma(mesL,"resultados"),dias:mesL,tem_contas:true,
+        plataformas:[{plataforma:"meta",gasto:soma(mesL,"gasto")*.7,resultados:Math.round(soma(mesL,"resultados")*.75)},{plataforma:"google",gasto:soma(mesL,"gasto")*.3,resultados:Math.round(soma(mesL,"resultados")*.25)}],
+        anterior:{mes:ymd(ma),gasto:1480,resultados:160,gasto_periodo:soma(mesL,"gasto")*.92,resultados_periodo:Math.round(soma(mesL,"resultados")*.88)}},
+      cliente_semana:{ini:menos(6),fim:fim,tem_dados:true,gasto:soma(s,"gasto"),resultados:soma(s,"resultados"),dias:s,plataformas:[],
+        anterior:{ini:menos(13),fim:menos(7),tem_dados:true,gasto:soma(a,"gasto"),resultados:soma(a,"resultados")}}}};
+  // relatório semanal: últimos 7 dias até ontem, comparando com os 7 dias antes; sem número, "dado não disponível" (nunca inventa)
+  var DS=["dom","seg","ter","qua","qui","sex","sáb"];
+  var blocoSemana=function(s){if(!s)return"";var a=s.anterior||{},nd="Dado não disponível";
+    var cmp=function(v,ant,menor){if(!s.tem_dados||!a.tem_dados||v==null||!(Number(ant)>0))return"<small>Sem comparação com os 7 dias antes</small>";
+      var p=(Number(v)-Number(ant))/Number(ant)*100,bom=menor?p<0:p>0;if(Math.round(p)===0)return"<small>Igual aos 7 dias antes</small>";
+      return'<small class="'+(menor==null||Math.abs(p)<3?"":bom?"bom":"ruim")+'">'+(p>0?"+":"")+p.toFixed(0)+"% vs os 7 dias antes</small>"};
+    var c=s.tem_dados?cpr(s.gasto,s.resultados):null,ca=a.tem_dados?cpr(a.gasto,a.resultados):null;
+    var h='<div class="cart sem" id="semana"><h2>Relatório da semana <small>'+dm(s.ini)+" a "+dm(s.fim)+" · até ontem</small></h2>";
+    if(!s.tem_dados)return h+'<p class="vaz">'+nd+" para estes 7 dias.</p></div>";
+    var max=Math.max.apply(null,[1].concat((s.dias||[]).map(function(x){return+x.resultados||0})));
+    return h+'<div class="kpis"><div class="kpi"><span>Leads</span><b>'+N(s.resultados)+"</b>"+cmp(s.resultados,a.resultados,false)+'</div>'+
+      '<div class="kpi"><span>Investido em anúncios</span><b>'+R(s.gasto)+"</b>"+cmp(s.gasto,a.gasto,null)+'</div>'+
+      '<div class="kpi"><span>Custo por lead</span><b>'+(c==null?'<span style="font-size:15px">'+nd+"</span>":R(c))+"</b>"+(c==null?"":cmp(c,ca,true))+"</div></div>"+
+      '<div class="cols" role="img" aria-label="Leads por dia na semana">'+(s.dias||[]).map(function(x){
+        return'<div data-d="'+esc(dm(x.dia)+": "+N(x.resultados)+" lead"+(+x.resultados===1?"":"s")+" · "+R(x.gasto)+" investidos")+'"><i style="--h:'+((+x.resultados||0)*100/max).toFixed(1)+'%"></i></div>'}).join("")+
+      '</div><div class="eixo">'+(s.dias||[]).map(function(x){return"<span>"+DS[new Date(x.dia+"T12:00:00Z").getUTCDay()]+" "+String(x.dia).slice(8,10)+"</span>"}).join("")+"</div></div>"};
+  var telaTrafego=function(t,s){
     var a=t.anterior||{},mesA=mesDe(a.mes),c=cpr(t.gasto,t.resultados),ca=cpr(a.gasto_periodo,a.resultados_periodo);
     var fechado=String(t.ate).slice(0,7)!==String(new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})).slice(0,7);
     var plats=t.plataformas||[],PL={meta:"Meta (Facebook e Instagram)",google:"Google"};
@@ -299,7 +333,7 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     var nd=+String(t.ate).slice(8,10)||1,mn=nomeMes(String(t.mes).slice(0,7)).split(" ");
     return'<section class="tr"><div class="hero"><div><span class="selo"><i></i>LEADS DO TRÁFEGO</span><h1>'+esc(mn[0])+" <span>"+esc(mn[1])+'</span></h1><p class="sub">'+(fechado?"Mês fechado":"Atualizado até "+dm(t.ate)+" (ontem). Os números mudam uma vez por dia.")+'</p></div>'+
       '<div class="big"><span>Leads no mês</span><b data-n="'+Math.round(+t.resultados||0)+'">'+N(t.resultados)+"</b>"+(vr==null?"":'<small class="'+(vr>=0?"up":"down")+'">'+(vr>0?"▲ ":vr<0?"▼ ":"")+Math.abs(vr)+'% </small><small style="color:#a9a9a3;font-weight:500">vs mesmo período de '+esc(mesA)+"</small>")+"</div></div>"+
-      '<div class="kpis"><div class="kpi"><span>Investido em anúncios</span><b>'+R(t.gasto)+"</b>"+delta(t.gasto,a.gasto_periodo,null,mesA)+'</div>'+
+      blocoSemana(s)+'<div class="kpis"><div class="kpi"><span>Investido em anúncios</span><b>'+R(t.gasto)+"</b>"+delta(t.gasto,a.gasto_periodo,null,mesA)+'</div>'+
       '<div class="kpi"><span>Custo por lead</span><b>'+(c==null?"—":R(c))+"</b>"+(c==null?"":delta(c,ca,true,mesA))+'</div>'+
       '<div class="kpi"><span>Média por dia</span><b>'+N((+t.resultados||0)/nd)+' <small style="font-size:14px">leads</small></b><small>'+R((+t.gasto||0)/nd)+" investidos por dia</small></div></div>"+
       (plats.length>1?'<div class="plats">'+plats.map(function(p){return'<div class="plat"><b>'+esc(PL[p.plataforma]||p.plataforma)+"</b>"+R(p.gasto)+" · "+N(p.resultados)+" leads</div>"}).join("")+"</div>":"")+
@@ -445,9 +479,11 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     var cor=/^#[0-9a-f]{6}$/i.test(r.logo_fundo||"")?r.logo_fundo:"#ffffff";b.style.background=cor;b.classList.toggle("cheio",cor!=="#ffffff"&&cor!=="#151515");
     i.onload=function(){b.hidden=false;if(window.onresize)window.onresize()};i.alt="Logo "+(r.nome||"");i.src=r.logo};
   // #código ou #código/identidade (link direto: já abre o aviso da nova identidade)
-  var hashP=(location.hash||"").replace(/^#\/?/,"").trim().split("/"),token=hashP[0],pedeIdent=/^identidade$/i.test(hashP[1]||"");
+  var hashP=(location.hash||"").replace(/^#\/?/,"").trim().split("/"),token=hashP[0],pedeIdent=/^identidade$/i.test(hashP[1]||""),pedeSemana=/^semana$/i.test(hashP[1]||"");
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
+  // demonstração: dados inventados, para testar e mostrar sem usar dado de cliente (p/#00000000-0000-4000-8000-000000000000)
+  if(token==="00000000-0000-4000-8000-000000000000"){var DD=demoDados();rpc=function(fn){return Promise.resolve({ok:true,json:function(){return Promise.resolve(DD[fn]||null)}})}}
   // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
   // AP.pendente: a identidade ainda espera aprovação (ClickUp em "pronto para aprovação", "aprovação cliente" ou "alteração" e o cliente não aprovou aqui).
   // Enquanto pendente, a janela abre toda vez que o cliente entra e a faixa fica no topo.
@@ -515,6 +551,7 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     return fetch(CFG.SUPABASE_URL+"/functions/v1/agenda",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({link:token})})
       .then(function(r){return r.ok?r.json():null}).then(function(j){var g=limpa((j&&j.gravacoes)||[]);if(!j)g.erro=true;return g}).catch(function(){var g=[];g.erro=true;return g})});
   var trafego=rpc("cliente_trafego").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
+  var semanaP=rpc("cliente_semana").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   // ---------- planejamento do mês: montado sozinho (agenda, pacote e artes); a social media só sobe as artes ----------
   // status pela regra única (status-clickup.js); só chega aqui arte pronta, programada ou postada
   var STA=function(a){var f=cuFase(a);
@@ -575,7 +612,7 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
     h.push("</section>");return h.join("")};
   rpc("cliente_link")
     .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .then(function(d){return Promise.all([trafego,mesP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1]}return d})})
+    .then(function(d){return Promise.all([trafego,mesP,semanaP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1];d.sem=x[2]}return d})})
     .then(function(d){
       if(!d){erro("Link não encontrado","Fale com a 2L para receber o link certo.");return}
       var pub={};(d.meses||[]).forEach(function(m){if(m.mes>=INICIO&&m.html)pub[m.mes]=m});
@@ -617,8 +654,10 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
       montaAbas(false);
       var mostraVenda=function(){aba="venda";pintaAbas();$("#meses").hidden=true;window.onresize=null;wa.hidden=!UP.wa;$("#waTxt").textContent=UP.quem?"Falar com "+UP.quem:"Falar com a 2L";
         wa.href=waUp("tráfego pago");window.scrollTo(0,0);$("#main").innerHTML=telaVenda()};
-      var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr);ligaDicas();anima()};
-      mostra(sel);
+      var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr,d.sem);ligaDicas();anima();
+        if(pedeSemana){pedeSemana=false;var bs=$("#semana");if(bs){var vai=function(){if(aba==="tr")window.scrollTo(0,bs.getBoundingClientRect().top+window.scrollY-$("#top").offsetHeight-14)};setTimeout(vai,300);setTimeout(vai,1300)}}};
+      // #código/semana: abre direto no relatório da semana (só quem tem tráfego ligado)
+      if(pedeSemana&&tr)mostraTrafego();else mostra(sel);
       // o quadro fixo chega depois (não segura a abertura do planejamento)
       resumo.then(function(r){if(r&&!r.trafego)montaAbas(true);mostraLogo(r);avisaIdent(r);pintaFixo(r,r&&(r.videos>0||r.videos_unl)?null:[],tr);if(r&&(r.videos>0||r.videos_unl))gravs.then(function(g){pintaFixo(r,futuras(g),tr)})});
     })

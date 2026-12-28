@@ -77,6 +77,10 @@ async function obApresMsg(c){
   const{data:cs}=await store.sb.from("cs_clientes").select("contato_nome,contato_tel").eq("client_id",c.id).maybeSingle();
   // link direto: a área do cliente já abre com o aviso "Sua nova identidade ficou pronta" e o botão para ver
   const r=String(cs?.contato_nome||"").trim().split(/\s+/)[0],u=plLink(c)+"/identidade";
+  // mesma janela do relatório semanal (planejar.js): observação + mensagem pronta
+  if(typeof plMsgModal==="function"){plMsgModal({titulo:"Enviar identidade",sub:`${c.name} · o link abre direto na apresentação da nova identidade.`,
+    ph:"Ex.: Seguimos as cores da fachada e criamos uma versão do logo para as redes.",tel:cs?.contato_tel,
+    monta:obs=>`Olá${r?", "+r:""}! A nova identidade da ${c.name} ficou pronta. 🎨${obs.trim()?"\n\n"+obs.trim():""}\n\nÉ só abrir este link para ver a apresentação:\n${u}\n\nNo fim, vocês podem tocar em "Aprovar" ou "Pedir ajuste".`});return}
   const msg=`Olá${r?", "+r:""}! A nova identidade da ${c.name} ficou pronta. 🎨\n\nÉ só abrir este link para ver a apresentação:\n${u}\n\nNo fim, vocês podem tocar em "Aprovar" ou "Pedir ajuste".`;
   const w=modal(`<h2>Mensagem da apresentação</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · a apresentação já aparece na área do cliente.</p>
     <div class="form"><label class="field"><span>Mensagem para o grupo do cliente</span><textarea class="in" id="amM" rows="8">${esc(msg)}</textarea></label></div>
