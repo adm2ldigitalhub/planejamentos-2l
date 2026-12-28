@@ -43,7 +43,7 @@ function tdFocoPinta(){const b=$("#tdFoco");if(!b)return;
   if(est&&typeof TE!=="undefined"&&TE.d){const ids=tdFocoLojas(),l=(TE.d.lojas||[]).filter(x=>ids.has(x.id)),f=l.filter(x=>x.baixa).length;fim=l.length>0&&f===l.length;sub=`${f} de ${l.length} loja${l.length===1?"":"s"} com baixa · `+sub}
   b.innerHTML=`<div class="td-foco ${fim?"ok":""}"><button class="btn small ghost" id="tdFVolta">← Demandas</button><div><b>${fim?"✓ Pronto: ":""}${esc(d.titulo)}</b><small>${sub}</small></div>
     ${fim?"":tdPassarHtml(d)}${est||!tdPodeMexer(d)?"":`<button class="btn small primary" id="tdFOk">Concluir</button>`}</div>`;
-  const volta=()=>{TD.foco=null;renderDemandas()};
+  const volta=()=>{TD.foco=null;DM.em=0;renderDemandas()};   // a baixa pode ter mudado a situação: lê de novo
   $("#tdFVolta").onclick=volta;tdPassarLiga(b,d,volta);
   const ok=$("#tdFOk");if(ok)ok.onclick=async()=>{ok.disabled=true;try{await tdSalvar(d.id,{status:"feito"});toast("Demanda concluída.");volta()}catch(e){ok.disabled=false;toast("Não foi possível: "+(e.message||e),6000)}}}
 
