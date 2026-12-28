@@ -123,6 +123,42 @@ async function celAgenda(){const el=document.getElementById("celAg");if(!el)retu
 // monta antes de a tela ser desenhada, assim que o Início normal fica pronto
 new MutationObserver(celInicio).observe(document.getElementById("main"),{childList:true});
 
+/* ---------- listas: cartões menores, o resto aparece ao tocar ----------
+   O desenho das telas é o de sempre; aqui só se recolhe. Busca fica à vista e os filtros abrem no botão "Filtro".
+   O que está aberto fica guardado (CEL.ab), porque as telas se redesenham sozinhas. */
+CEL.ab=new Set();CEL.fl="";CEL.cs={};
+function celListas(){
+  const m=document.getElementById("main");if(!celOn()||!S.loaded||!m)return;
+  // filtros e ordem atrás de um botão que diz o filtro em uso
+  m.querySelectorAll(":scope>.tools,:scope>.pt-fl").forEach(b=>{if(b.dataset.cel||!b.querySelector(".search")||b.children.length<2)return;b.dataset.cel="1";
+    b.classList.add("cel-fl");b.classList.toggle("aberto",CEL.fl===S.view);
+    const at=b.querySelector('[data-f][aria-pressed="true"]'),n=at?.querySelector("b,.k")?.textContent||"",rot=at?at.textContent.replace(n,"").trim():"Filtros";
+    const bt=document.createElement("button");bt.type="button";bt.className="cel-fbt";bt.setAttribute("aria-expanded",String(CEL.fl===S.view));
+    bt.innerHTML=`${celSvg(CEL_IC.ajustes)}<span>${esc(rot)}</span>${n?`<b>${esc(n)}</b>`:""}`;b.querySelector(".search").after(bt);
+    bt.onclick=()=>{const ab=b.classList.toggle("aberto");CEL.fl=ab?S.view:"";bt.setAttribute("aria-expanded",String(ab))}});
+  // botões secundários no título (quando há um principal ou são vários): ficam atrás do "⋯"
+  const h=m.querySelector(":scope>.listhead"),gs=h?[...h.querySelectorAll(":scope>.btn.ghost")]:[];
+  if(gs.length>(h?.querySelector(":scope>.btn.primary")?0:1)&&!h.dataset.cel){h.dataset.cel="1";h.classList.add("cel-acoes");
+    const bt=document.createElement("button");bt.type="button";bt.className="cel-tres";bt.setAttribute("aria-label","Mais ações");bt.setAttribute("aria-expanded","false");bt.innerHTML=celSvg(CEL_IC.mais);
+    bt.onclick=()=>bt.setAttribute("aria-expanded",String(h.classList.toggle("aberto")));h.append(bt)}
+  // cartões que abrem no lugar: Postagens, Senhas e o cartão da 2L
+  m.querySelectorAll(CEL_CARD).forEach(c=>{const ab=CEL.ab.has(celChave(c));c.classList.toggle("aberto",ab);c.querySelector(".cn")?.setAttribute("aria-expanded",String(ab))});
+  // CS: "Feito" começa recolhido; com busca ou filtro tudo abre
+  const cs=m.querySelectorAll(".cs-board>.cs-col"),livre=typeof CSX!=="undefined"&&!CSX.q&&!CSX.filtro;
+  cs.forEach((c,i)=>{const t=c.querySelector("h2");c.classList.toggle("fechado",livre&&(CEL.cs[i]??i===2));
+    if(!t.dataset.cel){t.dataset.cel="1";t.onclick=()=>{if(celOn())CEL.cs[i]=c.classList.toggle("fechado")}}});
+}
+const CEL_CARD=".pt-card,.cf-row,.ag-2l";
+const celChave=c=>c.matches(".pt-card")?"pt:"+c.querySelector("[data-e]")?.dataset.e:c.matches(".cf-row")?"cf:"+c.dataset.id:"2l";
+document.getElementById("main").addEventListener("click",e=>{if(!celOn())return;
+  // escolheu um filtro: a barra recolhe
+  if(e.target.closest(".cel-fl [data-f]"))CEL.fl="";
+  const c=e.target.closest(CEL_CARD);if(!c)return;const nome=e.target.closest(".pt-ch .cn");
+  if(!nome&&e.target.closest("button,a,input,select,label"))return;
+  e.preventDefault();e.stopPropagation();const k=celChave(c),ab=c.classList.toggle("aberto");ab?CEL.ab.add(k):CEL.ab.delete(k);c.querySelector(".cn")?.setAttribute("aria-expanded",String(ab))},true);
+document.getElementById("main").addEventListener("change",e=>{if(celOn()&&e.target.closest(".cel-fl select"))CEL.fl=""},true);
+new MutationObserver(celListas).observe(document.getElementById("main"),{childList:true});
+
 /* ---------- Mapa e Templates saem das sub-abas ---------- */
 for(const[g,fora]of[["clientes","mapa"],["postagens","esteira"]]){const o=GL_GRUPOS[g]?.itens;if(o)GL_GRUPOS[g].itens=()=>o().filter(x=>!(celOn()&&x[0]===fora))}
 
@@ -131,7 +167,7 @@ for(const[g,fora]of[["clientes","mapa"],["postagens","esteira"]]){const o=GL_GRU
 {const base=ntSino;ntSino=function(...a){const r=base.apply(this,a);if(celOn()){celMenu();celNotifs()}return r}}
 {const base=updateSaveState;updateSaveState=function(...a){const r=base.apply(this,a);const s=document.getElementById("saveState");s.classList.toggle("salvando",/Salvando/.test(s.textContent));return r}}
 // girou o aparelho ou mudou o tamanho da janela: refaz o menu e, no Início, a tela
-CELMQ.addEventListener("change",()=>{celMenu();celAvatar();if(typeof rlPinta==="function")rlPinta();if(S.loaded&&S.view==="inicio")renderInicio()});
+CELMQ.addEventListener("change",()=>{celMenu();celAvatar();if(typeof rlPinta==="function")rlPinta();if(S.loaded&&S.view==="inicio")renderInicio();else celListas()});
 celMenu();
 
 {const st=document.createElement("style");st.id="cel-style";st.textContent=`
@@ -193,5 +229,53 @@ celMenu();
 .cel-ag b{flex:0 0 auto;min-width:44px;font-variant-numeric:tabular-nums}.cel-ag span{min-width:0;font-weight:500}.cel-ag small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
 .cel-meus{padding:0}.cel-meus summary{padding:14px 16px;font-size:16px;font-weight:600;cursor:pointer}.cel-meus summary span{color:var(--muted);font-size:13px;font-weight:500}
 .cel-meus .hx-meus{grid-template-columns:1fr;gap:6px;padding:0 10px 12px}.cel-meus .hx-cli{flex-direction:row;align-items:center;justify-content:space-between;padding:11px 12px}
+.cel-fbt,.cel-tres{display:none}
+.cel .listhead{flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.cel .listhead .grow{min-width:0;flex:1 1 0}.cel .listhead h1{font-size:22px}.cel .listhead .sub{font-size:12.5px;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cel .listhead .btn{height:38px;padding:0 14px;font-size:13px}
+.cel .cel-acoes>.btn.ghost{display:none;order:5;flex:1 1 auto}.cel .cel-acoes.aberto>.btn.ghost{display:inline-flex;align-items:center;justify-content:center}
+.cel .cel-acoes.aberto::after{content:"";order:4;flex:0 0 100%;height:0;margin-top:-8px}
+.cel .cel-tres{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--muted)}
+.cel #main>.gl-sub{margin-bottom:12px}
+.cel .cel-fl{gap:8px;margin-bottom:12px;align-items:center}
+.cel .cel-fl:not(.aberto)>:not(.search):not(.cel-fbt){display:none!important}.cel .cel-fl>.search{flex:1 1 0;min-width:0;max-width:none;margin:0;height:42px;order:-2}
+.cel .cel-fl>.cel-fbt{display:flex;align-items:center;gap:6px;flex:0 1 auto;max-width:48%;height:42px;padding:0 12px;order:-1;border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--surface);font-size:12.5px;font-weight:500}
+.cel-fbt svg{flex:none;width:17px;height:17px;color:var(--muted)}.cel-fbt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cel-fbt b{color:var(--accent)}
+.cel .cel-fl.aberto>.search{flex-basis:52%}.cel .pt-fl.cel-fl>.pt-chip .k{background:none!important}
+.cel .sec .row .pkg{white-space:normal}
+.cel .cel-fl.aberto>select{flex:1 1 100%;max-width:none;height:42px}
+.cel .pt-fl.cel-fl{display:flex!important;flex-wrap:wrap!important;width:100%!important;max-width:none!important;padding:0!important;gap:8px!important;border:0!important;background:none!important;box-shadow:none!important;overflow:visible!important}
+.cel .pt-fl.cel-fl>.tab-pilula{display:none!important}.cel .pt-fl.cel-fl>.pt-chip{border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--text)!important;border-radius:999px!important}
+.cel .pt-fl.cel-fl>.cel-fbt{border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--text)!important;height:42px!important}.cel .pt-fl.cel-fl>.pt-chip[aria-pressed="true"]{background:var(--accent)!important;color:var(--accent-ink)!important}
+.cel .clients{gap:6px}
+.cel .row{padding:9px 12px;gap:8px;grid-template-columns:minmax(0,1fr) auto}
+.cel .row .name{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cel .row .pkg{font-size:12px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cel .row .pkg+.pkg:not(.cf-senha){display:none}
+.cel .row .pill{font-size:10.5px;padding:2px 8px}
+.cel .cl-id{gap:10px;min-width:0}.cel .cl-id>div:last-child{min-width:0}
+.cel .cl-item .rowr{flex-wrap:nowrap}
+.cel .cl-item:not(.open) .pill.ativo,.cel .cl-item:not(.open) .pill.parc{display:none}
+.cel .cl-item:not(.open) .pill.semct{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:var(--warn);font-size:0;overflow:hidden}
+.cel .cl-item.open .row{grid-template-columns:minmax(0,1fr)}.cel .cl-item.open .rowr{flex-wrap:wrap;justify-content:flex-start}
+.cel .cl-item.open .name,.cel .cl-item.open .pkg{white-space:normal}.cel .cl-item.open .pkg+.pkg{display:block}
+.cel .cl-painel{padding:12px}.cel .cl-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.cel .cl-passos{grid-template-columns:1fr}
+.cel .ag-2l{margin-bottom:8px;padding:1px;border-radius:var(--r-md,14px)}.cel .ag-2l-in{padding:8px 12px;gap:10px;border-radius:var(--r-md,14px)}
+.cel .ag-2l .ag-logo{width:34px;height:34px;border-radius:10px}.cel .ag-2l .ag-ico{width:20px;height:20px}.cel .ag-2l b{font-size:14px}.cel .ag-2l span{font-size:12px}
+.cel .ag-2l:not(.aberto) :is(.ag-acts,small){display:none}.cel .ag-2l .grow{min-width:0}
+.cel .cf-row:not(.aberto) .rowr{display:none!important}.cel .cf-row{grid-template-columns:minmax(0,1fr)}.cel .cf-row .rowr{justify-content:flex-start!important}
+.cel .cf-row.aberto :is(.name,.pkg){white-space:normal}.cel .cf-row .cf-senha{white-space:normal;overflow-wrap:anywhere;font-size:14px}
+.cel .cs-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.cel .cs-chips>*{flex:none}
+.cel .cs-board{gap:8px}.cel .cs-col{padding:6px 8px}.cel .cs-col h2{margin:0;padding:8px 4px;font-size:14px}
+.cel .cs-col h2::after{content:"›";font-size:20px;line-height:1;margin-left:auto;color:var(--muted);transform:rotate(90deg);transition:transform .18s}.cel .cs-col.fechado h2::after{transform:none}
+.cel .cs-col.fechado>:not(h2){display:none}
+.cel .cs-card{padding:8px 10px;margin-bottom:5px}.cel .cs-card .n{font-size:13.5px}.cel .cs-card .m{display:inline;font-size:11.5px}.cel .cs-card .m+.m:not(:empty)::before{content:" · "}
+.cel .pt-kpis{gap:6px;margin-bottom:10px}.cel .pt-k{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--r-ctl,12px)}
+.cel .pt-k .n{font-size:19px;white-space:nowrap}.cel .pt-k .n small{display:none}.cel .pt-k .l{font-size:11px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cel .pt-top{margin:0 0 10px;gap:6px}.cel .pt-nav b{font-size:13.5px;min-width:0}.cel .pt-top>.grow{display:none}.cel .pt-nav{order:5;flex:1 1 100%;justify-content:space-between}.cel .pt-top>.btn{flex:1 1 0;min-width:0;padding:0 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cel .pt-upd{font-size:12px}
+.cel .pt-grid{grid-template-columns:minmax(0,1fr);gap:6px}.cel .pt-gh{margin:12px 0 6px;font-size:11.5px}
+.cel .pt-card{padding:9px 12px;gap:7px;border-radius:var(--r-ctl,12px)}
+.cel .pt-card:not(.aberto)>:not(.pt-ch){display:none}
+.cel .pt-ch{align-items:center}.cel .pt-ch .cn{min-height:28px;font-size:14px;flex:1;text-align:left}
 @media (prefers-reduced-motion:reduce){.cel-fundo,.cel-folha{animation:none}#celMenu i{transition:none}}
 `;document.head.appendChild(st)}
