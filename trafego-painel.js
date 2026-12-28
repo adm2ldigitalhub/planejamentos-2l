@@ -119,7 +119,7 @@ function trpPinta(){
         <label>Pixel do Meta (ID)<input class="in" data-cfg="pixel" value="${esc(cfg.pixel||"")}"></label>
         <label>Google Tag / Analytics<input class="in" data-cfg="gtm" value="${esc(cfg.gtm||"")}"></label>
         <label>Criativos<select class="in" data-cfg="criativos">${[["mensal","Mensal"],["quinzenal","Quinzenal"],["semanal","Semanal"]].map(([k,t])=>opt(k,t,cfg.criativos||"mensal")).join("")}</select></label>
-        <label>Reunião mensal<select class="in" data-cfg="reuniao_mensal">${opt("true","Sim",String(cfg.reuniao_mensal??true))}${opt("false","Não",String(cfg.reuniao_mensal??true))}</select></label>
+        <label>Reunião mensal<select class="in" data-cfg="reuniao_mensal">${opt("true","Sim",String(cfg.reuniao_mensal??false))}${opt("false","Não",String(cfg.reuniao_mensal??false))}</select></label>
         <label>Relatório semanal<select class="in" data-cfg="relatorio_semanal">${opt("true","Sim",String(cfg.relatorio_semanal??true))}${opt("false","Não",String(cfg.relatorio_semanal??true))}</select></label>
       </div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn primary" id="trpSalvar">Salvar configuração</button></div>`:""}</section>
     ${contas.length?`<section class="trp-card"><header><h3>Contas de anúncio</h3><span>${contas.filter(k=>k.ativa).length} em uso</span></header>
