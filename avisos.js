@@ -106,7 +106,7 @@ function avJanela(op){avEstilo();avFechaJan();if(op&&op.fonte)AV.fonte=op.fonte;
     for(const x of ls){if(AV.ordem==="area"&&x.area!==ult){ult=x.area;html+=`<li class="av-grupo">${esc(x.area)}</li>`}
       else if(AV.ordem==="urgencia"&&AV_PRIO[x.prio][0]!==ult){ult=AV_PRIO[x.prio][0];html+=`<li class="av-grupo p${x.prio}">${ult}</li>`}
       html+=avItemHTML(x)}
-    const L=f.querySelector("#avLista");L.innerHTML=html||`<li><p class="hint nt-vazio">${AV.fonte==="nt"&&!AV.prio&&!q?"Tudo limpo por aqui.":"Nada com esse filtro."}</p></li>`;avLiga(L,ls,pinta);
+    const L=f.querySelector("#avLista");L.innerHTML=html||`<li><p class="hint nt-vazio">${AV.prio||q?"Nada com esse filtro.":AV.fonte==="pend"?"Nenhuma pendência por aqui.":"Nenhuma novidade por aqui."}</p></li>`;avLiga(L,ls,pinta);
     f.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{AV.fonte=b.dataset.f;avGravaPref();pinta()});
     f.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{AV.prio=+b.dataset.p;avGravaPref();pinta()})};
   const sel=f.querySelector("#avOrd");sel.value=AV.ordem;sel.onchange=()=>{AV.ordem=sel.value;avGravaPref();pinta()};

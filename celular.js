@@ -200,7 +200,7 @@ celMenu();
 .cel-folha button{display:flex;align-items:center;gap:14px;width:100%;min-height:50px;padding:0 10px;border:0;border-radius:var(--r-ctl,12px);background:none;color:var(--text);font-size:15px;font-weight:500;text-align:left}
 .cel-folha button svg{color:var(--muted)}.cel-folha button em{margin-left:auto;font-style:normal;font-size:13px;color:var(--muted)}
 .cel-folha [aria-current]{background:var(--surface2)}.cel-folha [aria-current] svg{color:var(--accent)}
-.cel-menu .av-fundo{inset:0 0 var(--cel-h);z-index:14;padding:0;grid-template-columns:minmax(0,1fr)}
+.cel-menu .av-fundo{inset:0 0 var(--cel-h);z-index:14;padding:0;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .cel .av-jan{width:100%;min-width:0;max-height:88%;border-width:1px 0 0;border-radius:22px 22px 0 0;padding:16px 12px 0;background:linear-gradient(var(--surface),var(--surface)) var(--bg)}
 .cel .av-jan>header{align-items:center}.cel .av-jan h3{font-size:16px}.cel .av-res,.cel .av-busca,.cel .av-barra:has(#avPrio){display:none}
 .cel .av-jan .iconbtn{width:36px;height:36px}.cel .av-jan .gl-sub{display:flex;width:100%}.cel .av-jan .gl-sub button{flex:1;padding:0 6px;justify-content:center}
