@@ -1,6 +1,6 @@
 /* =================== DEMANDAS DENTRO DO TRÁFEGO ===================
-   A tela de demandas é a de demandas.js (todas as equipes). Aqui ficam: a leitura das demandas do tráfego, a linha usada em
-   Tráfego › Hoje e no painel do cliente, e a faixa que aparece quando uma rotina abre a aba dela (Estoque, Verba, Google).
+   A tela de demandas é a de demandas.js (todas as equipes). Aqui ficam: a leitura das demandas do tráfego, a linha usada
+   no painel do cliente, e a faixa que aparece quando uma rotina abre a aba dela (Estoque, Verba, Google).
    Quem mexe: Head/Sênior e administrador em tudo; os demais no que é deles (o banco confere). */
 
 const TD={lista:null,equipe:[],em:0,foco:null};
@@ -21,8 +21,6 @@ const tdPassos=d=>{const p=d.passos||[];return{t:p.length,f:p.filter(x=>x.feito)
 // rotina com aba própria: a demanda só mostra, o trabalho é na aba
 const TD_ABA={"Estoque":["estoque","Estoque"],"Financeiro / verba":["financeiro","Verba"],"Google Meu Negócio":["google","Google"]};
 const tdDestino=d=>d.processo==="semanal"&&tdAberta(d)?TD_ABA[d.categoria]||null:null;
-function tdIr(id){const d=TD.lista.find(x=>x.id===id);if(!d)return;const k=tdDestino(d);if(!k)return tdAbrir(id);
-  TD.foco={aba:k[0],d};TR.aba=k[0];TR.so=null;trPinta();window.scrollTo({top:0,behavior:"smooth"})}
 // para quem dá para passar: na verba e no estoque, a outra pessoa da função; nas demais, qualquer um da equipe
 const tdPares=d=>{const f=trDaFuncao(d.funcao||"");return TD.equipe.filter(p=>p.email!==d.responsavel&&(!f.length||f.includes(p.email)))};
 function tdPassarHtml(d){const l=tdPares(d);if(!l.length||!tdPodeMexer(d)||!tdAberta(d))return"";
@@ -83,10 +81,9 @@ function tdEstilo(){if($("#td-style"))return;const st=document.createElement("st
   .td-op{position:relative}.td-op>summary{list-style:none;cursor:pointer}.td-op>div{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:10px;min-width:220px;padding:12px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-ctl,12px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
   @media(max-width:560px){.td-it .dir{flex-direction:column;align-items:flex-end;gap:4px}}`;document.head.appendChild(st)}
 
-// redesenha o que estiver aberto no Tráfego: o painel do cliente ou o Hoje
+// redesenha o painel do cliente, se estiver aberto
 function tdPinta(){
   if(typeof TRP!=="undefined"&&TRP.id&&$("#trp"))trpPinta();
-  if(S.view==="trafego"&&TR.aba==="hoje")trHojePinta();
 }
 function tdLinha(d){
   const hoje=tdHoje(),p=tdPassos(d),ok=!tdAberta(d),cli=tdNomeCli(d.client_id);
@@ -103,9 +100,8 @@ function tdAbrir(id){const d=[...(TD.lista||[]),...(DM.lista||[])].find(x=>x.id=
 function tdForm(cliente,lembrete){return dmJanela(null,{equipe:"trafego",cliente,lembrete})}
 
 /* =================== TRÁFEGO → HOJE ===================
-   A central do dia: uma lista só, do mais urgente para o mais tranquilo.
-   1) contas críticas (problema na conta, saldo acabando, gasto sem resultado)  2) demandas atrasadas
-   3) demandas de hoje  4) contas abaixo de ontem. Abre nos "meus" para quem não é líder. */
+   As contas do dia, da mais urgente para a mais tranquila: alertas, contas críticas (problema na conta, saldo acabando,
+   gasto sem resultado) e contas abaixo de ontem. As demandas ficam só na tela Demandas. Abre nos "meus" para quem não é líder. */
 function trHojeEstilo(){if($("#trh-style"))return;const st=document.createElement("style");st.id="trh-style";st.textContent=`
   #traCorpo a.hx-kpi,#traCorpo a.hx-kpi *{text-decoration:none;color:inherit}#traCorpo a.hx-kpi{cursor:pointer}
   .trh-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-2px 0 16px}.trh-top .in{width:auto;min-width:170px;border-radius:999px;padding:0 12px}
@@ -126,15 +122,13 @@ function trHojeEstilo(){if($("#trh-style"))return;const st=document.createElemen
 
 async function trTelaHoje(el){
   if(typeof tdEstilo==="function")tdEstilo();trHojeEstilo();
-  if(!TD.lista||Date.now()-TD.em>60e3){if(!TD.lista)el.innerHTML=`<div class="hx-skel"><i></i><i></i></div>`;
-    try{await tdCarregar()}catch(e){console.error(e);el.innerHTML=`<div class="empty"><strong>Não foi possível carregar o dia</strong>${esc(e.message||"")}</div>`;return}}
   if(typeof taAlertasCarregar==="function")await taAlertasCarregar().catch(e=>console.error(e));
   if(S.view!=="trafego"||TR.aba!=="hoje")return;
   trHojePinta(el);
 }
 function trHojePinta(el){
   el=el||$("#traCorpo");if(!el)return;
-  const hoje=tdHoje(),eu=tdEu(),hora=+TR.d.hora,f=(TR.filtro||"").trim().toLowerCase();
+  const eu=tdEu(),hora=+TR.d.hora,f=(TR.filtro||"").trim().toLowerCase();
   if(TR.hq==null)TR.hq=tdLider()?"todos":"meus";
   const pessoa=TR.hq==="meus"?eu:TR.hq.includes("@")?TR.hq:null;
   // contas
@@ -145,32 +139,21 @@ function trHojePinta(el){
   // saldo: quem cuida da verba vê o de todos os clientes, e não só os da carteira
   const saldo=(pessoa&&trDaFuncao("verba").includes(pessoa)?(TR.d.clientes||[]).filter(c=>+c.contas>0&&(!f||String(c.nome).toLowerCase().includes(f))).map(c=>({c,...trSituacao(c,hora)})):contas)
     .filter(x=>x.dias!=null&&x.dias<5).sort((a,b)=>a.dias-b.dias);
-  // demandas
-  const minha=d=>!pessoa||d.responsavel===pessoa||(d.envolvidos||[]).includes(pessoa)||(TR.hq==="meus"&&!d.responsavel&&tdLider());
-  const ds=TD.lista.filter(d=>tdAberta(d)&&minha(d)&&(!d.aparece_em||d.aparece_em<=hoje)&&(!f||d.titulo.toLowerCase().includes(f)||tdNomeCli(d.client_id).toLowerCase().includes(f)));
-  const atras=ds.filter(d=>d.prazo&&d.prazo<hoje&&d.status!=="com_cliente").sort((a,b)=>a.prazo.localeCompare(b.prazo));
-  const deHoje=ds.filter(d=>d.prazo===hoje&&d.status!=="com_cliente");
-  const semana=ds.filter(d=>d.prazo&&d.prazo>hoje&&d.prazo<=tdSomaDias(hoje,7)).length;
-  const feitasHoje=TD.lista.filter(d=>d.status==="feito"&&d.concluida_em&&new Date(d.concluida_em).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})===hoje&&(!pessoa||d.responsavel===pessoa)).length;
   const conta=x=>{const v=x.v==null?null:Math.round(x.v*100);
     return`<button class="trh-conta" style="--c:${TRSIT[x.s].cor}" data-cli="${esc(x.c.id)}"><div class="tt"><b>${esc(x.c.nome)}</b><small>${esc(x.m||TRSIT[x.s].r)}</small></div>
       <div class="num"><b>${trN(x.hoje)}</b> hoje<br>${v==null?`ontem até agora: ${trN(x.ont)}`:`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% vs ontem`}</div></button>`};
   const sec=(t,n,cor,obs)=>`<div class="trh-sec" style="--c:${cor}"><i></i><h3>${t}</h3><span>${n}${obs?" · "+obs:""}</span></div>`;
   const opt=(v,t)=>`<option value="${esc(v)}" ${TR.hq===v?"selected":""}>${esc(t)}</option>`;
   const al=typeof taAlertasDaVez==="function"?taAlertasDaVez(pessoa,f):[],alUrg=al.filter(a=>a.nivel<=2&&!a.ciente_por).length;
-  const nada=!al.length&&!crit.length&&!atras.length&&!deHoje.length&&!abaixo.length;
+  const nada=!al.length&&!crit.length&&!abaixo.length;
   const kpi=(t,n,cor,alvo)=>`<a class="hx-kpi" href="#${alvo}" data-ir="${alvo}"><span><i class="tra-dot" style="background:${cor}"></i>${t}</span><b data-n="${n}" style="${n&&cor!=="var(--ok)"?`color:${cor}`:""}">${n}</b></a>`;
   el.innerHTML=`<div class="hx-kpis tra-kpis">
-      ${al.length?kpi("Alertas",al.length,alUrg?TRSIT.atencao.cor:"var(--warn)","trhAl"):""}${kpi("Contas críticas",crit.length,TRSIT.atencao.cor,"trhCrit")}${kpi("Demandas atrasadas",atras.length,TRSIT.atencao.cor,"trhAtras")}
-      ${kpi("Para hoje",deHoje.length,"var(--warn)","trhHoje")}${kpi("Abaixo de ontem",abaixo.length,"var(--warn)","trhAbaixo")}${kpi("Feitas hoje",feitasHoje,"var(--ok)","")}</div>
-    <div class="trh-top"><select class="in" id="trhQuem">${opt("meus","Só os meus")}${opt("todos","Toda a equipe")}${TD.equipe.filter(p=>p.email!==eu).map(p=>opt(p.email,p.nome)).join("")}</select>
-      <span class="sp"></span><small>${semana} demanda${semana===1?"":"s"} nos próximos 7 dias</small><button class="btn" id="trhLemb">⏰ Lembrete</button><button class="btn" id="trhNova">+ Nova demanda</button></div>
+      ${al.length?kpi("Alertas",al.length,alUrg?TRSIT.atencao.cor:"var(--warn)","trhAl"):""}${kpi("Contas críticas",crit.length,TRSIT.atencao.cor,"trhCrit")}${kpi("Abaixo de ontem",abaixo.length,"var(--warn)","trhAbaixo")}</div>
+    <div class="trh-top"><select class="in" id="trhQuem">${opt("meus","Só os meus")}${opt("todos","Toda a equipe")}${TD.equipe.filter(p=>p.email!==eu).map(p=>opt(p.email,p.nome)).join("")}</select></div>
     <div class="hx-grid"><div class="hx-main">
-      ${nada?`<section class="hx-card"><div class="trh-ok"><b>Tudo em dia ✓</b>Nenhuma conta crítica e nenhuma demanda atrasada ou para hoje${pessoa?" na sua carteira":""}.</div></section>`:""}
+      ${nada?`<section class="hx-card"><div class="trh-ok"><b>Tudo em dia ✓</b>Nenhum alerta e nenhuma conta crítica ou abaixo de ontem${pessoa?" na sua carteira":""}.</div></section>`:""}
       ${al.length?`<div id="trhAl">${sec("Alertas",al.length,alUrg?TRSIT.atencao.cor:"var(--warn)","fecham sozinhos quando o problema some")}${taAlertasHtml(al)}</div>`:""}
       ${crit.length?`<div id="trhCrit">${sec("Contas críticas",crit.length,TRSIT.atencao.cor,"resolver primeiro")}${crit.map(conta).join("")}</div>`:""}
-      ${atras.length?`<div id="trhAtras">${sec("Demandas atrasadas",atras.length,TRSIT.atencao.cor)}<div class="td-lista">${atras.map(tdLinha).join("")}</div></div>`:""}
-      ${deHoje.length?`<div id="trhHoje">${sec("Para hoje",deHoje.length,"var(--warn)")}<div class="td-lista">${deHoje.map(tdLinha).join("")}</div></div>`:""}
       ${abaixo.length?`<div id="trhAbaixo">${sec("Abaixo de ontem",abaixo.length,"var(--warn)","olhar antes do fim do dia")}${abaixo.map(conta).join("")}</div>`:""}
     </div><aside class="hx-side trh-side">
       <section class="hx-side-card"><header><h3>Saldo acabando</h3><span class="count">${saldo.length}</span></header>
@@ -183,12 +166,5 @@ function trHojePinta(el){
   el.querySelectorAll("[data-vivo]").forEach(b=>b.onclick=()=>{TR.so=b.dataset.vivo;TR.gestor=pessoa||"";TR.aba="clientes";TR.cv="hoje";trPinta()});
   el.querySelectorAll("[data-ir]").forEach(a=>a.onclick=e=>{e.preventDefault();const x=a.dataset.ir&&$("#"+a.dataset.ir);if(x)x.scrollIntoView({behavior:"smooth",block:"start"})});
   $("#trhQuem").onchange=e=>{TR.hq=e.target.value;trHojePinta()};
-  $("#trhNova").onclick=()=>tdForm();$("#trhLemb").onclick=()=>tdForm(null,true);
-  el.querySelectorAll("[data-td]").forEach(r=>r.onclick=e=>{if(e.target.matches("input"))return;if(e.target.closest("[data-tdm]"))tdAbrir(r.dataset.td);else tdIr(r.dataset.td)});
-  el.querySelectorAll("[data-tdok]").forEach(c=>c.onchange=async()=>{
-    const d=TD.lista.find(x=>x.id===c.dataset.tdok);if(!d)return;const p=tdPassos(d);
-    if(c.checked&&p.t&&p.f<p.t&&!confirm(`Ainda faltam ${p.t-p.f} de ${p.t} itens. Concluir mesmo assim?`)){c.checked=false;return}
-    try{await tdSalvar(d.id,{status:c.checked?"feito":"a_fazer"});toast(c.checked?"Demanda concluída.":"Demanda reaberta.");trHojePinta()}
-    catch(e){c.checked=!c.checked;toast("Não foi possível: "+(e.message||e),6000)}});
   if(typeof iniAnima==="function")iniAnima(el);
 }
