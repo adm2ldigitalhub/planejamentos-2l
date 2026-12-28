@@ -804,14 +804,15 @@ async function viewNovo() {
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); addArquivos([...e.dataTransfer.files]); };
   $("#fi").onchange = e => { addArquivos([...e.target.files]); e.target.value = ""; };
+  let loteNovo = null;   // se algo falhar no meio, tentar de novo continua o mesmo lote, sem repetir o que já foi criado
   $("#criar").onclick = async () => {
     if (itens.some(i => !i.loja)) return toast("Escolha a loja de todos os itens.");
     if (itens.some(i => !fotosEscolhidas(i).length && i.tipo !== "comunicado")) return toast("Tem item sem foto marcada.");
     $("#criar").disabled = true; $("#progbox").classList.remove("hidden");
     try {
-      const lote = ok(await sb.from("esteira_lotes").insert({ nome: new Date().toLocaleString("pt-BR") }).select().single());
-      const total = itens.reduce((s, it) => s + fotosEscolhidas(it).length, 0); let feito = 0;
-      for (const it of itens) {
+      const lote = loteNovo = loteNovo || ok(await sb.from("esteira_lotes").insert({ nome: new Date().toLocaleString("pt-BR") }).select().single());
+      const faltam = itens.filter(it => !it.criado), total = faltam.reduce((s, it) => s + fotosEscolhidas(it).length, 0); let feito = 0;
+      for (const it of faltam) {
         const id = uuid(), fotos = [];
         for (const [k, idx] of fotosEscolhidas(it).entries()) {
           $("#progtxt").textContent = `Enviando fotos (${feito + 1}/${total})…`;
@@ -824,6 +825,7 @@ async function viewNovo() {
         const dados = { ...parseMensagem(it.mensagem), tipo: it.tipo };
         ok(await sb.from("esteira_posts").insert({ id, lote_id: lote.id, loja: it.loja, tipo: it.tipo, mensagem: it.mensagem, fotos, dados, status: "novo",
           capa: 0, ordem: fotos.map((_, i) => i).filter(i => i !== 0) }));
+        it.criado = true;
       }
       // IA em segundo plano (se configurada): processa o lote
       $("#progtxt").textContent = "Lendo as mensagens com IA…";
@@ -1062,9 +1064,10 @@ async function viewPost(id) {
   }
 
   // salvar (automático)
+  const savest = $("#savest");   // guardado aqui: ao sair do post a tela troca e o aviso não pode cair no post seguinte
   function mudou() {
     if (E.travado) return;
-    $("#savest").textContent = "alterado…";
+    savest.textContent = "alterado…";
     clearTimeout(E.salvarT); E.salvarT = setTimeout(salvar, 1200);
   }
   async function salvar() {
@@ -1074,8 +1077,8 @@ async function viewPost(id) {
       const row = { dados: P.dados, textos: P.textos || {}, legenda: P.legenda || "", capa: P.capa || 0, foto_pos: P.foto_pos, ordem: P.ordem,
         status: P.status, variacao: P.variacao || "padrao", mensagem: P.mensagem || "" };
       const r = ok(await sb.from("esteira_posts").update(row).eq("id", id).select("updated_at").single());
-      P.updated_at = r.updated_at; $("#savest").textContent = "salvo ✓";
-    } catch (e) { $("#savest").textContent = "não salvou"; erro(e); }
+      P.updated_at = r.updated_at; savest.textContent = "salvo ✓"; return true;
+    } catch (e) { savest.textContent = "não salvou"; erro(e); return false; }
   }
   function flush() { if (E.salvarT) salvar(); }
   function mostrarErro() {
@@ -1193,7 +1196,8 @@ async function viewPost(id) {
   $("#nProx").onclick = () => prox && ir(prox);
   $("#nRev").onclick = async () => {
     if (E.travado) return toast("Outra pessoa está editando este post.");
-    P.status = "revisado"; $("#st").value = "revisado"; await salvar();
+    P.status = "revisado"; $("#st").value = "revisado";
+    if (!await salvar()) return;   // não salvou: fica no post para não perder o que foi feito
     if (prox) ir(prox); else { toast("Esse era o último da lista."); location.hash = "fila"; }
   };
 
