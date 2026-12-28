@@ -856,3 +856,5 @@ $function$;
 -- RLS clientes/coordenação/admin) e offboarding_resumo(p_client): gravações depois da saída, retrospectiva aprovada,
 -- demandas de offboarding do tráfego (feitas/total) e se a pasta do Drive está ligada. esteira-drive v17: acao "mover_cliente"
 -- (Ativos <-> Inativos, perms clientes/coordenacao/acessos), que chama o script Drive 2L (acao mover_cliente no doPost).
+-- 28/12/2026 · migração demandas_quem_ve_todas_as_equipes: team.equipe aceita "todas" (com coordena = true vê e coordena
+-- todas as equipes na tela Demandas, sem ser administrador); demanda_coordena e demandas_equipe passaram a considerar isso.

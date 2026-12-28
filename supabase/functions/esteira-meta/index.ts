@@ -168,8 +168,14 @@ async function publicar(post: any) {
   const m = loja?.meta || {};
   const res: Record<string, any> = { ...pg, status: "postando", erro: null };
   const erros: string[] = [];
+  // só aceita (para publicar e para apagar) artes da pasta deste post
+  const base = `fotos/postagens/${post.id}/`, lista: unknown[] = Array.isArray(pg.arquivos) ? pg.arquivos : [];
+  const doPost = lista.filter((a): a is string => typeof a === "string" && a.startsWith(base) && !a.split("/").includes(".."));
+  const valido = !!(pg.ig || pg.fb) && doPost.length === lista.length;
   try {
-    const paths: string[] = (pg.arquivos || []).slice(0, 10);
+    if (!pg.ig && !pg.fb) throw new ErroMeta("Marque Instagram ou Facebook para postar.");
+    if (!valido) throw new ErroMeta("Este post aponta para artes de outro lugar. Clique em Postar de novo.");
+    const paths = doPost.slice(0, 10);
     if (!paths.length) throw new ErroMeta("Não há artes guardadas para este post. Clique em Postar de novo.");
     if (pg.ig && !m.ig_id) throw new ErroMeta("Esta loja não tem Instagram ligado (Templates > Instagram e Facebook).");
     if (pg.fb && !m.pagina_id) throw new ErroMeta("Esta loja não tem página do Facebook ligada (Templates > Instagram e Facebook).");
@@ -183,7 +189,7 @@ async function publicar(post: any) {
       catch (e) { erros.push("Facebook: " + (e as Error).message); }
     }
   } catch (e) { erros.push((e as Error).message); }
-  const tudo = (!res.ig || res.ig_link) && (!res.fb || res.fb_link);
+  const tudo = valido && (!res.ig || res.ig_link) && (!res.fb || res.fb_link);
   res.status = tudo ? "postado" : "erro";
   res.erro = erros.length ? erros.join(" | ") : null;
   if (tudo) res.postado_em = new Date().toISOString();
@@ -191,7 +197,7 @@ async function publicar(post: any) {
   if (tudo) { upd.status = "postado"; upd.postar_em = null; }
   await sb.from("esteira_posts").update(upd).eq("id", post.id);
   // postado: as artes temporárias não precisam mais ficar guardadas
-  if (tudo && pg.arquivos?.length) await sb.storage.from("esteira").remove(pg.arquivos).catch(() => {});
+  if (tudo && doPost.length) await sb.storage.from("esteira").remove(doPost).catch(() => {});
   return res;
 }
 

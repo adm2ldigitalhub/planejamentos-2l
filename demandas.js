@@ -16,7 +16,7 @@ const DM_COL=[["a_fazer","Pendente",["a_fazer"]],["fazendo","Em andamento",["faz
 const DM_SELO={com_cliente:"Esperando o cliente",nao_se_aplica:"Não se aplica"};
 const DM_URG={urgente:0,alta:1,normal:2,baixa:3};
 const dmCol=s=>DM_COL.find(c=>c[2].includes(s))||DM_COL[0];
-const dmDono=()=>can("acessos");
+const dmDono=()=>can("acessos")||!!(DM.eu&&DM.eu.equipe==="todas");   // administrador ou quem vê todas as equipes
 const dmLidera=eq=>dmDono()||!!(DM.eu&&DM.eu.coordena&&DM.eu.equipe===eq)||eq==="trafego"&&can("trafego_lider");
 const dmMinha=d=>{const eu=tdEu();return d.responsavel===eu||d.criado_por===eu||(d.envolvidos||[]).includes(eu)};
 const dmPode=d=>dmLidera(d.equipe||"trafego")||dmMinha(d)||(d.equipe||"trafego")==="trafego"&&!d.responsavel&&can("trafego");

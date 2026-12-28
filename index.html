@@ -1714,7 +1714,7 @@ function docHTML(c,p,s,img){
   const recs=(p.recordings||[]).filter(r=>r.date&&r.status!=="sugerida").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const arts=(p.arts||[]).filter(a=>!a.gone);
   const tile=(big,label,on)=>`<div class="tile ${on?"":"off"}"><div class="big">${big}</div><div class="lbl">${label}</div></div>`;
-  const pic=(a,alt)=>`<img src="${img(a)}" alt="${alt}"${a.w?` width="${a.w}" height="${a.h}"`:""}>`;
+  const pic=(a,alt)=>`<img src="${esc(img(a))}" alt="${alt}"${+a.w?` width="${+a.w}" height="${+a.h||0}"`:""}>`;
   const fig=a=>{const cs=(a.cards||[]).filter(k=>k.url),fc=a.caption?`<figcaption>${esc(a.caption)}</figcaption>`:"";
     if(!cs.length)return `<figure>${pic(a,"Arte")}${fc}</figure>`;
     const all=[a,...cs];
@@ -1842,7 +1842,7 @@ document.querySelectorAll(".carw").forEach(function(w){
 function openPreview(){
   const html=docHTML(client(),serializePlan(S.draft),settings(),a=>a.url);
   const w=document.createElement("div");w.className="preview";
-  w.innerHTML=`<div class="bar"><strong>Como o cliente vai ver</strong><button class="btn ghost" id="pvClose">Fechar</button></div><iframe title="Prévia do planejamento"></iframe>`;
+  w.innerHTML=`<div class="bar"><strong>Como o cliente vai ver</strong><button class="btn ghost" id="pvClose">Fechar</button></div><iframe sandbox="allow-scripts allow-popups" title="Prévia do planejamento"></iframe>`;
   document.body.appendChild(w);w.querySelector("iframe").srcdoc=html;
   $("#pvClose",w).onclick=()=>w.remove();
 }
@@ -1938,7 +1938,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="cs.js?v=20261228zel"></script>
 <script src="trafego.js?v=20261228kan"></script>
 <script src="trafego-demandas.js?v=20261228hoje"></script>
-<script src="demandas.js?v=20261228larg"></script>
+<script src="demandas.js?v=20261228todas"></script>
 <script src="trafego-painel.js?v=20261228reuniao"></script>
 <script src="trafego-financeiro.js?v=20261217inat"></script>
 <script src="trafego-metas.js?v=20261214metas"></script>
