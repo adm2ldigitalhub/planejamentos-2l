@@ -260,7 +260,8 @@ function gvPintar(a){
 
 /* ---------- marcar gravação (vai direto para o Google Agenda do filmmaker) ---------- */
 function gvOcorrencias(d,rep,vezes){const out=[d];if(!rep)return out;
-  for(let i=1;i<vezes;i++){const x=new Date(d+"T12:00");if(rep==="mes")x.setMonth(x.getMonth()+i);else x.setDate(x.getDate()+i*(+rep));out.push(isoDe(x))}return out}
+  // todo mês: igual ao Google Agenda, pula os meses que não têm o dia (ex.: 31 não cai em fevereiro)
+  for(let i=1;out.length<vezes;i++){const x=new Date(d+"T12:00"),dia=x.getDate();if(rep==="mes"){x.setMonth(x.getMonth()+i);if(x.getDate()!==dia)continue}else x.setDate(dia+i*(+rep));out.push(isoDe(x))}return out}
 function gvLinkGoogle(o){   // plano B: abre o Google Agenda já preenchido, com o filmmaker convidado
   const f=x=>new Date(x).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
   const rr=o.rep?`RRULE:FREQ=${o.rep==="mes"?"MONTHLY":"WEEKLY"}${o.rep==="mes"?"":`;INTERVAL=${Math.round(o.rep/7)}`};COUNT=${o.vezes}`:"";
