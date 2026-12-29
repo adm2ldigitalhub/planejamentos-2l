@@ -35,7 +35,7 @@ function clLogo(c,tam=40){
 }
 // cor do selo: imagem sem transparência → cor dos cantos; logo quase toda clara → selo escuro; senão → branco
 async function lgFundo(blob){
-  const img=await new Promise((ok,er)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=er;i.src=URL.createObjectURL(blob)});
+  const img=await new Promise((ok,er)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>er(new Error("não consegui abrir essa imagem"));i.src=URL.createObjectURL(blob)});
   const k=Math.min(1,200/Math.max(img.width,img.height)),w=Math.max(1,Math.round(img.width*k)),h=Math.max(1,Math.round(img.height*k));
   const cv=document.createElement("canvas");cv.width=w;cv.height=h;const g=cv.getContext("2d");g.drawImage(img,0,0,w,h);
   const d=g.getImageData(0,0,w,h).data;let tr=0,op=0,cl=0;
@@ -55,7 +55,7 @@ async function lgEnviar(c,arq){
     else{const ext=arq.type==="image/png"?"png":arq.type==="image/webp"?"webp":"jpg",cam=`${c.id}/${Date.now()}.${ext}`;
       const{error}=await store.sb.storage.from("logos").upload(cam,arq,{contentType:arq.type,upsert:true});if(error)throw error;
       c.logo=store.sb.storage.from("logos").getPublicUrl(cam).data.publicUrl}
-    c.logo_fundo=fundo;saveClientSoon(c);toast("Logo salva. Ela aparece no link do cliente e na capa da prévia.");renderFicha();
+    c.logo_fundo=fundo;saveClientSoon(c);toast("Logo salva. Ela aparece no link do cliente e na capa da prévia.");if(S.view==="ficha"&&S.fichaId===c.id)renderFicha();
   }catch(e){toast("Não foi possível enviar a logo: "+(e.message||e),7000)}
 }
 /* imagem da ficha (logo do cliente, foto da equipe): só a imagem. Passar o mouse mostra o lápis (no celular ele fica pequeno no canto);

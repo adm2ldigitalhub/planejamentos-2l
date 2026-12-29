@@ -85,7 +85,7 @@ function proximoContrato(cid){
 function respostaModal(r){
   if(!r)return;
   const colab=r.tipo==="colaborador",d=r.dados||{},ligado=r.client_id||r.colaborador_id;
-  const campos=colab?[...F_COLAB,...F_COLAB_PJ]:[...F_LOJA,...F_CLIENT];
+  const campos=colab?[...F_COLAB,...F_COLAB_EMERG,...F_COLAB_PJ]:[...F_LOJA,...F_CLIENT];
   const sug=colab?null:sugerirCliente(d);
   const opts=colab?(CT.colabs||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")
     :[...S.clients].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(c=>`<option value="${c.id}" ${sug?.id===c.id?"selected":""}>${esc(c.name)}</option>`).join("");
@@ -108,7 +108,8 @@ function respostaModal(r){
   $("#rqGerar",w)&&($("#rqGerar",w).onclick=()=>{w.remove();gerarContrato(S.clients.find(c=>c.id===r.client_id))});
   const ligar=async alvo=>{
     if(colab){const c=(CT.colabs||[]).find(x=>x.id===alvo);c.dados={...c.dados,...dadosColabDaResposta(d)};Object.assign(c,await DOCS.salvarColab(c));Object.assign(r,await store.salvarResposta({id:r.id,colaborador_id:alvo}))}
-    else{const{["nome da loja"]:_,...p}=d;S.priv[alvo]=await store.mergePrivate(alvo,p);Object.assign(r,await store.salvarResposta({id:r.id,client_id:alvo}))}
+    else{const{["nome da loja"]:_,...tudo}=d,p=Object.fromEntries(Object.entries(tudo).filter(([,v])=>v));   // campo em branco na resposta não apaga o que já está na ficha
+      S.priv[alvo]=await store.mergePrivate(alvo,p);Object.assign(r,await store.salvarResposta({id:r.id,client_id:alvo}))}
     FR.lista=(FR.lista||[]).map(x=>x.id===r.id?r:x);atualizarAvisos();   // a lista pode ter sido recarregada enquanto o modal estava aberto
     toast("Pronto: os dados foram para a ficha.");w.remove();respostaModal(r);
   };
