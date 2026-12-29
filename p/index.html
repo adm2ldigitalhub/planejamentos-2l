@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Planejamento · 2L Digital Hub</title>
-<link rel="icon" type="image/png" href="/img/favicon.png?v=2l1">
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2l1">
+<link rel="icon" type="image/png" href="/img/auria-favicon.png?v=1">
+<link rel="apple-touch-icon" href="/img/auria-apple.png?v=1">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="2L Digital Hub">
 <meta property="og:title" content="Seu planejamento · 2L Digital Hub">
@@ -237,6 +237,8 @@ html,body{background:transparent}html{background:#0a0a0a}
 html.ap-on body>*:not(.ap-jan),html.ap-on body::before,html.ap-on body::after{visibility:hidden;animation-play-state:paused!important}
 html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-play-state:paused!important}html.ap-on .ap-jan *{animation-play-state:running!important}
 @media (prefers-reduced-motion:reduce){body::before,body::after,.hero::after,.selo i,.wa::after{animation:none}.kpi,.cart{animation:none}}
+.assina{display:none;max-width:1080px;margin:-70px auto 0;padding:0 clamp(14px,4vw,40px) calc(100px + env(safe-area-inset-bottom,0px))}.assina img{display:block;width:300px;max-width:100%;height:auto}
+main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{margin:0 auto}}
 </style>
 </head>
 <body>
@@ -251,6 +253,7 @@ html.ap-on body *,html.ap-on body *::before,html.ap-on body *::after{animation-p
 <div class="folha" id="folha" hidden role="dialog" aria-modal="true" aria-label="Seu plano e andamento"><div class="cx" id="folhaCx"></div></div>
 <div class="nid" id="nid" hidden></div>
 <main id="main"><div class="vazio"><p>Carregando…</p></div></main>
+<footer class="assina"><img src="../img/auria-assinatura-escuro.svg?v=1" width="601" height="150" alt="AURIA por 2L Digital Hub"></footer>
 <a class="wa" id="wa" hidden target="_blank" rel="noopener">
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3 1 2.5c.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.2z"/></svg>
   <span id="waTxt">Pedir correções</span></a>

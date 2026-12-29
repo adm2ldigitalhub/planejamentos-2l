@@ -14,8 +14,8 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="robots" content="noindex">
-<link rel="icon" type="image/png" href="/img/favicon.png?v=2l1">
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2l1">
+<link rel="icon" type="image/png" href="/img/auria-favicon.png?v=1">
+<link rel="apple-touch-icon" href="/img/auria-apple.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -27,17 +27,17 @@
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
-  --accent:#e85d0c; --accent-ink:#ffffff; --accent-soft:#fdebdf; --logo-filter:invert(1); --shadow:0 10px 40px rgba(0,0,0,.18);
+  --accent:#e85d0c; --accent-ink:#ffffff; --accent-soft:#fdebdf; --logo-filter:invert(1); --marca:url("/img/auria-marca-claro.svg?v=1"); --assina:url("/img/auria-assinatura-claro.svg?v=1"); --shadow:0 10px 40px rgba(0,0,0,.18);
   color-scheme:light;
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
   --bg:#0a0a0a; --surface:#151515; --surface2:#1e1e1e; --line:#2a2a2a; --text:#f3f3f1; --muted:#9a9a94;
-  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --shadow:0 10px 40px rgba(0,0,0,.6);
+  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --marca:url("/img/auria-marca-escuro.svg?v=1"); --assina:url("/img/auria-assinatura-escuro.svg?v=1"); --shadow:0 10px 40px rgba(0,0,0,.6);
   color-scheme:dark; } }
 :root[data-theme="dark"]{
   --bg:#0a0a0a; --surface:#151515; --surface2:#1e1e1e; --line:#2a2a2a; --text:#f3f3f1; --muted:#9a9a94;
-  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --shadow:0 10px 40px rgba(0,0,0,.6);
+  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --marca:url("/img/auria-marca-escuro.svg?v=1"); --assina:url("/img/auria-assinatura-escuro.svg?v=1"); --shadow:0 10px 40px rgba(0,0,0,.6);
   color-scheme:dark; }
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:border-box}
@@ -52,9 +52,9 @@ img{max-width:100%}
 .top-in{max-width:1180px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
 .brand img{height:17px;filter:var(--logo-filter);opacity:.75}
-.wordmark{font-weight:800;letter-spacing:.14em;font-size:19px;line-height:1;color:var(--text,inherit)}
-.wordmark::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:3px;vertical-align:top}
-.marca{display:grid;justify-items:start;gap:6px;margin-bottom:10px}.marca .wordmark{font-size:30px}.marca small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}.marca small img{height:18px;margin:0;opacity:.85}
+.wordmark{display:block;flex:none;width:124px;aspect-ratio:602/126;background:var(--marca) center/contain no-repeat}   /* marca: nunca menor que 110 px */
+@media (min-width:561px){.wordmark{width:112px}html .top-in{column-gap:10px}}   /* cabe sem cortar a última aba */
+.assina{display:block;width:300px;max-width:100%;aspect-ratio:601/150;margin-bottom:14px;background:var(--assina) center/contain no-repeat}
 .brand span{color:var(--muted);font-size:13px;border-left:1px solid var(--line);padding-left:12px;white-space:nowrap}
 .month{margin-left:auto;display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px}
 .month button{border:0;background:none;width:38px;height:38px;border-radius:999px;font-size:18px;color:var(--muted)}
@@ -318,7 +318,7 @@ textarea.in{resize:vertical;min-height:70px;line-height:1.45}
 .login{min-height:70vh;display:grid;place-items:center}
 .login form{width:100%;max-width:360px;display:grid;gap:14px}
 .login img{height:28px;filter:var(--logo-filter);margin-bottom:10px}
-.login .marca small img{height:18px;margin:0}
+
 
 .preview{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
 .preview .bar{display:flex;gap:10px;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:1px solid var(--line)}
@@ -390,14 +390,14 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:520px){.pubsteps li{flex:0 0 auto}.pubsteps li.on{flex:1}.pubsteps li span{display:none}.pubsteps li.on span{display:inline}.pubnav .btn{min-width:0;flex:1}}
 .req{color:var(--accent)}
 @media (max-width:640px){.d4row{grid-template-columns:1fr auto}.d4row code{grid-column:1/-1}}
-@media (max-width:560px){.brand span{display:none}.brand img{display:none}.wordmark{font-size:17px}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
+@media (max-width:560px){.brand span{display:none}.brand img{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <link rel="stylesheet" href="glass.css?v=20261228kan">
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="brand"><b class="wordmark">AURIA</b><img id="logo" alt="por 2L Digital Hub" title="por 2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
+  <div class="brand"><b class="wordmark" role="img" aria-label="AURIA"></b><img id="logo" alt="por 2L Digital Hub" title="por 2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
   <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="demandas">Demandas</button><button data-tab="cs">CS</button><button data-tab="trafego">Tráfego</button><button data-tab="postagens">Esteira</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><button data-tab="cofre">Senhas</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
   <div class="month hidden" id="monthBox" aria-label="Mês do planejamento">
     <button id="mPrev" aria-label="Mês anterior">‹</button><strong id="mLabel"></strong><button id="mNext" aria-label="Próximo mês">›</button>
@@ -734,7 +734,7 @@ function renderTop(){
 }
 function renderLogin(){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="lf"><div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>Entrar</h1>
+  $("#main").innerHTML=`<div class="login"><form id="lf"><div class="assina" role="img" aria-label="AURIA por 2L Digital Hub"></div><h1>Entrar</h1>
     <label class="field"><span>E-mail</span><input class="in" type="email" id="le" autocomplete="username" required></label>
     <label class="field"><span>Senha</span><input class="in" type="password" id="lp" autocomplete="current-password" required></label>
     <button class="btn primary" id="lb">Entrar</button>
@@ -751,7 +751,7 @@ function renderLogin(){
 // pede o e-mail e manda o link para criar uma senha nova
 function renderEsqueci(email,primeiro){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="ef"><div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>${primeiro?"Primeiro acesso":"Esqueci minha senha"}</h1>
+  $("#main").innerHTML=`<div class="login"><form id="ef"><div class="assina" role="img" aria-label="AURIA por 2L Digital Hub"></div><h1>${primeiro?"Primeiro acesso":"Esqueci minha senha"}</h1>
     <p class="hint" style="margin:-6px 0 14px">${primeiro?"Digite o e-mail que o administrador cadastrou para você. Vamos mandar um link para você criar sua senha.":"Digite o e-mail do seu acesso. Vamos mandar um link para você criar uma senha nova."}</p>
     <label class="field"><span>E-mail</span><input class="in" type="email" id="ee" autocomplete="username" required value="${esc(email||"")}"></label>
     <button class="btn primary" id="eb">Enviar link</button>
@@ -760,7 +760,7 @@ function renderEsqueci(email,primeiro){
   $("#ef").onsubmit=async e=>{
     e.preventDefault();const b=$("#eb");b.disabled=true;b.textContent="Enviando…";
     try{await store.resetPassword($("#ee").value.trim());
-      $("#ef").innerHTML=`<div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>Confira seu e-mail</h1>
+      $("#ef").innerHTML=`<div class="assina" role="img" aria-label="AURIA por 2L Digital Hub"></div><h1>Confira seu e-mail</h1>
         <p class="hint">Se esse e-mail estiver cadastrado na AURIA, o link para criar a senha chega em alguns minutos. Olhe também o spam. Se não chegar, peça ao administrador o link de acesso.</p>
         <button class="btn ghost" type="button" id="evolta2">Voltar para entrar</button>`;
       $("#evolta2").onclick=()=>renderLogin()}
@@ -772,7 +772,7 @@ function renderEsqueci(email,primeiro){
 // chegou pelo link do e-mail: já está logado só para trocar a senha
 function renderNovaSenha(){
   renderTop();$("#layer").innerHTML="";
-  $("#main").innerHTML=`<div class="login"><form id="nf"><div class="marca"><b class="wordmark">AURIA</b><small>por <img src="${LOGO}" alt="2L Digital Hub"></small></div><h1>Criar senha nova</h1>
+  $("#main").innerHTML=`<div class="login"><form id="nf"><div class="assina" role="img" aria-label="AURIA por 2L Digital Hub"></div><h1>Criar senha nova</h1>
     <label class="field"><span>Senha nova (mínimo 8 caracteres)</span><input class="in" type="password" id="n1" autocomplete="new-password" minlength="8" required></label>
     <label class="field"><span>Repita a senha</span><input class="in" type="password" id="n2" autocomplete="new-password" minlength="8" required></label>
     <button class="btn primary" id="nb">Salvar e entrar</button></form></div>`;
