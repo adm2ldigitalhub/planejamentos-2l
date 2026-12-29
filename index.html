@@ -546,7 +546,11 @@ const store=hasSupa?makeSupaStore():makeDemoStore();
 const S={unlocked:new Set(),clients:[],plans:{},settings:{},month:nextMonthKey(),view:"list",clientId:null,draft:null,filter:"all",q:"",uploads:0,loaded:false,
   admin:false,adminErr:false,priv:{},privPend:{},forms:{},fichaId:null,cfilter:"live",cq:""};
 const writers={},timers={};
-function updateSaveState(){const busy=Object.values(writers).some(w=>w.busy||w.dirty)||Object.keys(timers).length||S.uploads;$("#saveState").textContent=S.loaded?(busy?"Salvando…":"Salvo"):""}
+function updateSaveState(){const busy=Object.values(writers).some(w=>w.busy||w.dirty)||Object.keys(timers).length||S.uploads;$("#saveState").textContent=S.loaded?(busy?"Salvando…":naoSalvou()?"Não salvo":"Salvo"):""}
+// gravação que falhou: o aviso do topo fica em "Não salvo" até dar certo (tenta de novo quando a internet volta ou na próxima mudança)
+const naoSalvou=()=>Object.values(writers).some(w=>w.falhou);
+const esperaSalvar=async()=>{while(Object.values(writers).some(w=>w.busy))await new Promise(r=>setTimeout(r,80));return!naoSalvou()};
+window.addEventListener("online",()=>{for(const k in writers)if(writers[k].falhou&&!writers[k].busy)queueWrite(k,writers[k].task)});
 function queueWrite(key,task){
   const w=writers[key]||(writers[key]={busy:false,dirty:false});
   w.task=task;w.dirty=true;updateSaveState();if(!w.busy)flush(key);
@@ -554,8 +558,8 @@ function queueWrite(key,task){
 async function flush(key){
   const w=writers[key];w.busy=true;
   while(w.dirty){w.dirty=false;
-    try{await w.task()}
-    catch(e){console.error(e);
+    try{await w.task();w.falhou=false}
+    catch(e){console.error(e);w.falhou=true;
       if(e&&e.name==="QuotaExceededError")toast("O modo demonstração lotou o espaço do navegador. Configure o Supabase para salvar de verdade.",6000);
       else toast("Não foi possível salvar. Confira sua internet e tente de novo.",5000);}
   }
@@ -563,7 +567,7 @@ async function flush(key){
 }
 function saveSoon(key,task,delay=600){clearTimeout(timers[key]?.t);timers[key]={t:setTimeout(()=>{delete timers[key];queueWrite(key,task)},delay),task};updateSaveState()}
 function flushTimers(){for(const k in timers){clearTimeout(timers[k].t);const task=timers[k].task;delete timers[k];queueWrite(k,task)}}
-window.addEventListener("beforeunload",e=>{if(Object.keys(timers).length||S.uploads||Object.values(writers).some(w=>w.busy||w.dirty)){flushTimers();e.preventDefault();e.returnValue=""}});
+window.addEventListener("beforeunload",e=>{if(Object.keys(timers).length||S.uploads||Object.values(writers).some(w=>w.busy||w.dirty||w.falhou)){flushTimers();e.preventDefault();e.returnValue=""}});
 
 const client=()=>S.clients.find(c=>c.id===S.clientId);
 const settings=()=>({...DEFAULT_SETTINGS,...S.settings});
@@ -1164,7 +1168,7 @@ function lockSecs(root,key){
       });
     };
     apply(S.unlocked.has(id));
-    b.onclick=()=>{const open=!S.unlocked.has(id);if(open)S.unlocked.add(id);else{S.unlocked.delete(id);flushTimers();toast("Alterações salvas.")}apply(open)};
+    b.onclick=()=>{const open=!S.unlocked.has(id);if(open)S.unlocked.add(id);else{S.unlocked.delete(id);flushTimers();esperaSalvar().then(ok=>ok&&toast("Alterações salvas."))}apply(open)};
   });
 }
 function inputHTML(k,label,o,v){
