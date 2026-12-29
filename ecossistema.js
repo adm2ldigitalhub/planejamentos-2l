@@ -1,4 +1,6 @@
-/* =================== ECOSSISTEMA (só administrador) ===================
+/* =================== ECOSSISTEMA (todos veem no computador) ===================
+   Quem não é administrador vê o mesmo mapa como apresentação: sem situação, sem rodadas e sem números internos (nem são pedidos ao banco),
+   e o botão "Abrir" só aparece nas áreas que o login pode usar. No celular a aba não existe (celular.js).
    Mapa vivo da AURIA: a AURIA no centro, as áreas no primeiro anel, os agentes no segundo e as conexões de fora.
    As linhas mostram quem conversa com quem. A cor de cada ponto vem de dados reais quando existem:
    agentes do tráfego (última rodada), robôs da Meta e do Google (última leitura), WhatsApp (conexões com problema).
@@ -14,6 +16,7 @@ const ECG={
   interno:{n:"Agentes internos",c:"#b3aca4"},
   conexao:{n:"Conexões",c:"#d8c3ad"}};
 const ECST={ok:["Funcionando","#34c77b"],atencao:["Atenção","#f2a600"],erro:["Com erro","#e5484d"],off:["Desligado","#8a8a93"],nd:["Sem sinal","#5d6272"]};
+const ecAdm=()=>!!S.admin;
 const ecHa=iso=>{if(!iso)return"nunca";const m=Math.round((Date.now()-new Date(iso))/6e4);return m<1?"agora":m<60?`há ${m} min`:m<48*60?`há ${Math.round(m/60)} h`:`há ${Math.round(m/1440)} dias`};
 
 function ecEstilo(){if($("#ec-style"))return;const st=document.createElement("style");st.id="ec-style";st.textContent=`
@@ -66,6 +69,7 @@ function ecEstilo(){if($("#ec-style"))return;const st=document.createElement("st
 
 /* ---------- dados ---------- */
 async function ecCarregar(){
+  if(!ecAdm()){EC.d={};EC.em=Date.now();return}
   const sb=store.sb,pega=async(p)=>{try{const r=await p;return r.error?null:r.data}catch(e){return null}};
   const[ag,op,wa,ri]=await Promise.all([pega(sb.rpc("trafego_agentes_painel")),pega(sb.rpc("trafego_operacao")),pega(sb.from("whatsapp_conexoes").select("*")),
     pega(sb.from("agente_rodadas").select("chave,inicio,fim,situacao,resumo,achados").order("fim",{ascending:false}).limit(60))]);
@@ -94,13 +98,17 @@ function ecNos(){
     .forEach(([id,nome,desc,abrir])=>add({id,nome,g:"area",desc,abrir,liga:["aur"]}));
   // agentes do tráfego (do banco: aparece sozinho quando um agente novo é cadastrado)
   const ags=(d.ag&&d.ag.agentes)||[];
-  ags.forEach(a=>{const u=a.ultima,ok=u&&u.situacao==="ok";
+  if(!ecAdm())[["vigia","Vigia","Confere as contas de anúncio o dia todo e avisa o que é urgente."],["analista","Analista","Estuda as campanhas com IA e sugere melhorias para a equipe decidir."],
+    ["estoque","Estoque","Cuida do estoque de veículos das lojas e avisa quando um veículo anunciado foi vendido."],["criativos","Criativos","Percebe quando um anúncio cansou e precisa de foto ou vídeo novo."],
+    ["qualificador","Qualificador de leads","Lê as conversas das lojas e mostra quem tem mais chance de comprar."]]
+    .forEach(([k,nome,desc])=>add({id:"ag:"+k,nome,g:"trafego",desc,liga:["trafego","meta",...(k==="analista"?["google"]:[])],abrir:vaiTr("agentes")}));
+  else ags.forEach(a=>{const u=a.ultima,ok=u&&u.situacao==="ok";
     const st=!a.pronto||a.modo!=="sombra"?"off":!u?"nd":ok?"ok":"atencao";
     const liga=["trafego","meta"];if(a.chave==="analista"||/google/i.test(a.descricao||""))liga.push("google");
     add({id:"ag:"+a.chave,nome:a.nome,g:"trafego",desc:a.papel||a.descricao||"",st,liga,quando:u&&(u.fim||u.inicio),
       info:[[ "Última rodada",u?ecHa(u.fim||u.inicio):"ainda não rodou"],["Esperando decisão",+a.abertas||0],["Aprovadas (30 dias)",+a.aprovadas_30d||0],["Modo",!a.pronto?"em construção":a.modo==="sombra"?"ligado, só sugere":"desligado"]],
       extra:u&&u.resumo?`Última rodada: ${u.resumo}`:"",abrir:vaiTr("agentes",()=>{if(typeof TA!=="undefined")TA.vis="gerenciar"})})});
-  if(!ags.length)add({id:"ag:vazio",nome:"Agentes do tráfego",g:"trafego",desc:"Não foi possível ler os agentes agora.",st:"nd",liga:["trafego"],abrir:vaiTr("agentes")});
+  if(ecAdm()&&!ags.length)add({id:"ag:vazio",nome:"Agentes do tráfego",g:"trafego",desc:"Não foi possível ler os agentes agora.",st:"nd",liga:["trafego"],abrir:vaiTr("agentes")});
   // criativo: robôs agendados (sinal do agendador do banco) e IAs da Esteira (rodam quando alguém pede)
   const cron=d.cron||[],J=n=>cron.find(x=>x.nome===n);
   const hBR=+new Date().toLocaleString("en-US",{timeZone:"America/Sao_Paulo",hour:"numeric",hour12:false}),dia=hBR>=7&&hBR<=22;
@@ -157,6 +165,9 @@ function ecNos(){
       // ClickUp e Agenda têm robô agendado: o sinal vem dele
       const r=id==="clickup"?pl:id==="agenda"?robo(J("agenda-foto"),26*60):null;
       add({id,nome,g:"conexao",desc,liga,abrir,st:r?r.st:"nd",quando:r&&r.quando,extra:r?r.txt:"Ainda não manda sinal de funcionamento para o mapa."})});
+  if(!ecAdm()){
+    const pode={clientes:canClients(),cs:can("cs"),postagens:can("postagens"),esteira:can("esteira"),trafego:trVe(),contratos:can("contratos"),equipe:can("contratos")};
+    A.forEach(n=>{const area=n.g==="area"?n.id:n.liga.find(x=>x in pode);n.st=n.info=n.extra=n.quando=null;if(n.id!=="agenda"&&!pode[area])n.abrir=null})}
   return A;
 }
 
@@ -195,11 +206,12 @@ function ec3d(A){
   const anel=g=>g==="area"?"area":g==="conexao"?"conexao":"ag";
   const M={aur:{x:0,y:0,z:0,r:ECBOLA.aur,c:"#ff6b1a",nome:"AURIA",id:"aur"}};
   A.forEach((n,i)=>{const r=anel(n.g),a=P[n.id].a,R=ECRAIO[r];
-    M[n.id]={x:R*Math.cos(a),z:R*Math.sin(a),y:r==="area"?0:(r==="ag"?-26:22)*Math.sin(a*3+i),r:ECBOLA[r],c:ECG[n.g].c,nome:n.nome,id:n.id,st:n.g==="area"?null:n.st||"nd",giro:i*1.7}});
+    M[n.id]={x:R*Math.cos(a),z:R*Math.sin(a),y:r==="area"?0:(r==="ag"?-26:22)*Math.sin(a*3+i),r:ECBOLA[r],c:ECG[n.g].c,nome:n.nome,id:n.id,st:n.g==="area"||!ecAdm()?null:n.st||"nd",giro:i*1.7}});
   // linhas; a luz corre de quem manda para quem recebe quando houve troca real há pouco
   const vivo=new Set(A.filter(ecVivo).map(n=>n.id)),links=[];
   A.forEach(n=>n.liga.forEach(t=>{if(M[t])links.push({a:n.id,b:t,h:(n.id.length*7+t.length*3)%10/10})}));
   links.forEach(l=>{if(vivo.has(l.a))vivo.add(l.b)});
+  if(!ecAdm())links.forEach(l=>{vivo.add(l.a);vivo.add(l.b)});   // apresentação: a luz corre em todas
   links.forEach(l=>l.vivo=vivo.has(l.a)&&(l.b==="aur"||vivo.has(l.b)));
   const reduz=matchMedia("(prefers-reduced-motion: reduce)").matches,liquido=false;   // vidro que distorce desligado: pesava demais com o mapa girando
   $("#ecMapa").classList.toggle("ec-liquido",liquido);
@@ -215,8 +227,8 @@ function ec3d(A){
     const dt=Math.min(60,t-(EC3.t||t));EC3.t=t;
     if(!reduz&&!EC3.drag&&!EC.sel&&!EC3.hover)EC3.yaw+=dt*.00005;
     const lado=EC3.W>980-40&&innerWidth>980?344:0,w=EC3.W-lado;
-    EC3.cx=w/2;EC3.cy=EC3.H/2+6;
-    EC3.k=Math.min((w*.43)/ECRAIO.conexao,(EC3.H*.45)/(ECRAIO.conexao*Math.sin(EC3.pitch)+50));
+    EC3.cx=w/2;EC3.cy=EC3.H*.44;
+    EC3.k=Math.min((w*.43)/ECRAIO.conexao,(EC3.H*.56-34)/(ECRAIO.conexao*Math.sin(EC3.pitch)*1600/(1600-ECRAIO.conexao*Math.cos(EC3.pitch))));
     const d=EC3.dpr;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,EC3.W,EC3.H);
     // estrelas (mexem um pouco quando gira)
     ctx.fillStyle="#efe6dc";
@@ -274,7 +286,7 @@ function ec3d(A){
   cv.onpointerup=e=>{const g=EC3.drag;EC3.drag=null;cv.classList.remove("arrasta");
     if(g&&g.mov<=5){const id=acha(e);EC.sel=!id||id==="aur"||EC.sel===id?null:id;ecMarca(A)}};
   cv.onpointerleave=()=>{EC3.hover=null;cv.classList.remove("mao")};
-  if(!EC3.raf)EC3.raf=requestAnimationFrame(frame);
+  cancelAnimationFrame(EC3.raf);EC3.raf=requestAnimationFrame(frame);   // sempre recomeça: ao atualizar, a tela é nova
 }
 
 /* ---------- painel do lado ---------- */
@@ -284,30 +296,30 @@ function ecLado(A){
     return`<h3><i style="background:var(--accent);color:var(--accent)"></i>AURIA</h3><div class="ec-grupo" style="color:var(--muted)">o centro de tudo</div>
       <p>Tudo passa por aqui: as áreas guardam os dados na AURIA, os agentes leem e sugerem, e as conexões trazem e levam informação das plataformas.</p>
       <div class="ec-resumo"><div><b>${g("area")}</b><span>áreas</span></div><div><b>${A.length-g("area")-g("conexao")}</b><span>agentes</span></div>
-        <div><b>${g("conexao")}</b><span>conexões</span></div><div><b style="color:${c("erro")?ECST.erro[1]:c("atencao")?ECST.atencao[1]:ECST.ok[1]}">${c("erro")+c("atencao")}</b><span>pedem atenção</span></div></div>
-      ${A.filter(x=>x.st==="erro"||x.st==="atencao").length?`<ul>${A.filter(x=>x.st==="erro"||x.st==="atencao").map(x=>`<li><span class="ec-st" style="--c:${ECST[x.st][1]}">${esc(x.nome)}</span></li>`).join("")}</ul>`:`<p>Nada pedindo atenção agora.</p>`}`}
+        <div><b>${g("conexao")}</b><span>conexões</span></div>${ecAdm()?`<div><b style="color:${c("erro")?ECST.erro[1]:c("atencao")?ECST.atencao[1]:ECST.ok[1]}">${c("erro")+c("atencao")}</b><span>pedem atenção</span></div>`:""}</div>
+      ${!ecAdm()?`<p>Clique num ponto para ver o que ele faz e com quem conversa.</p>`:A.filter(x=>x.st==="erro"||x.st==="atencao").length?`<ul>${A.filter(x=>x.st==="erro"||x.st==="atencao").map(x=>`<li><span class="ec-st" style="--c:${ECST[x.st][1]}">${esc(x.nome)}</span></li>`).join("")}</ul>`:`<p>Nada pedindo atenção agora.</p>`}`}
   const s=ECST[n.st||"ok"]||ECST.nd,nome=id=>id==="aur"?"AURIA":(A.find(x=>x.id===id)||{}).nome;
   const viz=[...new Set([...n.liga,...A.filter(x=>x.liga.includes(n.id)).map(x=>x.id)])].filter(nome);
   return`<h3><i style="background:${ECG[n.g].c}"></i>${esc(n.nome)}</h3>
     <div class="ec-grupo" style="color:${ECG[n.g].c}">${ECG[n.g].n}</div>
-    ${n.g==="area"?"":`<span class="ec-st" style="--c:${s[1]}">${s[0]}</span>`}
+    ${n.g==="area"||!ecAdm()?"":`<span class="ec-st" style="--c:${s[1]}">${s[0]}</span>`}
     ${n.desc?`<p>${esc(n.desc)}</p>`:""}
     ${n.info?`<ul>${n.info.map(([k,v])=>`<li>${esc(k)}: <b>${esc(String(v))}</b></li>`).join("")}</ul>`:""}
     ${n.extra?`<p style="font-size:12.5px">${esc(n.extra)}</p>`:""}
     ${viz.length?`<div><div class="ec-grupo" style="color:var(--muted);margin-bottom:6px">Conversa com</div><div class="ec-liga">${viz.map(id=>`<button data-vai="${esc(id)}">${esc(nome(id))}</button>`).join("")}</div></div>`:""}
-    ${n.abrir?`<button class="btn primary" id="ecAbrir">Abrir ${esc(n.g==="area"?n.nome:"a tela")}</button>`:`<p style="font-size:12.5px">Ainda não tem uma tela própria na AURIA.</p>`}`;
+    ${n.abrir?`<button class="btn primary" id="ecAbrir">Abrir ${esc(n.g==="area"?n.nome:"a tela")}</button>`:ecAdm()?`<p style="font-size:12.5px">Ainda não tem uma tela própria na AURIA.</p>`:""}`;
 }
 
 /* ---------- celular: lista por grupos ---------- */
 function ecLista(A){
   return`<div class="ec-lista">${Object.entries(ECG).map(([k,g])=>{const l=A.filter(n=>n.g===k);if(!l.length)return"";
     return`<div><h4 style="color:${g.c}">${g.n}</h4>${l.map(n=>{const s=ECST[n.st||"ok"]||ECST.nd;
-      return`<button class="ec-it" data-no="${esc(n.id)}"><i style="background:${k==="area"?g.c:s[1]}"></i><span><b>${esc(n.nome)}</b><small>${k==="area"?esc(n.desc):s[0]}</small></span><span style="flex:none;color:var(--muted)">›</span></button>`}).join("")}</div>`}).join("")}</div>`;
+      return`<button class="ec-it" data-no="${esc(n.id)}"><i style="background:${k==="area"||!ecAdm()?g.c:s[1]}"></i><span><b>${esc(n.nome)}</b><small>${k==="area"||!ecAdm()?esc(n.desc):s[0]}</small></span><span style="flex:none;color:var(--muted)">›</span></button>`}).join("")}</div>`}).join("")}</div>`;
 }
 
 /* ---------- tela ---------- */
 async function renderEco(){
-  if(!S.admin){renderInicio();return}
+  if(!(S.perms||[]).length){home();return}
   flushTimers();S.view="eco";S.fichaId=null;renderTop();$("#layer").innerHTML="";ecEstilo();
   const m=$("#main");
   if(!EC.d||Date.now()-EC.em>2*60e3){if(!EC.d)m.innerHTML=`<div class="hx-skel"><i></i><i></i></div>`;await ecCarregar()}
@@ -320,14 +332,14 @@ const ECFILTRO=`<svg width="0" height="0" style="position:absolute" aria-hidden=
   <feGaussianBlur in="torto" stdDeviation="4"/></filter></svg>`;
 function ecPinta(){
   const m=$("#main"),A=ecNos(),cel=innerWidth<760;EC.A=A;
-  const leg=Object.values(ECST).map(([t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join("");
+  const leg=!ecAdm()?Object.values(ECG).map(g=>`<span><i style="background:${g.c}"></i>${g.n}</span>`).join(""):Object.values(ECST).map(([t,c])=>`<span><i style="background:${c}"></i>${t}</span>`).join("");
   m.innerHTML=`<div class="ec-top"><div><h1>Eco<span>ssistema</span></h1><p class="sub">Quem conversa com quem na AURIA. ${cel?"Toque num item para ver e abrir.":"Arraste para girar e clique num ponto para abrir."}</p></div>
-      ${cel?`<div class="ec-leg">${leg}</div>`:""}<a href="#" id="ecAtualiza">Atualizar</a></div>
+      ${cel?`<div class="ec-leg">${leg}</div>`:""}${ecAdm()?`<a href="#" id="ecAtualiza">Atualizar</a>`:""}</div>
     ${cel?ecLista(A):`<div class="ec-mapa" id="ecMapa"><div class="ec-tela"><canvas id="ecCv" role="img" aria-label="Mapa 3D do ecossistema da AURIA. A lista completa fica logo abaixo."></canvas>
         <div class="ec-leg ec-vidro">${leg}</div><div class="ec-giro ec-vidro">✋ arraste para girar</div></div>
       <aside class="ec-lado ec-vidro" id="ecLado"></aside></div>
       <details class="ec-mais"><summary>Ver tudo em lista</summary>${ecLista(A)}</details>`}${ECFILTRO}`;
-  $("#ecAtualiza").onclick=e=>{e.preventDefault();EC.em=0;renderEco()};
+  if($("#ecAtualiza"))$("#ecAtualiza").onclick=e=>{e.preventDefault();EC.em=0;renderEco()};
   if(cel){m.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>{EC.sel=b.dataset.no;ecModal(A)});return}
   m.querySelectorAll(".ec-mais [data-no]").forEach(b=>b.onclick=()=>{EC.sel=b.dataset.no;ecMarca(A);$("#ecMapa").scrollIntoView({behavior:"smooth",block:"center"})});
   ecMarca(A);ec3d(A);
@@ -343,14 +355,14 @@ function ecModal(A){const n=A.find(x=>x.id===EC.sel);if(!n)return;
   w.querySelectorAll("[data-vai]").forEach(b=>b.onclick=()=>{w.remove();if(b.dataset.vai!=="aur"){EC.sel=b.dataset.vai;ecModal(A)}});
 }
 
-/* ---------- aba no topo (só administrador) ---------- */
+/* ---------- aba no topo (todos, no computador) ---------- */
 (()=>{
   const tabs=$("#tabs");if(!tabs)return;
   const b=document.createElement("button");b.dataset.tab="eco";b.textContent="Ecossistema";b.className="hidden";tabs.appendChild(b);
   tabs.addEventListener("click",e=>{if(e.target.closest('[data-tab="eco"]')){e.preventDefault();e.stopImmediatePropagation();window.scrollTo(0,0);renderEco()}},true);
   const orig=renderTop;
   renderTop=function(){orig();const bt=tabs.querySelector('[data-tab="eco"]');if(!bt)return;
-    bt.classList.toggle("hidden",!(S.loaded&&S.admin));
+    bt.classList.toggle("hidden",!(S.loaded&&(S.perms||[]).length));
     if(S.view==="eco")tabs.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===bt)))};
   let t=0;addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(()=>{if(S.view==="eco"&&(innerWidth<760)!==!$("#ecMapa"))ecPinta()},200)});
 })();

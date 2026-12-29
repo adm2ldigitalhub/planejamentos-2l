@@ -219,8 +219,48 @@ $("#openSettings").onclick=settingsModal;
 GL_GRUPOS.clientes.views.push("mapa");
 {const it=GL_GRUPOS.clientes.itens;GL_GRUPOS.clientes.itens=()=>[...it(),...(coord()?[["mapa","Mapa",()=>renderMapa()]]:[])]}
 
-/* ---------- intro na entrada: logo da 2L, "Bom dia, fulano" e o sistema aparece ----------
-   Aparece quando abre a AURIA numa aba nova (não ao atualizar a página), quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê só um esmaecer rápido. */
+/* ---------- intro na entrada: o símbolo da AURIA se monta, o ecossistema acende em volta, "Bom dia, fulano" e o símbolo voa para o topo ----------
+   Aparece quando abre a AURIA numa aba nova (não ao atualizar a página), quando a pessoa volta depois de 2 horas sem usar ou quando muda o período do dia (bom dia, boa tarde, boa noite). Clique ou Esc pula. Quem pede menos movimento vê o desenho parado, por pouco tempo.
+   O desenho é decorativo (não lê dados): as 7 áreas com nome num anel; agentes e conexões como pontos no outro. */
+const AGAREAS=["Clientes","CS","Postagens","Esteira","Tráfego","Contratos","Equipe"];
+function agOrbitas(ov,parado){
+  const cv=ov.querySelector("canvas"),ctx=cv.getContext("2d"),simb=ov.querySelector(".ag-in-simb"),cs=getComputedStyle(document.documentElement);
+  const txt=cs.getPropertyValue("--text").trim()||"#fff",lar=cs.getPropertyValue("--accent").trim()||"#ff6b1a";
+  let W,H,cx,cy,py,cel,d;   // py: o ponto laranja, de onde saem as linhas
+  const mede=()=>{d=Math.min(2,devicePixelRatio||1);W=ov.clientWidth;H=ov.clientHeight;cv.width=W*d;cv.height=H*d;cel=W<620;
+    const r=simb.getBoundingClientRect();cx=W/2;cy=ov._cy||(ov._cy=r.top+r.height/2);py=cy+r.height*.313};
+  mede();
+  const pontos=[];   // anel 0: áreas; anel 1: agentes e conexões
+  AGAREAS.forEach((n,i)=>pontos.push({anel:0,a:i/7*2*Math.PI-.35,nome:n,t0:820+i*85}));
+  for(let i=0;i<16;i++)pontos.push({anel:1,a:i/16*2*Math.PI+.2,t0:1250+i*45,area:Math.round(((i/16*2*Math.PI+.55)/(2*Math.PI))*7)%7});
+  const cla=v=>Math.max(0,Math.min(1,v)),sai=v=>1-Math.pow(1-cla(v),3),mola=v=>{v=cla(v);return 1+2.2*Math.pow(v-1,3)+1.2*Math.pow(v-1,2)};
+  const ini=performance.now();
+  const quadro=agora=>{
+    if(!cv.isConnected)return;if(!parado)requestAnimationFrame(quadro);
+    const t=parado?9e3:agora-ini,giro=parado?0:t*.00011;
+    const inc=cel?.92:.37,R=cel?[Math.min(W*.36,150),Math.min(W*.47,196)]:[Math.min(W*.27,360),Math.min(W*.43,590)];
+    ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,W,H);
+    // anéis pontilhados que abrem a partir do símbolo
+    ctx.fillStyle=txt;
+    R.forEach((r,k)=>{const p=sai((t-620-k*260)/900);if(p<=0)return;const n=k?150:110;
+      for(let i=0;i<n;i++){const a=i/n*2*Math.PI+giro*(k?-.6:1),fr=(Math.sin(a)+1)/2;ctx.globalAlpha=p*(.1+.26*fr);ctx.fillRect(cx+Math.cos(a)*r*p-.7,cy+Math.sin(a)*r*p*inc-.7,1.5,1.5)}});
+    const pos=pontos.map(o=>{const a=o.a+giro*(o.anel?-.6:1),r=R[o.anel],e=sai((t-o.t0)/650);return{o,e,x:cx+Math.cos(a)*r*e,y:cy+Math.sin(a)*r*inc*e,fr:(Math.sin(a)+1)/2}});
+    // linhas (o centro fala com as áreas; as áreas, com os agentes) e a luz correndo
+    pos.forEach((p,i)=>{if(p.e<=0)return;const b=p.o.anel?pos[p.o.area]:{x:cx,y:py},mx=(p.x+b.x)/2,my=(p.y+b.y)/2-(p.o.anel?14:26);
+      ctx.globalAlpha=p.e*(p.o.anel?.1:.2);ctx.strokeStyle=txt;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.quadraticCurveTo(mx,my,p.x,p.y);ctx.stroke();
+      if(parado||p.o.anel&&i%2)return;const k=((t-p.o.t0)/1300+i*.13)%1;if(t<p.o.t0+500)return;
+      const u=1-k,lx=u*u*b.x+2*u*k*mx+k*k*p.x,ly=u*u*b.y+2*u*k*my+k*k*p.y;ctx.fillStyle=lar;
+      ctx.globalAlpha=.22*Math.sin(k*Math.PI);ctx.beginPath();ctx.arc(lx,ly,6,0,7);ctx.fill();ctx.globalAlpha=Math.sin(k*Math.PI);ctx.beginPath();ctx.arc(lx,ly,2,0,7);ctx.fill()});
+    // pontos, do fundo para a frente
+    pos.slice().sort((x,y)=>x.fr-y.fr).forEach(p=>{if(p.e<=0)return;const n=p.o.nome,q=mola((t-p.o.t0)/650),r=(n?(cel?6:8):3.2)*(.75+.45*p.fr)*q;if(r<=0)return;
+      ctx.globalAlpha=p.e*(.5+.5*p.fr);ctx.fillStyle=lar;
+      if(n){ctx.globalAlpha*=.2;ctx.beginPath();ctx.arc(p.x,p.y,r*2.1,0,7);ctx.fill();ctx.globalAlpha=p.e*(.6+.4*p.fr)}else ctx.fillStyle=txt;
+      ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();
+      if(n){ctx.globalAlpha=cla((t-p.o.t0-250)/400)*(.6+.4*p.fr);ctx.fillStyle=txt;ctx.textAlign="center";ctx.font=`600 ${cel?11.5:13.5}px Poppins,system-ui,sans-serif`;ctx.fillText(n,p.x,p.y+r+(cel?16:20))}});
+    ctx.globalAlpha=1};
+  addEventListener("resize",()=>{if(cv.isConnected){ov._cy=0;mede();if(parado)quadro(0)}});
+  quadro(ini);
+}
 const agHomeOrig=home;
 const agPeriodo=()=>{const h=new Date().getHours();return h<12?"manha":h<18?"tarde":"noite"};
 const agChaveIntro=()=>"intro:"+((typeof glEmail==="function"&&glEmail())||"demo");
@@ -235,11 +275,16 @@ home=function(){
   try{localStorage.setItem(chave,JSON.stringify({visto:Date.now(),periodo:agPeriodo(),dia:new Date().toDateString()}))}catch(e){}
   const red=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ov=document.createElement("div");ov.className="ag-intro"+(red?" red":"");
-  ov.innerHTML=`<div class="ag-in-glow"></div><div class="ag-in-c"><div class="ag-in-logo">${agIcone("grande")}</div>
-    <h1 class="ag-in-oi" aria-live="polite"></h1><p class="ag-in-sub"></p></div>`;
-  document.body.appendChild(ov);
+  ov.innerHTML=`<div class="ag-in-fundo"><div class="ag-in-glow"></div></div><canvas aria-hidden="true"></canvas>
+    <svg class="ag-in-simb" viewBox="200.57 438.09 154.91 123.82" role="img" aria-label="AURIA"><g class="ag-in-a"><path d="M278.024 438.091 200.568 515.547 221.656 536.635 278.024 480.268 334.391 536.635 355.48 515.547Z"/></g><circle cx="278.024" cy="538.79" r="23.11"/></svg>
+    <div class="ag-in-c"><h1 class="ag-in-oi" aria-live="polite"></h1><p class="ag-in-sub"></p></div>`;
+  document.body.appendChild(ov);agOrbitas(ov,red);
   let fim=false;
-  const sai=()=>{if(fim)return;fim=true;document.removeEventListener("keydown",esc_);ov.classList.add("sai");agHomeOrig();setTimeout(()=>ov.remove(),red?200:750)};
+  const sai=()=>{if(fim)return;fim=true;document.removeEventListener("keydown",esc_);agHomeOrig();
+    // o símbolo voa até o lugar dele na marca do topo
+    const s=ov.querySelector(".ag-in-simb"),w=document.querySelector(".top .wordmark"),a=s.getBoundingClientRect(),b=w&&w.getBoundingClientRect();
+    if(!red&&b&&b.width&&b.bottom>0){const k=b.width*155/602/a.width;s.style.animation="none";s.style.transformOrigin="0 0";s.style.transform=`translate(${b.left+b.width/602-a.left}px,${b.top+b.height/126-a.top}px) scale(${k})`;ov.classList.add("voa")}
+    ov.classList.add("sai");setTimeout(()=>ov.remove(),red?250:760)};
   const esc_=e=>{if(e.key==="Escape"||e.key==="Enter"||e.key===" ")sai()};
   ov.onclick=sai;document.addEventListener("keydown",esc_);
   const h=new Date().getHours(),sauda=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
@@ -248,8 +293,8 @@ home=function(){
     ov.querySelector(".ag-in-sub").textContent=cap(new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"}));
     ov.classList.add("oi")};
   const nomeP=(typeof iniPerfil==="function"?iniPerfil():Promise.resolve({})).then(p=>String(p?.nome||"").trim().split(/\s+/)[0]||"").catch(()=>"");
-  setTimeout(()=>nomeP.then(escreve),red?0:1050);
-  setTimeout(sai,red?1400:3100);
+  setTimeout(()=>nomeP.then(escreve),red?0:1500);
+  setTimeout(sai,red?1600:4300);
 };
 
 /* ---------- conferir a equipe com o ClickUp (tarefas em RAIZ) ----------

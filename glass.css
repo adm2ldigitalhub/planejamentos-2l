@@ -427,27 +427,29 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 }
 
 /* =================== intro, 2L (conteúdo próprio), mapa e agenda =================== */
-.ag-intro{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:var(--bg);cursor:pointer;overflow:hidden;
-  transition:opacity .7s var(--ease),transform .7s var(--ease),filter .7s var(--ease)}
-.ag-intro.sai{opacity:0;transform:scale(1.06);filter:blur(10px);pointer-events:none}
-.ag-in-glow{position:absolute;width:780px;height:780px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 38%,transparent) 0%,transparent 62%);
-  opacity:0;transform:scale(.4);animation:agGlow 2.2s .15s var(--ease) forwards}
-.ag-in-c{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px}
-.ag-in-logo{position:relative;width:210px;height:210px;display:flex;align-items:center;justify-content:center;transition:transform .8s var(--ease)}
-.ag-in-logo img{width:150px;filter:var(--logo-filter);opacity:0;transform:scale(.6) rotate(-8deg);animation:agLogo .9s .25s cubic-bezier(.2,1.4,.3,1) forwards}
-.ag-in-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
-.ag-in-ring circle{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:340;stroke-dashoffset:340;animation:agRing 1.1s .1s var(--ease) forwards}
-.ag-intro.oi .ag-in-logo{transform:translateY(-6px) scale(.78)}
-.ag-in-oi{margin:14px 0 4px;font-size:clamp(30px,6vw,54px);letter-spacing:-.035em;line-height:1.1;min-height:1.1em}
-.ag-in-oi span,.ag-in-oi b{display:inline-block;opacity:0;transform:translateY(22px);filter:blur(6px);animation:agLetra .55s calc(var(--i)*28ms) var(--ease) forwards}
+.ag-intro{position:fixed;inset:0;z-index:200;cursor:pointer;overflow:hidden}
+.ag-in-fundo{position:absolute;inset:0;background:var(--bg);transition:opacity .6s .08s var(--ease)}
+.ag-in-glow{position:absolute;left:50%;top:40%;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 26%,transparent) 0%,transparent 62%);
+  opacity:0;transform:scale(.4);animation:agGlow 2.2s .45s var(--ease) forwards}
+.ag-intro canvas{position:absolute;inset:0;width:100%;height:100%;transition:opacity .45s var(--ease),transform .7s var(--ease);transform-origin:50% 40%}
+/* símbolo: o teto sobe, o ponto cai no lugar */
+.ag-in-simb{position:absolute;left:calc(50% - 62px);top:calc(40% - 50px);width:124px;height:99.1px;overflow:visible;transition:transform .7s cubic-bezier(.5,0,.15,1)}
+.ag-in-simb path{fill:var(--text)}.ag-in-simb circle{fill:#ff6b1a}
+.ag-in-a{opacity:0;transform:translateY(26px);animation:agPeca .65s .1s var(--ease) forwards}
+.ag-in-simb circle{opacity:0;transform:translateY(-70px);animation:agPeca .6s .4s cubic-bezier(.3,1.5,.5,1) forwards}
+.ag-in-c{position:absolute;left:0;right:0;top:calc(40% + min(24vw,250px));text-align:center;padding:0 24px;transition:opacity .3s,transform .5s var(--ease)}
+.ag-in-oi{margin:0 0 4px;font-size:clamp(30px,5.4vw,50px);letter-spacing:-.035em;line-height:1.1;min-height:1.1em}
+.ag-in-oi span,.ag-in-oi b{display:inline-block;opacity:0;transform:translateY(22px);animation:agPeca .55s calc(var(--i)*28ms) var(--ease) forwards}
 .ag-in-oi b{color:var(--accent);font-weight:inherit}
 .ag-in-sub{margin:0;color:var(--muted);font-size:15px;opacity:0}
-.ag-intro.oi .ag-in-sub{animation:agLetra .6s .55s var(--ease) forwards}
-.ag-intro.red *{animation-duration:.01s!important;animation-delay:0s!important}
+.ag-intro.oi .ag-in-sub{animation:agPeca .6s .55s var(--ease) forwards}
+.ag-intro.sai{pointer-events:none}
+.ag-intro.sai .ag-in-fundo{opacity:0}.ag-intro.sai canvas{opacity:0;transform:scale(1.35)}.ag-intro.sai .ag-in-c{opacity:0;transform:translateY(-14px)}
+.ag-intro.sai:not(.voa) .ag-in-simb{opacity:0}
+@media (max-width:620px){.ag-in-simb{width:92px;height:73.5px;left:calc(50% - 46px);top:calc(40% - 37px)}.ag-in-c{top:calc(40% + min(47vw,196px) + 46px)}}
+.ag-intro.red *{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.2s!important}
 @keyframes agGlow{to{opacity:1;transform:scale(1)}}
-@keyframes agLogo{to{opacity:1;transform:none}}
-@keyframes agRing{to{stroke-dashoffset:0}}
-@keyframes agLetra{to{opacity:1;transform:none;filter:none}}
+@keyframes agPeca{to{opacity:1;transform:none}}
 
 /* cartão fixo da 2L em Clientes */
 .ag-2l{margin:0 0 14px;padding:2px;border-radius:var(--r,18px);background:linear-gradient(120deg,var(--accent),color-mix(in srgb,var(--accent) 30%,transparent) 55%,transparent)}
@@ -512,13 +514,6 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 .ag-logo .ag-ico{width:28px;height:28px}
 .mp-2l{width:40px!important;height:40px!important;border-radius:var(--r-sm,10px)!important;color:#fff}
 .mp-2l .ag-ico{width:24px;height:24px}
-.ag-ico.grande{width:120px;height:120px;color:var(--text)}
-.ag-ico.grande .ag-ico-b{stroke-dasharray:100;stroke-dashoffset:100;animation:agRing 1s .1s cubic-bezier(.65,0,.35,1) forwards}
-.ag-ico.grande .ag-ico-a{opacity:0;transform:translate(14px,-14px);animation:agPeca .7s .75s cubic-bezier(.2,1.3,.3,1) forwards}
-.ag-ico.grande .ag-ico-c{opacity:0;transform:translate(-14px,14px);animation:agPeca .7s .9s cubic-bezier(.2,1.3,.3,1) forwards}
-.ag-intro.oi .ag-ico.grande{filter:drop-shadow(0 0 24px color-mix(in srgb,var(--accent) 45%,transparent))}
-@keyframes agPeca{to{opacity:1;transform:none}}
-.ag-intro.red .ag-ico.grande *{animation:none!important;opacity:1!important;transform:none!important;stroke-dashoffset:0!important}
 /* sugestão de endereço */
 .end-wrap{position:relative}
 .end-sug{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:60;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-ctl,12px);box-shadow:0 14px 40px rgba(0,0,0,.28);padding:4px;max-height:300px;overflow:auto}
