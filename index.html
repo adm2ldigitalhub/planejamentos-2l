@@ -1199,7 +1199,15 @@ function savePriv(cid,k,v){
     catch(e){S.privPend[cid]={...patch,...S.privPend[cid]};throw e}
   });
 }
-const saveClientSoon=c=>saveSoon("client:"+c.id,()=>store.saveClient({...c}));
+// ficha do cliente: grava só os campos que mudaram desde que esta tela leu ou salvou, para não desfazer o que outra pessoa mudou no mesmo cliente
+const cliBase=new WeakMap(),cliFoto=c=>{if(c)cliBase.set(c,Object.fromEntries(Object.entries(c).map(([k,v])=>[k,JSON.stringify(v)])));return c};
+{const lista=store.listClients.bind(store),salva=store.saveClient.bind(store);
+  store.listClients=async()=>(await lista()).map(cliFoto);store.saveClient=async c=>cliFoto(await salva(c))}
+const saveClientSoon=c=>saveSoon("client:"+c.id,async()=>{
+  const b=cliBase.get(c);if(!b)return store.saveClient({...c});
+  const muda={},foto={};for(const k in c){const v=JSON.stringify(c[k]);if(k!=="id"&&v!==undefined&&v!==b[k]){muda[k]=JSON.parse(v);foto[k]=v}}
+  if(!Object.keys(muda).length)return;
+  await store.saveClient({id:c.id,...muda});Object.assign(b,foto)});
 // link que vai para o cliente: passa pela página integracao/, que mostra a prévia bonita no WhatsApp e abre o formulário
 const formURL=t=>location.origin+location.pathname.replace(/[^/]*$/,"")+"integracao/#"+t;
 
@@ -1938,7 +1946,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
 </script>
 <script src="contratos.js?v=20261218eq"></script>
 <script src="equipe.js?v=20261228foto"></script>
-<script src="formularios.js?v=20261228zel"></script>
+<script src="formularios.js?v=20261229zel"></script>
 <script src="cs.js?v=20261228zel"></script>
 <script src="trafego.js?v=20261228kan"></script>
 <script src="trafego-demandas.js?v=20261228hoje"></script>
@@ -1954,7 +1962,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="postagens.js?v=20261228pac"></script>
 <script src="inicio.js?v=20261228ficha"></script>
 <script src="clientes.js?v=20261228ficha"></script>
-<script src="logos.js?v=20261228foto"></script>
+<script src="logos.js?v=20261229zel"></script>
 <script src="planejar.js?v=20261228saida"></script>
 <script src="acessos.js?v=20261228zel"></script>
 <script src="ui.js?v=20261228lapis"></script>
