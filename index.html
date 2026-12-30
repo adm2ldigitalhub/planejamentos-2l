@@ -113,6 +113,10 @@ h2{font-size:19px;font-weight:600;margin:0}
 .sechead .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 details.fold>summary{list-style:none;cursor:pointer;margin-bottom:0}
 .valores-ocultos .valor{filter:blur(7px);pointer-events:none;user-select:none}
+.qm{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;padding:0;margin-left:6px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--muted);font:600 11px/1 inherit;font-family:inherit;cursor:help;vertical-align:middle}
+.qm:hover,.qm:focus-visible{color:var(--accent);border-color:var(--accent)}
+.qm-bal{position:fixed;z-index:10000;max-width:min(320px,calc(100vw - 20px));padding:10px 13px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.28);font-size:13px;line-height:1.45;white-space:pre-line;pointer-events:none}
+.sechead .btn.olho{width:34px;height:32px;margin-left:auto}.sechead .btn.olho+.lockbtn{margin-left:0}
 .btn.olho{width:42px;padding:0;display:inline-grid;place-items:center}
 .btn.olho svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 details.fold>summary::-webkit-details-marker{display:none}
@@ -430,6 +434,17 @@ const DEFAULT_SETTINGS={instagram:"@2ldigitalhub",site:"2ldigitalhub.com",whatsa
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+// "?" com a explicação: aparece ao passar o mouse, ao focar pelo teclado ou ao tocar (celular)
+const ajuda=t=>`<button type="button" class="qm" aria-label="Explicação: ${esc(t)}" data-dica="${esc(t)}">?</button>`;
+{let bal=null;const some=()=>{bal?.remove();bal=null};
+  const abre=q=>{some();bal=document.createElement("div");bal.className="qm-bal";bal.textContent=q.dataset.dica;document.body.appendChild(bal);
+    const r=q.getBoundingClientRect(),w=bal.offsetWidth,h=bal.offsetHeight;
+    bal.style.left=Math.max(10,Math.min(innerWidth-w-10,r.left+r.width/2-w/2))+"px";bal.style.top=(r.bottom+h+12>innerHeight?r.top-h-8:r.bottom+8)+"px"};
+  const alvo=e=>e.target.closest?.(".qm");
+  document.addEventListener("mouseover",e=>{const q=alvo(e);if(q)abre(q)});document.addEventListener("mouseout",e=>{if(alvo(e))some()});
+  document.addEventListener("focusin",e=>{const q=alvo(e);if(q)abre(q)});document.addEventListener("focusout",e=>{if(alvo(e))some()});
+  document.addEventListener("click",e=>{const q=alvo(e);if(q){e.preventDefault();e.stopPropagation();abre(q)}else some()},true);
+  addEventListener("scroll",some,true)}
 const upName=s=>String(s||"").trim().replace(/\s+/g," ").toLocaleUpperCase("pt-BR");   // regra: nome de cliente sempre em caixa alta
 const pad=n=>String(n).padStart(2,"0");
 const mkey=d=>d.getFullYear()+"-"+pad(d.getMonth()+1);
@@ -1212,6 +1227,7 @@ const saveClientSoon=c=>saveSoon("client:"+c.id,async()=>{
 const formURL=t=>location.origin+location.pathname.replace(/[^/]*$/,"")+"integracao/#"+t;
 
 function renderClients(){
+  if(!["clients","ficha","client"].includes(S.view))S.cq="";   // veio de outra aba: pesquisa limpa
   flushTimers();S.view="clients";S.fichaId=null;renderTop();$("#layer").innerHTML="";
   const all=S.clients.filter(c=>!c.interno).sort((CL_ORDENS[S.cord]||CL_ORDENS.nome).f);   // a 2L fica no cartão fixo de cima
   // "Contrato pendente": cliente que não está inativo e não tem contrato de cliente concluído (assinado) no sistema
@@ -1234,11 +1250,11 @@ function renderClients(){
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.onboarding?`, ${counts.onboarding} em iniciação`:""}${counts.aviso?`, ${counts.aviso} em aviso prévio`:""}${counts.pausado?`, ${counts.pausado} em pausa`:""}${counts.parc?` · ${pagantes} ${pagantes===1?"pagante":"pagantes"} e ${counts.parc} ${counts.parc===1?"não pagante":"não pagantes"}`:""}</p></div>
       <button class="btn primary" id="newClient">Novo cliente</button></div>
     ${all.length?`<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar cliente" value="${esc(S.cq)}">${clOrdemSel()}<div class="seg">${seg}</div></div>`:""}
-    ${typeof agCardInterno==="function"&&!q?agCardInterno():""}
+    ${typeof agCardInterno==="function"&&!q&&S.cfilter==="all"?agCardInterno():""}
     <div class="clients">${
       !all.length?`<div class="empty"><strong>Nenhum cliente cadastrado</strong>Clique em Novo cliente quando fechar um contrato.</div>`
       :!list.length?`<div class="empty">Nenhum cliente nesse filtro.</div>`
-      :list.map(c=>clLinha(c,pend(c))).join("")
+      :list.map(c=>clLinha(c)).join("")
     }</div>`;
   $("#newClient").onclick=()=>clientModal();
   const frb=$("#frBtn");if(frb)frb.onclick=()=>renderFormularios("clients");
@@ -1250,7 +1266,7 @@ function renderClients(){
 }
 
 async function openFicha(id){
-  flushTimers();S.unlocked.clear();if(S.fichaId!==id)S.verValores=false;
+  flushTimers();S.unlocked.clear();S.verValores=false;
   S._secAb=new Set();if(typeof OB!=="undefined"&&OB.aberto)delete OB.aberto[id];   // abriu a ficha: todas as partes começam fechadas
   S.view="ficha";S.fichaId=id;S._fichaRen=null;window.scrollTo(0,0);
   if(coord()){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
@@ -1275,7 +1291,7 @@ function renderFicha(){
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
       <p class="sub">${STATUS[st]}${c.segmento&&SEGMENTOS[c.segmento]&&c.segmento!=="outros"?` · ${SEGMENTOS[c.segmento]}`:""}${c.due_day?` · vence todo dia ${+c.due_day}`:""}${c.start_date?` · cliente desde ${brDate(c.start_date)}`:""}${st==="aviso"&&c.end_date?` · <b style="color:#d98a1e">atende até ${brDate(c.end_date)}</b>`:""}</p>
       <div class="pkgline">${pkgChips(c)}</div></div>
-      ${admin?`<button class="btn ghost olho" id="verValores" type="button"></button>`:""}${live(c)&&can("planejamentos")?`<button class="btn ghost" id="toPlan">Abrir planejamento</button>`:""}</div>
+      ${live(c)&&can("planejamentos")?`<button class="btn ghost" id="toPlan">Ver área do cliente</button>`:""}</div>
 
     ${co?`<section class="sec onb" id="onbBox" hidden></section>`:""}
     ${typeof trVe==="function"&&trVe()&&(c.traffic||c.interno)?`<section class="sec" id="trBox"><div class="sechead"><h2>Tráfego</h2></div><p class="hint">Lendo o tráfego…</p></section>`:""}
@@ -1288,7 +1304,7 @@ function renderFicha(){
         <label class="field"><span>Situação</span><select class="in" id="kStatus">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Segmento</span><select class="in" id="kSeg">${segOpts(c.segmento)}</select></label>
       </div></div>
-      <div class="fgrp"><h4>Plano e entregas</h4><div class="grid3">
+      <div class="fgrp"><h4>Plano e entregas ${ajuda("O planejamento do mês usa esse pacote. Ilimitado: o número fica como média para planejar e as postagens contam sem meta.")}</h4><div class="grid3">
         <label class="field"><span>Plano</span><select class="in" id="kPlan">${opts}</select></label>
         <label class="field"><span>Vídeos por mês${c.videos_unl?" (média, para planejar)":""}</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
         <label class="field"><span>Artes por mês${c.arts_unl?" (média, para planejar)":""}</span><input class="in" id="kArt" type="number" min="0" value="${+c.arts||0}"></label>
@@ -1299,7 +1315,7 @@ function renderFicha(){
         <label class="chk"><input type="checkbox" id="kSoc" ${c.social?"checked":""}><span>Social media</span></label>
         ${S.admin?`<label class="chk"><input type="checkbox" id="kParc" ${c.parceiro?"checked":""}><span>Não pagante</span></label>`:""}
       </div></div>
-      <div class="fgrp"><h4>Datas</h4><div class="grid3">
+      <div class="fgrp"><h4>Datas ${ajuda("O dia de vencimento é o dia de mandar o planejamento ou o relatório. O primeiro vencimento fica pelo menos 30 dias depois do início (dá para trocar): as metas de postagem do primeiro pacote valem até ele.")}</h4><div class="grid3">
         <label class="field"><span>Dia de vencimento</span><select class="in" id="kDue">${optsHTML(D4.dias,c.due_day,"Sem dia definido")}</select></label>
         <label class="field"><span>Início do contrato</span><input class="in" id="kStart" type="date" value="${esc(c.start_date||"")}"></label>
         <label class="field"><span>1º vencimento${c.first_due?"":` <em class="auto">automático</em>`}</span><input class="in" id="kFirst" type="date" value="${esc(primeiroVenc(c)||"")}"></label>
@@ -1308,7 +1324,6 @@ function renderFicha(){
         ${gEnabled()?`<label class="field"><span>Outros nomes na agenda</span><input class="in" id="kCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"></label>`:""}
       </div></div>
       <div class="fgrp"><label class="field"><span>Observações do pacote</span><textarea class="in" id="kNotes" rows="2" placeholder="Ex.: artes só de datas comemorativas, vídeos só edição…">${esc(c.pkg_notes||"")}</textarea></label></div>
-      <p class="hint" style="margin-top:4px">O planejamento do mês usa esse pacote. O dia de vencimento é o dia de mandar o planejamento ou o relatório. O primeiro vencimento fica pelo menos 30 dias depois do início (dá para trocar): as metas de postagem do primeiro pacote valem até ele. Ilimitado: o número fica como média para planejar e as postagens contam sem meta.</p>
     </section>
     ${co?`<section class="sec" id="cuFicha"></section>`:""}
 
@@ -1320,23 +1335,22 @@ function renderFicha(){
     </section>
 
     <details class="sec fold" id="dealSec" data-lock="deal">
-      <summary class="sechead"><h2>Valores e condições</h2><span class="fstat" data-fs="deal"></span></summary>
+      <summary class="sechead"><h2>Valores e condições</h2><span class="fstat" data-fs="deal"></span><button class="btn ghost small olho" id="verValores" type="button"></button></summary>
       <div class="grid2">
         <label class="field"><span>Valor mensal (R$)</span><input class="in" data-p="valor mensal do plano" data-money="1" inputmode="decimal" value="${esc(p["valor mensal do plano"]||"")}" placeholder="1.500,00"></label>
         <label class="field"><span>Forma de pagamento</span><select class="in" data-p="forma de pagamento">${optsHTML(D4.pagamento,p["forma de pagamento"])}</select></label>
         <label class="field"><span>Prazo de fidelidade</span><select class="in" data-p="prazo de fidelidade">${optsHTML(D4.fidelidade,p["prazo de fidelidade"])}</select></label>
         <label class="field"><span>Data da assinatura</span><input class="in" type="date" data-p="data da assinatura" value="${esc(p["data da assinatura"]||"")}"></label>
-        <label class="field"><span>Taxa de implementação (R$)</span><input class="in" data-p="valor da taxa de implementação" data-money="1" inputmode="decimal" value="${esc(pv(p,"valor da taxa de implementação"))}"></label>
+        <label class="field"><span>Taxa de implementação (R$) ${ajuda("Mantenha 750,00 mesmo quando a taxa for dispensada: a dispensa vai na condição.")}</span><input class="in" data-p="valor da taxa de implementação" data-money="1" inputmode="decimal" value="${esc(pv(p,"valor da taxa de implementação"))}"></label>
         <label class="field"><span>Condição da taxa de implementação</span><select class="in" data-p="condição da taxa de implementação">${optsHTML(D4.condicao,pv(p,"condição da taxa de implementação"))}</select></label>
         <label class="field wide"><span>Observações do comercial</span><textarea class="in" data-p="observações" rows="2" placeholder="Descontos, combinados, prazos especiais…">${esc(p["observações"]||"")}</textarea></label>
       </div>
-      <p class="hint" style="margin-top:12px">Mantenha a taxa em 750,00 mesmo quando for dispensada: a dispensa vai na condição. O dia de vencimento fica no pacote, lá em cima.</p>
     </details>`:""}
 
     ${co?`
     <details class="sec fold" id="privSec" data-lock="priv">
       <summary class="sechead"><h2>Dados da empresa</h2><span class="fstat" data-fs="priv"></span></summary>
-      <p class="hint" style="margin:-4px 0 12px">Vêm do formulário que o cliente preenche (link geral) ou do contrato anexado. Se precisar, corrija aqui.</p>
+      <h3 style="margin:0 0 10px;font-size:15px">Empresa ${ajuda("Os dados vêm do formulário que o cliente preenche ou do contrato anexado. Se precisar, corrija aqui.")}</h3>
       ${grid(F_EMPRESA)}
       <h3 style="margin:18px 0 10px;font-size:15px">Representante legal</h3>
       ${grid(F_REPR)}
@@ -1344,13 +1358,14 @@ function renderFicha(){
       ${grid(F_FIN)}
     </details>`:""}
 
-    <div class="foot" style="display:flex;gap:10px;flex-wrap:wrap">${can("clientes")?`<button class="btn danger small" id="delClient">Excluir cliente</button>`:""}</div>`;
+    <div class="foot" style="display:flex;gap:10px;flex-wrap:wrap">${can("clientes")||co?`<button class="btn ghost small" id="fRetro">Retrospectiva</button>`:""}${can("clientes")?`<button class="btn danger small" id="delClient">Excluir cliente</button>`:""}</div>`;
   velhas.forEach(v=>{const n=$("#"+v.id);if(n)n.replaceWith(v);else if(v.id==="gvSec")(co?$("#onbBox").after(v):$("#pkgSec").before(v))});
   abertas.forEach(k=>{const d=$("#"+k);if(d)d.open=true});
   bindFicha(c);
   m.querySelectorAll('#dealSec [data-money]').forEach(el=>el.classList.add("valor"));
   const vb=$("#verValores");if(vb)vb.onclick=()=>{S.verValores=!S.verValores;pintaValores()};pintaValores();
   lockSecs(m,"cli:"+c.id);
+  const lb=$("#dealSec .lockbtn");if(lb)lb.addEventListener("click",()=>{if(lb.textContent==="Concluir"&&!S.verValores){S.verValores=true;pintaValores()}});   // editar mostra os valores
   pintaFold(c);
   if(co&&typeof fichaOnb==="function")fichaOnb(c);
   if(typeof fichaCS==="function")fichaCS(c);
@@ -1401,6 +1416,7 @@ function bindFicha(c){
   $("#kStart").onchange=data($("#kStart"),v=>{c.start_date=v});
   const kc=$("#kCal");if(kc)kc.oninput=()=>{c.calendar_name=kc.value.trim();saveClientSoon(c)};
   $("#kNotes").oninput=e=>{c.pkg_notes=e.target.value;saveClientSoon(c)};
+  const fr=$("#fRetro");if(fr)fr.onclick=()=>plRetro(c);
   const dc=$("#delClient");if(dc)dc.onclick=async()=>{
     if(!confirm(`Excluir ${c.name}? A ficha, o contrato e todos os planejamentos dele serão apagados.`))return;
     try{flushTimers();await store.deleteClient(cid);S.clients=S.clients.filter(x=>x.id!==cid);delete S.plans[cid];delete S.priv[cid];renderClients()}
@@ -1648,6 +1664,7 @@ function settingsModal(){
       :`<p class="hint">A Google Agenda ainda não está ligada. Veja o passo 4 do README.</p>`}`:""}
       ${can("acessos")?`<h3>Acessos</h3><p class="hint">Crie os logins da equipe e defina o que cada pessoa pode usar.</p>
       <div class="rowbtns"><button class="btn ghost small" id="sUsers">Gerenciar acessos</button></div>`:""}
+      ${can("acessos")&&typeof cuoAjustesModal==="function"?`<h3>ClickUp</h3><div class="rowbtns"><button class="btn ghost small" id="sCuo">Configurar padrões do ClickUp</button></div>`:""}
       ${plan?`<h3>Dados</h3>
       <div class="rowbtns"><button class="btn ghost small" id="sBackup">Baixar backup</button>
         <select class="in" id="sOld" style="width:auto"><option value="3">mais de 3 meses</option><option value="6" selected>mais de 6 meses</option><option value="12">mais de 12 meses</option></select>
@@ -1660,6 +1677,7 @@ function settingsModal(){
     <div class="foot">${store.demo?"":`<button class="btn ghost" id="sOut">Sair</button>`}<span class="spacer"></span>${plan?`<button class="btn ghost" id="sCancel">Cancelar</button><button class="btn primary" id="sSave">Salvar</button>`:`<button class="btn ghost" id="sCancel">Fechar</button>`}</div>`);
   themeSelect(w);
   $("#sCancel",w).onclick=()=>w.remove();
+  const sc=$("#sCuo",w);if(sc)sc.onclick=()=>{w.remove();cuoAjustesModal(()=>{if(S.view==="ficha")renderFicha()})};
   const su=$("#sUsers",w);if(su)su.onclick=()=>{w.remove();usersModal()};
   const out=$("#sOut",w);if(out)out.onclick=async()=>{await store.signOut();location.reload()};
   const pb=$("#sPassBtn",w);if(pb)pb.onclick=async()=>{
@@ -1961,14 +1979,14 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="status-clickup.js?v=20261216b"></script>
 <script src="postagens.js?v=20261230func"></script>
 <script src="inicio.js?v=20261228ficha"></script>
-<script src="clientes.js?v=20261228ficha"></script>
+<script src="clientes.js?v=20261230limpa"></script>
 <script src="logos.js?v=20261229zel"></script>
 <script src="planejar.js?v=20261228saida"></script>
 <script src="acessos.js?v=20261228zel"></script>
 <script src="ui.js?v=20261228lapis"></script>
 <script src="agencia.js?v=20261229intro"></script>
 <script src="agenda.js?v=20261228ficha"></script>
-<script src="onboarding.js?v=20261228semana"></script>
+<script src="onboarding.js?v=20261230limpa"></script>
 <script src="ecossistema.js?v=20261229todos"></script>
 <script src="relogio.js?v=20261228cel"></script>
 <script src="avisos.js?v=20261228janela"></script>

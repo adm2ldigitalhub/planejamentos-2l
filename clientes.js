@@ -1,6 +1,6 @@
 /* =================== CLIENTES: lista que abre, ordem, aviso prévio e implementação ===================
    Clicar num cliente da lista abre um painel logo abaixo, para resolver o básico sem entrar na ficha:
-   situação (com o aviso prévio), vencimento, início, primeiro vencimento, os passos do onboarding e a implementação.
+   situação (com o aviso prévio), vencimento, início, primeiro vencimento, quanto do onboarding já foi feito e a implementação.
    Implementação: tarefa do cliente na lista IMPLEMENTAÇÃO (pasta PROJETOS) do ClickUp. A leitura fica guardada
    neste navegador e é refeita a cada 1 hora (ou no botão). Cliente sem tarefa lá conta como implementação concluída,
    menos quem está em iniciação. O administrador marca "Pago" aqui e a etiqueta "pago" vai para a tarefa no ClickUp. */
@@ -95,26 +95,27 @@ function avisoModal(c,depois){
 /* ---------- linha da lista e painel ---------- */
 function clResumo(c){
   const st=stOf(c),out=[];
-  if(st==="onboarding"){
-    if(coord()&&typeof onbPassos==="function"&&typeof INI!=="undefined"&&INI.pc){const ps=onbPassos(c),i=ps.findIndex(x=>!x.ok);
-      out.push(i<0?"Onboarding completo: pode passar para Ativo":`Passo ${i+1} de ${ps.length}: ${ps[i].t}${ps[i].info?` (${ps[i].info})`:""}`)}
-    const d=clDias(c);if(d!=null)out.push(`em iniciação há ${d} dia${d===1?"":"s"}`);
-  }
+  if(st==="onboarding"){const d=clDias(c);if(d!=null)out.push(`em iniciação há ${d} dia${d===1?"":"s"}`)}
   if(st==="aviso"){const f=c.end_date;out.push(!f?"Aviso prévio sem data final":f<isoDe(new Date())?`Aviso prévio acabou em ${brDate(f)}: mudar para Inativo`:`Aviso prévio: atende até ${brDate(f)}`)}
   const pv=primeiroVenc(c);if(pv&&pv>=isoDe(new Date()))out.push(`1º vencimento ${brDate(pv)}`);
-  const i=implDe(c);if(i&&(st==="onboarding"||(i.t&&!i.feito)))out.push(`Implementação: ${i.txt.charAt(0).toLowerCase()+i.txt.slice(1)}${i.pago?" · pago":""}`);
   return out.map(esc).join(" · ");
 }
-function clLinha(c,pend){
+// onboarding de um cliente num número só: passos gerais + passos do tráfego (o "?" mostra o que falta)
+function clProgresso(c){
+  const g=coord()&&typeof onbPassos==="function"&&INI.pc?onbPassos(c).map(x=>({t:x.t,ok:x.ok})):[];
+  const tr=(typeof OB!=="undefined"&&OB.d[c.id]?.passos||[]).map(p=>({t:p.titulo,ok:p.status==="feito"||p.status==="nao_se_aplica"}));
+  const l=[...g,...tr];return{n:l.length,ok:l.filter(x=>x.ok).length,falta:l.filter(x=>!x.ok).map(x=>x.t)};
+}
+function clLinha(c){
   const st=stOf(c),ab=S.cOpen===c.id,r=clResumo(c);
   return`<div class="cl-item ${ab?"open":""}"><button class="row" data-id="${c.id}" aria-expanded="${ab}"><div class="cl-id">${typeof clLogo==="function"?clLogo(c,40):""}<div><div class="name">${esc(c.name)}</div>
       <div class="pkg">${esc(pkgText(c))}${c.due_day?` · vence dia ${+c.due_day}`:""}</div>${r?`<div class="pkg cl-res">${r}</div>`:""}</div></div>
-    <div class="rowr">${pend?`<span class="pill semct" title="Nenhum contrato assinado no sistema. Gere ou anexe o PDF na ficha.">Contrato pendente</span>`:""}${S.admin&&c.parceiro?`<span class="pill parc" title="Atendido sem cobrança">Não pagante</span>`:""}<span class="pill ${st}">${STATUS[st]}</span><span class="cl-seta" aria-hidden="true">▾</span></div></button>
+    <div class="rowr">${S.admin&&c.parceiro?`<span class="pill parc" title="Atendido sem cobrança">Não pagante</span>`:""}<span class="pill ${st}">${STATUS[st]}</span><span class="cl-seta" aria-hidden="true">▾</span></div></button>
     ${ab?clPainel(c):""}</div>`;
 }
 function clPainel(c){
   const st=stOf(c),co=coord(),i=implDe(c),pf=primeiroVenc(c);
-  const ps=co&&st==="onboarding"&&typeof onbPassos==="function"&&INI.pc?onbPassos(c):[];
+  const pg=st==="onboarding"?clProgresso(c):{n:0};
   const ts=(IMPL.d?.tarefas||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
   const quando=IMPL.em?new Date(IMPL.em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"";
   return`<div class="cl-painel" data-cid="${c.id}">
@@ -125,16 +126,15 @@ function clPainel(c){
       <label class="field"><span>1º vencimento${c.first_due?"":` <em class="auto">automático</em>`}</span><input class="in" type="date" data-q="first" value="${esc(pf||"")}"></label>
       ${st==="aviso"?`<label class="field"><span>Atende até</span><input class="in" type="date" data-q="fim" value="${esc(c.end_date||"")}"></label>`:""}
     </div>
-    ${ps.length?`<div class="cl-sub"><b>Onboarding</b><span class="hint">${ps.filter(x=>x.ok).length} de ${ps.length} feitos</span></div>
-      <ol class="cl-passos">${ps.map(x=>`<li class="${x.ok?"ok":""}"><i>${x.ok?"✓":""}</i><div><b>${esc(x.t)}</b><small>${esc(x.info||"")}</small></div></li>`).join("")}</ol>`:""}
-    ${implPode()&&!(st==="ativo"&&i&&i.feito)?`<div class="cl-sub"><b>Implementação</b>
+    ${pg.n?`<div class="cl-sub"><b>Onboarding</b><span class="hint">${pg.ok} de ${pg.n}</span>${ajuda(pg.falta.length?"Falta:\n"+pg.falta.map(x=>"• "+x).join("\n"):"Tudo feito: pode passar para Ativo.")}<div class="onbbar cl-bar"><i style="width:${Math.round(pg.ok*100/pg.n)}%"></i></div></div>`:""}
+    ${implPode()&&!(st==="ativo"&&i&&i.feito)?`<details class="cl-det"${S.cImpl===c.id?" open":""}><summary>Implementação${i?`: ${esc(i.txt)}`:""}</summary><div class="cl-sub">
       ${IMPL.d&&i?`<span class="cl-impl ${i.feito?"ok":i.sem?"sem":"and"}">${esc(i.txt)}</span>`:IMPL.busy?`<span class="hint">lendo o ClickUp…</span>`:IMPL.err?`<span class="hint" style="color:#d93025">${esc(IMPL.err)}</span>`:`<span class="hint">ainda não lida</span>`}
       ${i?.t?`<a href="${esc(i.t.url)}" target="_blank" rel="noopener" class="btn ghost small">Abrir no ClickUp</a>`:""}
       ${i?.t&&S.admin?`<label class="chk cl-pago"><input type="checkbox" data-q="pago" ${i.pago?"checked":""}><span>Pago</span></label>`:i?.t&&i.pago?`<span class="pill sent">Pago</span>`:""}
       ${co&&IMPL.d?`<select class="in cl-ligar" data-q="task"><option value="">${i?.t?"Trocar a tarefa…":"Ligar a uma tarefa…"}</option>${c.impl_task?`<option value="-">Voltar ao automático (pelo nome)</option>`:""}${ts.map(t=>`<option value="${t.id}">${esc(t.nome)} · ${esc(t.status)}</option>`).join("")}</select>`:""}
       <span class="spacer"></span><button class="btn ghost small" data-q="atu" ${IMPL.busy?"disabled":""}>${IMPL.busy?"Atualizando…":"Atualizar"}</button>${quando?`<span class="hint">lido às ${quando}</span>`:""}
-    </div>`:""}
-    <div class="rowbtns" style="margin-top:14px"><button class="btn primary small" data-q="ficha">Abrir ficha</button>${["aviso","encerrado"].includes(stOf(c))&&(can("clientes")||coord())?`<button class="btn ghost small" data-q="saida">Passo a passo de saída</button>`:""}${can("clientes")||coord()?`<button class="btn ghost small" data-q="retro" title="Resumo do que foi feito, para quem encerrou ou cancelou um serviço">Retrospectiva</button>`:""}${live(c)&&can("planejamentos")?`<button class="btn ghost small" data-q="plan" title="A mesma tela que o cliente vê, com os botões de enviar relatório semanal e identidade">Ver área do cliente</button>`:""}${live(c)&&(can("planejamentos")||coord())?`<button class="btn ghost small" data-q="link" title="Link fixo do cliente, sem login, com o planejamento de cada mês">Copiar link do cliente</button>`:""}</div>
+    </div></details>`:""}
+    <div class="rowbtns" style="margin-top:14px"><button class="btn primary small" data-q="ficha">Abrir ficha</button>${["aviso","encerrado"].includes(st)&&(can("clientes")||co)?`<button class="btn ghost small" data-q="saida">Passo a passo de saída</button><button class="btn ghost small" data-q="retro">Retrospectiva</button>`:""}${live(c)&&can("planejamentos")?`<button class="btn ghost small" data-q="plan" title="A mesma tela que o cliente vê, com os botões de enviar relatório semanal e identidade">Ver área do cliente</button>`:""}${live(c)&&(can("planejamentos")||coord())?`<button class="btn ghost small" data-q="link" title="Link fixo do cliente, sem login, com o planejamento de cada mês">Copiar link do cliente</button>`:""}</div>
   </div>`;
 }
 function clEstilo(){if($("#cl-style"))return;const st=document.createElement("style");st.id="cl-style";st.textContent=`
@@ -146,10 +146,8 @@ function clEstilo(){if($("#cl-style"))return;const st=document.createElement("st
   .cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
   .cl-sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .cl-sub>b{font-size:14px}.cl-sub .spacer{flex:1}
-  .cl-passos{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
-  .cl-passos li{display:flex;gap:8px;align-items:flex-start;font-size:13px}.cl-passos li small{display:block;color:var(--muted)}
-  .cl-passos li i{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:11px;margin-top:1px}
-  .cl-passos li.ok i{background:#2e9e5b;border-color:#2e9e5b;color:#fff}.cl-passos li.ok b{opacity:.65}
+  .cl-bar{flex:1 1 160px;margin:0}
+  .cl-det{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.cl-det>summary{cursor:pointer;font-size:14px;font-weight:600}.cl-det>.cl-sub{border-top:0;padding-top:0;margin-top:10px}
   .cl-impl{padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--surface2)}
   .cl-impl.ok{color:#2e9e5b}.cl-impl.and{color:#d98a1e}.cl-impl.sem{color:var(--muted)}
   .cl-ligar{width:auto;max-width:280px;height:32px}.cl-pago{display:inline-flex}
@@ -178,6 +176,9 @@ function clBindPainel(box,c){
   const tk=q("task");if(tk)tk.onchange=e=>{const v=e.target.value;if(!v)return;c.impl_task=v==="-"?null:v;salva()};
   const at=q("atu");if(at)at.onclick=()=>implLer(true);
   q("ficha").onclick=()=>openFicha(c.id);
+  const dt=box.querySelector(".cl-det");if(dt)dt.addEventListener("toggle",()=>{S.cImpl=dt.open?c.id:null});
+  // passos do tráfego deste cliente: entram na conta do onboarding
+  if(stOf(c)==="onboarding"&&typeof obPode==="function"&&obPode()&&store.sb&&!OB.d[c.id]&&S.cObP!==c.id){S.cObP=c.id;obCarregar(c).then(()=>{if(S.cOpen===c.id)clRepinta()}).catch(e=>console.warn("onboarding:",e))}
   const pl=q("plan");if(pl)pl.onclick=()=>{flushTimers();openClient(c.id)};
   const lk=q("link");if(lk)lk.onclick=()=>plCopiarLink(c);
   const rt=q("retro");if(rt)rt.onclick=()=>plRetro(c);

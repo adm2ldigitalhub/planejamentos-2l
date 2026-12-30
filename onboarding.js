@@ -4,7 +4,6 @@
      (o gestor entra mesmo sem tráfego, quando tem social media, para pegar os acessos);
    - uma segunda linha do tempo, "Tráfego": os passos de onboarding do gestor (acessos, campanhas, rastreamento…),
      com o prazo de cada um contado da data de início e a situação da demanda que o robô cria;
-   - o botão "Apresentação", que abre a apresentação de onboarding montada para o plano do cliente.
    - o passo "Briefing de atualização": preenchido na apresentação (com login, ela abre com &id=); ao gerar, vira PDF no Drive
      e tarefa na IMPLEMENTAÇÃO do ClickUp com o designer da roleta (atualizacao.html mostra para os designers).
    - o passo "Apresentação da atualização": o designer salva o HTML e o PDF no Drive do cliente e cola os links na tarefa;
@@ -25,10 +24,11 @@ const obNome=e=>{if(!e)return"";const p=(OB.equipe||[]).find(x=>x.email===e);ret
 const obQuando=t=>{if(!t)return"";const d=new Date(t);return d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"})+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})};
 
 /* link da apresentação de onboarding, montada pelo pacote do cliente */
-function obLinkApresentacao(c){
+function obLinkApresentacao(c,so){
   const q=new URLSearchParams({c:c.name||"",p:c.plan||"",v:c.videos_unl?"∞":String(+c.videos||0),a:c.arts_unl?"∞":String(+c.arts||0),
     t:c.traffic?"1":"0",s:c.social?"1":"0",seg:c.segmento||"",id:c.id});
   const d=OB.d[c.id],r=d?.reuniao;if(r?.gestor)q.set("g",obNome(r.gestor));if(r?.social)q.set("sm",obNome(r.social));
+  if(so)q.set("so",so);   // "briefing": abre só as etapas do briefing
   return"onboarding.html?"+q.toString();
 }
 
@@ -55,23 +55,38 @@ onbPassos=function(c){const out=obPassosOrig(c);if(!obPode()||c.interno)return o
   out.splice(Math.min(out.length,1),0,{k:"reuniao",t:"Reunião de onboarding",ok:!!r?.reuniao_feita,
     info:r?.reuniao_feita?`Feita${r.reuniao_em?" em "+new Date(r.reuniao_em).toLocaleDateString("pt-BR"):""}${quem?" · "+quem:""}`
       :r?.reuniao_em?`Marcada: ${obQuando(r.reuniao_em)}${quem?" · "+quem:""}`
-      :"A social media coordenadora marca; ela e o gestor de tráfego entram (o gestor pega os acessos)",
-    acao:r?.reuniao_em?"Ver reunião":"Marcar reunião",acao2:"Já foi feita"});
+      :"",dica:"A social media coordenadora apresenta o plano; o gestor de tráfego entra junto para pegar os acessos.",
+    acao:r?.reuniao_em?"Ver reunião":"Marcar reunião",acao2:"Já foi feita",depois:[["desfazer","Desfazer"]]});
+  // valores não aparecem no onboarding: só se estão preenchidos
+  const vl=out.find(x=>x.k==="valores");if(vl?.ok)vl.info="ok";
+  // quem cria o grupo do cliente pega aqui a mensagem de boas-vindas, que leva o link do formulário
+  const em=out.find(x=>x.k==="empresa");if(em&&/^Aguardando/.test(em.info||"")){em.info="Aguardando o formulário do cliente";if(em.acao==="Preencher")em.acao="";em.acao2="Boas-vindas"}
   if(temConteudo(c)){const a=OB.a?.[c.id],ok=a?.status==="gerado";
     const fim=ok&&a.gerado_em?new Date(new Date(a.gerado_em).getTime()+10*864e5).toLocaleDateString("pt-BR"):"";
     out.splice(Math.min(out.length,2),0,{k:"atualiz",t:"Briefing de atualização",ok,
-      info:ok?`Gerado${a.designer?" · designer "+a.designer:""}${fim?" · entrega até "+fim:""}`:a?"Começado na apresentação, falta gerar":"Preenchido com o cliente na reunião, dentro da apresentação",
-      acao:a?"Abrir":"Abrir a apresentação"});
+      info:ok?`Gerado${a.designer?" · designer "+a.designer:""}${fim?" · entrega até "+fim:""}`:a?"Começado, falta gerar":"",
+      dica:"Preenchido com o cliente na reunião. Ao gerar, vira PDF no Drive e tarefa para o designer no ClickUp.",acao:"Gerar briefing",depois:[["briefing","Ver briefing"]]});
     const p=OB.p?.[c.id],tem=!!p?.html_hash,dt=p?.atualizado_em?new Date(p.atualizado_em).toLocaleDateString("pt-BR"):"";
     out.splice(Math.min(out.length,3),0,{k:"apres",t:"Apresentação da atualização",ok:tem&&p.cliente_ve,
       info:tem?(p.cliente_ve?`No ar para o cliente · versão de ${dt}`:`Só a equipe vê (${p.task_status||"em revisão"}) · versão de ${dt}`)
-        :p?.aviso||"Entra sozinha quando a tarefa chega em \"pronto para aprovação\" com o link do HTML no ClickUp",
-      acao:tem?"Ver apresentação":"Puxar do ClickUp"})}
+        :p?.aviso||"",dica:"Entra sozinha quando a tarefa chega em \"pronto para aprovação\" com o link do HTML no ClickUp. A mensagem para o cliente fica em Ver área do cliente.",
+      acao:tem?"Ver apresentação":"Puxar do ClickUp",depois:[["apres","Ver apresentação"]]})}
   return out};
-document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="apres"],[data-obap],[data-obpx]');if(!b)return;
+document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="apres"]');if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
-  if(b.matches("[data-obpx]")||!OB.p?.[c.id]?.html_hash)obApresPuxar(c,b);else obApresVer(c)});
-document.addEventListener("click",e=>{if(!e.target.closest?.("[data-obam]"))return;const c=S.clients.find(x=>x.id===S.fichaId);if(c)obApresMsg(c)});
+  if(!OB.p?.[c.id]?.html_hash)obApresPuxar(c,b);else obApresVer(c)});
+// botões de um passo já feito: desfazer a reunião, ver o briefing, ver a apresentação
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-obd]");if(!b)return;
+  const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;const k=b.dataset.obd;
+  if(k==="desfazer")obDesfazer(c,b);else if(k==="briefing")window.open("atualizacao.html?c="+encodeURIComponent(c.id),"_blank","noopener");else if(k==="apres")obApresVer(c)});
+document.addEventListener("click",e=>{if(!e.target.closest?.('[data-onb2="empresa"]'))return;
+  const c=S.clients.find(x=>x.id===S.fichaId);if(c&&typeof boasVindasModal==="function")boasVindasModal(c)});
+// marcou como feita sem querer: volta a pendente e guarda o resto (data, gestor, observações)
+async function obDesfazer(c,b){if(b)b.disabled=true;
+  const quem=typeof glEmail==="function"?glEmail():null;
+  const{error}=await store.sb.from("cliente_onboarding").update({reuniao_feita:false,atualizado_por:quem,atualizado_em:new Date().toISOString()}).eq("client_id",c.id);
+  if(error){if(b)b.disabled=false;toast("Não foi possível desfazer: "+error.message,7000);return}
+  if(OB.r?.[c.id])OB.r[c.id]={...OB.r[c.id],reuniao_feita:false};await obCarregar(c,true);toast("Reunião voltou para pendente.");if(S.fichaId===c.id)fichaOnb(c)}
 // mensagem para o grupo do cliente quando a apresentação entra no ar (aprovação cliente)
 async function obApresMsg(c){
   const{data:cs}=await store.sb.from("cs_clientes").select("contato_nome,contato_tel").eq("client_id",c.id).maybeSingle();
@@ -117,7 +132,7 @@ function apresAbrir(html,o){document.querySelector(".ap-jan")?.remove();
   j.querySelector("[data-apx]").onclick=fecha;document.addEventListener("keydown",k)}
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="atualiz"]');if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
-  window.open(OB.a?.[c.id]?.status==="gerado"?"atualizacao.html?c="+encodeURIComponent(c.id):obLinkApresentacao(c),"_blank","noopener")});
+  window.open(obLinkApresentacao(c,"briefing"),"_blank","noopener")});
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="reuniao"]');if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(c)obModal(c)});
 /* "Já foi feita": marca a reunião como feita sem precisar abrir nem pôr data (usa a data marcada, se tiver) */
@@ -182,19 +197,18 @@ fichaOnb=async function(c){
   if(obPode()&&!c.interno)try{await obCarregar(c)}catch(e){console.warn("onboarding:",e)}
   await obFichaOnbOrig.apply(this,arguments);
   const bx=$("#onbBox");
-  if(bx&&!bx.hidden&&S.fichaId===c.id&&!c.interno&&(can("clientes")||can("esteira")||S.admin)){
-    obEstilo();$(".ob-docs",bx)?.remove();
-    const a=OB.a?.[c.id];
-    bx.insertAdjacentHTML("beforeend",`<div class="ob-docs"><button class="btn ghost small" data-obbv>💬 Boas-vindas do grupo</button><a class="btn ghost small" href="${esc(obLinkApresentacao(c))}" target="_blank" rel="noopener">🎬 Apresentação de onboarding</a>${temConteudo(c)?`${a?`<a class="btn ghost small" href="atualizacao.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">🎨 Briefing de atualização</a>`:""}${OB.p?.[c.id]?.html_hash?`<button class="btn ghost small" data-obap>🖥️ Ver apresentação</button>${OB.p[c.id].cliente_ve?`<button class="btn ghost small" data-obam>💬 Mensagem da apresentação</button>`:""}`:""}<button class="btn ghost small" data-obpx>↻ Puxar do ClickUp</button><a class="btn ghost small" href="briefing.html?c=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">📝 Briefing de identidade</a><a class="btn ghost small" href="esteira/modelos.html" target="_blank" rel="noopener">🖼️ Modelos de arte</a>`:""}</div>`);
-    const bv=$("[data-obbv]",bx);if(bv)bv.onclick=()=>typeof boasVindasModal==="function"&&boasVindasModal(c);
-  }
+  // explicação no "?" e botões dos passos já feitos (os botões soltos de baixo saíram: cada coisa fica no seu passo)
+  if(bx&&!bx.hidden&&S.fichaId===c.id&&!c.interno){const lis=bx.querySelectorAll(".onbsteps>li");
+    onbPassos(c).forEach((x,i)=>{const li=lis[i];if(!li||li.dataset.ob)return;li.dataset.ob="1";
+      const sm=li.querySelector(".tx small");if(sm&&!sm.textContent.trim())sm.remove();else sm?.classList.remove("valor");
+      if(x.dica)li.querySelector(".tx b")?.insertAdjacentHTML("beforeend",ajuda(x.dica));
+      if(x.ok&&x.depois)li.insertAdjacentHTML("beforeend",`<span class="onbbts">${x.depois.map(([k,t])=>`<button class="btn ghost small" data-obd="${k}">${t}</button>`).join("")}</span>`)})}
   const box=$("#onbBox");if(!box||box.hidden||S.fichaId!==c.id||!obPode())return;
   obEstilo();$(".ob-tl",box)?.remove();
   const h=obLinha(c,OB.d[c.id]);if(h){box.insertAdjacentHTML("beforeend",h);
     const dt=$(".ob-tl",box);dt.addEventListener("toggle",()=>{(OB.aberto=OB.aberto||{})[c.id]=dt.open})}
 };
 function obEstilo(){if($("#ob-style"))return;const st=document.createElement("style");st.id="ob-style";st.textContent=`
-  .ob-docs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .ob-tl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
   .ob-tl-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;cursor:pointer;list-style:none}.ob-tl-h::-webkit-details-marker{display:none}.ob-tl-h>b{font-size:15px}.ob-tl-h .spacer{flex:1}
   .ob-seta{font-size:20px;line-height:1;color:var(--muted);transition:transform .2s}.ob-tl[open] .ob-seta{transform:rotate(90deg)}
@@ -215,13 +229,13 @@ addEventListener("focus",()=>{if(!OB.r||!obPode())return;OB.r=null;
 
 /* ---------- cliente novo: mensagem para o grupo interno de onboarding ----------
    Quem cadastra copia e manda no grupo da equipe; a social media cria o grupo do cliente e,
-   pela ficha (botão "Boas-vindas do grupo"), copia a mensagem de boas-vindas. */
+   pela ficha (passo "Dados da empresa", botão "Boas-vindas"), copia a mensagem de boas-vindas. */
 function obGrupoTexto(c,resp){
   const pac=typeof pkgText==="function"?pkgText(c):"";const tel=String(resp?.tel||"").replace(/\D/g,"");
   return[`🚀 *CLIENTE NOVO: ${String(c.name||"").toUpperCase()}*`,
     `Plano: ${c.plan||"Personalizado"}${pac?` (${pac}${c.traffic&&temConteudo(c)?" + tráfego":""})`:""}`,
     resp?.nome||tel?`Responsável: ${resp?.nome||""}${tel?` · ${resp.tel} · https://wa.me/${tel.length<=11?"55"+tel:tel}`:""}`:"",
-    "",`👉 @ criar o grupo do cliente no WhatsApp e mandar a mensagem de boas-vindas (está na ficha do cliente na AURIA, botão "Boas-vindas do grupo").`,
+    "",`👉 @ criar o grupo do cliente no WhatsApp e mandar a mensagem de boas-vindas (está na ficha do cliente na AURIA, em Dados da empresa, botão "Boas-vindas").`,
     location.origin+location.pathname].filter(x=>x!=="").join("\n").replace("\n👉","\n\n👉")}
 function obGrupoModal(c,resp){
   const w=modal(`<h2>Mensagem para o grupo de onboarding</h2>

@@ -495,6 +495,9 @@ slides.push({cls:"closing",raw:`<img class="cover-mark" src="img/2l-marca-branca
   <p class="verse reveal" style="--i:3;position:relative;z-index:2">“Para que vejam, e saibam, e considerem, e juntamente entendam que a mão do Senhor fez isto.” · Isaías 41:20</p>
   <p class="reveal" style="--i:4;position:relative;z-index:2;margin-top:18px;font-weight:600">É melhor que sejam <span style="color:var(--orange)">2</span>.</p>`});
 
+/* ?so=briefing: aberto pela ficha em "Gerar briefing", mostra só as etapas do briefing */
+const SO=q.get("so")==="briefing"&&slides.some(s=>/\bbf\b/.test(s.cls||""));
+if(SO){const l=slides.filter(s=>/\bbf\b/.test(s.cls||""));slides.length=0;slides.push(...l)}
 /* monta */
 const st=document.getElementById("stage"),tot=slides.length;
 st.innerHTML=slides.map((s,i)=>s.raw!=null?`<section class="slide ${s.cls}">${s.raw}</section>`
@@ -513,7 +516,7 @@ const confete=()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)ret
       x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.globalAlpha=fim?Math.max(0,1-(t-t0-4200)/600):1;x.fillRect(-p.w/2,-p.h/2,p.w,p.h);x.restore()}
     if(vivos&&t-t0<4800)confete.raf=requestAnimationFrame(passo);else x.clearRect(0,0,W,H)};
   confete.raf=requestAnimationFrame(passo)};
-const go=k=>{const ant=n;n=Math.max(0,Math.min(tot-1,k));if(n===tot-1&&ant!==n)setTimeout(confete,350);els.forEach((e,i)=>e.classList.toggle("active",i===n));[...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
+const go=k=>{const ant=n;n=Math.max(0,Math.min(tot-1,k));if(!SO&&n===tot-1&&ant!==n)setTimeout(confete,350);els.forEach((e,i)=>e.classList.toggle("active",i===n));[...dots.children].forEach((d,i)=>d.classList.toggle("on",i===n));
   document.getElementById("prev").classList.toggle("off",n===0);document.getElementById("next").classList.toggle("off",n===tot-1)};
 document.getElementById("prev").onclick=()=>go(n-1);document.getElementById("next").onclick=()=>go(n+1);
 addEventListener("keydown",e=>{if(e.target.closest&&e.target.closest("input,textarea,select"))return;if(["ArrowRight","PageDown"," ","Enter"].includes(e.key)){e.preventDefault();go(n+1)}if(["ArrowLeft","PageUp"].includes(e.key)){e.preventDefault();go(n-1)}if(e.key==="Home")go(0);if(e.key==="End")go(tot-1)});
