@@ -1627,12 +1627,130 @@ const EXEMPLO_TPL = { marca: "TOYOTA", modelo: "COROLLA", versao: "XEI 2.0", ano
   cambio: "AUTOMÁTICO", motor: "2.0", combustivel: "FLEX", detalhes: "ÚNICO DONO", comunicado: "A loja abre normalmente neste feriado.\nTe esperamos!",
   tipo_imovel: "CASA", bairro: "GLEBA PALHANO", cidade: "LONDRINA" };
 const b64Img = b64 => R.loadImage("data:image/png;base64," + b64);
+// ---- plugin versão 2: a arte vem em itens (textos, imagens e peças, na ordem das camadas) e a IA diz o que cada um é ----
+// campos que a Esteira sabe preencher; a lista da tela usa os mais comuns (CAMPOS_FIGMA)
+const CAMPOS_FIGMA = [["Marca e modelo", "{marca} {modelo}"], ["Marca", "{marca}"], ["Modelo", "{modelo}"], ["Versão", "{versao}"], ["Modelo e versão", "{modelo} {versao}"],
+  ["Ano", "{ano}"], ["KM", "{km} km"], ["KM, só o número", "{km}"], ["Ano e KM", "{ano} | {km} km"], ["Preço", "R$ {valor}"], ["Preço, só o número", "{valor}"], ["Preço com centavos", "R$ {valor_cent}"],
+  ["Preço antigo (De)", "De R$ {valor_de}"], ["Preço antigo, só o número", "{valor_de}"], ["Motor", "{motor}"], ["Câmbio", "{cambio}"], ["Combustível", "{combustivel}"], ["Detalhe curto", "{detalhes}"],
+  ["Texto do comunicado", "{comunicado}"], ["Tipo e bairro (imóvel)", "{tipo_imovel} {bairro}"], ["Cidade (imóvel)", "{cidade}"]];
+const CAMPOS_OK = new Set([...CAMPOS_CARRO, ...CAMPOS_IMOVEL].map(c => c[0]).concat("valor_cent", "valor_de_cent", "comunicado"));
+const modeloOk = m => { const cs = [...String(m || "").matchAll(/\{(\w+)\}/g)].map(x => x[1]); return cs.length > 0 && cs.every(c => CAMPOS_OK.has(c)); };
+const figmaTextos = d => d.itens.filter(i => i.tipo === "texto" && i.caixa);
+const areaDe = i => i.area.w * i.area.h;
+// imagens que podem ser a foto (ícone e logo pequeno ficam de fora), da maior para a menor
+const figmaImagens = d => d.itens.filter(i => i.tipo === "imagem" && (i.marcada || areaDe(i) >= d.largura * d.altura * 0.05)).sort((a, b) => areaDe(b) - areaDe(a));
+// divide o modelo pelas partes do texto (cada cor/peso é uma parte); null se não der para dividir
+function partirModelo(modelo, n) {
+  const ps = modelo.match(/[^{}]*\{\w+\}/g) || []; if (!ps.length) return null;
+  const resto = modelo.slice(ps.join("").length);
+  if (ps.length === n) { ps[n - 1] += resto; return ps; }
+  if (ps.length === 1 && n === 2) { const i = ps[0].indexOf("{"); if (i > 0 && !resto) return [ps[0].slice(0, i), ps[0].slice(i)]; if (!i && resto) return [ps[0], resto]; }
+  return null;
+}
+function figmaEscolha(it, modelo, partes) {
+  if (!modeloOk(modelo)) return null;
+  const tr = it.caixa.trechos; if (!tr) return { modelo };
+  let ps = partes?.length === tr.length && modeloOk(partes.join("")) ? partes : partirModelo(modelo, tr.length);
+  // o espaço entre as partes é o que estava no Figma
+  if (ps) ps = ps.map((p, i) => tr[i].modelo.match(/^\s*/)[0] + p.trim() + (tr[i].modelo.trim() ? tr[i].modelo.match(/\s*$/)[0] : ""));
+  return { modelo, partes: ps };
+}
+// escolhas = { textos: { id: null (fixo) | {modelo, partes} }, foto: id | "" }. "antes" = template que já existe (Atualizar do Figma)
+async function figmaClassificar(d, tipo, antes) {
+  const textos = figmaTextos(d), imgs = figmaImagens(d), esc_ = { textos: {}, foto: (d.itens.find(i => i.tipo === "imagem" && i.marcada) || {}).id };
+  const f = antes?.render?.figma || {}, falta = [];
+  for (const t of textos) {
+    const tr = t.caixa.trechos, cx = antes?.caixas?.find(c => c.id === t.caixa.id);
+    if (t.marcada) esc_.textos[t.id] = { modelo: t.caixa.modelo, partes: tr ? tr.map(x => x.modelo) : null };
+    else if (cx) esc_.textos[t.id] = figmaEscolha(t, cx.trechos ? cx.trechos.map(x => x.modelo).join("") : cx.modelo, cx.trechos?.map(x => x.modelo));
+    else if ((f.fixos || []).includes(t.id)) esc_.textos[t.id] = null;
+    else falta.push(t);
+  }
+  if (esc_.foto == null && f.foto_id != null && (!f.foto_id || imgs.some(i => i.id === f.foto_id))) esc_.foto = f.foto_id;
+  const pedeFoto = esc_.foto == null && imgs.length > 0;
+  if (falta.length || pedeFoto) {
+    try {
+      const ref = await b64Img(d.referencia), k = Math.min(1, 1400 / Math.max(ref.width, ref.height)), w = Math.round(ref.width * k), h = Math.round(ref.height * k);
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(ref, 0, 0, w, h);
+      const pos = a => ({ x: Math.round(a.x * k), y: Math.round(a.y * k), largura: Math.round(a.w * k), altura: Math.round(a.h * k) });
+      const out = await fn("esteira-ia", { acao: "classificar_arte", imagem: cv.toDataURL("image/jpeg", 0.9).split(",")[1], largura: w, altura: h, tipo,
+        campos: [...CAMPOS_FIGMA].map(([nome, modelo]) => ({ nome, modelo })),
+        textos: falta.map((t, i) => ({ id: "t" + i, texto: t.caixa.modelo, ...(t.caixa.trechos ? { partes: t.caixa.trechos.map(p => p.modelo) } : {}), ...(t.caixa.riscado || t.caixa.trechos?.some(p => p.riscado) ? { riscado: true } : {}), ...pos(t.area) })),
+        imagens: imgs.map((t, i) => ({ id: "i" + i, nome: t.nome, ...pos(t.area) })) });
+      for (const o of out.textos || []) { const t = falta[+String(o.id).slice(1)]; if (t) esc_.textos[t.id] = o.muda ? figmaEscolha(t, o.modelo, o.partes) : null; }
+      if (pedeFoto) esc_.foto = imgs[/^i\d+$/.test(out.foto_id || "") ? +out.foto_id.slice(1) : -1]?.id || "";
+    } catch (e) { console.error(e); esc_.semIA = true; }
+  }
+  for (const t of textos) if (esc_.textos[t.id] === undefined) esc_.textos[t.id] = null;
+  if (esc_.foto == null) esc_.foto = "";
+  return esc_;
+}
+// itens + escolhas -> o mesmo pacote de sempre (o que fica por baixo e por cima da foto, caixas de texto e área da foto)
+function figmaAplicar(d, escolhas) {
+  const r = { ...d, abaixo: [], acima: [], caixas: [], foto: null, clip: null, fixos: [], avisos: [...(d.avisos || [])] }, fontes = {};
+  const foto = d.itens.find(i => i.tipo === "imagem" && i.id === escolhas.foto);
+  let passou = !foto;
+  for (const i of d.itens) {
+    if (i === foto) {
+      const x = Math.max(0, i.area.x), y = Math.max(0, i.area.y);
+      r.foto = { left: Math.round(x), top: Math.round(y), width: Math.round(Math.min(d.largura, i.area.x + i.area.w) - x), height: Math.round(Math.min(d.altura, i.area.y + i.area.h) - y) };
+      if (i.area.raio > 0.5) r.clip = { ...r.foto, raio: Math.round(Math.min(i.area.raio, r.foto.width / 2, r.foto.height / 2)) };
+      passou = true; continue;
+    }
+    if (i.tipo === "sobre" && i.de !== foto?.id) continue;   // já está desenhado junto com a imagem dele
+    const e = i.tipo === "texto" ? escolhas.textos[i.id] : null;
+    if (e) {
+      const cx = { ...i.caixa, modelo: e.modelo, alinhamento: { left: "start", right: "end" }[i.caixa.alinhamento] || i.caixa.alinhamento };
+      cx.campo = CAMPOS_FIGMA.find(c => c[1].toLowerCase() === e.modelo.toLowerCase())?.[0] || cx.campo;
+      if (cx.trechos) { if (e.partes) cx.trechos = cx.trechos.map((t, k) => ({ ...t, modelo: e.partes[k], nome: nomeParte(e.partes[k]) }));
+        else { const m = cx.trechos.reduce((a, b) => b.modelo.trim().length > a.modelo.trim().length ? b : a); Object.assign(cx, { fonte: m.fonte, peso: m.peso, tamanho: m.tamanho, italico: m.italico, cor: m.cor, riscado: m.riscado }); delete cx.trechos; } }
+      r.caixas.push(cx); r.avisos.push(...(i.avisos || []));
+      for (const t of cx.trechos || [cx]) fontes[`${t.fonte}|${t.peso}|${!!t.italico}`] = { familia: t.fonte, peso: t.peso, italico: !!t.italico };
+      continue;
+    }
+    if (i.tipo === "texto") r.fixos.push(i.id);
+    if (i.png) (passou ? r.acima : r.abaixo).push(i);
+  }
+  // marca e modelo em textos separados na mesma linha: um nome maior encosta no outro
+  const so = c => r.caixas.find(x => x.modelo.trim() === c), ma = so("{marca}"), mo = so("{modelo}");
+  if (ma && mo && Math.abs(ma.top - mo.top) < ma.tamanho * 0.6) r.avisos.push("Marca e modelo estão em dois textos na mesma linha: nomes maiores podem encostar. No Figma, junte os dois num texto só e mande de novo.");
+  r.fontes = Object.values(fontes); r.foto_id = foto?.id || "";
+  return r;
+}
+// tela: o que a IA entendeu de cada item, para a pessoa confirmar ou trocar
+function figmaConfirmar(caixa, d, escolhas, aoTrocar) {
+  const textos = figmaTextos(d), imgs = figmaImagens(d);
+  const linha = t => {
+    const e = escolhas.textos[t.id], m = e?.modelo || "", pronto = CAMPOS_FIGMA.some(c => c[1] === m);
+    return `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,230px);gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)">
+      <div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(t.caixa.modelo)}">${esc(t.caixa.modelo.replace(/\s+/g, " "))}</div>
+      <select data-tx="${esc(t.id)}" aria-label="O que é: ${esc(t.caixa.modelo.slice(0, 40))}"><option value="">Texto fixo</option>${m && !pronto ? `<option value="${esc(m)}" selected>${esc(m)}</option>` : ""}${CAMPOS_FIGMA.map(([n, md]) => `<option value="${esc(md)}" ${md === m ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
+  };
+  const mudam = textos.filter(t => escolhas.textos[t.id]), fixos = textos.filter(t => !escolhas.textos[t.id]);
+  const aberto = caixa.querySelector("details")?.open;
+  caixa.innerHTML = `<b>Confira o que muda a cada post</b>
+    ${escolhas.semIA ? `<div class="small erro-txt" style="margin:4px 0">A IA não respondeu agora. Escolha abaixo o que é cada texto.</div>` : `<div class="small muted">A IA preencheu. Troque o que estiver errado e a prévia se ajusta.</div>`}
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,230px);gap:10px;align-items:center;padding:8px 0 5px;border-bottom:1px solid var(--line)"><div class="small"><b>Foto que troca</b></div>
+      <select data-foto aria-label="Foto que troca"><option value="">Sem foto</option>${imgs.map((i, n) => `<option value="${esc(i.id)}" ${i.id === escolhas.foto ? "selected" : ""}>${esc(i.nome || "Imagem")} (${Math.round(i.area.w)}×${Math.round(i.area.h)})${n ? "" : " · a maior"}</option>`).join("")}</select></div>
+    ${mudam.map(linha).join("") || `<div class="small muted" style="padding:6px 0">Nenhum texto que muda. Se tiver, escolha em Textos fixos.</div>`}
+    ${fixos.length ? `<details style="margin-top:8px" ${aberto || !mudam.length ? "open" : ""}><summary class="small">Textos fixos (${fixos.length})</summary>${fixos.map(linha).join("")}</details>` : ""}`;
+  const mudou = () => { figmaConfirmar(caixa, d, escolhas, aoTrocar); aoTrocar(); };
+  $$("[data-tx]", caixa).forEach(s => s.onchange = () => { const t = textos.find(x => x.id === s.dataset.tx); escolhas.textos[t.id] = s.value ? figmaEscolha(t, s.value) : null; mudou(); });
+  $("[data-foto]", caixa).onchange = e => { escolhas.foto = e.target.value; mudou(); };
+}
 async function figmaMontar(r) {
   const tela = () => { const cv = document.createElement("canvas"); cv.width = r.largura; cv.height = r.altura; return cv; };
   const fundoImg = async x => { if (!r.fundo_img) return; const im = await b64Img(r.fundo_img), s = Math.max(r.largura / im.width, r.altura / im.height);
     x.drawImage(im, (r.largura - im.width * s) / 2, (r.altura - im.height * s) / 2, im.width * s, im.height * s); };
   const pinta = async (pecas, comFundo) => { const cv = tela(), x = cv.getContext("2d"); if (comFundo) await fundoImg(x);
-    for (const p of pecas) x.drawImage(await b64Img(p.png), p.x, p.y, p.w, p.h); return cv; };
+    for (const p of pecas) {
+      const im = await b64Img(p.png); x.save();
+      if (p.corte) { x.beginPath(); if (p.corte.raio) x.roundRect(p.corte.x, p.corte.y, p.corte.w, p.corte.h, p.corte.raio); else x.rect(p.corte.x, p.corte.y, p.corte.w, p.corte.h); x.clip(); }
+      if (p.op != null) x.globalAlpha = p.op;
+      if (p.mescla) x.globalCompositeOperation = p.mescla.toLowerCase().replace(/_/g, "-");   // nome desconhecido o navegador ignora
+      x.drawImage(im, p.x, p.y, p.w, p.h); x.restore();
+    }
+    return cv; };
   const fundo = r.foto && (r.abaixo.length || r.fundo_img) ? await pinta(r.abaixo, true) : null;
   return { fundo, camada: await pinta(r.acima, !r.foto) };
 }
@@ -1665,7 +1783,7 @@ async function figmaPrevia(url, tipo, st) {
 async function figmaPreviaDe(r, tipo, st) {
   st("Montando a arte…");
   const m = await figmaMontar(r);
-  const tpl = { tipo, largura: r.largura, altura: r.altura, caixas: r.caixas, foto: r.foto, render: r.fundo_cor ? { fundo_cor: r.fundo_cor } : {} };
+  const tpl = { tipo, largura: r.largura, altura: r.altura, caixas: r.caixas, foto: r.foto, render: { ...(r.fundo_cor ? { fundo_cor: r.fundo_cor } : {}), ...(r.clip ? { clip: r.clip } : {}) } };
   await fontsReady().catch(() => {}); await R.ensureFonts(tpl).catch(() => {});
   const foto = r.foto ? fotoExemplo() : null;
   const cv = R.renderArte({ tpl, camada: m.camada, fundo: m.fundo, foto: foto ? { img: foto, pos: R.fotoPadrao(tpl, foto) } : null,
@@ -1683,8 +1801,8 @@ async function figmaGravar(x, { nomeLoja, tipo, variacao, url, id }) {
   const fundo_path = m.fundo ? await sobe(`${pasta}/${suf}-fundo.png`, m.fundo) : null;
   const ref_path = r.referencia ? await sobe(`refs/${safeKey(nomeLoja)}/${suf}.png`, r.referencia) : null;
   const temFoto = ["anuncio", "vendido", "imovel", "site"].includes(tipo);
-  const render = { ...(ref_path ? { ref_path } : {}), ...(fundo_path ? { fundo_path } : {}), ...(r.fundo_cor ? { fundo_cor: r.fundo_cor } : {}),
-    figma: { url, arquivo: r.arquivo, no: r.no, nome: r.nome, lido_em: new Date().toISOString(), por: S.email } };
+  const render = { ...(ref_path ? { ref_path } : {}), ...(fundo_path ? { fundo_path } : {}), ...(r.fundo_cor ? { fundo_cor: r.fundo_cor } : {}), ...(r.clip ? { clip: r.clip } : {}),
+    figma: { ...(r.itens ? { fixos: r.fixos, foto_id: r.foto_id } : {}), url, arquivo: r.arquivo, no: r.no, nome: r.nome, lido_em: new Date().toISOString(), por: S.email } };
   const row = { loja: nomeLoja, arte: ARTES[tipo].arte, variacao, tipo, largura: r.largura, altura: r.altura, camada_path,
     foto: r.foto || (temFoto ? { top: 0, left: 0, width: r.largura, height: r.altura } : null), render, caixas: r.caixas,
     bloqueio: null, ajustado: true, updated_at: new Date().toISOString() };
@@ -1729,7 +1847,7 @@ function avisosFigma(r, el) {
 function novoTemplate(lojaNome) {
   const loja = lojaNome ? lojaObj(lojaNome) : null;
   const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">Novo template</h2>${modoTpl("figma")}
-    <p class="sub" style="margin-top:-6px">No frame do Figma: textos que mudam escritos com chaves, como <b>{marca} {modelo}</b>, <b>R$ {valor}</b> e <b>De R$ {valor_de}</b> (riscado), e a camada da foto chamada <b>FOTO</b>.</p>
+    <p class="sub" style="margin-top:-6px">Mande a arte do Figma pelo plugin, com um carro de exemplo. A IA diz o que é preço, modelo, texto fixo e foto, e você confere antes de criar.</p>
     <div class="grid2">
       <div><label class="f">Cliente</label>${loja ? `<input value="${esc(lojaLabel(loja.nome))}" disabled>` : `<select id="f_cli"><option value="">— escolha —</option>${clientesOrdenados().filter(c => c.status !== "encerrado").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`}</div>
       <div><label class="f">Arte</label><select id="f_tipo">${Object.entries(ARTES).map(([k, a]) => `<option value="${k}">${a.nome}</option>`).join("")}</select></div>
@@ -1740,14 +1858,22 @@ function novoTemplate(lojaNome) {
         <div class="small muted">"de-por" é a do preço antigo riscado: entra sozinha quando o post tem o Preço antigo.</div></div>
       <div><label class="f">Fonte que falta (.ttf, .otf), só se pedir</label><input type="file" id="f_fon" accept=".ttf,.otf,.woff,.woff2" multiple></div>
     </div>
-    <div id="f_res" style="margin-top:12px"></div>
+    <div id="f_res" style="margin-top:12px"></div><div id="f_conf" style="margin-top:14px"></div>
     <div class="row" style="margin-top:12px"><span class="grow small muted" id="f_st"></span><button class="btn" id="f_ler">Ler / atualizar prévia</button><button class="btn primary" id="f_ok" disabled>Criar template</button></div>`);
   ligaModoTpl(el, fechar, lojaNome);
   const st = t => { $("#f_st", el).textContent = t; };
   let x = null, fontes = [];
   $("#f_fon", el).onchange = e => { fontes = [...e.target.files].map(f => ({ f, ...lerFonte(f.name) })); };
-  $("#f_url", el).oninput = $("#f_tipo", el).onchange = () => { x = null; daPlugin = null; $("#f_ok", el).disabled = true; };
-  let daPlugin = null, pararPlugin = null;
+  let daPlugin = null, pararPlugin = null, escolhas = null, vez = 0;
+  // refaz a prévia da arte que veio do plugin (a escolha de cada item continua a mesma)
+  const refazer = async () => {
+    const n = ++vez; $("#f_ok", el).disabled = true;
+    try { const y = await figmaPreviaDe(daPlugin.itens ? figmaAplicar(daPlugin, escolhas) : daPlugin, $("#f_tipo", el).value, st); if (n !== vez) return; x = y; mostrar(); }
+    catch (e) { if (n === vez) { erro(e); st(""); } }
+  };
+  const mandarFontes = async () => { if (fontes.length) { st("Enviando as fontes…"); await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; } };
+  $("#f_url", el).oninput = () => { vez++; x = null; daPlugin = null; $("#f_conf", el).innerHTML = ""; $("#f_ok", el).disabled = true; };
+  $("#f_tipo", el).onchange = () => { if (daPlugin) return refazer(); x = null; $("#f_ok", el).disabled = true; };
   const mostrar = () => {
     const w = Math.min(330, x.r.largura / 3);
     $("#f_res", el).innerHTML = `<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">
@@ -1762,15 +1888,16 @@ function novoTemplate(lojaNome) {
     if (pararPlugin) pararPlugin();
     pararPlugin = esperarPlugin(el, $("#f_plug", el), async dados => {
       try {
-        if (fontes.length) { st("Enviando as fontes…"); await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; }
-        daPlugin = dados; $("#f_url", el).value = dados.url || "";
-        x = await figmaPreviaDe(dados, $("#f_tipo", el).value, st); mostrar();
+        await mandarFontes(); $("#f_url", el).value = ""; $("#f_conf", el).innerHTML = "";
+        if (dados.itens) { st("A IA está lendo a arte…"); escolhas = await figmaClassificar(dados, $("#f_tipo", el).value); }
+        daPlugin = dados; await refazer();
+        if (dados.itens) figmaConfirmar($("#f_conf", el), dados, escolhas, refazer);
       } catch (e) { erro(e); st(""); }
     });
   };
   $("#f_ler", el).onclick = async () => {
     const url = $("#f_url", el).value.trim();
-    if (!url && daPlugin) { try { if (fontes.length) { await subirFontes(fontes); fontes = []; $("#f_fon", el).value = ""; } x = await figmaPreviaDe(daPlugin, $("#f_tipo", el).value, st); mostrar(); } catch (e) { erro(e); } return; }
+    if (daPlugin) { try { await mandarFontes(); await refazer(); } catch (e) { erro(e); st(""); } return; }
     if (!url) return toast("Gere o código para o plugin, ou cole o link do frame.");
     const b = $("#f_ler", el); b.disabled = true; $("#f_ok", el).disabled = true; $("#f_res", el).innerHTML = "";
     try {
@@ -1793,7 +1920,7 @@ function novoTemplate(lojaNome) {
     if (!x) return;
     const tipo = $("#f_tipo", el).value, variacao = $("#f_var", el).value.trim().toLowerCase() || "padrao", cid = loja ? loja.client_id : $("#f_cli", el).value;
     if (!loja && !cid) return toast("Escolha o cliente.");
-    if (["anuncio", "vendido", "imovel"].includes(tipo) && !x.r.foto && !confirm("O frame não tem a camada FOTO. Criar assim mesmo (a foto ocupa a arte inteira)?")) return;
+    if (["anuncio", "vendido", "imovel"].includes(tipo) && !x.r.foto && !confirm("Nenhuma foto foi escolhida. Criar assim mesmo (a foto ocupa a arte inteira)?")) return;
     const b = $("#f_ok", el); b.disabled = true;
     try {
       let nomeLoja = loja?.nome || S.lojas.find(l => l.client_id === cid)?.nome;
@@ -1801,7 +1928,7 @@ function novoTemplate(lojaNome) {
       if (S.tpls.some(t => t.loja === nomeLoja && t.arte === ARTES[tipo].arte && (t.variacao || "padrao") === variacao)
         && !confirm(`${lojaLabel(nomeLoja)} já tem ${ARTES[tipo].nome} na versão "${variacao}". Substituir pela do Figma?`)) { b.disabled = false; return; }
       st("Gravando o template…");
-      await figmaGravar(x, { nomeLoja, tipo, variacao, url: $("#f_url", el).value.trim() });
+      await figmaGravar(x, { nomeLoja, tipo, variacao, url: $("#f_url", el).value.trim() || x.r.url || "" });
       if (pararPlugin) pararPlugin(); toast("Template criado pelo Figma ✓", 5000); fechar(); viewLojas();
     } catch (e) { erro(e); b.disabled = false; st(""); }
   };
@@ -1814,7 +1941,7 @@ function atualizarDoFigma(t, nome) {
     <label class="f">Pelo plugin do Figma (funciona no Figma gratuito)</label>
     <div class="row" style="gap:10px;align-items:center;margin-bottom:10px"><button class="btn" id="a_cod" type="button">Gerar código</button><div class="grow" id="a_plug"><span class="small muted">Selecione a arte no Figma e mande pelo plugin <b>Mandar para a Esteira</b>.</span></div></div>
     <label class="f">Ou o link do frame (só com Figma pago)</label><input id="a_url" value="${esc(f.url || "")}">
-    <div id="a_res" style="margin-top:12px"></div>
+    <div id="a_res" style="margin-top:12px"></div><div id="a_conf" style="margin-top:14px"></div>
     <div class="row" style="margin-top:12px"><span class="grow small muted" id="a_st"></span><button class="btn" id="a_ler">Ler o Figma</button><button class="btn primary" id="a_ok" disabled>Atualizar</button></div>`);
   const st = s => { $("#a_st", el).textContent = s; };
   let x = null, pararPlugin = null;
@@ -1825,13 +1952,20 @@ function atualizarDoFigma(t, nome) {
   $("#a_cod", el).onclick = () => {
     if (pararPlugin) pararPlugin();
     pararPlugin = esperarPlugin(el, $("#a_plug", el), async dados => {
-      try { if (dados.url) $("#a_url", el).value = dados.url; x = await figmaPreviaDe(dados, t.tipo, st); mostrarA(); } catch (e) { erro(e); st(""); }
+      try {
+        if (dados.url) $("#a_url", el).value = dados.url;
+        if (!dados.itens) { x = await figmaPreviaDe(dados, t.tipo, st); return mostrarA(); }
+        st("Lendo a arte…"); const escolhas = await figmaClassificar(dados, t.tipo, t); let vez = 0;
+        const refazer = async () => { const n = ++vez; $("#a_ok", el).disabled = true;
+          try { const y = await figmaPreviaDe(figmaAplicar(dados, escolhas), t.tipo, st); if (n === vez) { x = y; mostrarA(); } } catch (e) { erro(e); st(""); } };
+        await refazer(); figmaConfirmar($("#a_conf", el), dados, escolhas, refazer);
+      } catch (e) { erro(e); st(""); }
     });
   };
   $("#a_ler", el).onclick = async () => {
     const b = $("#a_ler", el); b.disabled = true;
     try {
-      x = await figmaPrevia($("#a_url", el).value.trim(), t.tipo, st);
+      $("#a_conf", el).innerHTML = ""; x = await figmaPrevia($("#a_url", el).value.trim(), t.tipo, st);
       if (x.escolher) { x = null; throw new Error("Esse link é de uma página com várias artes. Use o link do frame da arte."); }
       mostrarA();
     } catch (e) { erro(e); st(""); } finally { b.disabled = false; }

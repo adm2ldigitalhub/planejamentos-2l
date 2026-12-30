@@ -1,10 +1,12 @@
-// Plugin "Mandar para a Esteira" (2L Digital Hub).
-// Lê a arte selecionada e monta o mesmo pacote que a leitura pelo link do Figma monta:
-//   - textos com {campo} viram caixas de texto (fonte, peso, tamanho, cor, alinhamento, riscado, partes com estilos diferentes);
-//   - a camada chamada FOTO vira a área da foto do carro;
-//   - o resto vira PNG: o que fica abaixo da FOTO vai por baixo da foto, o que fica acima vai por cima.
+// Plugin "Mandar para a Esteira" (2L Digital Hub) · versão 2.
+// Lê a arte selecionada em pedaços, na ordem das camadas, e manda tudo para a Esteira:
+//   - cada texto vai com o estilo (fonte, tamanho, cor, posição) e também desenhado (PNG);
+//   - cada foto ou imagem vai desenhada, com a área dela;
+//   - o resto (fundos, formas, logos) vai desenhado.
+// Quem diz o que é preço, modelo, texto fixo e foto é a IA da Esteira, e a pessoa confirma lá. Ninguém precisa renomear nada.
+// Continua valendo para quem quiser marcar no Figma: texto com {campo} e camada chamada FOTO.
 // O envio (com o código gerado na Esteira) é feito pela tela (ui.html).
-figma.showUI(__html__, { width: 360, height: 400, themeColors: true });
+figma.showUI(__html__, { width: 360, height: 440, themeColors: true });
 
 var DIN = /\{\w+\}/;
 function hex(c, op) {
@@ -17,11 +19,12 @@ function ehFoto(n) { return /^\s*foto\s*$/i.test(String(n.name || "")); }
 function ehTexto(n) { return n.type === "TEXT" && DIN.test(String(n.characters || "")); }
 function visivel(n) { return n.visible !== false && (n.opacity === undefined || n.opacity > 0); }
 function temFilhos(n) { return "children" in n && n.children; }
-function temDinamico(n) {
-  if (ehFoto(n) || ehTexto(n)) return true;
-  if (!temFilhos(n)) return false;
-  return n.children.some(function (c) { return visivel(c) && temDinamico(c); });
-}
+function fills(n) { return (n.fills === figma.mixed || !n.fills ? [] : n.fills).filter(function (f) { return f.visible !== false && (f.opacity === undefined || f.opacity > 0); }); }
+function temImagem(n) { return fills(n).some(function (f) { return f.type === "IMAGE"; }); }
+function ehGrupo(n) { return ["FRAME", "GROUP", "COMPONENT", "INSTANCE", "SECTION"].indexOf(n.type) >= 0 && temFilhos(n); }
+function algum(n, teste) { return visivel(n) && (teste(n) || (ehGrupo(n) && n.children.some(function (c) { return algum(c, teste); }))); }
+function temTexto(n) { return algum(n, function (c) { return c.type === "TEXT" && String(c.characters || "").trim(); }); }
+function temFoto(n) { return algum(n, function (c) { return ehFoto(c) || temImagem(c); }); }
 function arred(v, d) { var m = Math.pow(10, d); return Math.round(v * m) / m; }
 
 // a arte: o frame de fora (filho direto da página ou de uma seção)
@@ -37,8 +40,8 @@ function arteSelecionada() {
   return arte;
 }
 
-function corDe(fills, avisos, nome) {
-  var f = (fills === figma.mixed ? [] : fills || []).filter(function (x) { return x.visible !== false; })[0];
+function corDe(lista, avisos, nome) {
+  var f = (lista === figma.mixed ? [] : lista || []).filter(function (x) { return x.visible !== false; })[0];
   if (!f) return "#ffffff";
   if (f.type === "SOLID") return hex(f.color, f.opacity === undefined ? 1 : f.opacity);
   if (avisos) avisos.push('"' + nome + '": cor em degradê ou imagem no texto não é copiada (ficou a primeira cor).');
@@ -91,73 +94,122 @@ function caixa(n, box, W, avisos) {
   return cx;
 }
 
-async function png(node) {
+// exporta o PNG e diz onde ele fica (o Figma às vezes desenha a camada inteira, às vezes só a parte que aparece:
+// o tamanho do PNG mostra qual das duas medidas vale)
+async function desenhar(node) {
   var bytes = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 1 } });
-  return figma.base64Encode(bytes);
+  var w = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19], h = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+  var r = node.absoluteRenderBounds, b = node.absoluteBoundingBox, m = r || b;
+  if (r && b) {
+    var dif = function (x) { return Math.abs(x.width - w) + Math.abs(x.height - h); };
+    if (dif(b) + 2 < dif(r)) m = b;
+  }
+  return { png: figma.base64Encode(bytes), x: m.x, y: m.y, w: m.width, h: m.height };
 }
+// desenha só o fundo de um quadro (sem o que está dentro): cópia temporária, apagada em seguida
+async function desenharFundo(n, lista, comBorda) {
+  var t = figma.createFrame();
+  try {
+    t.clipsContent = false;
+    t.resize(Math.max(0.01, n.width), Math.max(0.01, n.height));
+    t.fills = lista;
+    if (comBorda && n.strokes && n.strokes.length) {
+      t.strokes = n.strokes; t.strokeAlign = n.strokeAlign;
+      if (typeof n.strokeWeight === "number") t.strokeWeight = n.strokeWeight;
+      else ["strokeTopWeight", "strokeRightWeight", "strokeBottomWeight", "strokeLeftWeight"].forEach(function (k) { if (typeof n[k] === "number") t[k] = n[k]; });
+    }
+    if (raioDe(n)) t.cornerRadius = n.cornerRadius;
+    ["topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"].forEach(function (k) { if (typeof n[k] === "number") t[k] = n[k]; });
+    if (comBorda && n.effects) t.effects = n.effects;
+    if (n.rotation) t.rotation = n.rotation;
+    var d = await desenhar(t), a = t.absoluteBoundingBox, b = n.absoluteBoundingBox;
+    d.x += b.x - a.x; d.y += b.y - a.y;
+    return d;
+  } finally { t.remove(); }
+}
+function cruza(a, b) {
+  if (!a) return b;
+  var x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+  return { x: x, y: y, w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x), h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y), raio: b.raio || a.raio || 0 };
+}
+function raioDe(n) { return typeof n.cornerRadius === "number" ? n.cornerRadius : 0; }
+function mistura(n) { return !n.blendMode || n.blendMode === "NORMAL" || n.blendMode === "PASS_THROUGH" ? "" : String(n.blendMode); }
 
 async function montar(F) {
   var box = F.absoluteBoundingBox, W = Math.round(box.width), H = Math.round(box.height);
-  var avisos = [], caixas = [], abaixo = [], acima = [], foto = null, fundo_cor = null, fundoPeca = null;
-  var fontes = {};
-  var fonte = function (f, p, i) { fontes[f + "|" + p + "|" + i] = { familia: f, peso: p, italico: !!i }; };
-
-  // fundo do próprio frame: cor lisa vira fundo_cor; degradê ou imagem vira um PNG só do fundo
-  var fills = (F.fills === figma.mixed ? [] : F.fills || []).filter(function (f) { return f.visible !== false; });
-  if (fills.length === 1 && fills[0].type === "SOLID") fundo_cor = hex(fills[0].color, fills[0].opacity === undefined ? 1 : fills[0].opacity);
-  else if (fills.length) {
-    var tmp = figma.createFrame();
-    try {
-      tmp.resize(F.width, F.height); tmp.fills = F.fills;
-      if (typeof F.cornerRadius === "number") tmp.cornerRadius = F.cornerRadius;
-      tmp.x = F.x; tmp.y = F.y - F.height - 200;
-      fundoPeca = { id: "fundo", nome: "fundo do frame", x: 0, y: 0, w: W, h: H, png: await png(tmp) };
-    } finally { tmp.remove(); }
+  var avisos = [], itens = [], fundo_cor = null, tarefas = [];
+  var rel = function (b, raio) { return { x: b.x - box.x, y: b.y - box.y, w: b.width, h: b.height, raio: raio || 0 }; };
+  // guarda o item no lugar certo da ordem e deixa o desenho para depois
+  function por(n, item, como, ctx) {
+    item.nome = String(n.name || "").slice(0, 60);
+    if (ctx.corte) item.corte = ctx.corte;
+    if (ctx.op < 0.999) item.op = ctx.op;
+    if (item.mescla === undefined) item.mescla = mistura(n);
+    itens.push(item); tarefas.push({ item: item, como: como });
+  }
+  // a camada de imagem pode ter um degradê por cima da foto (no mesmo elemento): vai separado, para continuar por cima da foto nova
+  function imagem(n, idBase, lista, comBorda, ctx, inteira) {
+    var area = cruza(ctx.corte, rel(n.absoluteBoundingBox, raioDe(n)));
+    por(n, { id: idBase, tipo: "imagem", area: area, marcada: ehFoto(n) }, inteira || function () { return desenharFundo(n, lista, comBorda); }, ctx);
+    var ult = -1; lista.forEach(function (f, i) { if (f.type === "IMAGE") ult = i; });
+    var cima = ult >= 0 ? lista.slice(ult + 1) : [];
+    if (cima.length) por(n, { id: idBase + "_sobre", tipo: "sobre", de: idBase, mescla: "" }, function () { return desenharFundo(n, cima, false); }, ctx);
   }
 
-  var pecas = [];
-  function andar(n) {
-    for (var i = 0; i < n.children.length; i++) {
-      var c = n.children[i];
-      if (!visivel(c)) continue;
-      if (ehFoto(c)) {
-        if (foto) { avisos.push("Há mais de uma camada FOTO; usei a primeira."); continue; }
+  function andar(n, ctx) {
+    var corte = ctx.corte;
+    for (var i = 0; i < n.children.length; i++) (function (c) {
+      if (!visivel(c) || !c.absoluteBoundingBox) return;
+      // máscara: não aparece, só recorta as camadas seguintes do mesmo grupo
+      if (c.isMask) { corte = cruza(ctx.corte, rel(c.absoluteBoundingBox, raioDe(c))); return; }
+      var aqui = { corte: corte, op: ctx.op };
+      var inteiro = function () { return desenhar(c); };
+      if (ehFoto(c)) return imagem(c, c.id, fills(c), true, aqui, inteiro);
+      if (c.type === "TEXT") {
+        if (!String(c.characters || "").trim()) return;
+        var av = [], cx = null;
+        try { cx = caixa(c, box, W, av); } catch (e) { cx = null; }
         var b = c.absoluteBoundingBox;
-        foto = { left: Math.round(b.x - box.x), top: Math.round(b.y - box.y), width: Math.round(b.width), height: Math.round(b.height) };
-      } else if (ehTexto(c)) {
-        var cx = caixa(c, box, W, avisos);
-        caixas.push(cx); fonte(cx.fonte, cx.peso, cx.italico);
-        (cx.trechos || []).forEach(function (t) { fonte(t.fonte, t.peso, t.italico); });
-      } else if (temFilhos(c) && temDinamico(c)) {
-        if (c.clipsContent || ((c.fills === figma.mixed ? [] : c.fills) || []).some(function (f) { return f.visible !== false; }) || (c.opacity !== undefined && c.opacity < 1))
-          avisos.push('"' + c.name + '" tem fundo, recorte ou transparência e também tem texto/FOTO dentro: confira na prévia.');
-        andar(c);
-      } else {
-        var rb = c.absoluteRenderBounds || c.absoluteBoundingBox;
-        if (!rb) continue;
-        var p = { node: c, id: c.id, nome: c.name, x: rb.x - box.x, y: rb.y - box.y, w: rb.width, h: rb.height };
-        (foto ? acima : abaixo).push(p); pecas.push(p);
+        return por(c, { id: c.id, tipo: "texto", caixa: cx, area: rel(b), avisos: av, marcada: ehTexto(c) }, inteiro, aqui);
       }
-    }
+      if (ehGrupo(c) && (temTexto(c) || temFoto(c))) {
+        // foto dentro de máscara, sem texto: é uma imagem só, com a área da máscara
+        var masc = c.children.filter(function (x) { return x.isMask && x.visible !== false && x.absoluteBoundingBox; })[0];
+        if (masc && !temTexto(c)) {
+          var ar = cruza(corte, rel(masc.absoluteBoundingBox, raioDe(masc)));
+          return por(c, { id: c.id, tipo: "imagem", area: ar, marcada: algum(c, ehFoto) }, inteiro, aqui);
+        }
+        if (c.rotation && Math.abs(c.rotation) > 0.01) avisos.push('"' + c.name + '" está girado no Figma: confira na prévia.');
+        var fs = fills(c), dentro = { corte: corte, op: ctx.op * (c.opacity === undefined ? 1 : c.opacity) };
+        if (temImagem(c)) imagem(c, c.id, fs, true, dentro);
+        else if (fs.length || (c.strokes && c.strokes.length)) por(c, { id: c.id, tipo: "peca" }, function () { return desenharFundo(c, fs, true); }, dentro);
+        if (c.clipsContent) dentro = { corte: cruza(corte, rel(c.absoluteBoundingBox, raioDe(c))), op: dentro.op };
+        return andar(c, dentro);
+      }
+      if (temImagem(c)) return imagem(c, c.id, fills(c), true, aqui, inteiro);
+      por(c, { id: c.id, tipo: "peca" }, inteiro, aqui);
+    })(n.children[i]);
   }
-  andar(F);
-  // sem FOTO: tudo vai por cima (não há o que ficar por baixo); o fundo do frame é sempre o primeiro
-  if (!foto) { acima = abaixo.concat(acima); abaixo = []; }
-  if (fundoPeca) (foto ? abaixo : acima).unshift(fundoPeca);
-  if (!caixas.length) avisos.push("Nenhum texto com {campo} achado. Escreva os textos que mudam como {marca} {modelo}, R$ {valor}…");
 
-  for (var k = 0; k < pecas.length; k++) {
-    figma.ui.postMessage({ tipo: "status", texto: "Exportando " + (k + 1) + " de " + pecas.length + "…" });
-    try { pecas[k].png = await png(pecas[k].node); }
-    catch (e) { avisos.push('"' + pecas[k].nome + '" não pôde ser exportado e ficou de fora.'); pecas[k].png = null; }
+  // fundo da própria arte: cor lisa vira fundo_cor; degradê ou imagem vai desenhado
+  var ff = fills(F), base = { corte: null, op: 1 };
+  if (ff.length === 1 && ff[0].type === "SOLID") fundo_cor = hex(ff[0].color, ff[0].opacity === undefined ? 1 : ff[0].opacity);
+  else if (ff.length && temImagem(F)) imagem(F, "fundo", ff, false, base);
+  else if (ff.length) por(F, { id: "fundo", tipo: "peca" }, function () { return desenharFundo(F, ff, false); }, base);
+  andar(F, base);
+
+  for (var k = 0; k < tarefas.length; k++) {
+    figma.ui.postMessage({ tipo: "status", texto: "Lendo " + (k + 1) + " de " + tarefas.length + "…" });
+    var it = tarefas[k].item;
+    try { var d = await tarefas[k].como(); it.png = d.png; it.x = d.x - box.x; it.y = d.y - box.y; it.w = d.w; it.h = d.h; }
+    catch (e) { it.png = null; if (it.tipo !== "sobre") avisos.push('"' + it.nome + '" não pôde ser desenhado e ficou de fora.'); }
   }
-  var limpa = function (l) { return l.filter(function (p) { return p.png; }).map(function (p) { return { id: p.id, nome: p.nome, x: p.x, y: p.y, w: p.w, h: p.h, png: p.png }; }); };
-  figma.ui.postMessage({ tipo: "status", texto: "Exportando a arte inteira…" });
+  figma.ui.postMessage({ tipo: "status", texto: "Lendo a arte inteira…" });
   var chave = figma.fileKey || "";
   return {
-    origem: "plugin", arquivo: chave, no: F.id, nome: F.name, largura: W, altura: H, foto: foto, fundo_cor: fundo_cor, fundo_img: null,
-    abaixo: limpa(abaixo), acima: limpa(acima), referencia: await png(F), caixas: caixas,
-    fontes: Object.keys(fontes).map(function (k2) { return fontes[k2]; }), avisos: avisos,
+    origem: "plugin", versao: 2, arquivo: chave, no: F.id, nome: F.name, largura: W, altura: H, fundo_cor: fundo_cor, fundo_img: null,
+    itens: itens.filter(function (x) { return x.png || (x.tipo !== "peca" && x.tipo !== "sobre"); }),
+    referencia: (await desenhar(F)).png, avisos: avisos,
     url: chave ? "https://www.figma.com/design/" + chave + "/x?node-id=" + F.id.replace(/:/g, "-") : ""
   };
 }

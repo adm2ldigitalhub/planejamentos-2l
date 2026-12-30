@@ -16,12 +16,13 @@
   .aviso { color: #b7860b; }
 </style>
 <h1>Mandar para a Esteira</h1>
-<p class="sub">Na Esteira: + Template → <b>Gerar código</b>. Aqui: selecione a arte, digite o código e mande.</p>
+<p class="sub">Na Esteira: + Template → <b>Gerar código</b>. Aqui: selecione a arte, digite o código e mande. Não precisa renomear nada: a IA da Esteira diz o que é cada texto e você confirma lá.</p>
 <div class="caixa arte" id="arte">Selecione a arte (o frame) no Figma.</div>
 <label for="cod">Código da Esteira</label>
 <input id="cod" maxlength="7" placeholder="······" autocomplete="off">
 <button id="ir" disabled>Mandar para a Esteira</button>
 <div id="st"></div>
+<p class="sub" style="margin:0">Versão 2</p>
 <script>
   // endereço público da função que recebe (sem chave nenhuma: quem libera o envio é o código de uso único)
   var API = "https://qzfonkzhhbifbjcxrzdb.supabase.co/functions/v1/esteira-figma-plugin";
