@@ -11,7 +11,7 @@ Quando houver versão nova, é só substituir os arquivos na mesma pasta (o Figm
 
 ## Usar
 1. Na Esteira: **Esteira → Templates → Gerenciar modelos → + Template → Pelo Figma → Gerar código** (vale 15 minutos, uso único).
-2. No Figma: selecione a arte (o frame), abra **Plugins → Desenvolvimento → Mandar para a Esteira (2L)**, digite o código e clique em **Mandar para a Esteira**.
+2. No Figma: selecione a arte (o frame), abra **Plugins → Desenvolvimento → Mandar para a Esteira V2 (2L)**, digite o código e clique em **Mandar para a Esteira**.
 3. Volte para a Esteira: a IA diz o que é preço, modelo, texto fixo e foto. Confira, troque o que estiver errado e clique em **Criar template**.
 
 ## Como montar a arte no Figma

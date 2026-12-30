@@ -1840,7 +1840,8 @@ function esperarPlugin(el, caixa, aoReceber) {
 }
 function avisosFigma(r, el) {
   const falta = fontesFaltando(r);
-  return (falta.length ? `<div class="small erro-txt" style="margin-bottom:6px">⚠ Fonte que ainda não está na Esteira: ${falta.map(f => esc(`${f.familia} ${f.peso}${f.italico ? " itálico" : ""}`)).join(", ")}. Suba o arquivo abaixo (a prévia usa uma fonte parecida até lá).</div>` : "")
+  const velho = r.origem === "plugin" && !r.itens ? `<div class="erro-txt" style="margin-bottom:6px"><b>Esta arte veio do plugin antigo.</b> No Figma, use o <b>Mandar para a Esteira V2 (2L)</b> e mande de novo. Não crie o template por aqui.</div>` : "";
+  return velho + (falta.length ? `<div class="small erro-txt" style="margin-bottom:6px">⚠ Fonte que ainda não está na Esteira: ${falta.map(f => esc(`${f.familia} ${f.peso}${f.italico ? " itálico" : ""}`)).join(", ")}. Suba o arquivo abaixo (a prévia usa uma fonte parecida até lá).</div>` : "")
     + (r.avisos || []).map(a => `<div class="small" style="color:#d4a017">⚠ ${esc(a)}</div>`).join("")
     + `<div class="small muted" style="margin-top:4px">${r.caixas.length} texto(s): ${r.caixas.map(c => esc(c.modelo || (c.trechos || []).map(t => t.modelo).join(""))).join(" · ")}${r.foto ? " · com FOTO" : " · sem FOTO"}</div>`;
 }

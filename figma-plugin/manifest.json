@@ -1,6 +1,6 @@
 {
-  "name": "Mandar para a Esteira (2L)",
-  "id": "2l-mandar-para-esteira",
+  "name": "Mandar para a Esteira V2 (2L)",
+  "id": "2l-mandar-para-esteira-v2",
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",
