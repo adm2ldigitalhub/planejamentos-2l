@@ -184,9 +184,9 @@ function iniRing(feito,total,rot){
 function iniBarras(linhas,max){   // [{t,n,tip,cor}]
   max=Math.max(1,max??Math.max(...linhas.map(l=>l.n)));
   return linhas.map(l=>`<div class="hx-hb" data-tip="${esc(l.tip||l.t+": "+l.n)}"${l.id?` data-pid="${esc(l.id)}" role="button" tabindex="0"`:""}><span>${esc(l.t)}</span><i><em style="--w:${(l.n*100/max).toFixed(1)}%;${l.cor?`background:${l.cor}`:""}"></em></i><b>${l.n}</b></div>`).join("")}
-function iniColunas(cols){   // [{t,n,tip}]
-  const max=Math.max(1,...cols.map(c=>c.n)),ult=cols.length-1;
-  return`<div class="hx-cols">${cols.map((c,i)=>`<div class="hx-col" data-tip="${esc(c.tip)}"><div class="hx-cv">${i===ult||c.n===max&&c.n?c.n:""}</div><i style="--h:${(c.n*100/max).toFixed(1)}%"></i><small>${esc(c.t)}</small></div>`).join("")}</div>`}
+function iniColunas(cols){   // [{t,n,tip}]; n null = sem informação
+  const max=Math.max(1,...cols.map(c=>c.n||0)),ult=cols.length-1;
+  return`<div class="hx-cols">${cols.map((c,i)=>`<div class="hx-col" data-tip="${esc(c.tip)}"><div class="hx-cv">${c.n==null?"–":i===ult||c.n===max&&c.n?c.n:""}</div><i style="--h:${((c.n||0)*100/max).toFixed(1)}%${c.n==null?";visibility:hidden":""}"></i><small>${esc(c.t)}</small></div>`).join("")}</div>`}
 function iniPilha(parts){   // barra 100% com legenda
   const tot=parts.reduce((t,p)=>t+p.n,0)||1;
   return`<div class="hx-stack">${parts.filter(p=>p.n).map(p=>`<i style="--w:${(p.n*100/tot).toFixed(2)}%;background:${p.cor}" data-tip="${esc(p.t)}: ${p.n}"></i>`).join("")}</div>
@@ -235,10 +235,13 @@ async function renderInicio(){
   const totC=cont.ativo+cont.onboarding+cont.aviso+cont.pausado;
   const carteira=iniDonut([{t:"Ativos",n:cont.ativo,cor:INI_COR[0],k:"ativo"},{t:"Em iniciação",n:cont.onboarding,cor:INI_COR[1],k:"onboarding"},
     {t:"Aviso prévio",n:cont.aviso,cor:INI_COR[2],k:"aviso"},{t:"Em pausa",n:cont.pausado,cor:INI_COR[3],k:"pausado"}],totC||1,"clientes");
-  // entradas por mês (início do contrato, ou cadastro)
+  // entradas por mês: só pela data de início da ficha. A data de cadastro não serve: a carteira foi importada de uma vez em novembro.
+  // Mês anterior à primeira data registrada fica com "–" (não dá para saber), nunca zero.
   const meses=[...Array(6)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return d});
-  const entradas=iniColunas(meses.map(d=>{const k=`${d.getFullYear()}-${pad(d.getMonth()+1)}`,n=CLI().filter(c=>String(c.start_date||c.created_at||"").slice(0,7)===k).length,
-    nm=d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","");return{t:cap(nm),n,tip:`${cap(monthName(k))}: ${n} ${n===1?"cliente novo":"clientes novos"}`}}));
+  const inicios=CLI().map(c=>String(c.start_date||"").slice(0,7)).filter(Boolean).sort(),semIni=CLI().filter(c=>!c.start_date&&stOf(c)!=="encerrado").length;
+  const entradas=iniColunas(meses.map(d=>{const k=`${d.getFullYear()}-${pad(d.getMonth()+1)}`,n=inicios.length&&k>=inicios[0]?inicios.filter(x=>x===k).length:null,
+    nm=d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","");return{t:cap(nm),n,tip:`${cap(monthName(k))}: ${n==null?"sem data de início registrada":`${n} ${n===1?"cliente novo":"clientes novos"}`}`}}));
+  const entExtra=semIni?`<span class="count" data-tip="O gráfico conta só quem tem a data de início na ficha.">${semIni} sem data de início</span>`:`<span class="count">últimos 6 meses</span>`;
   // planejamentos do mês
   const basePl=co?vivos:meusV,plOk=basePl.filter(c=>S.plans[c.id]?.sent).length;
   const plan="";   // não existe mais "enviar planejamento": o link do cliente se atualiza sozinho
@@ -250,10 +253,9 @@ async function renderInicio(){
   // segmentos
   const segs=Object.entries(SEGMENTOS).map(([k,t])=>({t,n:vivos.filter(c=>(c.segmento||"outros")===k).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);
   // CS
-  let saude="",csPct=null;
+  let saude="";
   if(can("cs")&&typeof CSX!=="undefined"&&CSX.ok){const n={};vivos.forEach(c=>{const s=csSaudeAtual(c.id)?.saude||"sem";n[s]=(n[s]||0)+1});
-    saude=iniPilha([...CS_ORDEM_SAUDE.slice().reverse().map(s=>({t:CS_SAUDE[s].e+" "+CS_SAUDE[s].t,n:n[s]||0,cor:CS_SAUDE[s].c})),{t:"Sem conversa",n:n.sem||0,cor:"var(--none)"}].filter(p=>p.n));
-    const tt=csClientes();csPct=tt.length?Math.round(tt.filter(c=>csSituacao(c.id).col==="feito").length*100/tt.length):0}
+    saude=iniPilha([...CS_ORDEM_SAUDE.slice().reverse().map(s=>({t:CS_SAUDE[s].e+" "+CS_SAUDE[s].t,n:n[s]||0,cor:CS_SAUDE[s].c})),{t:"Sem conversa",n:n.sem||0,cor:"var(--none)"}].filter(p=>p.n))}
   // carga da equipe
   let carga="";
   if(co&&typeof cuoCfg==="function"){const k=cuoCfg(),rows=Object.values(INI.pc||{});
@@ -263,11 +265,10 @@ async function renderInicio(){
       return`<div class="hx-grp"><h4>${rot}</h4>${iniBarras(ids.map(id=>({id,t:cuoNm(k,id),n:n[id],tip:`${cuoNm(k,id)}: ${n[id]} ${n[id]===1?"cliente":"clientes"}`})))}
         ${sem?`<p class="hint">${sem} sem ${rot.toLowerCase()}</p>`:""}</div>`}).join("")}
 
-  // números de cima
+  // números: os blocos do topo saíram (repetiam a carteira). Ficam escondidos só para a linha pequena do celular, que lê daqui (celular.js)
   const kpi=(k,n,rot,extra="",cls="")=>`<button class="hx-kpi ${cls}" data-k="${k}"><b><span data-n="${n}">0</span>${extra}</b><span>${rot}</span></button>`;
   let kpis="";
-  if(co)kpis=kpi("ativo",cont.ativo,"Ativos")+kpi("onboarding",cont.onboarding,"Em iniciação","",cont.onboarding?"hot":"")+kpi("aviso",cont.aviso,"Em aviso prévio")+kpi("pausado",cont.pausado,"Em pausa")
-    +(ctSit?kpi("ct",ctSit.assinado,"Contratos assinados",`<small>/${ctSit.assinado+ctSit.andamento+ctSit.sem}</small>`):"")+(csPct!=null?kpi("cs",csPct,"CS da rodada","%"):"");
+  if(co)kpis=kpi("ativo",cont.ativo,"Ativos")+kpi("onboarding",cont.onboarding,"Em iniciação","",cont.onboarding?"hot":"")+kpi("aviso",cont.aviso,"Em aviso prévio")+kpi("pausado",cont.pausado,"Em pausa");
   else kpis=kpi("meus",meusV.length,"Seus clientes")
     +kpi("ativo",cont.ativo,"Ativos na 2L")+kpi("onboarding",cont.onboarding,"Chegando (iniciação)","",cont.onboarding?"hot":"");
 
@@ -282,18 +283,18 @@ async function renderInicio(){
       <div class="hx-pend">${pend.length?grupos.map(g=>{const its=pend.map((x,i)=>[x,i]).filter(([x])=>x.g===g);return`<details class="hx-pg"><summary>${g}<span>${its.length}</span></summary>
         ${its.map(([x,i])=>`<button class="hx-pi ${x.tom||""}" data-i="${i}"><b>${esc(x.t)}</b><small>${esc(x.sub)}</small></button>`).join("")}</details>`}).join("")
         :`<p class="hint">Tudo em dia.</p>`}</div></details>`;
-  const novHTML=typeof ntListaHTML==="function"?`<section class="hx-side-card"><header><h3>Novidades</h3>${NT.lista.length?`<button class="btn ghost small" id="hxNtTudo">Ver todas</button>`:""}</header>${ntListaHTML(6)}</section>`:"";
+  const novHTML=typeof ntListaHTML==="function"?`<section class="hx-side-card"><header><h3>Novidades</h3>${NT.lista.length?`<button class="btn ghost small" id="hxNtTudo">Ver todas</button>`:""}</header>${ntResumoHTML()}</section>`:"";
 
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <section class="hx-hero"><div><p class="hx-hoje">${hoje}</p><h1>${sauda}${nome?`, <span>${esc(nome)}</span>`:""}</h1>
       <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo à AURIA"}</p></div>
       <div class="hx-acts">${canClients()&&co?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}</div></section>
-    <div class="hx-kpis">${kpis}</div>
+    <div class="hx-kpis" style="display:none">${kpis}</div>
     <div class="hx-grid"><div class="hx-main">
       ${eq?card("Seus clientes",meusHTML,`<span class="count">${meusV.length}</span>`):""}
-      <div class="hx-duo">${card("Carteira de clientes",carteira)}${plan?card("Planejamentos",plan):card("Entradas por mês",entradas,`<span class="count">últimos 6 meses</span>`)}</div>
-      ${plan?card("Entradas por mês",entradas,`<span class="count">últimos 6 meses</span>`):""}
+      <div class="hx-duo">${card("Carteira de clientes",carteira)}${plan?card("Planejamentos",plan):card("Entradas por mês",entradas,entExtra)}</div>
+      ${plan?card("Entradas por mês",entradas,entExtra):""}
       ${co&&(contratos||saude)?`<div class="hx-duo">${card("Contratos",contratos,adm?`<button class="btn ghost small" id="hxCt">Abrir</button>`:`<span class="count">só a situação</span>`)}${card("Saúde no CS",saude,`<button class="btn ghost small" id="hxCs">Abrir CS</button>`)}</div>`:""}
       ${carga?card("Carga da equipe",`<div class="hx-carga">${carga}</div>`,`<span class="count">ativos e em iniciação</span>`):""}
       ${card("Clientes por segmento",segs.length?iniBarras(segs):"")}
@@ -343,6 +344,14 @@ function ntListaHTML(max){
   if(!ls.length)return`<p class="hint nt-vazio">Nada novo por aqui. Quando um cliente chegar ou mudar de situação, aparece aqui.</p>`;
   return`<ul class="nt-lista">${ls.map(n=>{const[ic]=NT_TIPO[n.tipo]||["•"];return`<li><button class="nt-it ${n.criado_em>NT.lidoAte?"nova":""}" data-nt="${esc(n.client_id||"")}" data-ntt="${esc(n.tipo||"")}">
     <i class="nt-ic ${esc(n.tipo)}">${ic}</i><span><b>${esc(n.titulo)}</b><small>${esc(n.texto)}</small><em>${ntQuando(n.criado_em)}${n.por?` · ${esc(n.por)}`:""}</em></span></button></li>`}).join("")}</ul>`}
+// "Novidades" do Início: no máximo 3, dos últimos 7 dias, só o que mexe na carteira (uma por cliente e assunto). O resto fica no sino.
+const NT_CHAMA={novo:()=>"Novo cliente",status:n=>n.texto,form:()=>"Formulário respondido",contrato:n=>n.titulo,cobranca:()=>"Passar para o financeiro"};
+function ntResumoHTML(){
+  const desde=new Date(Date.now()-7*864e5).toISOString(),visto=new Set(),fora=new Set(typeof avNotifs==="function"?avNotifs().filter(x=>x.apagada).map(x=>x.id):[]);
+  const ls=NT.lista.filter(n=>{const k=n.tipo+":"+(n.client_id||n.titulo+n.texto);if(!NT_CHAMA[n.tipo]||fora.has(n.id)||new Date(n.criado_em).toISOString()<desde||visto.has(k))return false;visto.add(k);return true}).slice(0,3);
+  if(!ls.length)return`<p class="hint nt-vazio">Nada importante nos últimos dias.</p>`;
+  return`<ul class="nt-lista">${ls.map(n=>{const nome=S.clients.find(c=>c.id===n.client_id)?.name||(n.tipo==="status"||n.tipo==="cobranca"?n.titulo:n.texto);
+    return`<li><button class="nt-it" data-nt="${esc(n.client_id||"")}" data-ntt="${esc(n.tipo)}"><i class="nt-ic ${esc(n.tipo)}">${NT_TIPO[n.tipo][0]}</i><span><b>${esc(nome)}</b><em>${esc(NT_CHAMA[n.tipo](n))} · ${ntQuando(n.criado_em)}</em></span></button></li>`}).join("")}</ul>`}
 function ntBind(root){root.querySelectorAll("[data-nt]").forEach(b=>b.onclick=()=>{const id=b.dataset.nt;ntFechaPop();if((b.dataset.ntt==="demanda"||b.dataset.ntt==="lembrete")&&typeof renderTrafego==="function"){renderTrafego("demandas");return}if(id&&S.clients.some(c=>c.id===id)){if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)}})}
 function ntMarcaLidas(){if(!NT.lista.length)return;NT.lidoAte=NT.lista[0].criado_em;try{localStorage.setItem(ntChave(),NT.lidoAte)}catch(e){}ntSino()}
 function ntSino(){
