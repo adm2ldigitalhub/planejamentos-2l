@@ -18,6 +18,7 @@ const CEL_IC={
   postagens:'<rect x="3.500" y="3.500" width="17" height="17" rx="4"/><path d="M4 16l4.500-4.500 4 4 2.500-2.500 5 5"/><circle cx="15.500" cy="8.500" r="1.300"/>',
   avisos:'<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.300 21a1.940 1.940 0 0 0 3.400 0"/>',
   mais:'<circle cx="5" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="19" cy="12" r="1.300"/>',
+  comercial:'<path d="M4 5h16v11H4z"/><path d="M12 16v4M8 20h8M8 12l3-3 2 2 3-3"/>',
   contracts:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   team:'<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.300 4-6.500 8-6.500s7.200 2.200 8 6.500"/>',
   cofre:'<rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',

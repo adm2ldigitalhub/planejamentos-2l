@@ -404,7 +404,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 <body>
 <header class="top"><div class="top-in">
   <div class="brand"><b class="wordmark" role="img" aria-label="AURIA"></b><img id="logo" alt="por 2L Digital Hub" title="por 2L Digital Hub"><span id="brandSub">Planejamentos</span></div>
-  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="demandas">Demandas</button><button data-tab="cs">CS</button><button data-tab="trafego">Tráfego</button><button data-tab="postagens">Esteira</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><button data-tab="cofre">Senhas</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
+  <nav class="tabs hidden" id="tabs" aria-label="Seções"><button data-tab="inicio">Início</button><button data-tab="plan">Planejamentos</button><button data-tab="clients">Clientes</button><button data-tab="demandas">Demandas</button><button data-tab="cs">CS</button><button data-tab="trafego">Tráfego</button><button data-tab="postagens">Esteira</button><button data-tab="comercial">Comercial</button><button data-tab="contracts">Contratos</button><button data-tab="team">Equipe</button><button data-tab="cofre">Senhas</button><a data-tab="esteira" href="esteira/">Esteira</a></nav>
   <div class="month hidden" id="monthBox" aria-label="Mês do planejamento">
     <button id="mPrev" aria-label="Mês anterior">‹</button><strong id="mLabel"></strong><button id="mNext" aria-label="Próximo mês">›</button>
   </div>
@@ -423,7 +423,7 @@ const MON3=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","d
 const WEEK=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
 const PLANS={
   "Presença":{videos:4,arts:4,social:true,traffic:false},
-  "Meta":{videos:4,arts:4,social:true,traffic:true},   // as 4 artes vão de bônus
+  "Meta":{videos:4,arts:4,social:true,traffic:true},   // 4 vídeos e 4 artes fixas
   "Performance":{videos:8,arts:4,social:true,traffic:true},
   "Crescimento":{videos:12,arts:8,social:true,traffic:true},
   "Start":{videos:0,arts:0,social:true,traffic:true},
@@ -747,12 +747,12 @@ function renderTop(){
   $("#mLabel").textContent=monthLabel(S.month);$("#logo").src=LOGO;
   $("#monthBox").classList.toggle("hidden",!S.loaded||!plan);$("#openSettings").classList.toggle("hidden",!S.loaded);
   // abas só das áreas que o login pode usar; com uma área só, fica o nome dela
-  const areas={inicio:S.loaded&&(S.perms||[]).length>0,plan:false,clients:canClients(),demandas:S.loaded&&(S.perms||[]).length>0,contracts:can("contratos"),team:can("contratos"),cofre:S.loaded&&(S.perms||[]).length>0,cs:can("cs"),trafego:typeof trVe==="function"&&trVe(),postagens:can("postagens"),esteira:can("esteira")};
+  const areas={inicio:S.loaded&&(S.perms||[]).length>0,plan:false,clients:canClients(),demandas:S.loaded&&(S.perms||[]).length>0,comercial:can("contratos"),contracts:can("contratos"),team:can("contratos"),cofre:S.loaded&&(S.perms||[]).length>0,cs:can("cs"),trafego:typeof trVe==="function"&&trVe(),postagens:can("postagens"),esteira:can("esteira")};
   const both=S.loaded&&Object.values(areas).filter(Boolean).length>1;
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("hidden",!areas[b.dataset.tab]));
   $("#tabs").classList.toggle("hidden",!both);$("#brandSub").classList.toggle("hidden",both);
   if(S.loaded)$("#brandSub").textContent=can("planejamentos")?"Planejamentos":"Clientes";
-  const aba=plan?"plan":S.view==="cofre"?"cofre":S.view==="inicio"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="inicio"?"inicio":S.view==="cs"?"cs":S.view==="trafego"?"trafego":S.view==="demandas"?"demandas":S.view==="postagens"?"postagens":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
+  const aba=plan?"plan":S.view==="cofre"?"cofre":S.view==="inicio"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="inicio"?"inicio":S.view==="cs"?"cs":S.view==="trafego"?"trafego":S.view==="demandas"?"demandas":S.view==="postagens"?"postagens":S.view==="apresentacao"||S.view==="propostas"?"comercial":S.view==="contratos"||S.view==="forms"&&typeof FR!=="undefined"&&FR.voltar==="contratos"?"contracts":S.view==="equipe"||S.view==="colab"||S.view==="inventario"||S.view==="conferencia"?"team":"clients";   // "forms" (respostas) fica em Clientes
   $("#tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tab===aba)));
   updateSaveState();if(typeof ntSino==="function")ntSino();
 }
@@ -1994,7 +1994,7 @@ $("#mPrev").onclick=()=>changeMonth(-1);
 $("#mNext").onclick=()=>changeMonth(1);
 $("#openSettings").onclick=settingsModal;
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b||b.dataset.tab==="esteira")return;flushTimers();window.scrollTo(0,0);
-  if(b.dataset.tab==="inicio")renderInicio();else if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cofre")renderCofre();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="trafego")renderTrafego();else if(b.dataset.tab==="demandas")renderDemandas();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
+  if(b.dataset.tab==="inicio")renderInicio();else if(b.dataset.tab==="plan"){S.view="list";S.clientId=null;S.draft=null;renderList()}else if(b.dataset.tab==="comercial")renderPropostas();else if(b.dataset.tab==="contracts")renderContratos();else if(b.dataset.tab==="team")renderEquipe();else if(b.dataset.tab==="cofre")renderCofre();else if(b.dataset.tab==="cs")renderCS();else if(b.dataset.tab==="trafego")renderTrafego();else if(b.dataset.tab==="demandas")renderDemandas();else if(b.dataset.tab==="postagens")renderPostagens();else renderClients()};
 brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});
 $("#themeBtn").onclick=()=>{const t=isDark()?"light":"dark";trocaTema(t);try{localStorage.setItem("theme",t)}catch(e){}};
 darkMQ.addEventListener("change",paintThemeBtn);
@@ -2039,10 +2039,11 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="ideias.js?v=20261230b"></script>
 <script src="panorama.js?v=20261230a"></script>
 <script src="onboarding.js?v=20261230espera"></script>
+<script src="comercial.js?v=20261230a"></script>
 <script src="ecossistema.js?v=20261229todos"></script>
 <script src="relogio.js?v=20261228cel"></script>
 <script src="avisos.js?v=20261228janela"></script>
 <script src="trafego-lembretes.js?v=20261217sino"></script>
-<script src="celular.js?v=20261228janela"></script>
+<script src="celular.js?v=20261230com"></script>
 </body>
 </html>
