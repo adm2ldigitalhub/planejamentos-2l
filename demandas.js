@@ -7,6 +7,7 @@
      passo a passo de saída do cliente (plSaida, em planejar.js): os passos do cliente ficam só lá.
    - Filtros: equipe (só a direção: Tráfego pago, Criativo e Direção), responsável (quem coordena) e ordem (data ou urgência). No celular ficam num botão.
    - Modo eu (todos têm): só o que tem a pessoa como responsável, de qualquer equipe. Fica ligado até ela desligar.
+   - Início: uma linha com o que vence hoje e o que atrasou da própria pessoa; clicar abre aqui no Modo eu. Sem nada, não aparece.
    - Responsável: a direção escolhe qualquer pessoa; se for de outra equipe, o filtro passa para "Todas as equipes".
    - Selecionar: marca várias (só as abertas em que a pessoa pode mexer) para concluir ou passar para alguém de uma vez.
    - Concluiu ou passou: aparece "Desfazer" por 10 segundos. Depois disso, "Reabrir" no cartão concluído volta à situação de antes.
@@ -148,10 +149,12 @@ function dmPinta(){
 function dmDestino(d){
   const k=trVe()&&tdDestino(d);return k?{t:`Abre a aba ${k[1]} do Tráfego`,go:()=>{TD.foco={aba:k[0],d};TR.so=null;window.scrollTo(0,0);renderTrafego(k[0])}}:null;
 }
+// "hj" vence hoje, "atr" atrasada; esperando o cliente não conta como atraso
+const dmVence=(d,hoje)=>d.prazo&&tdAberta(d)&&d.status!=="com_cliente"&&d.prazo<=hoje?d.prazo<hoje?"atr":"hj":"";
 function dmCartao(d,lid){
   const hoje=tdHoje(),p=tdPassos(d),cli=tdNomeCli(d.client_id),ab=tdAberta(d),ir=dmDestino(d);
   const res=String((DM_SELO[d.status]&&d.motivo)||d.descricao||"").replace(/\s+/g," ").trim();
-  const q=!d.prazo?"":ab&&d.status!=="com_cliente"&&d.prazo<=hoje?d.prazo<hoje?"atr":"hj":"";
+  const q=dmVence(d,hoje);
   const pz=!d.prazo?"":q==="atr"?`Atrasada, ${trDiaMes(d.prazo)}`:d.prazo===hoje?"Hoje":trDiaMes(d.prazo);
   return`<article class="dm-c ${dmPode(d)?"mv":""}" data-dm="${esc(d.id)}">
     <button class="dm-t" ${ir?`title="${ir.t}"`:""}>${dmIco(d.status)}<span>${esc(d.titulo)}</span></button>
@@ -161,6 +164,19 @@ function dmCartao(d,lid){
     <div class="dm-pe"><span>${esc(lid||!d.responsavel?dmCurto(d.responsavel):"")}${p.t?`${lid||!d.responsavel?" · ":""}${p.f} de ${p.t}`:""}</span>${pz?`<b class="${q}">${DM_CAL}${pz}</b>`:""}${!ab&&dmPode(d)?`<button class="dm-re" aria-label="Reabrir ${esc(d.titulo)}">Reabrir</button>`:""}</div>
     ${ir?`<button class="dm-mais" aria-label="Detalhes de ${esc(d.titulo)}" title="Detalhes">⋯</button>`:""}</article>`;
 }
+
+/* ---------- a linha do dia no Início (entra pelo fim do desenho do Início; o inicio.js não muda) ---------- */
+async function dmInicio(){
+  const hero=$("#main .hx-hero>div");if(!hero||!store.sb)return;
+  const pinta=()=>{if(S.view!=="inicio"||!hero.isConnected)return;hero.querySelector(".dm-dia")?.remove();
+    const hoje=tdHoje(),eu=tdEu(),ls=(DM.lista||[]).filter(d=>d.responsavel===eu&&!(d.aparece_em&&d.aparece_em>hoje)&&dmVence(d,hoje)),a=ls.filter(d=>dmVence(d,hoje)==="atr").length,h=ls.length-a;if(!ls.length)return;
+    const b=document.createElement("button");b.type="button";b.className="dm-dia";
+    b.innerHTML=`${DM_CAL}<span>${[h?`${h} demanda${h>1?"s":""} para hoje`:"",a?`<b>${a} ${h?"":`demanda${a>1?"s":""} `}atrasada${a>1?"s":""}</b>`:""].filter(Boolean).join(" e ")}</span>`;
+    b.onclick=()=>{DM.meu=true;try{localStorage.setItem("dm-meu","1")}catch(e){}DM.col=ls.some(d=>d.status==="a_fazer")?"a_fazer":"fazendo";window.scrollTo(0,0);renderDemandas()};hero.append(b)};
+  dmEstilo();if(DM.lista)pinta();
+  if(Date.now()-DM.em>6e4)try{await dmCarregar();pinta()}catch(e){console.warn("demandas do dia:",e)}
+}
+document.addEventListener("DOMContentLoaded",()=>{if(typeof iniAnima!=="function")return;const base=iniAnima;iniAnima=function(...a){const r=base.apply(this,a);if(S.view==="inicio")dmInicio();return r}});
 
 /* ---------- mudar a situação (arrastando): muda na hora; se não salvar, o cartão volta ---------- */
 async function dmMover(d,st){
@@ -348,6 +364,7 @@ async function dmJanela(d,o={}){
 function dmEstilo(){if($("#dm-style"))return;const st=document.createElement("style");st.id="dm-style";st.textContent=`
   .dm-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 20px}.dm-topo h1{margin:0;font-size:26px;letter-spacing:-.02em}
   .dm-topo .in{width:auto;min-width:0;min-height:40px;font-size:13.5px}.dm-fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dm-eu{display:inline-flex;align-items:center;gap:8px;padding-left:8px}.dm-eu i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--surface2);font-style:normal;font-size:12px;font-weight:700}.dm-eu[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}.dm-eu[aria-pressed=true] i{background:var(--accent);color:var(--accent-ink)}.dm-fb,.dm-esc{display:none}.dm-fb i{font-style:normal;font-size:11px;opacity:.6}.dm-topo #dmSel{margin-left:auto}.dm-eq{color:var(--muted);font-size:15px;font-weight:400;letter-spacing:0}
+  .dm-dia{display:inline-flex;align-items:center;gap:8px;min-height:40px;margin-top:12px;padding:6px 14px;border:1px solid var(--line);border-radius:var(--r-ctl,12px);background:var(--bg2);color:var(--text);font:inherit;font-size:14.5px;text-align:left;cursor:pointer}.dm-dia:hover{border-color:var(--accent)}.dm-dia b{color:var(--danger,#d64545);font-weight:600}
   .dm-quadro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
   .dm-i{width:16px;height:16px;flex:none;color:var(--c,currentColor)}
   .dm-col{background:color-mix(in srgb,var(--c) 11%,var(--surface2));border-radius:var(--r,18px);padding:14px 12px;min-height:58vh;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .12s}
