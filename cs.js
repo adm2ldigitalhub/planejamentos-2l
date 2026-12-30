@@ -185,7 +185,7 @@ const csSugDe=(campo,id)=>CSX.sug.filter(s=>s[campo]===id).sort((a,b)=>a.ordem-b
 
 /* ---------- conferir e criar: a mesma lista para cliente e reunião ---------- */
 const csFalta=s=>{const p=csPessoa(s.responsavel);if(!s.titulo.trim())return"Falta escrever o que fazer";
-  if(s.responsavel)return!p?.equipe?"Esta pessoa ainda não está em uma equipe":CS_EQ[p.equipe]?"":"Demandas da direção ainda não têm lugar na aba Demandas";
+  if(s.responsavel)return!p?.equipe?"Esta pessoa ainda não está em uma equipe":CS_EQ[p.equipe]||p.equipe==="direcao"&&CSX.direcao?"":"Só a direção cria demanda para a direção";
   return s.equipe?"":"Responsável a definir"};
 function csSugHTML(campo,id){
   const ls=csSugDe(campo,id),reu=campo==="reuniao_id",ab=ls.filter(s=>s.status==="sugerida"),n=ab.filter(s=>!csFalta(s)&&!CSX.fora.has(s.id)).length;
