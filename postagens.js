@@ -916,7 +916,8 @@ function cuoCarga(papel,id,rows,k,exceto){
   return rows.filter(r=>vivos.has(r.client_id)&&!r.oculto&&r.client_id!==exceto&&+cuoEquipe(r.client_id,rows,k)[papel]===+id).length;
 }
 function cuoSugestao(papel,rows,k,exceto){
-  let m=null,mn=1e9;for(const id of k.papeis[papel]){const n=cuoCarga(papel,id,rows,k,exceto);if(n<mn){mn=n;m=id}}return m;
+  let m=null,mn=1e9;for(const id of k.papeis[papel]){if((k.externos||[]).map(Number).includes(+id))continue;   // externo só entra se alguém escolher
+    const n=cuoCarga(papel,id,rows,k,exceto);if(n<mn){mn=n;m=id}}return m;
 }
 function cuoRespTexto(id,rows,k){   // nome que aparece como responsável na aba Postagens
   const nome=cuoNm(k,id),ja=[...new Set(rows.map(r=>r.resp).filter(Boolean))].find(r=>cuoMesmo(nome,r));
@@ -947,10 +948,10 @@ async function ptFichaClickup(c){
   const curto=id=>{const n=String(cuoNm(k,id)).trim().split(/\s+/)[0]||"?";return n.charAt(0).toUpperCase()+n.slice(1)};
   const cards=CUO_PAPEIS.map(([p,rot,faz])=>{
     const pool=k.papeis[p];if(!pool.length)return"";
-    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig||saiuDe[p]?"":sug),cargas=pool.map(id=>cuoCarga(p,id,rows,k,c.id)),menos=Math.min(...cargas)<Math.max(...cargas);
+    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig||saiuDe[p]?"":sug),cargas=pool.map(id=>cuoCarga(p,id,rows,k,c.id)),menos=Math.min(...cargas)<Math.max(...cargas),ext=id=>(k.externos||[]).map(Number).includes(+id);
     return`<div class="cuRole"><div class="cuRh"><b>${rot}</b><small>${faz}</small></div>${saiuDe[p]?`<p class="hint" style="margin:0 0 8px"><b>${esc(curto(saiuDe[p]))} saiu.</b> Escolha quem entra.</p>`:""}<div class="cuPs">
       ${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
-        return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ptPlural(n,"cliente","clientes")}</small></span></label>`}).join("")}
+        return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ext(id)?"externo · ":""}${ptPlural(n,"cliente","clientes")}</small></span></label>`}).join("")}
       <label class="cuP nada"><input type="radio" name="pp-${p}" data-pp="${p}" value="" ${val?"":"checked"}><span><b>Ninguém</b></span></label></div></div>`}).join("");
   const gAt=CUG.por[c.id]||"",gPode=cugPode(),gLista=gAt&&!CUG.lista.some(p=>p.email===gAt)?[...CUG.lista,{email:gAt,nome:gAt.split("@")[0]}]:CUG.lista;
   const gCard=CUG.ok?`<div class="cuRole"><div class="cuRh"><b>Gestor de tráfego</b><small>cuida dos anúncios</small></div><div class="cuPs">

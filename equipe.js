@@ -4,7 +4,7 @@
 const CARGOS=["SOCIAL MEDIA","COORDENADORA CRIATIVA","DESIGNER JÚNIOR","DESIGNER PLENO","DESIGNER SÊNIOR","EDITOR DE VÍDEO JÚNIOR","EDITOR DE VÍDEO PLENO","EDITOR DE VÍDEO SÊNIOR",
   "GESTOR DE TRÁFEGO JÚNIOR","GESTOR DE TRÁFEGO PLENO","COORDENADOR DE TRÁFEGO PAGO","DIRETOR DE TRÁFEGO PAGO","FILMMAKER PLENO","COORDENADOR AUDIOVISUAL","DIRETOR DE OPERAÇÕES"];
 const TAMANHOS=["PP","P","M","G","GG","XG"];
-const TIPOS_CONTRATO=["PJ","Estágio","CLT","Freelancer"];
+const TIPOS_CONTRATO=["PJ","Estágio","CLT","Freelancer","Externo"];   // Externo: não é contratado, então não cobra contrato
 const COL_ST={experiencia:"Em experiência",ativo:"Ativo",aviso:"Em aviso prévio",desligado:"Desligado"};
 const COL_PILL={experiencia:"onboarding",ativo:"ativo",aviso:"aviso",desligado:"encerrado"};
 // campos guardados em "dados"
@@ -59,6 +59,7 @@ const docsDoColab=id=>(CT.docs||[]).filter(d=>d.colaborador_id===id);
 function contratoDoColab(c){
   const ds=docsDoColab(c.id).filter(d=>d.tipo==="prestador"&&d.status!=="cancelado");
   if(ds.length)return ds.some(d=>d.status==="concluido")?"contrato assinado":"contrato "+DOC_ST[ds[0].status].toLowerCase();
+  if(c.tipo_contrato==="Externo")return"não precisa de contrato";
   return c.dados?.contrato_fora?"contrato assinado fora do sistema (anexar o PDF)":"⚠ contrato pendente";
 }
 
@@ -136,7 +137,7 @@ async function renderEquipe(){
   const counts={ativo:0,desligado:0,experiencia:0,aviso:0,todos:all.length};all.forEach(c=>{counts[grupo(c)]++;if(c.status==="experiencia"||c.status==="aviso")counts[c.status]++});
   const list=all.filter(c=>(CT.efiltro==="todos"||(CT.efiltro==="experiencia"||CT.efiltro==="aviso"?c.status===CT.efiltro:grupo(c)===CT.efiltro))&&(!q||norm(`${c.nome} ${c.dados?.apelido||""} ${c.dados?.email_empresa||""} ${c.cargo} ${eqClientes(c).map(x=>x.c.name).join(" ")}`).includes(q)));
   const seg=[["ativo","Ativos"],["experiencia","Em experiência"],["aviso","Em aviso prévio"],["desligado","Desligados"],["todos","Todos"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${CT.efiltro===k}">${t}<b>${counts[k]}</b></button>`).join("");
-  const semContrato=all.filter(c=>grupo(c)==="ativo"&&!docsDoColab(c.id).some(d=>d.tipo==="prestador"&&d.status!=="cancelado")).length;
+  const semContrato=all.filter(c=>grupo(c)==="ativo"&&c.tipo_contrato!=="Externo"&&!docsDoColab(c.id).some(d=>d.tipo==="prestador"&&d.status!=="cancelado")).length;
   m.innerHTML=`
     ${DOCS.demo?`<div class="banner">Modo demonstração: a equipe fica só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
