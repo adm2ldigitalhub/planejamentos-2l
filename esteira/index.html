@@ -104,6 +104,8 @@ td.ck{cursor:pointer;user-select:none}
 /* barra dos selecionados: flutua no pé da tela */
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(1180px,calc(100% - 28px));z-index:6;background:var(--solid);border:1px solid var(--accent);border-radius:var(--r-md,14px);padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .strip .it.cta img{cursor:default;border-color:var(--line)}
+.strip .it.cta.troca img{cursor:pointer}
+.chamadas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.chamadas .ch.off img{opacity:.35}.chamadas img{width:100%;aspect-ratio:4/5;object-fit:contain;border-radius:10px;border:1px solid var(--line);display:block;margin-bottom:6px}.chamadas .acts{display:flex;gap:6px;flex-wrap:wrap}@media(max-width:560px){.sheet table.list td,.sheet table.list th{padding-left:8px;padding-right:8px}}
 .strip .it .lb{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;border-radius:4px;padding:0 4px}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
 .modal .sheet{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg,24px);width:100%;max-width:880px;padding:22px 20px;position:relative}
@@ -185,7 +187,7 @@ html.embed,html.embed body{background:var(--solid)}
   <span class="who" id="who"></span>
 </div></header>
 <main id="main"><p class="muted">Carregando…</p></main>
-<script src="app.js?v=20261228zel"></script>
+<script src="app.js?v=20261230cha"></script>
 <script src="../calendario.js?v=20261217cal"></script>
 <script>brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});</script>
 <style id="pilula-esteira">

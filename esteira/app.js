@@ -127,6 +127,7 @@ async function boot() {
   let perms = [];
   try { perms = ok(await sb.rpc("my_perms")) || []; } catch (e) { console.error(e); }
   S.admin = perms.includes("acessos");
+  S.editaTpl = S.admin;   // quem sobe e troca templates (o banco também confere)
   $("#who").textContent = S.email + (S.admin ? " · admin" : "");
   if (!perms.includes("esteira")) {
     $("#main").innerHTML = `<div class="empty"><strong>Seu login não tem acesso à esteira</strong>Peça para o administrador liberar em Ajustes &gt; Gerenciar acessos.</div>`;
@@ -229,7 +230,19 @@ async function comprimir(blob) {
 
 // ---------------- ARQUIVOS DE UM POST (usado no editor e no "baixar vários") ----------------
 const fundoDe = t => t?.render?.fundo_camada ? S.tpls.find(x => x.loja === t.loja && x.arte === t.render.fundo_camada && x.variacao === t.variacao) || S.tpls.find(x => x.loja === t.loja && x.arte === t.render.fundo_camada) : null;
-const ctaDe = loja => S.tpls.find(t => t.loja === loja && t.tipo === "cta" && t.liberado);
+// chamadas finais (último card do carrossel): a loja pode ter várias. Cada post fica com uma, escolhida no editor ou pelo revezamento.
+// O sorteio usa o id do post: chamada nova só muda os posts que caírem nela, os outros continuam com a mesma.
+const ctasDe = loja => S.tpls.filter(t => t.loja === loja && t.tipo === "cta" && t.liberado);
+const hashTxt = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ (h >>> 13)) >>> 0; };
+function ctaDe(P) {
+  const l = ctasDe(P.loja); if (l.length < 2) return l[0];
+  return l.find(t => t.id === P.textos?._cta) || l.reduce((a, b) => hashTxt(P.id + b.id) > hashTxt(P.id + a.id) ? b : a);
+}
+async function ctaCanvas(t, P) {
+  if (t.caixas?.length) await R.ensureFonts(t);
+  const camada = await storageImg(t.camada_path), fundo = t.render?.fundo_path ? await storageImg(t.render.fundo_path) : null;
+  return R.renderArte({ tpl: t, camada, fundo, foto: null, textos: R.textosPadrao(t, { ...(P.dados || {}), tipo: P.tipo }) });
+}
 // campos de dados que aparecem na arte (o resto só ajuda a legenda)
 function camposDaArte(tpl) {
   const s = new Set();
@@ -268,11 +281,8 @@ async function arquivosDoPost(P) {
       const cv = R.renderFotoSolta(img, tpl.largura, tpl.altura, P.fotos_pos?.[i]);
       out.push({ nome: `${pad(n++)} - foto.jpg`, blob: await canvasBlob(cv, "image/jpeg", 0.92) });
     }
-    const cta = ctaDe(P.loja);
-    if (cta) {
-      const im = await storageImg(cta.camada_path); const cv = document.createElement("canvas"); cv.width = cta.largura; cv.height = cta.altura;
-      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); out.push({ nome: `${pad(n++)} - cta.png`, blob: await canvasBlob(cv) });
-    }
+    const cta = ctaDe(P);
+    if (cta) out.push({ nome: `${pad(n++)} - cta.png`, blob: await canvasBlob(await ctaCanvas(cta, P)) });
     const site = tplDo(P.loja, "site");
     if (site) {
       const img = imgs[P.capa || 0], camada = await storageImg(site.camada_path);
@@ -377,7 +387,7 @@ function miniCapa(P) {
 function nImagens(P) {
   if (P.tipo !== "anuncio" && P.tipo !== "imovel") return 1;
   const fotos = (P.ordem ?? (P.fotos || []).map((_, i) => i).filter(i => i !== (P.capa || 0))).length;
-  return Math.min(10, 1 + fotos + (ctaDe(P.loja) ? 1 : 0));
+  return Math.min(10, 1 + fotos + (ctasDe(P.loja).length ? 1 : 0));
 }
 // ---------------- CATÁLOGO DA LOJA ----------------
 // O carro do post de anúncio entra no estoque da loja (o mesmo cadastro do agente Estoque, na aba Tráfego).
@@ -1024,11 +1034,16 @@ async function viewPost(id) {
       P.ordem = P.ordem.includes(i) ? P.ordem.filter(x => x !== i) : [...P.ordem, i]; desenharStrip(); mudou();
     });
     // a CTA da loja fecha o carrossel (entra sozinha no download)
-    const cta = (P.tipo === "anuncio" || P.tipo === "imovel") && ctaDe(P.loja);
+    const cta = (P.tipo === "anuncio" || P.tipo === "imovel") && ctaDe(P);
     if (cta) {
-      const d = document.createElement("div"); d.className = "it cta"; d.title = "CTA da loja: entra sozinha no fim do carrossel";
-      d.innerHTML = `<img alt="CTA"><span class="lb">CTA</span>`; st.appendChild(d);
-      fileUrl(cta.camada_path).then(u => { d.querySelector("img").src = u; }).catch(() => {});
+      const l = ctasDe(P.loja), varias = l.length > 1, d = document.createElement("div"); d.className = "it cta" + (varias ? " troca" : "");
+      d.title = varias ? "Chamada final. Clique para trocar pela próxima da loja" : "Chamada final da loja: entra sozinha no fim do carrossel";
+      d.innerHTML = `<img alt="Chamada final"><span class="lb">${varias ? `Chamada ${l.indexOf(cta) + 1}/${l.length} ↻` : "Chamada"}</span>`; st.appendChild(d);
+      ctaCanvas(cta, P).then(cv => { d.querySelector("img").src = cv.toDataURL("image/jpeg", 0.8); }).catch(() => {});
+      if (varias) d.onclick = () => {
+        if (E.travado) return;
+        P.textos = { ...(P.textos || {}), _cta: l[(l.indexOf(cta) + 1) % l.length].id }; desenharStrip(); mudou();
+      };
     }
   }
 
@@ -1282,11 +1297,11 @@ const ARTES = {
   anuncio: { nome: "Anúncio (capa do carro)", arte: "FEED" },
   vendido: { nome: "Vendido", arte: "VENDIDO FEED" },
   comunicado: { nome: "Comunicado", arte: "COMUNICADO FEED" },
-  cta: { nome: "CTA (último card do carrossel)", arte: "CTA" },
+  cta: { nome: "Chamada final (último card do carrossel)", arte: "CTA" },
   imovel: { nome: "Imóvel", arte: "IMOVEIS FEED" },
   site: { nome: "Site", arte: "SITE" },
 };
-const nomeArte = t => (ARTES[t.tipo]?.nome.split(" (")[0] || t.arte) + (t.variacao && t.variacao !== "padrao" ? ` · ${t.variacao}` : "");
+const nomeArte = t => (ARTES[t.tipo]?.nome.split(" (")[0] || t.arte) + (t.tipo !== "cta" && t.variacao && t.variacao !== "padrao" ? ` · ${t.variacao}` : "");
 // janela por cima da página (fecha no ×, no Esc ou clicando fora)
 function abrirModal(html, onClose) {
   const w = document.createElement("div"); w.className = "modal";
@@ -1308,8 +1323,8 @@ async function viewLojas() {
   const tpLoja = n => S.tpls.filter(t => t.loja === n && t.tipo !== "fundo");
   const lista = [...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const semCli = lista.filter(l => !l.client_id).length;
-  m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn ghost" id="redesBt" title="Ligar cada loja à página do Facebook e ao Instagram dela, para postar direto">Instagram e Facebook</button><button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
-    <p class="sub">Cada loja é um cliente da AURIA com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.admin ? "" : " Só administradores alteram esta parte."}</p>
+  m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn ghost" id="redesBt" title="Ligar cada loja à página do Facebook e ao Instagram dela, para postar direto">Instagram e Facebook</button>` : ""}${S.editaTpl ? `<button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
+    <p class="sub">Cada loja é um cliente da AURIA com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.editaTpl ? "" : " Só administradores alteram esta parte."}</p>
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
     <div id="ll"></div>
@@ -1331,10 +1346,10 @@ async function viewLojas() {
     $$("#ll [data-ed]").forEach(tr => tr.onclick = () => editarLoja(tr.dataset.ed));
   }
   $("#lq").oninput = desenhar; desenhar();
+  if (S.editaTpl) $("#novoTpl").onclick = () => novoTemplate();
   if (S.admin) {
     $("#imp").onclick = () => importar($("#pasta").files).catch(erro);
     $("#vinc") && ($("#vinc").onclick = vincularClientes);
-    $("#novoTpl").onclick = () => novoTemplate();
     $("#instr").onclick = instrucoesIA;
     $("#fontesBt").onclick = gerenciarFontes;
     $("#redesBt").onclick = ligarRedes;
@@ -1461,11 +1476,13 @@ function instrucoesIA() {
     } catch (e) { erro(e); }
   };
 }
-function editarLoja(nome) {
+function editarLoja(nome, naChamada) {
   const l = lojaObj(nome), d = l.dados || {}, dis = S.admin ? "" : "disabled";
-  const ts = S.tpls.filter(t => t.loja === nome && t.tipo !== "fundo").sort((a, b) => nomeArte(a).localeCompare(nomeArte(b)));
+  const cts = S.tpls.filter(t => t.loja === nome && t.tipo === "cta");
+  const ts = S.tpls.filter(t => t.loja === nome && t.tipo !== "fundo" && t.tipo !== "cta").sort((a, b) => nomeArte(a).localeCompare(nomeArte(b)));
   const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">${esc(lojaLabel(nome))}</h2>
     ${!l.client_id ? `<p class="small muted" style="margin-top:-6px">Nome no pacote de templates: ${esc(nome)}. Escolha abaixo qual cliente da AURIA é esta loja.</p>` : ""}
+    ${S.admin ? "" : `<details><summary>Dados da loja (só o administrador altera)</summary>`}
     <div class="grid2" style="margin:8px 0 10px">
       <div><label class="f">Cliente da AURIA</label><select id="e_cli" ${dis}><option value="">— escolha —</option>${clientesOrdenados().map(c => `<option value="${c.id}" ${c.id === l.client_id ? "selected" : ""}>${esc(c.name)}${c.status === "encerrado" ? " (encerrado)" : ""}</option>`).join("")}</select></div>
       <div><label class="f">Usar na esteira</label><select id="e_at" ${dis}><option value="1" ${l.ativo !== false ? "selected" : ""}>Sim</option><option value="0" ${l.ativo === false ? "selected" : ""}>Não</option></select></div>
@@ -1477,17 +1494,25 @@ function editarLoja(nome) {
       <div><label class="f">Site / Instagram</label><input id="e_site" value="${esc(d.site || "")}" ${dis}></div>
       <div><label class="f">Slogan (opcional)</label><input id="e_slo" value="${esc(d.slogan || "")}" ${dis}></div>
       <div><label class="f">Emojis preferidos (opcional)</label><input id="e_emo" value="${esc(d.emojis || "")}" ${dis} placeholder="💰 💳 📍 📲"></div>
-      <div><label class="f">CTA próprio da loja (opcional)</label><input id="e_cta" value="${esc(d.cta || "")}" ${dis} placeholder="Ex.: Chama no Whats que a gente te atende!"></div>
+      <div><label class="f">CTA da legenda (opcional)</label><input id="e_cta" value="${esc(d.cta || "")}" ${dis} placeholder="Ex.: Gostou desse veículo? Chama no Whats!"></div>
       <div><label class="f">Observações e condições da loja (opcional)</label><input id="e_obs" value="${esc(d.observacoes || "")}" ${dis} placeholder="Ex.: aceita troca; financia em até 60x; não cita valor"></div>
     </div>
     <label class="f">Modelo e exemplos de legenda da loja (cole 1 a 3 legendas reais, separadas por uma linha com ---; a IA segue o formato e varia o texto)</label><textarea id="e_leg" rows="9" ${dis}>${esc(l.legenda_modelo || "")}</textarea>
-    ${S.admin ? `<div class="row" style="margin:10px 0 4px"><button class="btn primary" id="e_save">Salvar loja</button></div>` : ""}
-    <div class="sec-h"><h2 class="grow">Artes</h2>${S.admin ? `<button class="btn small" id="e_novo">+ Template</button>` : ""}</div>
+    ${S.admin ? `<div class="row" style="margin:10px 0 4px"><button class="btn primary" id="e_save">Salvar loja</button></div>` : `</details>`}
+    <div class="sec-h"><h2 class="grow">Artes</h2>${S.editaTpl ? `<button class="btn small" id="e_novo">+ Template</button>` : ""}</div>
     ${ts.length ? `<table class="list"><thead><tr><th>Arte</th><th>Status</th><th></th></tr></thead><tbody>${ts.map(t => `<tr>
       <td><b>${esc(nomeArte(t))}</b><div class="small muted">${t.largura}×${t.altura}</div></td>
       <td>${t.liberado ? `<span class="pill salvo">liberada</span>` : `<span class="pill erro" title="${esc(t.bloqueio || "")}">bloqueada</span><div class="small muted">${esc(t.bloqueio || "")}</div>`}${t.ajustado ? ` <span class="pill">ajustada</span>` : ""}</td>
-      <td style="text-align:right">${t.caixas?.length || S.admin ? `<a class="btn small ghost" href="#ajustar/${t.id}" title="Posicionar os textos e a foto da arte">Ajustar textos</a> ` : ""}${S.admin && t.render?.figma ? `<button class="btn small ghost" data-fig="${t.id}" title="Ler de novo o frame do Figma e trocar a arte e os textos">Atualizar do Figma</button> ` : ""}${S.admin ? `<button class="btn small ghost" data-png="${t.id}" title="Subir uma arte de fundo nova, mantendo os textos e as fontes">Trocar PNG</button> <button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Bloquear" : "Liberar"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
-    : `<div class="empty">Esta loja ainda não tem arte. Clique em + Template.</div>`}`);
+      <td style="text-align:right">${t.caixas?.length || S.editaTpl ? `<a class="btn small ghost" href="#ajustar/${t.id}" title="Posicionar os textos e a foto da arte">Ajustar textos</a> ` : ""}${S.editaTpl && t.render?.figma ? `<button class="btn small ghost" data-fig="${t.id}" title="Ler de novo o frame do Figma e trocar a arte e os textos">Atualizar do Figma</button> ` : ""}${S.editaTpl ? `<button class="btn small ghost" data-png="${t.id}" title="Subir uma arte de fundo nova, mantendo os textos e as fontes">Trocar PNG</button> <button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Bloquear" : "Liberar"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">Esta loja ainda não tem arte. Clique em + Template.</div>`}
+    <div class="sec-h" id="c_sec"><h2 class="grow">Chamada final <span class="muted" style="cursor:help;font-weight:400;font-size:14px" title="O último card do carrossel. Com mais de uma ligada, elas se revezam entre os posts, e dá para trocar no post clicando no card. Prefira &quot;veículo&quot; no lugar de &quot;carro&quot;: serve para carro, moto e caminhonete.">?</span></h2>${S.editaTpl ? `<button class="btn small" id="c_nova">+ Chamada</button>` : ""}</div>
+    ${cts.length ? `<div class="chamadas">${cts.map((t, i) => `<div class="ch ${t.liberado ? "" : "off"}"><img data-cimg="${t.id}" alt="Chamada ${i + 1}">
+      ${S.editaTpl ? `<div class="acts"><button class="btn small ghost" data-ctroca="${t.id}">Trocar</button><button class="btn small ghost" data-lib="${t.id}">${t.liberado ? "Desligar" : "Ligar"}</button>${t.render?.figma ? `<button class="btn small ghost" data-fig="${t.id}">Atualizar do Figma</button>` : ""}${t.caixas?.length ? `<a class="btn small ghost" href="#ajustar/${t.id}">Textos</a>` : ""}</div>` : ""}</div>`).join("")}</div>`
+    : `<div class="empty">Sem chamada final: o carrossel termina na última foto.</div>`}
+    <input type="file" id="c_arq" accept="image/png,image/jpeg" class="hidden">`);
+  cts.forEach(t => ctaCanvas(t, { tipo: "anuncio", dados: EXEMPLO_TPL }).then(cv => { const im = $(`[data-cimg="${t.id}"]`, el); if (im) im.src = cv.toDataURL("image/jpeg", 0.85); }).catch(e => console.warn(e)));
+  if (naChamada) $("#c_sec", el).scrollIntoView({ block: "center" });
+  if (S.editaTpl) ligarEdicaoArtes();
   if (!S.admin) return;
   $("#e_save", el).onclick = async () => {
     try {
@@ -1499,13 +1524,49 @@ function editarLoja(nome) {
       Object.assign(l, row); toast("Loja salva ✓"); fechar(); viewLojas();
     } catch (e) { erro(e); }
   };
-  $("#e_novo", el).onclick = () => { fechar(); novoTemplate(nome); };
-  $$("[data-png]", el).forEach(b => b.onclick = () => { fechar(); trocarPng(S.tpls.find(x => x.id === b.dataset.png), nome); });
-  $$("[data-fig]", el).forEach(b => b.onclick = () => { fechar(); atualizarDoFigma(S.tpls.find(x => x.id === b.dataset.fig), nome); });
-  $$("[data-lib]", el).forEach(b => b.onclick = async () => {
-    const t = S.tpls.find(x => x.id === b.dataset.lib);
-    try { ok(await sb.from("esteira_templates").update({ liberado: !t.liberado }).eq("id", t.id)); t.liberado = !t.liberado; fechar(); editarLoja(nome); } catch (e) { erro(e); }
-  });
+  function ligarEdicaoArtes() {
+    $("#e_novo", el).onclick = () => { fechar(); novoTemplate(nome); };
+    $$("[data-png]", el).forEach(b => b.onclick = () => { fechar(); trocarPng(S.tpls.find(x => x.id === b.dataset.png), nome); });
+    $$("[data-fig]", el).forEach(b => b.onclick = () => { fechar(); atualizarDoFigma(S.tpls.find(x => x.id === b.dataset.fig), nome); });
+    $$("[data-lib]", el).forEach(b => b.onclick = async () => {
+      const t = S.tpls.find(x => x.id === b.dataset.lib);
+      try { ok(await sb.from("esteira_templates").update({ liberado: !t.liberado }).eq("id", t.id)); t.liberado = !t.liberado; fechar(); editarLoja(nome, t.tipo === "cta"); } catch (e) { erro(e); }
+    });
+    let alvo = null;
+    const pedir = t => { alvo = t; const f = $("#c_arq", el); f.value = ""; f.click(); };
+    $("#c_nova", el).onclick = () => pedir(null);
+    $$("[data-ctroca]", el).forEach(b => b.onclick = () => pedir(cts.find(t => t.id === b.dataset.ctroca)));
+    $("#c_arq", el).onchange = e => { const f = e.target.files[0]; if (f) { fechar(); confirmarChamada(nome, alvo, f); } };
+  }
+}
+// chamada final nova (ou no lugar de outra): só a imagem pronta, com a prévia antes de gravar
+async function confirmarChamada(nome, t, file) {
+  let im; try { im = await R.loadImage(URL.createObjectURL(file)); } catch { return toast("Não deu para abrir essa imagem. Use PNG ou JPG."); }
+  const W = im.naturalWidth, H = im.naturalHeight, capa = S.tpls.find(x => x.loja === nome && x.tipo === "anuncio" && x.liberado) || S.tpls.find(x => x.loja === nome && x.tipo === "imovel" && x.liberado);
+  const torta = capa && Math.abs(W / H - capa.largura / capa.altura) > 0.01;
+  const { el, fechar } = abrirModal(`<h2 style="margin-right:44px">${t ? "Trocar a chamada final" : "Nova chamada final"} · ${esc(lojaLabel(nome))}</h2>
+    <img id="c_pv" alt="Prévia da chamada" style="display:block;width:min(320px,100%);border-radius:10px;border:1px solid var(--line)">
+    <p class="small muted">${W}×${H}${t ? " · entra no lugar da atual nos próximos posts baixados ou postados" : ""}</p>
+    ${torta ? `<div class="lockbar erro">⚠ O formato é diferente da capa da loja (${capa.largura}×${capa.altura}). No carrossel o Instagram corta a imagem.</div>` : ""}
+    ${t?.caixas?.length ? `<div class="lockbar">Os textos que a Esteira escreve por cima da chamada atual saem. Suba a imagem já com a frase.</div>` : ""}
+    <div class="row" style="margin-top:12px"><span class="grow small muted" id="c_st"></span><button class="btn ghost" id="c_no">Cancelar</button><button class="btn primary" id="c_ok">${t ? "Trocar" : "Salvar"}</button></div>`);
+  $("#c_pv", el).src = im.src;
+  $("#c_no", el).onclick = () => { fechar(); editarLoja(nome, true); };
+  $("#c_ok", el).onclick = async () => {
+    const b = $("#c_ok", el); b.disabled = true; $("#c_st", el).textContent = "Gravando…";
+    try {
+      const jpg = file.type === "image/jpeg", usados = new Set(S.tpls.filter(x => x.loja === nome && x.arte === "CTA").map(x => x.variacao || "padrao"));
+      let variacao = "padrao"; for (let n = 2; usados.has(variacao); n++) variacao = "chamada " + n;
+      const camada_path = `camadas/${safeKey(nome)}/CTA-${Date.now().toString(36)}.${jpg ? "jpg" : "png"}`;
+      ok(await sb.storage.from("esteira").upload(camada_path, file, { contentType: jpg ? "image/jpeg" : "image/png" }));
+      // png_site: reimportar o pacote do computador não desfaz esta troca
+      const row = { camada_path, largura: W, altura: H, foto: null, caixas: [], render: { png_site: true }, liberado: true, bloqueio: null, updated_at: new Date().toISOString() };
+      const r = t ? ok(await sb.from("esteira_templates").update(row).eq("id", t.id).select().single())
+        : ok(await sb.from("esteira_templates").insert({ ...row, loja: nome, arte: "CTA", tipo: "cta", variacao, ajustado: true }).select().single());
+      if (t) Object.assign(t, r); else S.tpls.push(r);
+      toast(t ? "Chamada trocada ✓" : "Chamada salva ✓"); fechar(); editarLoja(nome, true);
+    } catch (e) { erro(e); b.disabled = false; $("#c_st", el).textContent = ""; }
+  };
 }
 async function vincularClientes() {
   const tira = s => norm(s).replace(/\b(VEICULOS|MULTIMARCAS|AUTOMOVEIS|MOTORS|MOTOS|AUTO|CAR)\b/g, "").replace(/\s+/g, " ").trim();
@@ -1997,18 +2058,18 @@ async function viewAjustar(id) {
   for (const cx of tpl.caixas) if (cx.exemplo && !cx.trechos) textos[cx.id] = String(cx.exemplo).replace(/\\n/g, "\n");
   let ref = null, sel = 0, opac = 0.5;
   $("#main").innerHTML = `<a href="#lojas" class="muted small">← Lojas</a><h1>Ajustar textos: ${esc(lojaLabel(tpl.loja))} · ${esc(nomeArte(tpl))}</h1>
-    <p class="sub">Coloque o print da arte pronta por cima e arraste cada texto até ficar no lugar. Clique num texto da arte para escolher qual mexer. ${S.admin ? "" : "(só administrador salva)"}</p>
+    <p class="sub">Coloque o print da arte pronta por cima e arraste cada texto até ficar no lugar. Clique num texto da arte para escolher qual mexer. ${S.editaTpl ? "" : "(só administrador salva)"}</p>
     <div class="editor"><div class="stage"><canvas id="cv"></canvas>
       <div class="row small" style="margin-top:8px"><label class="btn small ghost">${tpl.render?.ref_path ? "Trocar print" : "Print da arte por cima"}<input type="file" id="ref" accept="image/*" hidden></label>
       <span class="muted">Transparência do print</span><input type="range" id="op" min="0" max="1" step="0.05" value="0.5" class="grow"></div></div>
       <div>
         <div class="card" style="margin-bottom:12px"><div class="row" style="margin-bottom:8px"><label class="f grow" style="margin:0">Texto da arte</label>
-          ${S.admin ? `<button class="btn small ghost" id="ia" title="A IA olha o print da arte pronta e cria os textos com posição, tamanho, cor e fundo">✨ Ler o print</button><button class="btn small ghost" id="add">+ Texto</button><button class="btn small ghost" id="junta" title="Junta este texto com o próximo da lista num texto só, cada parte com a sua cor (ex.: marca branca + modelo verde). Assim o modelo vem sempre logo depois da marca.">Juntar com o próximo</button><button class="btn small ghost" id="del">Tirar</button>` : ""}</div>
+          ${S.editaTpl ? `<button class="btn small ghost" id="ia" title="A IA olha o print da arte pronta e cria os textos com posição, tamanho, cor e fundo">✨ Ler o print</button><button class="btn small ghost" id="add">+ Texto</button><button class="btn small ghost" id="junta" title="Junta este texto com o próximo da lista num texto só, cada parte com a sua cor (ex.: marca branca + modelo verde). Assim o modelo vem sempre logo depois da marca.">Juntar com o próximo</button><button class="btn small ghost" id="del">Tirar</button>` : ""}</div>
           <select id="cxs"></select>
           <div id="props" style="margin-top:10px"></div>
           <p class="small muted">Setas do teclado também movem o texto (Shift = 10px).</p></div>
         ${tpl.foto ? `<div class="card" style="margin-bottom:12px"><label class="f">Área da foto do carro (onde a foto aparece)</label><div class="grid2" id="fotoA"></div></div>` : ""}
-        ${S.admin ? `<div class="row"><button class="btn primary" id="salvar">Salvar ajustes</button><button class="btn ghost" id="desf">Desfazer tudo</button></div>` : ""}</div></div>`;
+        ${S.editaTpl ? `<div class="row"><button class="btn primary" id="salvar">Salvar ajustes</button><button class="btn ghost" id="desf">Desfazer tudo</button></div>` : ""}</div></div>`;
   const cv = $("#cv");
   const camada = await storageImg(tpl.camada_path);
   if (tpl.render?.ref_path) try { ref = await storageImg(tpl.render.ref_path); } catch (e) {}
@@ -2047,8 +2108,8 @@ async function viewAjustar(id) {
           ${c.trechos.map((r, i) => `<div class="row" style="gap:6px;margin-bottom:4px"><input data-t="modelo" data-i="${i}" value="${esc(r.modelo || "")}" class="grow" title="O que vai escrito nesta parte">
             <input type="color" data-t="cor" data-i="${i}" value="${esc(/^#[0-9a-f]{6}$/i.test(r.cor || "") ? r.cor : "#000000")}" style="height:38px;width:46px;padding:2px" title="Cor desta parte">
             <select data-t="peso" data-i="${i}" style="width:auto" title="Peso desta parte">${[300, 400, 500, 600, 700, 800, 900].map(p => `<option ${p === +r.peso ? "selected" : ""}>${p}</option>`).join("")}</select>
-            ${S.admin ? `<button class="btn small ghost" data-t="tira" data-i="${i}" title="Tirar esta parte">✕</button>` : ""}</div>`).join("")}
-          ${S.admin ? `<button class="btn small ghost" data-t="add">+ Parte</button>` : ""}`
+            ${S.editaTpl ? `<button class="btn small ghost" data-t="tira" data-i="${i}" title="Tirar esta parte">✕</button>` : ""}</div>`).join("")}
+          ${S.editaTpl ? `<button class="btn small ghost" data-t="add">+ Parte</button>` : ""}`
         : `<input data-s="modelo" value="${esc(c.modelo || "")}">`}</div>
       <div class="grid3" style="margin-bottom:8px">
         <div><label class="f">Fonte</label><select data-s="fonte">${fams.map(f => `<option ${f === c.fonte ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></div>
@@ -2137,12 +2198,12 @@ async function viewAjustar(id) {
   $("#ref").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     ref = await R.loadImage(URL.createObjectURL(f)); draw();
-    if (S.admin) try {   // guarda o print junto do template para a próxima vez
+    if (S.editaTpl) try {   // guarda o print junto do template para a próxima vez
       const p = `refs/${safeKey(tpl.loja)}/${safeKey(tpl.arte + " " + tpl.variacao).replace(/\s+/g, "_")}-${Date.now().toString(36)}.${(f.name.split(".").pop() || "png").toLowerCase()}`;
       ok(await sb.storage.from("esteira").upload(p, f, { upsert: true, contentType: f.type || "image/png" })); tpl.render = { ...(tpl.render || {}), ref_path: p };
     } catch (err) { console.warn(err); }
   };
-  if (S.admin) {
+  if (S.editaTpl) {
     $("#add").onclick = () => {
       const op = abrirModal(`<h2>Novo texto</h2><p class="sub">Escolha o que vai escrito. Depois é só arrastar para o lugar.</p>
         <div class="grid2">${CAMPOS_PRONTOS.map(([n, md], i) => `<button class="btn ghost" data-nc="${i}" style="justify-content:flex-start">${esc(n)} <span class="small muted">${esc(md)}</span></button>`).join("")}</div>`);
@@ -2235,7 +2296,7 @@ async function viewAjustar(id) {
     props(); draw();
   };
   document.addEventListener("keydown", onKey); leaveHooks.push(() => document.removeEventListener("keydown", onKey));
-  if (S.admin) {
+  if (S.editaTpl) {
     $("#salvar").onclick = async () => {
       try {
         const upd = { caixas: tpl.caixas, foto: tpl.foto, render: tpl.render || {}, ajustado: true, updated_at: new Date().toISOString() };
