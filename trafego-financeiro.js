@@ -14,10 +14,11 @@ const TFSIT={
   ok:{r:"Em dia",o:4,cor:"var(--ok)"},
   cartao:{r:"No cartão",o:5,cor:"var(--ok)"},
   sem_conta:{r:"Sem conta ligada",o:6,cor:"var(--muted)"},
-  pausado:{r:"Cliente pausado",o:7,cor:"var(--muted)"}};
+  pausado:{r:"Cliente pausado",o:7,cor:"var(--muted)"},
+  pausa:{r:"Em pausa combinada",o:8,cor:"var(--muted)"}};
 const TFATEND={avisado:"Avisei o cliente",pix_enviado:"Pix enviado",aguardando:"Aguardando o cliente",prometido:"Prometeu depositar",
   sem_resposta:"Sem resposta",recusou:"Não quer depositar",pausa_acordada:"Pausa combinada",resolvida:"Resolvido"};
-const TFFILTROS=[["urgentes","Urgentes"],["programar","Programar depósito"],["atend","Em atendimento"],["ok","Em dia"],["cartao","No cartão"],["semverba","Sem verba cadastrada"],["todas","Todos"]];
+const TFFILTROS=[["urgentes","Urgentes"],["programar","Programar depósito"],["atend","Em atendimento"],["ok","Em dia"],["cartao","No cartão"],["semverba","Sem verba cadastrada"],["pausa","Em pausa"],["todas","Todos"]];
 const TFORD={situacao:["Mais urgente primeiro",(a,b)=>TFSIT[a.s].o-TFSIT[b.s].o||(a.dias??1e9)-(b.dias??1e9)],
   dias:["Saldo acabando primeiro",(a,b)=>(a.dias??1e9)-(b.dias??1e9)],
   ritmo:["Gastando acima da verba",(a,b)=>(b.ritmo??-9)-(a.ritmo??-9)],
@@ -29,8 +30,10 @@ function tfCalc(c,d){
   const imp=+d.imposto_meta||12.15,verba=+c.verba_meta||0,liq=verba>0?tfCorta(verba*(1-imp/100)):0,ideal=liq>0?tfCorta(liq/(+d.dias_mes||31)):0;
   const saldo=c.saldo==null?null:+c.saldo,m7=+c.media7_prepago||0,dias=saldo!=null&&m7>0?saldo/m7:null,pct=saldo!=null&&liq>0?saldo/liq*100:null;
   const ritmo=ideal>0&&+c.media7>0?(+c.media7-ideal)/ideal:null;
+  const pz=trPausa(c.id);
   let s;
-  if(c.fase==="pausado"&&!(+c.media7>0))s="pausado";   // pausado e sem gasto: não pede depósito
+  if(pz)s="pausa";   // pausa combinada: fica fora da verba até a data de volta
+  else if(c.fase==="pausado"&&!(+c.media7>0))s="pausado";   // pausado e sem gasto: não pede depósito
   else if(!+c.contas)s="sem_conta";
   else if(c.falha_em)s="falhou";
   else if(saldo==null)s="cartao";
@@ -38,10 +41,11 @@ function tfCalc(c,d){
   else if((pct!=null&&pct<=10)||(dias!=null&&dias<2))s="urgente";
   else if((pct!=null&&pct<=20)||(dias!=null&&dias<5))s="programar";
   else s="ok";
-  const at=c.atend&&c.atend.situacao!=="resolvida"?c.atend:null;
-  return{c,s,liq,ideal,saldo,dias,pct,ritmo,at};
+  const at=c.atend&&c.atend.situacao!=="resolvida"&&!pz&&!(c.atend.situacao==="pausa_acordada"&&TR.pausas&&(TR.pausas[c.id]||{}).volta_em)?c.atend:null;
+  return{c,s,pz,liq,ideal,saldo,dias,pct,ritmo,at};
 }
 function tfPassa(x,f){
+  if(x.s==="pausa"||f==="pausa")return x.s===f;
   switch(f){
     case"urgentes":return["acabou","falhou","urgente"].includes(x.s);
     case"programar":return x.s==="programar";
@@ -104,10 +108,10 @@ function trTelaFinanceiro(el){
 }
 function tfPinta(el){
   const d=TF.d,f=TR.filtro.trim().toLowerCase(),dia=+String(d.hoje).slice(8,10),dm=+d.dias_mes||31;
-  const todos=(d.clientes||[]).filter(c=>(!f||String(c.nome).toLowerCase().includes(f))
+  const tds=(d.clientes||[]).filter(c=>(!f||String(c.nome).toLowerCase().includes(f))
       &&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor))).map(c=>tfCalc(c,d));
-  const lista=todos.filter(x=>tfPassa(x,TF.filtro)).sort((TFORD[TF.ordem]||TFORD.situacao)[1]);
-  const conta=f=>todos.filter(x=>tfPassa(x,f)).length;
+  const todos=tds.filter(x=>x.s!=="pausa"),lista=tds.filter(x=>tfPassa(x,TF.filtro)).sort((TFORD[TF.ordem]||TFORD.situacao)[1]);
+  const conta=f=>tds.filter(x=>tfPassa(x,f)).length;
   const comVerba=todos.filter(x=>x.liq>0),verba=comVerba.reduce((s,x)=>s+(+x.c.verba_meta),0),liq=comVerba.reduce((s,x)=>s+x.liq,0);
   const gasto=todos.reduce((s,x)=>s+(+x.c.gasto_meta||0),0),gastoCV=comVerba.reduce((s,x)=>s+(+x.c.gasto_meta||0),0);
   const ideal=comVerba.reduce((s,x)=>s+x.ideal,0),real=comVerba.reduce((s,x)=>s+(+x.c.media7||0),0);
@@ -141,6 +145,7 @@ function tfPinta(el){
   $("#tfAtualiza").onclick=e=>{e.preventDefault();TF.em=0;trTelaFinanceiro(el)};
   el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
   el.querySelectorAll("[data-pix]").forEach(b=>b.onclick=()=>tfCopiarPix(b.dataset.pix));
+  el.querySelectorAll("[data-pausa]").forEach(b=>b.onclick=()=>trPausaAbrir(b.dataset.pausa));
   el.querySelectorAll("[data-passo]").forEach(s=>s.onchange=()=>{const v=s.value;s.value="";if(v)tfRegistrar(s.dataset.passo,v,el)});
 }
 function tfCartao(x,i,pode,dd){
@@ -155,7 +160,8 @@ function tfCartao(x,i,pode,dd){
   const dep=ud?`Último depósito <b>${trR(ud.valor)}</b> em ${new Date(ud.em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}${+c.depositos_mes>0?` · ${trR(c.depositos_mes)} no mês`:""}`:"";
   const at=x.at?`<div class="tf-at">📌 <b>${esc(TFATEND[x.at.situacao]||x.at.situacao)}</b> · ${new Date(x.at.em).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}${x.at.por?` · ${esc(typeof tdNomePessoa==="function"?tdNomePessoa(x.at.por):x.at.por)}`:""}${x.at.texto?` · ${esc(x.at.texto)}`:""}</div>`:"";
   const pede=["acabou","urgente","programar","falhou"].includes(x.s)||x.at;
-  const acoes=pode&&+c.contas>0&&pede?`<div class="tf-acoes">${x.s!=="cartao"?`<button class="pri" data-pix="${esc(c.id)}">${x.s==="falhou"?"Copiar aviso do cartão":"Copiar pedido de Pix"}</button>`:""}
+  const acoes=x.pz?`<div class="tf-at">⏸ <b>Pausado até ${trDiaMes(x.pz.volta_em)}</b>${x.pz.texto?` · ${esc(x.pz.texto)}`:""}</div>${pode?`<div class="tf-acoes"><button data-pausa="${esc(c.id)}">Mudar pausa</button></div>`:""}`
+    :pode&&+c.contas>0&&pede?`<div class="tf-acoes">${x.s!=="cartao"?`<button class="pri" data-pix="${esc(c.id)}">${x.s==="falhou"?"Copiar aviso do cartão":"Copiar pedido de Pix"}</button>`:""}
       <select data-passo="${esc(c.id)}" aria-label="Registrar passo do atendimento"><option value="">Registrar passo…</option>${Object.entries(TFATEND).map(([k,r])=>`<option value="${k}">${r}</option>`).join("")}</select></div>`:"";
   return`<div class="tra-card tf-card" style="--c:${cor};animation-delay:${Math.min(i,20)*25}ms">
     <div class="t"><b data-cli="${esc(c.id)}" title="Abrir o painel do cliente">${esc(c.nome)}</b><em class="tra-pill">${st.r}</em></div>
@@ -172,11 +178,37 @@ async function tfCopiarPix(id){
   catch(e){toast("Não foi possível copiar.")}
 }
 async function tfRegistrar(id,situacao,el){
+  if(situacao==="pausa_acordada"){trPausaAbrir(id);return}
   let texto=null;
-  if(["prometido","pausa_acordada","recusou"].includes(situacao)){texto=prompt(situacao==="prometido"?"Para quando o cliente prometeu? (opcional)":"Observação (opcional)")||null}
+  if(["prometido","recusou"].includes(situacao)){texto=prompt(situacao==="prometido"?"Para quando o cliente prometeu? (opcional)":"Observação (opcional)")||null}
   const{error}=await store.sb.from("trafego_verba_atend").insert({client_id:id,plataforma:"meta",situacao,texto});
   if(error){toast("Não foi possível registrar: "+error.message);return}
   const c=(TF.d.clientes||[]).find(c=>c.id===id);
   if(c)c.atend={situacao,texto,por:(typeof glEmail==="function"&&glEmail())||null,em:new Date().toISOString()};
   toast(`Registrado: ${TFATEND[situacao]}`);tfPinta(el);
+}
+
+// Pausa combinada com o cliente: motivo e data de volta. Só registra na AURIA; não desliga nem liga campanha.
+const TRPAUSA=["Sem verba agora","Férias ou recesso","Feirão","Pediu para pausar tudo","Ainda não começou","Outro"];
+function trPausaAbrir(id){
+  if(!tfPode())return;
+  const c=trTodosCli().find(x=>x.id===id)||{},p=trPausa(id),tx=(p&&p.texto)||"",mot=TRPAUSA.find(m=>tx===m||tx.startsWith(m+": ")),obs=mot?tx.slice(mot.length+2):tx;
+  const w=modal(`<h2>${p?"Mudar a pausa":"Combinar pausa"}</h2>
+    <p class="sub" style="margin:-8px 0 14px">${esc(c.nome||"Cliente")} sai da verba, dos alertas e das tarefas da semana e volta sozinho na data. As campanhas não são mexidas.</p>
+    <label class="field"><span>Volta em</span><input class="in" id="pzV" type="date" min="${tdSomaDias(tdHoje(),1)}" value="${esc(p?p.volta_em:"")}"></label>
+    <label class="field"><span>Motivo</span><select class="in" id="pzM"><option value="">Escolha…</option>${TRPAUSA.map(m=>`<option ${m===mot||(!mot&&tx&&m==="Outro")?"selected":""}>${m}</option>`).join("")}</select></label>
+    <label class="field"><span>Observação (opcional)</span><input class="in" id="pzO" maxlength="200" value="${esc(obs)}"></label>
+    <div class="foot">${p?`<button class="btn danger" id="pzF">Encerrar pausa</button><span class="spacer"></span>`:""}<button class="btn ghost" id="pzX">Cancelar</button><button class="btn primary" id="pzOk">Salvar</button></div>`);
+  const grava=async(linha,msg,b)=>{b.disabled=true;
+    const{error}=await store.sb.from("trafego_verba_atend").insert({client_id:id,plataforma:"meta",...linha});
+    if(error){b.disabled=false;toast("Não foi possível salvar: "+error.message,6000);return}
+    TR.pausas=TR.pausas||{};TR.pausas[id]={client_id:id,texto:null,volta_em:null,...linha,por:(typeof glEmail==="function"&&glEmail())||null,em:new Date().toISOString()};
+    const v=TF.d&&(TF.d.clientes||[]).find(x=>x.id===id);if(v)v.atend=TR.pausas[id];
+    w.remove();toast(msg);if(typeof TRP!=="undefined"&&TRP.id===id)trpPinta();if(S.view==="trafego"){trCorpo();trAbasPinta()}};
+  $("#pzX",w).onclick=()=>w.remove();
+  const fim=$("#pzF",w);if(fim)fim.onclick=()=>grava({situacao:"resolvida",texto:"Pausa encerrada"},"Pausa encerrada. O cliente já voltou para a lista.",fim);
+  $("#pzOk",w).onclick=e=>{const v=$("#pzV",w).value,m=$("#pzM",w).value,o=$("#pzO",w).value.trim();
+    if(!v||v<=tdHoje()){toast("Escolha a data de volta, a partir de amanhã.");return}
+    if(!m){toast("Escolha o motivo.");return}
+    grava({situacao:"pausa_acordada",texto:m+(o?": "+o:""),volta_em:v},`Pausa registrada. Volta em ${trDiaMes(v)}.`,e.currentTarget)};
 }

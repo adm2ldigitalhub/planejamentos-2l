@@ -135,7 +135,7 @@ function trpPinta(){
   const opt=(v,t,s)=>`<option value="${esc(v)}" ${String(s??"")===String(v)?"selected":""}>${esc(t)}</option>`;
   p.querySelector(".trp-in").innerHTML=`
     <div class="tra-tags" style="font-size:12px">${x?`<span class="tra-pill" style="--c:${TRSIT[x.s].cor}">${TRSIT[x.s].r}</span>`:""}${fase?`<span class="${fase!=="ativo"?"on":""}">${esc(TRFASE[fase]||fase)}</span>`:""}
-      <span>${esc((typeof SEGMENTOS!=="undefined"&&SEGMENTOS[(c&&c.segmento)||cl.segmento||"outros"])||"")}</span><span>Gestor: ${esc(nome(cfg.gestor)||"sem gestor")}</span></div>
+      <span>${esc((typeof SEGMENTOS!=="undefined"&&SEGMENTOS[(c&&c.segmento)||cl.segmento||"outros"])||"")}</span><span>Gestor: ${esc(nome(cfg.gestor)||"sem gestor")}</span>${c&&pode&&typeof trPausaAbrir==="function"?`<button class="btn small ghost" id="trpPausa" style="margin-left:auto">${trPausa(id)?"Mudar pausa":"Combinar pausa"}</button>`:""}</div>
     ${x&&x.m?`<div class="trp-card" style="border-color:${TRSIT[x.s].cor}"><b style="color:${TRSIT[x.s].cor}">${esc(x.m)}</b></div>`:""}
     ${trpWhats(id)}
     <section class="trp-hero"><div class="big"><span>Resultados hoje</span><b data-n="${x?Math.round(x.hoje):0}">${x?trN(x.hoje):"—"}</b>
@@ -186,7 +186,7 @@ function trpPinta(){
     const passos=(d.passos||[]).map((s,i)=>i===+cb.dataset.i?{...s,feito:cb.checked}:s);
     try{await tdSalvar(d.id,{passos});toast(cb.checked?"Feito para este cliente.":"Desmarcado.");trpPinta()}catch(e){cb.checked=!cb.checked;toast("Não foi possível: "+(e.message||e),6000)}});
   const wa=r.querySelector("#trpWa");if(wa)wa.onclick=()=>{const tem=TW.d.lojas.some(k=>k.client_id===id);TW.so="";TW.busca=tem?((c&&c.nome)||cl.name||""):"";TRP.fechar();renderTrafego("whatsapp")};
-  const nv=r.querySelector("#trpNova");if(nv)nv.onclick=()=>tdForm(id);const lb=r.querySelector("#trpLemb");if(lb)lb.onclick=()=>tdForm(id,true);
+  const pz=r.querySelector("#trpPausa");if(pz)pz.onclick=()=>trPausaAbrir(id);const nv=r.querySelector("#trpNova");if(nv)nv.onclick=()=>tdForm(id);const lb=r.querySelector("#trpLemb");if(lb)lb.onclick=()=>tdForm(id,true);
   trpFeitoLiga(r,id);
   const mudou=()=>["verba_meta","verba_google"].some(k=>{const e=r.querySelector(`[data-cfg="${k}"]`),v=e.value.trim();return+cfg[k]>0&&+cfg[k]!==(v===""?0:+v)}),mot=r.querySelector("#trpMotivo");
   r.querySelectorAll('[data-cfg^="verba_"]').forEach(e=>e.oninput=()=>{r.querySelector("#trpMot").hidden=!mudou()});

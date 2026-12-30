@@ -133,18 +133,20 @@ function trHojePinta(el){
   const pessoa=TR.hq==="meus"?eu:TR.hq.includes("@")?TR.hq:null;
   // contas
   const contas=(TR.d.clientes||[]).filter(c=>+c.contas>0&&(!pessoa||String(c.gestor||"").toLowerCase()===pessoa)&&(!f||String(c.nome).toLowerCase().includes(f)))
-    .map(c=>({c,...trSituacao(c,hora)}));
+    .map(c=>({c,...trSituacao(c,hora)})).filter(x=>x.s!=="pausa");
   const crit=contas.filter(x=>x.s==="atencao").sort((a,b)=>(b.c.problemas?1:0)-(a.c.problemas?1:0)||(a.dias??1e9)-(b.dias??1e9));
   const abaixo=contas.filter(x=>x.s==="abaixo").sort((a,b)=>(a.v??0)-(b.v??0));
   // saldo: quem cuida da verba vê o de todos os clientes, e não só os da carteira
   const saldo=(pessoa&&trDaFuncao("verba").includes(pessoa)?(TR.d.clientes||[]).filter(c=>+c.contas>0&&(!f||String(c.nome).toLowerCase().includes(f))).map(c=>({c,...trSituacao(c,hora)})):contas)
-    .filter(x=>x.dias!=null&&x.dias<5).sort((a,b)=>a.dias-b.dias);
+    .filter(x=>x.s!=="pausa"&&x.dias!=null&&x.dias<5).sort((a,b)=>a.dias-b.dias);
   const conta=x=>{const v=x.v==null?null:Math.round(x.v*100);
     return`<button class="trh-conta" style="--c:${TRSIT[x.s].cor}" data-cli="${esc(x.c.id)}"><div class="tt"><b>${esc(x.c.nome)}</b><small>${esc(x.m||TRSIT[x.s].r)}</small></div>
       <div class="num"><b>${trN(x.hoje)}</b> hoje<br>${v==null?`ontem até agora: ${trN(x.ont)}`:`${v>0?"▲":v<0?"▼":""} ${Math.abs(v)}% vs ontem`}</div></button>`};
   const sec=(t,n,cor,obs)=>`<div class="trh-sec" style="--c:${cor}"><i></i><h3>${t}</h3><span>${n}${obs?" · "+obs:""}</span></div>`;
   const opt=(v,t)=>`<option value="${esc(v)}" ${TR.hq===v?"selected":""}>${esc(t)}</option>`;
   const al=typeof taAlertasDaVez==="function"?taAlertasDaVez(pessoa,f):[],alUrg=al.filter(a=>a.nivel<=2&&!a.ciente_por).length;
+  const pausas=(TR.d.clientes||[]).filter(c=>(!pessoa||String(c.gestor||"").toLowerCase()===pessoa||trDaFuncao("verba").includes(pessoa))&&(!f||String(c.nome).toLowerCase().includes(f)))
+    .map(c=>({c,p:trPausa(c.id)})).filter(x=>x.p).sort((a,b)=>a.p.volta_em.localeCompare(b.p.volta_em));
   const nada=!al.length&&!crit.length&&!abaixo.length;
   const kpi=(t,n,cor,alvo)=>`<a class="hx-kpi" href="#${alvo}" data-ir="${alvo}"><span><i class="tra-dot" style="background:${cor}"></i>${t}</span><b data-n="${n}" style="${n&&cor!=="var(--ok)"?`color:${cor}`:""}">${n}</b></a>`;
   el.innerHTML=`<div class="hx-kpis tra-kpis">
@@ -158,6 +160,8 @@ function trHojePinta(el){
     </div><aside class="hx-side trh-side">
       <section class="hx-side-card"><header><h3>Saldo acabando</h3><span class="count">${saldo.length}</span></header>
         ${saldo.length?`<ul>${saldo.map(x=>`<li data-cli="${esc(x.c.id)}"><b>${esc(x.c.nome)}</b><span style="color:${x.dias<2?TRSIT.atencao.cor:"var(--warn)"}">${x.dias<1?"hoje":"~"+Math.floor(x.dias)+" dia"+(Math.floor(x.dias)===1?"":"s")} · ${trR(x.c.saldo)}</span></li>`).join("")}</ul>`:`<p class="hint">Nenhuma conta pré-paga com saldo para menos de 5 dias.</p>`}</section>
+      ${pausas.length?`<section class="hx-side-card"><header><h3>Em pausa combinada</h3><span class="count">${pausas.length}</span></header>
+        <ul>${pausas.map(x=>`<li data-cli="${esc(x.c.id)}"><b>${esc(x.c.nome)}</b><span>volta ${trDiaMes(x.p.volta_em)}</span></li>`).join("")}</ul></section>`:""}
       <section class="hx-side-card"><header><h3>Carteira${pessoa?" (sua)":""}</h3><span class="count">${contas.length} clientes</span></header>
         <ul>${["atencao","abaixo","ok","sem_gasto"].map(s=>`<li data-vivo="${s}"><b><i class="tra-dot" style="background:${TRSIT[s].cor}"></i>${TRSIT[s].r}</b><span>${contas.filter(x=>x.s===s).length}</span></li>`).join("")}</ul></section>
     </aside></div>`;

@@ -126,7 +126,7 @@ async function fichaTrafego(c){
 const trDaFuncao=f=>{const x=S.settings&&S.settings.trafego&&S.settings.trafego.funcoes;return(x&&x[f]&&x[f].pessoas)||[]};
 const TR={aba:"hoje",cv:"hoje",pre:0,hq:null,d:null,filtro:"",so:null,fase:"",seg:"",gestor:null,ordem:"prioridade",ord:"gasto",equipe:[],relogio:null,proxima:0,tent:0,buscando:false};
 async function trCarregar(){
-  const[a,b]=await Promise.all([store.sb.rpc("trafego_painel"),TR.equipe.length?Promise.resolve({data:TR.equipe}):store.sb.rpc("trafego_equipe")]);
+  const[a,b]=await Promise.all([store.sb.rpc("trafego_painel"),TR.equipe.length?Promise.resolve({data:TR.equipe}):store.sb.rpc("trafego_equipe"),trPausasLer().catch(e=>console.warn("pausas:",e))]);
   if(a.error)throw a.error;TR.d=a.data;TR.em=new Date();TR.equipe=(b&&b.data)||[];
   const tod=(TR.d&&TR.d.clientes)||[];if(TR.d){TR.d.inativos=tod.filter(trCliInativo);TR.d.clientes=tod.filter(c=>!trCliInativo(c))}
   if(TR.fase==="pausado")TR.fase="inativo";
@@ -134,10 +134,19 @@ async function trCarregar(){
   if(TR.gestor==null){const eu=(typeof glEmail==="function"&&glEmail())||"";TR.gestor=!(S.admin||can("trafego_lider"))&&TR.equipe.some(x=>x.email===eu)&&((TR.d&&TR.d.clientes)||[]).some(c=>String(c.gestor||"").toLowerCase()===eu)?eu:""} // quem não tem carteira (verba, estoque) começa vendo todos
 }
 
+/* pausa combinada com data de volta (registrada na Verba ou no painel do cliente): até a véspera o cliente sai da verba,
+   das contas críticas, do ao vivo e dos alertas; na data ele volta sozinho. Quem quiser ver filtra "Em pausa combinada". */
+const trPausa=id=>{const p=TR.pausas&&TR.pausas[id];return p&&p.volta_em&&p.volta_em>tdHoje()?p:null};
+const trPausaTxt=p=>`Pausado até ${trDiaMes(p.volta_em)}${p.texto?` · ${p.texto}`:""}`;
+async function trPausasLer(){
+  const{data,error}=await store.sb.from("trafego_verba_atend").select("client_id,situacao,texto,por,em,volta_em").in("situacao",["pausa_acordada","resolvida"]).order("em",{ascending:false}).limit(1000);
+  if(error)throw error;const m={};(data||[]).forEach(p=>{if(!m[p.client_id])m[p.client_id]=p});TR.pausas=m}
+
 function trSituacao(c,hora){
   const hoje=(c.horas_hoje||[]).reduce((a,b)=>a+(+b||0),0),ont=+c.ontem_ate_agora||0;
   const dias=c.saldo!=null&&+c.media7_prepago>0?(+c.saldo)/(+c.media7_prepago):null;
   const r=(s,m)=>({s,m,hoje,ont,dias,v:ont>0?(hoje-ont)/ont:null});
+  const pz=trPausa(c.id);if(pz)return r("pausa",trPausaTxt(pz));
   if(c.problemas&&c.problemas.length)return r("atencao",c.problemas[0]);
   if(dias!=null&&dias<2)return r("atencao",`Saldo acaba ${dias<1?"hoje":"em até 2 dias"} (${trR(c.saldo)})`);
   if(!hoje&&!(+c.gasto_hoje))return r("sem_gasto",null);
@@ -145,7 +154,7 @@ function trSituacao(c,hora){
   if(ont>=4&&hoje<ont*.5)return r("abaixo",`Menos da metade de ontem até esta hora (${trN(ont)})`);
   return r("ok",null);
 }
-const TRSIT={atencao:{r:"Precisa de atenção",o:0,cor:"var(--danger,#d64545)"},abaixo:{r:"Abaixo de ontem",o:1,cor:"var(--warn)"},ok:{r:"Normal",o:2,cor:"var(--ok)"},sem_gasto:{r:"Sem gasto hoje",o:3,cor:"var(--muted)"}};
+const TRSIT={atencao:{r:"Precisa de atenção",o:0,cor:"var(--danger,#d64545)"},abaixo:{r:"Abaixo de ontem",o:1,cor:"var(--warn)"},ok:{r:"Normal",o:2,cor:"var(--ok)"},sem_gasto:{r:"Sem gasto hoje",o:3,cor:"var(--muted)"},pausa:{r:"Em pausa",o:4,cor:"var(--muted)"}};
 const TRFASE={ativo:"Ativo",onboarding:"Em onboarding",aviso:"Em aviso",pausado:"Pausado",encerrado:"Encerrado"};
 /* cliente pausado ou encerrado não gera pendência no tráfego (saldo, verba, alertas, demandas, situação):
    ele sai das listas e fica só no filtro "Inativos". Ao voltar para ativo, volta tudo sozinho.
@@ -262,9 +271,22 @@ function trEstiloAba(){if($("#tra-style"))return;const st=document.createElement
   .tra-card .v>b{font-size:28px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
   .tra-card .v small{font-size:12px;text-align:right;color:var(--muted);line-height:1.35}
   .trc .tra-card{gap:9px}
-  .trc-num{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .trc-num{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px}
   .trc-num span{display:block;font-size:11px;color:var(--muted)}.trc-num b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .trc-num small{font-size:11px;font-weight:600}
+  .tra-perl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.tra-perl .tra-vista{margin:0}
+  .trp-per{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}.trp-per b{font-weight:600}
+  .cal-pre{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+  .cal-pre button{border:1px solid var(--line);background:none;color:var(--text);border-radius:999px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}.cal-pre button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .cal-ms{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .cal-m header{display:flex;align-items:center;justify-content:center;height:32px;position:relative;font-size:14px;font-weight:600}
+  .cal-m header button{position:absolute;top:0;border:1px solid var(--line);background:none;color:var(--text);border-radius:50%;width:32px;height:32px;cursor:pointer;font-size:16px;line-height:1}
+  .cal-m header button:first-child{left:0}.cal-m header button:last-child{right:0}.cal-m .so-cel{display:none}
+  .cal-g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;margin-top:6px;text-align:center;font-size:13px}.cal-g span{font-size:11px;color:var(--muted);padding:4px 0}
+  .cal-g button{border:0;background:none;color:var(--text);font:inherit;height:34px;cursor:pointer;border-radius:8px;font-variant-numeric:tabular-nums}
+  .cal-g button:hover{background:var(--surface2)}.cal-g button:disabled{opacity:.3;cursor:default;background:none}
+  .cal-g button.in{background:color-mix(in srgb,var(--accent) 16%,transparent);border-radius:0}.cal-g button.pt{background:var(--accent);color:#fff}
+  @media(max-width:620px){.cal-ms{grid-template-columns:1fr}.cal-m:first-child{display:none}.cal-m .so-cel{display:block}}
   .trc-saldo{height:5px;border-radius:var(--r-sm,10px);background:var(--surface2);overflow:hidden}.trc-saldo i{display:block;height:100%;border-radius:var(--r-sm,10px)}
   .trc-pe{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tra-ind{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
@@ -351,7 +373,8 @@ function trCorpo(){
   el.classList.remove("hx-on");
   if(TR.aba!=="clientes"){TR.aba="clientes";TR.cv="hoje"}
   const mes=TR.cv==="mes";
-  el.innerHTML=`<div class="tra-vista" role="group" aria-label="Período"><button data-cv="hoje" aria-pressed="${!mes}">Hoje, ao vivo</button><button data-cv="mes" aria-pressed="${mes}">Mês</button></div>`+(mes?trTelaClientes():trTelaVivo());
+  el.innerHTML=`<div class="tra-perl"><div class="tra-vista" role="group" aria-label="Período"><button data-cv="hoje" aria-pressed="${!mes}">Hoje, ao vivo</button><button data-cv="mes" aria-pressed="${mes}">Por período</button></div>${mes?`<button class="trp-per" id="trPer">📅 <b>${esc(trPer().r)}</b> · ${trPerDatas(trPer().de,trPer().ate)} ▾</button>`:""}</div>`+(mes?trTelaClientes():trTelaVivo());
+  const pb=el.querySelector("#trPer");if(pb)pb.onclick=trPerAbrir;
   el.querySelectorAll("[data-cv]").forEach(b=>b.onclick=()=>{TR.cv=b.dataset.cv;TR.so=null;trCorpo()});
   el.querySelectorAll("[data-cli]").forEach(b=>b.onclick=()=>trPainel(b.dataset.cli));
   el.querySelectorAll("[data-so]").forEach(b=>b.onclick=()=>{TR.so=TR.so===b.dataset.so||!b.dataset.so?null:b.dataset.so;trCorpo()});
@@ -406,9 +429,9 @@ function trRosca(cont,total){
 function trFiltrados(){
   const d=TR.d,hora=+d.hora,f=TR.filtro.trim().toLowerCase();
   return((TR.fase==="inativo"?d.inativos:d.clientes)||[]).filter(c=>+c.contas>0)
-    .filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||TR.fase==="inativo"||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
+    .filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||TR.fase==="inativo"||(TR.fase==="pausa"?!!trPausa(c.id):c.fase===TR.fase))&&(!TR.seg||(c.segmento||"outros")===TR.seg)
       &&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))
-    .map(c=>({c,...trSituacao(c,hora)}));
+    .map(c=>({c,...trSituacao(c,hora)})).filter(x=>TR.fase==="pausa"||x.s!=="pausa");
 }
 function trTelaVivo(){
   const d=TR.d,hora=+d.hora,mesA=trMesNome(d.mes_anterior);
@@ -420,13 +443,13 @@ function trTelaVivo(){
   const todosCli=(d.clientes||[]).filter(c=>+c.contas>0),segs=[...new Set(todosCli.map(c=>c.segmento||"outros"))];
   const filtrou=TR.so||TR.fase||TR.seg||TR.gestor||TR.filtro;
   const opt=(v,t,sel)=>`<option value="${esc(v)}" ${sel===v?"selected":""}>${esc(t)}</option>`;
-  const nf=k=>k==="inativo"?(d.inativos||[]).filter(c=>+c.contas>0).length:todosCli.filter(c=>c.fase===k).length;
+  const nf=k=>k==="inativo"?(d.inativos||[]).filter(c=>+c.contas>0).length:todosCli.filter(c=>k==="pausa"?trPausa(c.id):c.fase===k).length;
   return`<div class="hx-kpis tra-kpis">
       <button class="hx-kpi ${!TR.so?"on":""}" data-so=""><span>Clientes no filtro</span><b data-n="${base.length}">${base.length}</b></button>
       ${["atencao","abaixo","ok","sem_gasto"].map(s=>`<button class="hx-kpi ${TR.so===s?"on":""}" data-so="${s}"><span><i class="tra-dot" style="background:${TRSIT[s].cor}"></i>${TRSIT[s].r}</span><b data-n="${cont[s]||0}" style="${s==="atencao"&&cont[s]?"color:var(--danger,#d64545)":s==="abaixo"&&cont[s]?"color:var(--warn)":""}">${cont[s]||0}</b></button>`).join("")}
     </div>
     <div class="tra-filtros">
-      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}${opt("inativo",`Inativos: pausados e encerrados (${nf("inativo")})`,TR.fase)}</select>
+      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}${opt("pausa",`Em pausa combinada (${nf("pausa")})`,TR.fase)}${opt("inativo",`Inativos: pausados e encerrados (${nf("inativo")})`,TR.fase)}</select>
       <select class="in" id="trSeg">${opt("","Todos os segmentos",TR.seg)}${segs.map(k=>opt(k,(typeof SEGMENTOS!=="undefined"&&SEGMENTOS[k])||k,TR.seg)).join("")}</select>
       <select class="in" id="trGestor">${opt("","Todos os gestores",TR.gestor)}${TR.equipe.map(p=>opt(p.email,p.nome,TR.gestor)).join("")}${opt("sem","Sem gestor",TR.gestor)}</select>
       <select class="in" id="trOrdem">${Object.entries(TRORD).map(([k,[t]])=>opt(k,"Ordenar: "+t,TR.ordem)).join("")}</select>
@@ -454,41 +477,101 @@ function trTelaVivo(){
     <p class="hint" style="margin-top:14px">Resultado = conversas iniciadas + cadastros (leads). A comparação é com ontem até a mesma hora. Vermelho: conta com problema, saldo acabando ou gasto sem resultado depois das 11h. Amarelo: menos da metade de ontem até agora. Clique num cliente para abrir a ficha.</p>`;
 }
 
-// Clientes: um cartão por cliente com o resumo do mês; clicar abre o painel do cliente
+/* Período da aba Clientes, como no Gerenciador do Meta: atalhos ou duas datas no calendário. A escolha fica guardada para a pessoa neste navegador.
+   A comparação é com o período anterior do mesmo tamanho (este mês: os mesmos dias do mês passado). "Últimos N dias" não conta hoje, como no Meta. */
+const trMesSoma=(iso,n)=>{const d=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1+n,1));return d.toISOString().slice(0,10)};
+const trMesFim=iso=>tdSomaDias(trMesSoma(iso,1),-1);
+const trDiasEntre=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const trPerDatas=(a,b)=>{const f=x=>trDiaMes(x)+(String(x).slice(0,4)!==tdHoje().slice(0,4)?"/"+String(x).slice(2,4):"");return a===b?f(a):`${f(a)} a ${f(b)}`};
+const TRPER=[["hoje","Hoje",h=>[h,h]],["ontem","Ontem",h=>[tdSomaDias(h,-1),tdSomaDias(h,-1)]],
+  ...[7,14,28,30].map(n=>["u"+n,`Últimos ${n} dias`,h=>[tdSomaDias(h,-n),tdSomaDias(h,-1)]]),
+  ["semana","Esta semana",h=>[trSegunda(h),h]],["semana_p","Semana passada",h=>[tdSomaDias(trSegunda(h),-7),tdSomaDias(trSegunda(h),-1)]],
+  ["mes","Este mês",h=>[trMesSoma(h,0),h]],["mes_p","Mês passado",h=>[trMesSoma(h,-1),trMesFim(trMesSoma(h,-1))]]];
+const trSegunda=h=>tdSomaDias(h,-((new Date(h+"T12:00:00Z").getUTCDay()+6)%7));
+const trPerChave=()=>"auriaTrPeriodo:"+((typeof glEmail==="function"&&glEmail())||"");
+function trPer(){
+  if(!TR.per){try{TR.per=JSON.parse(localStorage.getItem(trPerChave()))}catch(e){}if(!TR.per||!TR.per.k)TR.per={k:"mes"}}
+  const h=tdHoje(),p=TRPER.find(x=>x[0]===TR.per.k);
+  if(!p&&!(TR.per.de&&TR.per.ate))TR.per={k:"mes"};
+  const q=p||(TR.per.k==="mes"?TRPER.find(x=>x[0]==="mes"):null),[de,ate]=q?q[2](h):[TR.per.de,TR.per.ate],k=q?q[0]:"livre";
+  let de2=null,ate2=null;
+  if(k==="mes"){de2=trMesSoma(h,-1);const f=trMesFim(de2);ate2=de2.slice(0,8)+h.slice(8,10);if(ate2>f)ate2=f}
+  else if(k==="mes_p"){de2=trMesSoma(de,-1);ate2=trMesFim(de2)}
+  else if(k==="semana"){de2=tdSomaDias(de,-7);ate2=tdSomaDias(ate,-7)}
+  else if(k!=="hoje"){const n=trDiasEntre(de,ate)+1;ate2=tdSomaDias(de,-1);de2=tdSomaDias(de,-n)}   // hoje ainda está no meio: a comparação justa é a do ao vivo
+  return{k,r:q?q[1]:"Personalizado",de,ate,de2,ate2};
+}
+async function trPerLer(p,ch){
+  TR.perBusca=ch;
+  try{const{data,error}=await store.sb.rpc("trafego_periodo",{p_de:p.de,p_ate:p.ate,p_de2:p.de2,p_ate2:p.ate2});if(error)throw error;
+    if(TR.perBusca!==ch)return;TR.perD={ch,...(data||{clientes:{}})}}
+  catch(e){if(TR.perBusca!==ch)return;console.error(e);TR.perD={ch,erro:String(e&&e.message||e),clientes:{}}}
+  TR.perBusca=null;if(S.view==="trafego"&&TR.aba==="clientes"&&TR.cv==="mes")trCorpo();
+}
+function trPerAbrir(){
+  const h=tdHoje(),at=trPer(),min=Object.values((TR.perD&&TR.perD.desde)||{}).sort()[0]||null;
+  let k=at.k,de=at.de,ate=at.ate,mes=trMesSoma(ate,0);
+  const w=modal(`<h2>Período</h2><div class="cal-pre" id="calPre"></div><div class="cal-ms" id="calMs"></div>
+    <div class="foot"><span id="calTx" style="flex:1;font-size:13.5px"></span><button class="btn ghost" id="calX">Cancelar</button><button class="btn primary" id="calOk">Atualizar</button></div>`);
+  const mesHtml=(m,i)=>{const n=+trMesFim(m).slice(8,10),v=(new Date(m+"T12:00:00Z").getUTCDay()+6)%7,t=trMesNome(m);
+    return`<div class="cal-m"><header><button data-an aria-label="Mês anterior" class="${i?"so-cel":""}">‹</button>${t.replace(/^./,x=>x.toUpperCase())} ${m.slice(0,4)}${i?`<button data-pr aria-label="Próximo mês" ${trMesSoma(m,1)>h?"disabled":""}>›</button>`:"<button hidden></button>"}</header>
+      <div class="cal-g">${["S","T","Q","Q","S","S","D"].map(x=>`<span>${x}</span>`).join("")}${"<i></i>".repeat(v)}${Array.from({length:n},(_,j)=>{const d=m.slice(0,8)+String(j+1).padStart(2,"0");
+        return`<button data-d="${d}" class="${d===de||d===ate?"pt":ate&&d>de&&d<ate?"in":""}" ${d>h||(min&&d<min)?"disabled":""}>${j+1}</button>`}).join("")}</div></div>`};
+  const pinta=()=>{
+    $("#calPre",w).innerHTML=TRPER.map(([c,r])=>`<button data-k="${c}" aria-pressed="${k===c}">${r}</button>`).join("");
+    $("#calMs",w).innerHTML=mesHtml(trMesSoma(mes,-1),0)+mesHtml(mes,1);
+    $("#calTx",w).textContent=ate?trPerDatas(de,ate):`${trDiaMes(de)} até… escolha o último dia`;$("#calOk",w).disabled=!ate;
+    w.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{k=b.dataset.k;[de,ate]=TRPER.find(x=>x[0]===k)[2](h);mes=trMesSoma(ate,0);pinta()});
+    w.querySelectorAll("[data-an]").forEach(b=>b.onclick=()=>{mes=trMesSoma(mes,-1);pinta()});
+    w.querySelectorAll("[data-pr]").forEach(b=>b.onclick=()=>{mes=trMesSoma(mes,1);pinta()});
+    w.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;k="livre";
+      if(ate||d<de){de=d;ate=null}else ate=d;pinta()})};
+  pinta();$("#calX",w).onclick=()=>w.remove();
+  $("#calOk",w).onclick=()=>{TR.per=k==="livre"?{k,de,ate}:{k};try{localStorage.setItem(trPerChave(),JSON.stringify(TR.per))}catch(e){}w.remove();trCorpo()};
+}
+
+// Clientes: um cartão por cliente com o resumo do período; clicar abre o painel do cliente
 const TRORDC={
   atencao:["Precisa de atenção primeiro",(a,b)=>(a.x?TRSIT[a.x.s].o:5)-(b.x?TRSIT[b.x.s].o:5)||(+b.c.gasto||0)-(+a.c.gasto||0)],
-  gasto:["Mais investido no mês",(a,b)=>(+b.c.gasto||0)-(+a.c.gasto||0)],
-  res:["Mais resultados no mês",(a,b)=>(+b.c.resultados||0)-(+a.c.resultados||0)],
+  gasto:["Mais investido no período",(a,b)=>(+b.c.gasto||0)-(+a.c.gasto||0)],
+  res:["Mais resultados no período",(a,b)=>(+b.c.resultados||0)-(+a.c.resultados||0)],
   cpr:["Custo por resultado mais alto",(a,b)=>(b.cpr??-1)-(a.cpr??-1)],
-  queda:["Maior queda contra o mês passado",(a,b)=>(a.vr??9)-(b.vr??9)],
+  queda:["Maior queda contra o período anterior",(a,b)=>(a.vr??9)-(b.vr??9)],
   saldo:["Saldo acabando primeiro",(a,b)=>(a.dias??1e9)-(b.dias??1e9)],
   dem:["Mais demandas abertas",(a,b)=>b.dem-a.dem],
   nome:["Nome (A a Z)",(a,b)=>String(a.c.nome).localeCompare(String(b.c.nome))]};
 function trTelaClientes(){
-  const d=TR.d,hora=+d.hora,f=TR.filtro.trim().toLowerCase(),hoje=tdHoje(),mesA=trMesNome(d.mes_anterior);
+  const d=TR.d,hora=+d.hora,f=TR.filtro.trim().toLowerCase(),hoje=tdHoje();
+  const P=trPer(),ch=[P.de,P.ate,P.de2,P.ate2,+TR.em].join("|"),pd=TR.perD;
+  if(!pd||pd.ch!==ch){if(TR.perBusca!==ch)trPerLer(P,ch);if(!pd||pd.erro||pd.ch.split("|").slice(0,4).join()!==ch.split("|").slice(0,4).join())return`<div class="hx-skel"><i></i><i></i></div>`}
+  else if(pd.erro)return`<div class="empty"><strong>Não foi possível ler este período</strong>${esc(pd.erro)}</div>`;
+  // o Google começou a ser lido depois do Meta: sem os números dos dois lados, a comparação enganaria
+  const ini=Object.entries(pd.desde||{}),falta=ini.filter(([,x])=>x>P.de),compara=!!P.de2&&!ini.some(([,x])=>x>P.de2);
+  const num=c=>{const n=(pd.clientes||{})[c.id]||{};return{...c,gasto:+n.g||0,resultados:+n.r||0,gasto_ant_periodo:compara?+n.g2||0:0,res_ant_periodo:compara?+n.r2||0:0}};
   if(typeof TD!=="undefined"&&!TD.lista&&!TR.carregandoTD){TR.carregandoTD=true;tdCarregar().then(()=>{TR.carregandoTD=false;if(S.view==="trafego"&&TR.aba==="clientes")trCorpo()}).catch(()=>{TR.carregandoTD=false})}
   const abertas=id=>(TD.lista||[]).filter(x=>tdAberta(x)&&(!x.aparece_em||x.aparece_em<=hoje)&&(x.client_id===id||(!x.client_id&&(x.passos||[]).some(s=>s.client_id===id&&!s.feito)))).length;
   const todos=(d.clientes||[]);
-  const base=((TR.fase==="inativo"?d.inativos:todos)||[]).filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||TR.fase==="inativo"||c.fase===TR.fase)&&(!TR.seg||(c.segmento||"outros")===TR.seg)
+  const base=((TR.fase==="inativo"?d.inativos:todos)||[]).filter(c=>(!f||String(c.nome).toLowerCase().includes(f))&&(!TR.fase||TR.fase==="inativo"||(TR.fase==="pausa"?!!trPausa(c.id):c.fase===TR.fase))&&(!TR.seg||(c.segmento||"outros")===TR.seg)
       &&(!TR.gestor||(TR.gestor==="sem"?!c.gestor:String(c.gestor||"").toLowerCase()===TR.gestor)))
-    .map(c=>{const cpr=trCpr(c.gasto,c.resultados),dias=c.saldo!=null&&+c.media7_prepago>0?(+c.saldo)/(+c.media7_prepago):null;
+    .map(num).map(c=>{const cpr=trCpr(c.gasto,c.resultados),dias=c.saldo!=null&&+c.media7_prepago>0?(+c.saldo)/(+c.media7_prepago):null;
       return{c,cpr,cpa:trCpr(c.gasto_ant_periodo,c.res_ant_periodo),dias,x:+c.contas>0?trSituacao(c,hora):null,dem:abertas(c.id),
         vr:+c.res_ant_periodo>0?(+c.resultados-+c.res_ant_periodo)/+c.res_ant_periodo:null}});
   base.sort((TRORDC[TR.ordc]||TRORDC.atencao)[1]);
-  const segs=[...new Set(todos.map(c=>c.segmento||"outros"))],nf=k=>k==="inativo"?(d.inativos||[]).length:todos.filter(c=>c.fase===k).length;
+  const segs=[...new Set(todos.map(c=>c.segmento||"outros"))],nf=k=>k==="inativo"?(d.inativos||[]).length:todos.filter(c=>k==="pausa"?trPausa(c.id):c.fase===k).length;
   const opt=(v,t,sel)=>`<option value="${esc(v)}" ${sel===v?"selected":""}>${esc(t)}</option>`;
   const filtrou=TR.fase||TR.seg||TR.gestor||TR.filtro;
   const pct=(a,b,menor)=>{if(a==null||!(+b>0))return"";const p=Math.round((a-b)/b*100);const cls=Math.abs(p)<3||menor==null?"":(menor?p<0:p>0)?"tra-up":"tra-down";return`<small class="${cls}">${p>0?"▲":p<0?"▼":""}${Math.abs(p)}%</small>`};
   const tot=base.reduce((s,y)=>s+(+y.c.gasto||0),0),totR=base.reduce((s,y)=>s+(+y.c.resultados||0),0);
   return`<div class="tra-filtros">
-      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}${opt("inativo",`Inativos: pausados e encerrados (${nf("inativo")})`,TR.fase)}</select>
+      <select class="in" id="trFase">${opt("","Todas as fases",TR.fase)}${["ativo","onboarding","aviso"].map(k=>opt(k,`${TRFASE[k]} (${nf(k)})`,TR.fase)).join("")}${opt("pausa",`Em pausa combinada (${nf("pausa")})`,TR.fase)}${opt("inativo",`Inativos: pausados e encerrados (${nf("inativo")})`,TR.fase)}</select>
       <select class="in" id="trSeg">${opt("","Todos os segmentos",TR.seg)}${segs.map(k=>opt(k,(typeof SEGMENTOS!=="undefined"&&SEGMENTOS[k])||k,TR.seg)).join("")}</select>
       <select class="in" id="trGestor">${opt("","Todos os gestores",TR.gestor)}${TR.equipe.map(p=>opt(p.email,p.nome,TR.gestor)).join("")}${opt("sem","Sem gestor",TR.gestor)}</select>
       <select class="in" id="trOrdemC">${Object.entries(TRORDC).map(([k,[t]])=>opt(k,"Ordenar: "+t,TR.ordc||"atencao")).join("")}</select>
       ${filtrou?`<a href="#" id="trLimpa">Limpar filtros</a>`:""}</div>
-    <div class="tra-sec" style="margin-top:4px"><h3>${base.length} cliente${base.length===1?"":"s"}</h3><span>${esc(trMesNome(d.mes))} até agora: ${trR(tot)} investidos · ${trN(totR)} resultados · comparação com o mesmo período de ${esc(mesA)}</span></div>
+    <div class="tra-sec" style="margin-top:4px"><h3>${base.length} cliente${base.length===1?"":"s"}</h3><span>${trPerDatas(P.de,P.ate)}${P.ate===hoje?" (até agora)":""}: ${trR(tot)} investidos · ${trN(totR)} resultados${totR?` · ${trR(tot/totR)} por resultado`:""}${compara?` · comparação com ${trPerDatas(P.de2,P.ate2)}`:P.de2?" · sem comparação: faltam números do período anterior":""}</span></div>
+    ${falta.length?`<p class="hint" style="margin:-4px 0 12px">${falta.map(([k,x])=>`${trPLAT[k]||k}: a AURIA tem números desde ${trPerDatas(x,x)}`).join(" · ")}.</p>`:""}
     ${base.length?`<div class="tra-cards trc">${base.map(({c,cpr,cpa,dias,x,dem},i)=>{const cor=x?TRSIT[x.s].cor:"var(--line)",fase=c.fase&&c.fase!=="ativo";
-      const barra=dias==null?"":`<div class="trc-saldo" data-tip="Saldo ${trR(c.saldo)} · ~${Math.floor(dias)} dia(s) no ritmo dos últimos 7 dias"><i style="width:${Math.min(100,dias/15*100).toFixed(0)}%;background:${dias<2?TRSIT.atencao.cor:dias<5?"var(--warn)":"var(--ok)"}"></i></div>`;
+      const barra=dias==null||(x&&x.s==="pausa")?"":`<div class="trc-saldo" data-tip="Saldo ${trR(c.saldo)} · ~${Math.floor(dias)} dia(s) no ritmo dos últimos 7 dias"><i style="width:${Math.min(100,dias/15*100).toFixed(0)}%;background:${dias<2?TRSIT.atencao.cor:dias<5?"var(--warn)":"var(--ok)"}"></i></div>`;
       return`<button class="tra-card" style="--c:${cor};animation-delay:${Math.min(i,20)*25}ms" data-cli="${esc(c.id)}">
         <div class="t"><b>${esc(c.nome)}</b>${x?`<em class="tra-pill">${TRSIT[x.s].r}</em>`:`<em class="tra-pill" style="--c:var(--muted)">sem conta ligada</em>`}</div>
         <div class="tra-tags">${fase?`<span class="on">${esc(TRFASE[c.fase]||c.fase)}</span>`:""}<span>${esc((typeof SEGMENTOS!=="undefined"&&SEGMENTOS[c.segmento||"outros"])||"")}</span>${dem?`<span class="on">${dem} demanda${dem>1?"s":""}</span>`:""}</div>

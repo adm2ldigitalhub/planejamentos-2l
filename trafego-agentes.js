@@ -304,7 +304,7 @@ const TANIV={1:["Urgente","var(--danger,#d64545)"],2:["Importante","var(--warn)"
 async function taAlertasCarregar(){if(TA.al&&Date.now()-TA.alEm<120e3)return;
   const{data,error}=await store.sb.rpc("trafego_alertas_abertos");if(error)throw error;
   TA.al=(data||[]).filter(a=>!(typeof trInativoId==="function"&&trInativoId(a.client_id)));TA.alEm=Date.now()}
-function taAlertasDaVez(pessoa,f){return(TA.al||[]).filter(a=>(!pessoa||String(a.resp||a.gestor||"").toLowerCase()===pessoa)&&(!f||String(a.cliente||"").toLowerCase().includes(f)))}
+function taAlertasDaVez(pessoa,f){return(TA.al||[]).filter(a=>!(typeof trPausa==="function"&&trPausa(a.client_id))&&(!pessoa||String(a.resp||a.gestor||"").toLowerCase()===pessoa)&&(!f||String(a.cliente||"").toLowerCase().includes(f)))}
 function taAlertasHtml(l){return l.map((a,i)=>{const n=TANIV[a.nivel]||TANIV[3];
   return`<div class="trh-conta ta-al" style="--c:${n[1]};animation-delay:${Math.min(i,20)*30}ms;cursor:default">
     <div class="tt"><b><a href="#" data-alcli="${esc(a.client_id)}">${esc(a.cliente)}</a> · ${esc(a.titulo)}</b>
