@@ -129,11 +129,11 @@ async function renderIdeias(){
   if(S.view!=="ideias")return;
   const cs=S.clients.filter(c=>["ativo","onboarding"].includes(c.status||"ativo")).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
   m.innerHTML=`<div class="ide-top"><h1>Ideias ${ajuda("Referências para arte e vídeo. Usar numa loja marca a ideia e, se for arte, cria a demanda do briefing. A ideia vai para o Arquivo quando chega no limite de lojas ou passa do prazo.")}</h1><button class="btn primary" id="ideAl">Alimentar</button></div>
-    <div class="ide-bar"><div class="seg" id="ideT"></div><div class="seg" id="ideA"></div><select class="in" id="ideC" aria-label="Loja"><option value="">Todas as lojas</option>${cs.map(c=>`<option value="${c.id}"${IDE.loja===c.id?" selected":""}>${esc(c.name)}</option>`).join("")}</select></div><div id="ideL"></div>`;
+    <div class="ide-bar"><div class="seg" id="ideT"></div><div class="seg" id="ideA"></div><select class="in" id="ideC" aria-label="Loja"><option value="">Todas as lojas</option>${cs.map(c=>`<option value="${c.id}"${IDE.loja===c.id?" selected":""}>${esc(c.name)}</option>`).join("")}</select></div><div id="ideP"></div><div id="ideL"></div>`;
   $("#ideAl").onclick=ideAlimentar;$("#ideT").onclick=e=>{const b=e.target.closest("[data-t]");if(b){IDE.tipo=b.dataset.t;IDE.ver=15;idePinta()}};
-  $("#ideA").onclick=e=>{const b=e.target.closest("[data-ab]");if(b){IDE.aba=b.dataset.ab;IDE.ver=15;idePinta()}};$("#ideC").onchange=e=>{IDE.loja=e.target.value;IDE.ver=15;idePinta()};
+  $("#ideA").onclick=e=>{const b=e.target.closest("[data-ab]");if(b){IDE.aba=b.dataset.ab;IDE.ver=15;idePinta()}};$("#ideC").onchange=e=>{IDE.loja=e.target.value;IDE.ver=15;idePinta();panResumo(IDE.loja,$("#ideP"))};
   $("#ideL").onclick=ideClique;$("#ideL").onchange=async e=>{const s=e.target.closest("[data-lim]");if(s)await ideMuda(s.closest(".ide").dataset.id,{limite:+s.value})};
-  idePinta()}
+  idePinta();panResumo(IDE.loja,$("#ideP"))}
 async function ideMuda(id,p,msg){const o=IDE.lista.find(x=>x.id===id);
   try{if(!store.demo){const{data,error}=await store.sb.from("ideias").update(p).eq("id",id).select("id").maybeSingle();if(error)throw error;if(!data)throw new Error("sem permissão")}Object.assign(o,p);if(msg)toast(msg)}
   catch(e){console.error(e);toast("Não salvou. Tente de novo.")}idePinta()}
