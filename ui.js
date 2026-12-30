@@ -69,7 +69,7 @@ new MutationObserver(()=>glSubAbas()).observe($("#main"),{childList:true});
     p.dataset.glR="1";
     if(p.closest(".login,.pub,.hx-hero,.sheet,.gl-resumo-nao")||(p.textContent||"").trim().length<LIM)return;
     p.classList.add("gl-resumo");
-    if(p.scrollHeight<=p.clientHeight+2){p.classList.remove("gl-resumo");return}
+    if(p.scrollWidth<=p.clientWidth+1){p.classList.remove("gl-resumo");return}
     p.title="Toque para ler tudo";
   });
   let t=0;new MutationObserver(()=>{cancelAnimationFrame(t);t=requestAnimationFrame(passa)}).observe($("#main"),{childList:true,subtree:true});

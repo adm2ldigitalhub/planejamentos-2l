@@ -677,9 +677,10 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 .d4row button:hover,.artctl button:hover{border-color:var(--accent-line);color:var(--text)}
 
 /* textos explicativos longos: uma linha só; um toque abre o resto */
-p.gl-resumo{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;position:relative;padding-right:74px;cursor:pointer}
+p.gl-resumo{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;position:relative;padding-right:56px;cursor:pointer}
+p.gl-resumo:not(.gl-aberto) br{display:none}
 p.gl-resumo::after{content:"ver mais";position:absolute;right:0;bottom:0;font-size:12px;font-weight:600;color:var(--accent)}
-p.gl-resumo.gl-aberto{-webkit-line-clamp:unset;display:block;padding-right:0}
+p.gl-resumo.gl-aberto{white-space:normal;padding-right:0}
 p.gl-resumo.gl-aberto::after{content:"ver menos";position:static;display:inline;margin-left:6px;padding:0;background:none}
 p.gl-resumo:hover::after{text-decoration:underline;text-underline-offset:3px}
 
