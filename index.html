@@ -483,7 +483,7 @@ function makeDemoStore(){
     async listPrivate(){return load().priv},
     async mergePrivate(cid,patch){const db=load();db.priv[cid]={...db.priv[cid],...patch};save(db);return db.priv[cid]},
     async listEmpresa(){return load().priv},
-    async empresaBasico(cid){const d=load().priv[cid]||{};return{razao:d["razão social"]||"",cnpj:d["CNPJ contratante"]||""}},
+    async empresaGeral(cid){const d=load().priv[cid]||{};return Object.fromEntries(F_EMPRESA.map(([k])=>[k,d[k]||""]))},
     async empresaVer(cid){return load().priv[cid]||{}},
     async mergeEmpresa(cid,patch){return this.mergePrivate(cid,patch)},
     async listForms(){return Object.values(load().forms)},
@@ -532,7 +532,7 @@ function makeSupaStore(){
     async listPrivate(){const out={};for(const r of ok(await sb.from("client_private").select("client_id,data")))out[r.client_id]=r.data||{};return out},
     async mergePrivate(cid,patch){return ok(await sb.rpc("merge_private",{cid,patch}))||{}},
     // coordenação: só os dados da empresa (sem valores)
-    async empresaBasico(cid){return(ok(await sb.rpc("empresa_basico",{p_client:cid}))||[])[0]||{}},   // só razão social e CNPJ: o resto só sai do banco com o olho
+    async empresaGeral(cid){return ok(await sb.rpc("empresa_geral",{p_client:cid}))||{}},   // só os dados da empresa: representante e financeiro só saem do banco com o olho
     async empresaVer(cid){return ok(await sb.rpc("empresa_ver",{p_client:cid}))||{}},
     async listEmpresa(){const out={};for(const r of ok(await sb.rpc("empresa_listar"))||[])out[r.client_id]=r.data||{};return out},
     async mergeEmpresa(cid,patch){return ok(await sb.rpc("empresa_salvar",{cid,patch}))||{}},
@@ -1368,9 +1368,9 @@ function renderFicha(){
       ${grid(F_REPR)}
       <h3 style="margin:18px 0 10px;font-size:15px">Financeiro</h3>
       ${grid(F_FIN)}
-    </details>`:veEmpresa()&&!c.interno?`
+    </details>`:!c.interno?`
     <details class="sec fold" id="empSec">
-      <summary class="sechead"><h2>Dados da empresa</h2><button class="btn ghost small olho" id="verEmp" type="button"></button></summary>
+      <summary class="sechead"><h2>Dados da empresa</h2>${veEmpresa()?`<button class="btn ghost small olho" id="verEmp" type="button"></button>`:""}</summary>
       <div id="empBox"><p class="hint">Lendo…</p></div>
     </details>`:""}
 
@@ -1397,18 +1397,17 @@ function renderFicha(){
     if(mesma){if(foco)$("#main "+foco)?.focus({preventScroll:true});window.scrollTo(0,y0)}})
 }
 /* valores do cliente ficam escondidos; o olhinho no topo da ficha mostra (vale até trocar de cliente) */
-// dados da empresa: razão social e CNPJ à vista; CPF, endereço e o resto borrados até clicar no olho
+// dados da empresa (razão social, CNPJ, endereço…): toda a equipe vê; representante e financeiro: só tráfego e coordenação, borrados até clicar no olho
 const veEmpresa=()=>coord()||can("trafego")||can("trafego_lider");
 function pintaEmpresa(){document.body.classList.toggle("emp-ocultos",S.view==="ficha"&&!S.verEmp);
-  document.querySelectorAll("#privSec .field").forEach(f=>f.classList.toggle("emp-s",!["razão social","CNPJ contratante"].includes(f.querySelector("[data-k]")?.dataset.k)));
+  document.querySelectorAll("#privSec .field").forEach(f=>f.classList.toggle("emp-s",!F_EMPRESA.some(([k])=>k===f.querySelector("[data-k]")?.dataset.k)));
   const b=$("#verEmp");if(b){b.innerHTML=S.verEmp?OLHO_ABERTO:OLHO_FECHADO;b.setAttribute("aria-label",S.verEmp?"Esconder dados":"Mostrar dados");b.title=b.getAttribute("aria-label")}}
-// gestor de tráfego (sem coordenação): só leitura; o que está borrado é enfeite, o dado só vem do banco quando ele clica no olho
+// quem não é da coordenação: só leitura; o que está borrado é enfeite, o dado só vem do banco quando ele clica no olho
 async function fichaEmpresa(c){
-  const ver=S.verEmp;let d;try{d=ver?await store.empresaVer(c.id):await store.empresaBasico(c.id)}catch(e){console.error(e)}
+  const ver=S.verEmp;let d;try{d=ver?await store.empresaVer(c.id):await store.empresaGeral(c.id)}catch(e){console.error(e)}
   const b=$("#empBox");if(!b||S.fichaId!==c.id||S.verEmp!==ver)return;
   if(!d){b.innerHTML=`<p class="hint">Não foi possível ler os dados da empresa.</p>`;return}
-  if(!ver)d={"razão social":d.razao,"CNPJ contratante":d.cnpj};
-  b.innerHTML=F_CLIENT.map(([k,t,o])=>{const fixo=k==="razão social"||k==="CNPJ contratante",v=String(d[k]||"").trim(),x=v&&o.mask&&o.mask!=="uf"?mask(o.mask,v):v;
+  b.innerHTML=(veEmpresa()?F_CLIENT:F_EMPRESA).map(([k,t,o],i)=>{const fixo=i<F_EMPRESA.length,v=String(d[k]||"").trim(),x=v&&o.mask&&o.mask!=="uf"?mask(o.mask,v):v;
     return`<div class="emp-l"><small>${esc(t)}</small>${ver||fixo?`<b>${x?esc(x):"Não preenchido"}</b>${x?`<button class="btn ghost small" type="button" data-cp="${esc(x)}">Copiar</button>`:""}`:`<b class="emp-bl" aria-label="Escondido">000.000.000-00</b>`}</div>`}).join("");
   b.querySelectorAll("[data-cp]").forEach(x=>x.onclick=async()=>toast(await copyText(x.dataset.cp)?"Copiado.":"Não consegui copiar."));
 }
