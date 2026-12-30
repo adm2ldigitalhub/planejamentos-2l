@@ -202,7 +202,7 @@ function obLinha(c,d){
   return`${sem||quem?`<p class="hint" style="margin:0 0 4px">${esc([quem?"Gestor: "+quem:"",sem].filter(Boolean).join(" · "))}</p>`:""}
     <ol class="ob-passos">${ps.map(p=>{
       const st=OBST[p.status]||null,feito=st&&st[0]==="ok",atras=!feito&&p.prazo&&p.prazo<hoje;
-      const info=[p.prazo?`até ${brDate(p.prazo)}`:"",st?st[1]+(p.total&&!feito?` · ${p.feitos||0} de ${p.total}`:""):p.aparece&&p.aparece>hoje?`aparece em ${brDate(p.aparece)}`:""].filter(Boolean).join(" · ");
+      const info=!p.status&&d.espera_acessos?"Esperando os acessos":[p.prazo?`até ${brDate(p.prazo)}`:"",st?st[1]+(p.total&&!feito?` · ${p.feitos||0} de ${p.total}`:""):p.aparece&&p.aparece>hoje?`aparece em ${brDate(p.aparece)}`:""].filter(Boolean).join(" · ");
       return`<li class="${feito?"ok":atras?"atras":st?"and":""}"><i>${feito?"✓":""}</i><div><b>${esc(p.titulo)}</b><small>${esc(info)}${atras?" · atrasado":""}</small></div></li>`}).join("")}</ol>`;
 }
 function obAcHtml(c){return`<div class="ob-ac">${obAcLista(c).map(([k,t,s])=>{const a=obAc(c,k);

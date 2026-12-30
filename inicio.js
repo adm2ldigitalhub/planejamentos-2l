@@ -298,8 +298,7 @@ async function renderInicio(){
   m.innerHTML=`
     ${store.demo?`<div class="banner">Modo demonstração: os dados ficam só neste navegador.</div>`:""}
     <section class="hx-hero"><div><p class="hx-hoje">${hoje}</p><h1>${sauda}${nome?`, <span>${esc(nome)}</span>`:""}</h1>
-      <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo à AURIA"}</p></div>
-      <div class="hx-acts">${canClients()&&co?`<button class="btn primary" id="iniNovo">Novo cliente</button>`:""}</div></section>
+      <p class="hx-sub">${co?`${totC} clientes na carteira · ${pend.length?`${pend.length} ${pend.length>1?"pendências":"pendência"}`:"tudo em dia"}`:meusV.length?`Você cuida de ${meusV.length} ${meusV.length>1?"clientes":"cliente"}`:"Bem-vindo à AURIA"}</p></div></section>
     <div class="hx-kpis" style="display:none">${kpis}</div>
     <div class="hx-grid"><div class="hx-main">
       ${eq?card("Seus clientes",meusHTML,`<span class="count">${meusV.length}</span>`):""}
@@ -318,7 +317,6 @@ async function renderInicio(){
   m.querySelectorAll(".hx-pi").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);pend[+b.dataset.i].go()});
   m.querySelectorAll(".hx-cli").forEach(b=>b.onclick=()=>{const id=b.dataset.c;if(canClients())openFicha(id);else if(can("planejamentos"))openClient(id)});
   $("#hxPend").ontoggle=e=>{INI.pendAberto=e.target.open};
-  $("#iniNovo")&&($("#iniNovo").onclick=()=>clientModal());
   $("#hxCt")&&($("#hxCt").onclick=()=>renderContratos());$("#hxCs")&&($("#hxCs").onclick=()=>renderCS());
   $("#hxNtTudo")&&($("#hxNtTudo").onclick=()=>ntAbrir());
   if(typeof ntBind==="function")ntBind(m);
