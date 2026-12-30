@@ -142,7 +142,11 @@ async function iniPerfil(){
 function iniMeus(){
   const p=INI.perfil||{},nome=norm(String(p.nome||"").trim());if(!nome)return[];
   const k=typeof cuoCfg==="function"?cuoCfg():{nomes:{},papeis:{}},prim=nome.split(/\s+/)[0];
-  const ids=Object.keys(k.nomes||{}).filter(id=>{const n=norm(cuoNm(k,id));return n===nome||n.split(/\s+/)[0]===prim&&Object.values(k.papeis||{}).some(a=>(a||[]).map(String).includes(String(id)))});
+  // nome inteiro igual; senão o primeiro nome, só se houver uma única pessoa com ele nas funções (há dois Eduardos) e o login não for de tráfego, diretor ou CEO
+  const todos=Object.keys(k.nomes||{});let ids=todos.filter(id=>norm(cuoNm(k,id))===nome);
+  if(!ids.length&&!/trafego|diretor|\bceo\b/.test(nome)){const fun=new Set(Object.values(k.papeis||{}).flat().map(String));
+    ids=todos.filter(id=>fun.has(id)&&norm(cuoNm(k,id)).split(/\s+/)[0]===prim);if(ids.length!==1)ids=[]}
+  if(!ids.length)return[];
   const rows=Object.values(INI.pc||{});
   return S.clients.filter(c=>{const eq=cuoEquipe(c.id,rows,k);return Object.values(eq).some(v=>ids.includes(String(v)))});
 }
@@ -215,6 +219,7 @@ async function renderInicio(){
   m.innerHTML=`<div class="hx-skel"><i></i><i></i><i></i><i></i></div>`;
   const t=[iniPerfil(),iniPc(true).catch(()=>{}),typeof ntCarregar==="function"?ntCarregar():null];
   if(S.admin){if(!CT.docs)t.push(carregarDocs().catch(e=>console.warn(e)));t.push(atualizarAvisos());t.push(iniSistema().catch(e=>console.warn(e)))}
+  if(coord()&&typeof cuoGestores==="function")t.push(cuoGestores());
   if(coord()&&!S.admin)t.push(iniRpc("contratos_resumo").then(r=>{INI.ct=r||[]}));
   if(can("cs")&&typeof CSX!=="undefined"&&!CSX.ok)t.push(csCarregar().catch(e=>console.warn(e)));
   // a agenda diz quem é o filmmaker de cada cliente (espera no máximo 5 s; se demorar, usa o que está salvo)
@@ -263,7 +268,12 @@ async function renderInicio(){
       const n=Object.fromEntries(ids.map(id=>[id,0]));let sem=0;
       vivos.forEach(c=>{const id=cuoEquipe(c.id,rows,k)[papel];if(id&&id in n)n[id]++;else if(!id)sem++});
       return`<div class="hx-grp"><h4>${rot}</h4>${iniBarras(ids.map(id=>({id,t:cuoNm(k,id),n:n[id],tip:`${cuoNm(k,id)}: ${n[id]} ${n[id]===1?"cliente":"clientes"}`})))}
-        ${sem?`<p class="hint">${sem} sem ${rot.toLowerCase()}</p>`:""}</div>`}).join("")}
+        ${sem?`<p class="hint">${sem} sem ${rot.toLowerCase()}</p>`:""}</div>`}).join("");
+    // gestor de tráfego vem do Tráfego, pelo e-mail (postagens.js): sem id do ClickUp, a barra não abre o resumo da pessoa
+    if(typeof CUG!=="undefined"&&CUG.ok){const fora=[...new Set(vivos.map(c=>CUG.por[c.id]).filter(e=>e&&!CUG.lista.some(p=>p.email===e)))].map(e=>({email:e,nome:e.split("@")[0]}));
+      const gs=[...CUG.lista,...fora],semG=vivos.filter(c=>c.traffic&&!CUG.por[c.id]).length;
+      if(gs.length)carga+=`<div class="hx-grp"><h4>Gestor de tráfego</h4>${iniBarras(gs.map(p=>{const n=cugCarga(p.email);return{t:cugNome(p),n,tip:`${cugNome(p)}: ${n} ${n===1?"cliente":"clientes"}`}}))}
+        ${semG?`<p class="hint">${semG} sem gestor</p>`:""}</div>`}}
 
   // números: os blocos do topo saíram (repetiam a carteira). Ficam escondidos só para a linha pequena do celular, que lê daqui (celular.js)
   const kpi=(k,n,rot,extra="",cls="")=>`<button class="hx-kpi ${cls}" data-k="${k}"><b><span data-n="${n}">0</span>${extra}</b><span>${rot}</span></button>`;
