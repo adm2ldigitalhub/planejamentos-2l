@@ -228,7 +228,7 @@ function agOrbitas(ov,parado){
   const txt=cs.getPropertyValue("--text").trim()||"#fff",lar=cs.getPropertyValue("--accent").trim()||"#ff6b1a";
   let W,H,cx,cy,py,cel,d;   // py: o ponto laranja, de onde saem as linhas
   const mede=()=>{d=Math.min(2,devicePixelRatio||1);W=ov.clientWidth;H=ov.clientHeight;cv.width=W*d;cv.height=H*d;cel=W<620;
-    const r=simb.getBoundingClientRect();cx=W/2;cy=ov._cy||(ov._cy=r.top+r.height/2);py=cy+r.height*.313};
+    const r=simb.getBoundingClientRect();cx=W/2;cy=ov._cy||(ov._cy=r.top+r.height/2);py=cy+r.height*.317};
   mede();
   const pontos=[];   // anel 0: áreas; anel 1: agentes e conexões
   AGAREAS.forEach((n,i)=>pontos.push({anel:0,a:i/7*2*Math.PI-.35,nome:n,t0:820+i*85}));
@@ -276,14 +276,14 @@ home=function(){
   const red=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ov=document.createElement("div");ov.className="ag-intro"+(red?" red":"");
   ov.innerHTML=`<div class="ag-in-fundo"><div class="ag-in-glow"></div></div><canvas aria-hidden="true"></canvas>
-    <svg class="ag-in-simb" viewBox="200.57 438.09 154.91 123.82" role="img" aria-label="AURIA"><g class="ag-in-a"><path d="M278.024 438.091 200.568 515.547 221.656 536.635 278.024 480.268 334.391 536.635 355.48 515.547Z"/></g><circle cx="278.024" cy="538.79" r="23.11"/></svg>
+    <svg class="ag-in-simb" viewBox="-345.73 -325 691.46 655" role="img" aria-label="AURIA"><g class="ag-in-a"><path d="M0 -325 300.52 -24.48C360.8 35.8 360.8 134.445 300.52 194.725L0 -105.795L-300.52 194.725C-360.8 134.445 -360.8 35.8 -300.52 -24.48L0 -325Z"/></g><circle cx="0" cy="210" r="120"/></svg>
     <div class="ag-in-c"><h1 class="ag-in-oi" aria-live="polite"></h1><p class="ag-in-sub"></p></div>`;
   document.body.appendChild(ov);agOrbitas(ov,red);
   let fim=false;
   const sai=()=>{if(fim)return;fim=true;document.removeEventListener("keydown",esc_);agHomeOrig();
     // o símbolo voa até o lugar dele na marca do topo
     const s=ov.querySelector(".ag-in-simb"),w=document.querySelector(".top .wordmark"),a=s.getBoundingClientRect(),b=w&&w.getBoundingClientRect();
-    if(!red&&b&&b.width&&b.bottom>0){const k=b.width*155/602/a.width;s.style.animation="none";s.style.transformOrigin="0 0";s.style.transform=`translate(${b.left+b.width/602-a.left}px,${b.top+b.height/126-a.top}px) scale(${k})`;ov.classList.add("voa")}
+    if(!red&&b&&b.width&&b.bottom>0){const k=b.width*691.46/2572/a.width;s.style.animation="none";s.style.transformOrigin="0 0";s.style.transform=`translate(${b.left+b.width*1.27/2572-a.left}px,${b.top+b.height*2/659-a.top}px) scale(${k})`;ov.classList.add("voa")}
     ov.classList.add("sai");setTimeout(()=>ov.remove(),red?250:760)};
   const esc_=e=>{if(e.key==="Escape"||e.key==="Enter"||e.key===" ")sai()};
   ov.onclick=sai;document.addEventListener("keydown",esc_);

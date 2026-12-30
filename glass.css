@@ -433,10 +433,10 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
   opacity:0;transform:scale(.4);animation:agGlow 2.2s .45s var(--ease) forwards}
 .ag-intro canvas{position:absolute;inset:0;width:100%;height:100%;transition:opacity .45s var(--ease),transform .7s var(--ease);transform-origin:50% 40%}
 /* símbolo: o teto sobe, o ponto cai no lugar */
-.ag-in-simb{position:absolute;left:calc(50% - 62px);top:calc(40% - 50px);width:124px;height:99.1px;overflow:visible;transition:transform .7s cubic-bezier(.5,0,.15,1)}
+.ag-in-simb{position:absolute;left:calc(50% - 58px);top:calc(40% - 55px);width:116px;height:109.9px;overflow:visible;transition:transform .7s cubic-bezier(.5,0,.15,1)}
 .ag-in-simb path{fill:var(--text)}.ag-in-simb circle{fill:#ff6b1a}
-.ag-in-a{opacity:0;transform:translateY(26px);animation:agPeca .65s .1s var(--ease) forwards}
-.ag-in-simb circle{opacity:0;transform:translateY(-70px);animation:agPeca .6s .4s cubic-bezier(.3,1.5,.5,1) forwards}
+.ag-in-a{opacity:0;transform:translateY(116px);animation:agPeca .65s .1s var(--ease) forwards}
+.ag-in-simb circle{opacity:0;transform:translateY(-312px);animation:agPeca .6s .4s cubic-bezier(.3,1.5,.5,1) forwards}
 .ag-in-c{position:absolute;left:0;right:0;top:calc(40% + min(24vw,250px));text-align:center;padding:0 24px;transition:opacity .3s,transform .5s var(--ease)}
 .ag-in-oi{margin:0 0 4px;font-size:clamp(30px,5.4vw,50px);letter-spacing:-.035em;line-height:1.1;min-height:1.1em}
 .ag-in-oi span,.ag-in-oi b{display:inline-block;opacity:0;transform:translateY(22px);animation:agPeca .55s calc(var(--i)*28ms) var(--ease) forwards}
@@ -446,7 +446,7 @@ details[open]>summary .hx-chev{transform:rotate(90deg)}
 .ag-intro.sai{pointer-events:none}
 .ag-intro.sai .ag-in-fundo{opacity:0}.ag-intro.sai canvas{opacity:0;transform:scale(1.35)}.ag-intro.sai .ag-in-c{opacity:0;transform:translateY(-14px)}
 .ag-intro.sai:not(.voa) .ag-in-simb{opacity:0}
-@media (max-width:620px){.ag-in-simb{width:92px;height:73.5px;left:calc(50% - 46px);top:calc(40% - 37px)}.ag-in-c{top:calc(40% + min(47vw,196px) + 46px)}}
+@media (max-width:620px){.ag-in-simb{width:88px;height:83.4px;left:calc(50% - 44px);top:calc(40% - 41.7px)}.ag-in-c{top:calc(40% + min(47vw,196px) + 46px)}}
 .ag-intro.red *{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.2s!important}
 @keyframes agGlow{to{opacity:1;transform:scale(1)}}
 @keyframes agPeca{to{opacity:1;transform:none}}

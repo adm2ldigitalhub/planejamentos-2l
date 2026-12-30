@@ -9,13 +9,13 @@
 <meta property="og:site_name" content="2L Digital Hub">
 <meta property="og:title" content="AURIA · 2L Digital Hub">
 <meta property="og:description" content="Sistema interno da 2L Digital Hub: planejamentos, clientes, contratos e equipe.">
-<meta property="og:image" content="https://auria.2ldigitalhub.com/preview.png?v=auria2">
+<meta property="og:image" content="https://auria.2ldigitalhub.com/preview.png?v=auria3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="robots" content="noindex">
-<link rel="icon" type="image/png" href="/img/auria-favicon.png?v=1">
-<link rel="apple-touch-icon" href="/img/auria-apple.png?v=1">
+<link rel="icon" type="image/png" href="/img/auria-favicon.png?v=2">
+<link rel="apple-touch-icon" href="/img/auria-apple.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -27,17 +27,17 @@
 <style>
 :root{
   --bg:#f5f5f3; --surface:#ffffff; --surface2:#ecece9; --line:#deded9; --text:#151515; --muted:#6a6a64;
-  --accent:#e85d0c; --accent-ink:#ffffff; --accent-soft:#fdebdf; --logo-filter:invert(1); --marca:url("/img/auria-marca-claro.svg?v=1"); --assina:url("/img/auria-assinatura-claro.svg?v=1"); --shadow:0 10px 40px rgba(0,0,0,.18);
+  --accent:#e85d0c; --accent-ink:#ffffff; --accent-soft:#fdebdf; --logo-filter:invert(1); --marca:url("/img/auria-marca-claro.svg?v=2"); --assina:url("/img/auria-assinatura-claro.svg?v=2"); --shadow:0 10px 40px rgba(0,0,0,.18);
   color-scheme:light;
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
   --bg:#0a0a0a; --surface:#151515; --surface2:#1e1e1e; --line:#2a2a2a; --text:#f3f3f1; --muted:#9a9a94;
-  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --marca:url("/img/auria-marca-escuro.svg?v=1"); --assina:url("/img/auria-assinatura-escuro.svg?v=1"); --shadow:0 10px 40px rgba(0,0,0,.6);
+  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --marca:url("/img/auria-marca-escuro.svg?v=2"); --assina:url("/img/auria-assinatura-3d.webp?v=2"); --shadow:0 10px 40px rgba(0,0,0,.6);
   color-scheme:dark; } }
 :root[data-theme="dark"]{
   --bg:#0a0a0a; --surface:#151515; --surface2:#1e1e1e; --line:#2a2a2a; --text:#f3f3f1; --muted:#9a9a94;
-  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --marca:url("/img/auria-marca-escuro.svg?v=1"); --assina:url("/img/auria-assinatura-escuro.svg?v=1"); --shadow:0 10px 40px rgba(0,0,0,.6);
+  --accent:#ff6b1a; --accent-ink:#0a0a0a; --accent-soft:#2a1609; --logo-filter:none; --marca:url("/img/auria-marca-escuro.svg?v=2"); --assina:url("/img/auria-assinatura-3d.webp?v=2"); --shadow:0 10px 40px rgba(0,0,0,.6);
   color-scheme:dark; }
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:border-box}
@@ -52,9 +52,9 @@ img{max-width:100%}
 .top-in{max-width:1180px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
 .brand img{height:17px;filter:var(--logo-filter);opacity:.75}
-.wordmark{display:block;flex:none;width:124px;aspect-ratio:602/126;background:var(--marca) center/contain no-repeat}   /* marca: nunca menor que 110 px */
+.wordmark{display:block;flex:none;width:124px;aspect-ratio:2572/659;background:var(--marca) center/contain no-repeat}   /* marca: nunca menor que 100 px */
 @media (min-width:561px){.wordmark{width:112px}html .top-in{column-gap:10px}}   /* cabe sem cortar a última aba */
-.assina{display:block;width:300px;max-width:100%;aspect-ratio:601/150;margin-bottom:14px;background:var(--assina) center/contain no-repeat}
+.assina{display:block;width:300px;max-width:100%;aspect-ratio:2668/755;margin:0 0 14px -5px;background:var(--assina) center/contain no-repeat}
 .brand span{color:var(--muted);font-size:13px;border-left:1px solid var(--line);padding-left:12px;white-space:nowrap}
 .month{margin-left:auto;display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px}
 .month button{border:0;background:none;width:38px;height:38px;border-radius:999px;font-size:18px;color:var(--muted)}
@@ -399,7 +399,7 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:560px){.brand span{display:none}.brand img{display:none}.month{order:4;width:100%;justify-content:space-between;margin-left:0}.month strong{flex:1}.top-in{gap:8px;padding:12px 14px}.brand img{height:18px}.savestate{margin-left:auto;min-width:0}.tabs{order:3;width:100%}.tabs button,.tabs a{flex:1;padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="glass.css?v=20261230vermais">
+<link rel="stylesheet" href="glass.css?v=20261230marca2">
 </head>
 <body>
 <header class="top"><div class="top-in">
@@ -2034,7 +2034,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="planejar.js?v=20261230lote2b"></script>
 <script src="acessos.js?v=20261228zel"></script>
 <script src="ui.js?v=20261230vermais"></script>
-<script src="agencia.js?v=20261230social"></script>
+<script src="agencia.js?v=20261230marca2"></script>
 <script src="agenda.js?v=20261230etapa2"></script>
 <script src="ideias.js?v=20261230b"></script>
 <script src="panorama.js?v=20261230a"></script>
