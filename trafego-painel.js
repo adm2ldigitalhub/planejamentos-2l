@@ -39,6 +39,11 @@ function trpEstilo(){if($("#trp-style"))return;const st=document.createElement("
   .trp-prog{height:6px;border-radius:var(--r-sm,10px);background:var(--surface2);overflow:hidden;margin:4px 0 10px}.trp-prog i{display:block;height:100%;background:var(--accent);border-radius:var(--r-sm,10px)}
   .trp-vazio{color:var(--muted);font-size:13px;margin:0}
   .trp-wa{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}.trp-wa+.trp-wa{margin-top:8px}.trp-wa .m{flex:1;min-width:140px;color:var(--muted)}
+  .trp-reg{display:grid;grid-template-columns:1fr auto;gap:8px}.trp-reg .in{min-width:0}.trp-reg #trpFeito,.trp-reg #trpPq{grid-column:1/-1}
+  .trp-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.trp-chips button{border:1px solid var(--line);background:none;color:var(--text);border-radius:999px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+  .trp-alt{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:9px 0;font-size:13px}.trp-alt:first-child{margin-top:12px}.trp-alt .tt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .trp-alt small{color:var(--muted)}.trp-alt button{border:0;background:none;color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer;padding:2px 4px;text-decoration:underline}
+  .trp-motivo{margin-top:12px;border:1px solid var(--accent);border-radius:var(--r-ctl,12px);padding:10px 12px}.trp-motivo[hidden]{display:none}
   @media(max-width:560px){.trp-in{padding:14px 14px}.trp-card header{flex-wrap:wrap}.trp-top{flex-wrap:wrap;padding:12px 16px}.trp-top h2{flex:1 1 calc(100% - 50px)}.trp-x{order:1}.trp-top .btn{order:2}}`;document.head.appendChild(st)}
 
 const TRP={id:null};
@@ -63,6 +68,7 @@ async function trPainel(id){
       store.sb.rpc("trafego_ficha",{p_client:id}).then(r=>{if(r.error)throw r.error;return r.data||{}}),
       store.sb.from("trafego_cliente").select("*").eq("client_id",id).maybeSingle().then(r=>r.data||null),
       (!TD.lista||Date.now()-TD.em>60e3)?tdCarregar().catch(e=>console.warn(e)):null,
+      trpAltLer(id).then(l=>{TRP.alt=l}).catch(e=>{TRP.alt=null;console.warn(e)}),
       typeof twCarregar==="function"&&(!TW.d||Date.now()-TW.em>2*60e3)?twCarregar().catch(e=>console.warn(e)):null,
       (!TR.equipe.length?store.sb.rpc("trafego_equipe").then(r=>{TR.equipe=r.data||[]}):null)]);
     TRP.f=f;TRP.cfg=cfg;
@@ -70,6 +76,35 @@ async function trPainel(id){
   if(TRP.id!==id)return;
   trpPinta();
 }
+// ---------- registro do que foi feito e das mudanças de verba (tabela trafego_alteracoes; só registro, nada muda nas campanhas) ----------
+const TRP_FEITO=["Criativos novos no ar","Carros trocados nos anúncios","Campanha nova no ar","Público ajustado","Anúncio fraco pausado"];
+const TRP_MOTIVO=["Cliente pediu para aumentar","Cliente pediu para diminuir","Época de mais vendas","Bons resultados","Resultado abaixo do esperado"];
+const trpAltLer=async id=>{const{data,error}=await store.sb.from("trafego_alteracoes").select("*").eq("client_id",id).is("cancelado_em",null).order("quando",{ascending:false}).limit(8);if(error)throw error;return data||[]};
+const trpChips=(l,k)=>`<div class="trp-chips">${l.map(t=>`<button type="button" data-${k}="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+// a mudança de verba já foi registrada pelo banco; aqui entra o motivo que a pessoa escreveu
+async function trpMotivoGrava(ids,texto){
+  const{error}=await store.sb.from("trafego_alteracoes").update({por_que:texto}).in("client_id",ids).eq("tipo","verba").eq("quem",tdEu()).is("por_que",null).gte("quando",new Date(Date.now()-5*60e3).toISOString());
+  if(error)throw error}
+function trpFeitoHtml(pode){
+  const l=TRP.alt;if(!l)return"";
+  const dia=t=>new Date(t).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",timeZone:"America/Sao_Paulo"}),eu=tdEu();
+  return`<section class="trp-card"><header><h3>O que foi feito</h3><span>vai para o relatório</span></header>
+    ${pode?`${trpChips(TRP_FEITO,"feito")}<div class="trp-reg"><input class="in" id="trpFeito" maxlength="160" placeholder="O que foi feito?" aria-label="O que foi feito">
+      <input class="in" id="trpPq" maxlength="240" placeholder="Por quê? (opcional)" aria-label="Por quê"><input class="in" type="date" id="trpQd" value="${tdHoje()}" max="${tdHoje()}" aria-label="Dia"><button class="btn small primary" id="trpReg">Registrar</button></div>`:""}
+    ${l.map(a=>{const meu=pode&&(tdLider()||a.quem===eu);return`<div class="trp-alt"><small>${dia(a.quando)}</small><span class="tt">${esc(a.o_que)}${a.por_que?`<br><small>${esc(a.por_que)}</small>`:""}<br><small>${esc(a.quem==="sistema"?"Sistema":tdNomePessoa(a.quem))}</small></span>
+      ${meu&&a.tipo==="verba"&&!a.por_que?`<button data-amot="${esc(a.id)}">Pôr motivo</button>`:meu&&a.tipo!=="verba"?`<button data-atira="${esc(a.id)}">Retirar</button>`:""}</div>`}).join("")||`<p class="trp-vazio" style="margin-top:12px">Nada registrado ainda.</p>`}</section>`}
+function trpFeitoLiga(r,id){
+  const rele=async()=>{TRP.alt=await trpAltLer(id);if(TRP.id===id)trpPinta()},erro=e=>toast("Não foi possível: "+(e.message||e),6000);
+  const f=r.querySelector("#trpFeito"),b=r.querySelector("#trpReg");
+  r.querySelectorAll("[data-feito]").forEach(x=>x.onclick=()=>{f.value=x.dataset.feito;f.focus()});
+  if(b)b.onclick=async()=>{const t=f.value.trim(),q=r.querySelector("#trpQd").value||tdHoje();if(!t){f.focus();toast("Escreva o que foi feito.");return}
+    if(q>tdHoje()){toast("O dia não pode ser no futuro.");return}
+    b.disabled=true;try{const{error}=await store.sb.from("trafego_alteracoes").insert({client_id:id,quem:tdEu(),o_que:t,por_que:r.querySelector("#trpPq").value.trim()||null,tipo:"feito",via:"painel",
+      quando:q===tdHoje()?new Date().toISOString():q+"T12:00:00-03:00"});if(error)throw error;toast("Registrado.");await rele()}catch(e){b.disabled=false;erro(e)}};
+  if(f)f.onkeydown=e=>{if(e.key==="Enter")b.click()};
+  const muda=async(aid,p,ok)=>{const{error}=await store.sb.from("trafego_alteracoes").update(p).eq("id",aid);if(error)throw error;toast(ok);await rele()};
+  r.querySelectorAll("[data-atira]").forEach(x=>x.onclick=()=>{if(confirm("Retirar este registro? Ele sai do relatório."))muda(x.dataset.atira,{cancelado_em:new Date().toISOString()},"Retirado.").catch(erro)});
+  r.querySelectorAll("[data-amot]").forEach(x=>x.onclick=()=>{const t=(prompt("Por que a verba mudou?")||"").trim();if(t)muda(x.dataset.amot,{por_que:t},"Motivo salvo.").catch(erro)})}
 // situação da conexão do WhatsApp da loja (a mesma da aba WhatsApp)
 function trpWhats(id){
   if(typeof TW==="undefined"||!TW.d)return"";
@@ -113,6 +148,7 @@ function trpPinta(){
       <div><span>Custo por resultado</span><b>${cpr==null?"—":trR(cpr)}</b>${cpr==null?"":trDelta(cpr,cprA,true,mesA)}</div>
       <div><span>${esc(mesA.replace(/^./,y=>y.toUpperCase()))} inteiro</span><b>${trN(a.resultados)}</b><small class="tr-dl">${trR(a.gasto)} investidos</small></div></div>
     <section class="trp-card"><header><h3>Resultados por dia em ${esc(trMesNome(f.mes))}</h3><span>passe o mouse</span></header>${trColsMes({mes:f.mes,hoje:f.ate,dias:f.dias})}</section>`:""}
+    ${trpFeitoHtml(pode)}
     <section class="trp-card"><header><h3>Demandas do cliente</h3><span>${minhas.length} aberta${minhas.length===1?"":"s"}</span><button class="btn small ghost" id="trpLemb">⏰ Lembrete</button><button class="btn small ghost" id="trpNova">+ Demanda</button></header>
       ${minhas.length?`<div class="td-lista">${minhas.map(tdLinha).join("")}</div>`:`<p class="trp-vazio">Nenhuma demanda aberta para este cliente.</p>`}</section>
     <section class="trp-card"><header><h3>Rotinas</h3><span>verba, estoque, Google, relatórios, criativos… em que este cliente aparece</span></header>
@@ -134,7 +170,8 @@ function trpPinta(){
         <label>Criativos<select class="in" data-cfg="criativos">${[["mensal","Mensal"],["quinzenal","Quinzenal"],["semanal","Semanal"]].map(([k,t])=>opt(k,t,cfg.criativos||"mensal")).join("")}</select></label>
         <label>Reunião mensal<select class="in" data-cfg="reuniao_mensal">${opt("true","Sim",String(cfg.reuniao_mensal??false))}${opt("false","Não",String(cfg.reuniao_mensal??false))}</select></label>
         <label>Relatório semanal<select class="in" data-cfg="relatorio_semanal">${opt("true","Sim",String(cfg.relatorio_semanal??true))}${opt("false","Não",String(cfg.relatorio_semanal??true))}</select></label>
-      </div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn primary" id="trpSalvar">Salvar configuração</button></div>`:""}</section>
+      </div><div class="trp-motivo" id="trpMot" hidden><b style="font-size:13px;display:block;margin-bottom:8px">Por que a verba mudou?</b>${trpChips(TRP_MOTIVO,"motivo")}<input class="in" id="trpMotivo" maxlength="240" placeholder="Escreva ou escolha acima" aria-label="Por que a verba mudou" style="width:100%"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn primary" id="trpSalvar">Salvar configuração</button></div>`:""}</section>
     ${contas.length?`<section class="trp-card"><header><h3>Contas de anúncio</h3><span>${contas.filter(k=>k.ativa).length} em uso</span></header>
       ${contas.map(k=>{const s=trSaldo(k,f.ate);return`<div class="trp-conta" style="${k.ativa?"":"opacity:.55"}"><div><small style="color:var(--muted)">CONTA</small> ${esc(String(k.nome||"").toUpperCase())}<br><small>${trPLAT[k.plataforma]||esc(k.plataforma)}${k.ativa&&k.plataforma!=="google"?" · hoje "+trR(k.hoje):""}</small></div>
         <span class="tr-st ${s.cls}"><i></i>${s.txt}</span></div>`}).join("")}</section>`:""}`;
@@ -150,14 +187,21 @@ function trpPinta(){
     try{await tdSalvar(d.id,{passos});toast(cb.checked?"Feito para este cliente.":"Desmarcado.");trpPinta()}catch(e){cb.checked=!cb.checked;toast("Não foi possível: "+(e.message||e),6000)}});
   const wa=r.querySelector("#trpWa");if(wa)wa.onclick=()=>{const tem=TW.d.lojas.some(k=>k.client_id===id);TW.so="";TW.busca=tem?((c&&c.nome)||cl.name||""):"";TRP.fechar();renderTrafego("whatsapp")};
   const nv=r.querySelector("#trpNova");if(nv)nv.onclick=()=>tdForm(id);const lb=r.querySelector("#trpLemb");if(lb)lb.onclick=()=>tdForm(id,true);
+  trpFeitoLiga(r,id);
+  const mudou=()=>["verba_meta","verba_google"].some(k=>{const e=r.querySelector(`[data-cfg="${k}"]`),v=e.value.trim();return+cfg[k]>0&&+cfg[k]!==(v===""?0:+v)}),mot=r.querySelector("#trpMotivo");
+  r.querySelectorAll('[data-cfg^="verba_"]').forEach(e=>e.oninput=()=>{r.querySelector("#trpMot").hidden=!mudou()});
+  r.querySelectorAll("[data-motivo]").forEach(b=>b.onclick=()=>{mot.value=b.dataset.motivo});
   const sv=r.querySelector("#trpSalvar");if(sv)sv.onclick=async()=>{
+    const comMot=mudou();if(comMot&&!mot.value.trim()){r.querySelector("#trpMot").hidden=false;mot.focus();toast("Diga por que a verba mudou.");return}
     const row={client_id:id,atualizado_por:tdEu(),atualizado_em:new Date().toISOString()};
     r.querySelectorAll("[data-cfg]").forEach(e=>{const k=e.dataset.cfg,v=e.value.trim();
       row[k]=["verba_meta","verba_google","meta_custo_resultado"].includes(k)?(v===""?null:+v):["reuniao_mensal","relatorio_semanal"].includes(k)?v==="true":k==="gestor"?(v||null):(v||null)});
     sv.disabled=true;
     try{const{data,error}=await store.sb.from("trafego_cliente").upsert(row,{onConflict:"client_id"}).select().maybeSingle();if(error)throw error;
       TRP.cfg=data||{...TRP.cfg,...row};const cc=trTodosCli().find(y=>y.id===id);if(cc)cc.gestor=row.gestor;
-      toast("Configuração salva.");trpPinta()}
+      if(comMot)await trpMotivoGrava([id],mot.value.trim()).catch(e=>toast("Verba salva, mas o motivo não: "+(e.message||e),6000));
+      TRP.alt=await trpAltLer(id).catch(()=>TRP.alt);
+      toast("Configuração salva.");if(TRP.id===id)trpPinta()}
     catch(e){sv.disabled=false;toast("Não foi possível salvar: "+(e.message||e),6000)}};
   if(typeof iniAnima==="function")iniAnima(r);
 }

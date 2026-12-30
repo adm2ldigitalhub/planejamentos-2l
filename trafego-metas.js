@@ -32,7 +32,7 @@ const tmR=v=>v==null||v===""?"—":trR(v);
 const tmN=v=>v===""||v==null?null:Math.round(Number(String(v).replace(",","."))*100)/100;
 
 async function trMetasAbrir(){
-  tmEstilo();
+  tmEstilo();trpEstilo();
   const{data,error}=await store.sb.rpc("trafego_metas_lista");
   if(error){toast("Não foi possível abrir: "+error.message,7000);return}
   if(!data){toast("Só quem é da equipe de tráfego vê esta lista.");return}
@@ -41,16 +41,20 @@ async function trMetasAbrir(){
     <p class="sub" style="margin:-8px 0 12px">Cadastre de uma vez a verba do mês e quanto cada resultado (conversa ou lead) pode custar. É com isso que os agentes dizem se um cliente está bem ou caro, e que o ritmo da verba é conferido.</p>
     <div class="tm-top"><input class="in" id="tmBusca" placeholder="Buscar cliente"><div class="tm-chips" id="tmChips"></div></div>
     <div class="tm-lista" id="tmLista"></div>
+    <div class="trp-motivo" id="tmMot" hidden><b style="font-size:13px;display:block;margin-bottom:8px">Por que a verba mudou? <span class="hint">vale para as verbas alteradas agora</span></b>${trpChips(TRP_MOTIVO,"motivo")}<input class="in" id="tmMotivo" maxlength="240" placeholder="Escreva ou escolha acima" aria-label="Por que a verba mudou" style="width:100%"></div>
     <div class="tm-pe"><p class="hint">Valores da verba são brutos (com imposto). A meta de custo é por resultado no Meta. "Usar" preenche com o custo médio dos últimos 30 dias, como ponto de partida: confira antes de salvar.</p>
       <div style="display:flex;gap:8px"><button class="btn ghost" id="tmX">Fechar</button>${tmPode()?`<button class="btn primary" id="tmOk" disabled>Salvar</button>`:""}</div></div>`);
   $(".sheet",w).classList.add("tm-sheet");
   $("#tmBusca",w).oninput=e=>{TM.busca=e.target.value.toLowerCase();tmLista(w)};
+  w.querySelectorAll("[data-motivo]").forEach(b=>b.onclick=()=>{$("#tmMotivo",w).value=b.dataset.motivo});
   $("#tmX",w).onclick=()=>{if(Object.keys(TM.mud).length&&!confirm("Sair sem salvar as alterações?"))return;w.remove()};
   const ok=$("#tmOk",w);if(ok)ok.onclick=()=>tmSalvar(w);
   tmLista(w);
 }
 
 function tmVal(c,k){return Object.prototype.hasOwnProperty.call(TM.mud[c.id]||{},k)?TM.mud[c.id][k]:c[k]}
+// clientes que já tinham verba e tiveram o valor alterado: pedem o motivo
+const tmVerbaMudou=()=>Object.keys(TM.mud).filter(id=>{const c=TM.d.clientes.find(x=>x.id===id)||{};return["verba_meta","verba_google"].some(k=>k in TM.mud[id]&&+c[k]>0)});
 function tmAlerta(c){const v=+tmVal(c,"verba_meta")||0,p=+c.gasto_mes_passado||0;return v>0&&p>v*1.1?Math.round(p/v*100):null}
 const TMF=[["semmeta","Sem meta de custo",c=>tmVal(c,"meta_custo_resultado")==null],["semverba","Sem verba",c=>!(+tmVal(c,"verba_meta")>0)],
   ["acima","Gastou acima da verba",c=>tmAlerta(c)!=null],["todos","Todos",()=>true]];
@@ -81,12 +85,14 @@ function tmMarca(w,id,k,v,repinta){
   const m=TM.mud[id]||{};if((c[k]??null)===v)delete m[k];else m[k]=v;
   if(Object.keys(m).length)TM.mud[id]=m;else delete TM.mud[id];
   const n=Object.keys(TM.mud).length,ok=$("#tmOk",w);if(ok){ok.disabled=!n;ok.textContent=n?`Salvar (${n} cliente${n>1?"s":""})`:"Salvar"}
+  $("#tmMot",w).hidden=!tmVerbaMudou().length;
   const l=w.querySelector(`[data-lin="${CSS.escape(id)}"]`);if(l)l.classList.toggle("mud",!!TM.mud[id]);
   if(repinta)tmLista(w);
 }
 async function tmSalvar(w){
   const ids=Object.keys(TM.mud);if(!ids.length)return;
   for(const id of ids){const m=TM.mud[id];for(const k in m)if(m[k]!=null&&!(m[k]>=0)){toast("Confira os valores: só números positivos.");return}}
+  const vm=tmVerbaMudou(),mot=$("#tmMotivo",w).value.trim();if(vm.length&&!mot){$("#tmMotivo",w).focus();toast("Diga por que a verba mudou.");return}
   const ok=$("#tmOk",w);ok.disabled=true;ok.textContent="Salvando…";
   const eu=(typeof tdEu==="function"&&tdEu())||null,agora=new Date().toISOString();
   // Todas as linhas com as mesmas colunas: numa gravação em lote, coluna faltando viraria vazio.
@@ -95,6 +101,8 @@ async function tmSalvar(w){
       meta_custo_resultado:tmVal(c,"meta_custo_resultado")??null,atualizado_por:eu,atualizado_em:agora}});
   const{error}=await store.sb.from("trafego_cliente").upsert(linhas,{onConflict:"client_id"});
   if(error){ok.disabled=false;ok.textContent="Salvar";toast("Não foi possível salvar: "+error.message,7000);return}
+  if(vm.length)await trpMotivoGrava(vm,mot).catch(e=>toast("Verba salva, mas o motivo não: "+(e.message||e),6000));
+  $("#tmMotivo",w).value="";$("#tmMot",w).hidden=true;
   for(const id of ids){const c=TM.d.clientes.find(x=>x.id===id);if(c)Object.assign(c,TM.mud[id])}
   TM.mud={};toast(`Salvo para ${ids.length} cliente${ids.length>1?"s":""}.`);ok.textContent="Salvar";tmLista(w);
   if(typeof TF!=="undefined")TF.em=0;
