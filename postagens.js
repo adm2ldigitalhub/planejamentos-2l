@@ -886,7 +886,7 @@ async function ptFichaClickup(c){
   if(!k.modelo||!temPapeis){
     box.innerHTML=cab+`<p class="hint" style="margin:-4px 0 12px">${adm?"Falta dizer quem faz cada função e qual é a lista modelo (uma vez só).":"O administrador ainda precisa dizer quem faz cada função."}</p>
       ${adm?`<button class="btn primary small" id="cuAj">Configurar</button>`:""}`;
-    const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));return;
+    const aj=$("#cuAj");if(aj)aj.onclick=()=>(k.modelo?cuoFuncoesModal:cuoAjustesModal)(()=>ptFichaClickup(c));return;
   }
   const eq=cuoEquipe(c.id,rows,k);
   // quem estava no papel e saiu da empresa: a ficha avisa e a troca tira essa pessoa também das tarefas
@@ -1000,9 +1000,8 @@ async function cuoFuncoesModal(depois){
   $("#cfB",w).innerHTML=`<p class="sub" style="margin:-10px 0 14px">Todos os marcados aparecem na ficha do cliente e na carga da equipe.</p>
     ${falhou?`<div class="banner" style="margin-bottom:12px">O ClickUp não respondeu: a lista abaixo é a última guardada.</div>`:""}
     <div class="cuGrid">${CUO_PAPEIS.map(([p,rot])=>grupo(p,rot,k.papeis[p].map(Number))).join("")}${grupo("fixos","Em todas as tarefas",k.papeis.fixos.map(Number))}${grupo("saiu","Saiu da empresa",k.saiu)}</div>
-    <div class="foot" style="flex-wrap:wrap"><button class="btn ghost small" id="cfPad">Lista modelo e status</button><span class="spacer"></span><button class="btn ghost" id="cfNo">Cancelar</button><button class="btn primary" id="cfOk">Salvar</button></div>`;
+    <div class="foot" style="flex-wrap:wrap"><span class="spacer"></span><button class="btn ghost" id="cfNo">Cancelar</button><button class="btn primary" id="cfOk">Salvar</button></div>`;
   $("#cfNo",w).onclick=()=>w.remove();
-  $("#cfPad",w).onclick=()=>{w.remove();cuoAjustesModal(depois)};
   $("#cfOk",w).onclick=async e=>{
     const pega=p=>[...w.querySelectorAll(`[data-fp="${p}"]:checked`)].map(x=>+x.value),saiu=pega("saiu");
     const papeis=Object.fromEntries(["fixos",...CUO_PAPEIS.map(x=>x[0])].map(p=>[p,pega(p).filter(id=>!saiu.includes(id))]));
@@ -1029,8 +1028,6 @@ async function cuoAjustesModal(depois){
   const pinta=trocouModelo=>{
     const box=$("#cuoInfo",w);if(!info){box.innerHTML="";$("#cuoOk",w).disabled=true;return}
     const vSel=v=>k.v&&k.views&&!trocouModelo?k.views.includes(v.nome):/^(lista|list|quadro|board|calend|arte|v[ií]deo)/i.test(norm(v.nome).replace(/[^a-z0-9 ]/g,"").trim());
-    const pessoas=p=>{let sel=k.papeis[p].map(String);if(p==="fixos"&&!k.v)sel=info.membros.filter(m=>/camila/i.test(m.nome)).map(m=>String(m.id));
-      return info.membros.map(m=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0"><input type="checkbox" data-pp="${p}" value="${m.id}" ${sel.includes(String(m.id))?"checked":""}>${esc(m.nome)}</label>`).join("")};
     const st=info.status.map(s=>`<option ${s.toLowerCase()===String(k.status).toLowerCase()?"selected":""}>${esc(s)}</option>`).join("");
     const mods=info.modelos||[],tplAtual=k.template&&mods.some(m=>m.id===k.template)?k.template:(mods.find(m=>/modelo|padr[aã]o|post/i.test(m.nome))||{}).id||"";
     box.innerHTML=`<p class="hint">Pasta: <b>${esc(info.pasta?.nome||"(a lista não está em pasta: escolha outra)")}</b></p>
@@ -1048,9 +1045,7 @@ async function cuoAjustesModal(depois){
         <label class="field"><span>Tag dos vídeos</span><input class="in" id="cuoTV" value="${esc(k.tagVideo)}" list="cuoTags"></label>
       </div><datalist id="cuoTags">${info.tags.map(t=>`<option value="${esc(t)}">`).join("")}</datalist>
       <p class="hint" style="margin-top:8px">A tag tem que ser escrita igual à do ClickUp (com o ponto: • arte, • vídeo), senão o ClickUp cria uma tag nova.</p>
-      <h3 style="margin:16px 0 6px;font-size:15px">Em todas as tarefas</h3><div>${pessoas("fixos")}</div>
-      ${CUO_PAPEIS.map(([p,r,f])=>`<h3 style="margin:14px 0 6px;font-size:15px">${r} <small style="color:var(--muted);font-weight:400">(${f})</small></h3><div>${pessoas(p)}</div>`).join("")}
-      <p class="hint" style="margin-top:8px">Marque quem pode fazer cada papel. Na ficha de cada cliente você escolhe a pessoa, e a AURIA sugere quem está com menos clientes.</p>`;
+      <p class="hint" style="margin-top:12px">As pessoas de cada função ficam em Equipe › Funções.</p>`;
     $("#cuoOk",w).disabled=!info.pasta;
     const tv=()=>{$("#cuoVw",w).style.display=$("#cuoTpl",w).value?"none":""};$("#cuoTpl",w).onchange=tv;tv();
   };
@@ -1062,14 +1057,15 @@ async function cuoAjustesModal(depois){
   $("#cuoMod",w).onchange=e=>carrega(e.target.value,true);
   if(padrao)carrega(padrao,padrao!==k.modelo);
   $("#cuoOk",w).onclick=async e=>{
-    const pega=p=>[...w.querySelectorAll(`[data-pp="${p}"]:checked`)].map(x=>+x.value);
-    const papeis=Object.fromEntries(["fixos",...CUO_PAPEIS.map(x=>x[0])].map(p=>[p,pega(p)]));
     const tpl=$("#cuoTpl",w).value,tplNome=(info.modelos||[]).find(m=>m.id===tpl)?.nome||"";
-    const novo={...(S.settings.clickupOnb||{}),v:2,template:tpl,templateNome:tplNome,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
+    const mud={v:2,template:tpl,templateNome:tplNome,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
       nomeArte:$("#cuoNA",w).value.trim()||"ARTE",nomeVideo:$("#cuoNV",w).value.trim()||"VIDEO",tagArte:$("#cuoTA",w).value.trim(),tagVideo:$("#cuoTV",w).value.trim(),
-      views:[...w.querySelectorAll("[data-vw]:checked")].map(x=>x.value),papeis,nomes:Object.fromEntries(info.membros.map(m=>[m.id,m.nome]))};
+      views:[...w.querySelectorAll("[data-vw]:checked")].map(x=>x.value)};
     e.target.disabled=true;
-    try{S.settings=await store.saveSettings({clickupOnb:novo});w.remove();toast("Ajustes do onboarding salvos.");
+    // grava só o que esta tela mostra: pessoas por função e quem saiu são de Equipe › Funções
+    try{const at=(await store.getSettings())?.clickupOnb||S.settings.clickupOnb||{};
+      S.settings=await store.saveSettings({clickupOnb:{...at,...mud,nomes:{...(at.nomes||{}),...Object.fromEntries(info.membros.map(m=>[m.id,m.nome]))}}});w.remove();toast("Ajustes do onboarding salvos.");
+      if(!CUO_PAPEIS.some(([p])=>cuoCfg().papeis[p].length)){cuoFuncoesModal(depois);return}
       const faltam=(await cuoRows()).filter(r=>r.clickup_list&&!r.equipe).length;
       if(faltam&&confirm(`${ptPlural(faltam,"cliente já ligado ao ClickUp ainda não tem","clientes já ligados ao ClickUp ainda não têm")} a equipe definida na AURIA. Quer puxar a equipe de cada um pelas tarefas do ClickUp agora? (Você confere antes de salvar.)`))cuoPuxarModal(depois);
       else depois&&depois()}

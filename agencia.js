@@ -467,7 +467,10 @@ function eqPessoaModal(pid){
   const blocos=papeis.map(([p,rot])=>{const cs=vivos.filter(c=>+pc[c.id]?.equipe?.[p]===id).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
     return{rot,cs}}).filter(b=>b.cs.length);
   const tot=new Set(blocos.flatMap(b=>b.cs.map(c=>c.id))).size;
-  const col=(typeof CT!=="undefined"&&CT.colabs||[]).find(c=>{const a=semAc(c.nome).split(" ")[0];return a&&semAc(nome).split(" ")[0]===a});
+  // quem é na Equipe: conta ligada na ficha > nome completo > primeiro nome só se for único dos dois lados (há dois Eduardos); em dúvida, ninguém
+  const cols=typeof CT!=="undefined"&&CT.colabs||[],pri=x=>semAc(x).split(/\s+/)[0],um=l=>l.length===1?l[0]:null;
+  const col=um(cols.filter(c=>(c.dados?.clickup_ids||[]).map(Number).includes(id)))||um(cols.filter(c=>semAc(c.nome)===semAc(nome)))
+    ||(Object.keys(k.nomes||{}).filter(x=>pri(cuoNm(k,x))===pri(nome)).length===1?um(cols.filter(c=>pri(c.nome)===pri(nome)&&!Array.isArray(c.dados?.clickup_ids))):null);
   const w=modal(`<h2>${esc(nome)}</h2>
     <p class="sub" style="margin:-8px 0 14px">${papeis.map(([,r])=>r).join(" · ")||"Sem papel no ClickUp"}${col?` · ${esc(COL_ST[col.status]||col.status)}${col.admissao?` desde ${brDate(col.admissao)}`:""}`:""}</p>
     <div class="hx-kpis" style="margin-bottom:14px"><div class="hx-kpi"><b>${tot}</b><span>${tot===1?"cliente":"clientes"} ativos e em iniciação</span></div>
