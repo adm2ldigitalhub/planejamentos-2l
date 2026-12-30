@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Onboarding · 2L Digital Hub</title>
-<link rel="icon" type="image/png" href="/img/favicon.png?v=2l1">
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2l1">
+<link rel="icon" type="image/png" href="/img/favicon.png?v=2l2">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2l2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
@@ -259,14 +259,14 @@ const BF=await (async()=>{
   }catch(e){console.warn("briefing:",e)}
   return st;
 })();
-const LOGO='<img src="img/2l-logo-branco.png" alt="2L Digital Hub">';
-const MARCA='<img class="mark-bg" src="img/2l-marca-branca.png" alt="">';
+const LOGO='<img src="img/2l-logo-branco.png?v=2" alt="2L Digital Hub">';
+const MARCA='<img class="mark-bg" src="img/2l-marca-branca.png?v=2" alt="">';
 let n=0;const slides=[];
 const S=(corpo,{tag="Onboarding",cls=""}={})=>{slides.push({corpo,tag,cls})};
 const R=(i,html)=>`<div class="reveal" style="--i:${i}">${html}</div>`;
 
 /* 1. capa */
-slides.push({cls:"cover",raw:`<img class="cover-mark" src="img/2l-marca-branca.png" alt="">
+slides.push({cls:"cover",raw:`<img class="cover-mark" src="img/2l-marca-branca.png?v=2" alt="">
   <div class="top">${LOGO.replace("<img","<img style=\"height:34px\"")}<div class="meta">ONBOARDING${C.plano?" · PLANO "+esc(C.plano.toUpperCase()):""}<br>Londrina · PR · Brasil</div></div>
   <div class="mid"><div class="kicker reveal">Reunião de onboarding</div>
     <h1 class="reveal" style="--i:1">Boas-vindas à 2L,<br><em>${nomeCli}</em>.</h1>
@@ -367,7 +367,7 @@ S(`<div class="ct"><div class="lk"><div>
       ${C.s||temV||temA?R(0,`<div class="card"><span class="n">PLANEJAMENTO</span><h3>O mês inteiro, dia a dia</h3><p>Calendário com cada post, as artes, os vídeos e as legendas. É por ali que vocês acompanham e aprovam o planejamento.</p></div>`):""}
       ${C.t?R(1,`<div class="card"><span class="n">LEADS DO TRÁFEGO</span><h3>Números atualizados</h3><p>Quanto foi investido, quantos leads chegaram e o custo por lead, dia a dia, sem precisar esperar o relatório.</p></div>`):""}
     </div></div>
-  ${R(2,`<div class="phone"><div class="scr"><div class="bar"><img src="img/2l-logo-branco.png" alt=""><span>${nomeCli}</span></div>
+  ${R(2,`<div class="phone"><div class="scr"><div class="bar"><img src="img/2l-logo-branco.png?v=2" alt=""><span>${nomeCli}</span></div>
     <div class="abas">${cont?`<i class="on">Planejamento</i>${C.t?"<i>Leads do tráfego</i>":""}`:`<i class="on">Leads do tráfego</i>`}</div>
     ${cont?`<h4>${EX.mes}</h4>`:""}
     ${!cont?"":[[EX.d[0],"Vídeo · "+(C.carro?"tour pelo estoque":"bastidores")],[EX.d[1],"Arte · "+(C.carro?"oferta da semana":"novidade")],[EX.d[2],"Vídeo · depoimento"],[EX.d[3],"Arte · institucional"]].map(([d,t])=>`<div class="dia"><span class="th"></span><div><b>${d}</b><small>${t}</small></div></div>`).join("")}
@@ -501,7 +501,7 @@ S(`<div class="kicker">Próximos passos</div><h1 class="t">O que acontece <em>de
     <button class="bf-btn" data-almsg>Copiar mensagem</button>${BF.b.zap?`<button class="bf-btn" data-alwa style="background:#25d366;color:#06240f">WhatsApp</button>`:""}</div>`):""}</div>`);
 
 /* 11. encerramento */
-slides.push({cls:"closing",raw:`<img class="cover-mark" src="img/2l-marca-branca.png" alt="">
+slides.push({cls:"closing",raw:`<img class="cover-mark" src="img/2l-marca-branca.png?v=2" alt="">
   <div class="reveal" style="position:relative;z-index:2">${LOGO.replace("<img","<img style=\"height:40px\"")}</div>
   <h1 class="reveal" style="--i:1;position:relative;z-index:2">Seja bem-vindo,<br><em>${nomeCli}</em>.</h1>
   <div class="ctt reveal" style="--i:2;position:relative;z-index:2"><div><b>Instagram</b>@2ldigitalhub</div><div><b>Site</b>www.2ldigitalhub.com.br</div></div>
