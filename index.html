@@ -1312,6 +1312,7 @@ function renderFicha(){
         <label class="field"><span>Nome</span><input class="in" id="kName" value="${esc(c.name)}" style="text-transform:uppercase"></label>
         <label class="field"><span>Situação</span><select class="in" id="kStatus">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Segmento</span><select class="in" id="kSeg">${segOpts(c.segmento)}</select></label>
+        <label class="field"><span>Perfil do conteúdo</span><select class="in" id="kPerf"><option value="">A marcar</option>${Object.entries(IDE_PERFIL).map(([k,t])=>`<option value="${k}" ${c.perfil_conteudo===k?"selected":""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Instagram</span><input class="in" id="kInsta" value="${esc(instaCampo(c))}" placeholder="${c.instagram==="nao"?"Não possui":"@perfil"}"></label>
         <label class="field"><span>Slogan</span><input class="in" id="kSlogan" value="${esc(c.slogan||"")}" placeholder="Se tiver"></label>
         <label class="field"><span>WhatsApp dos leads</span><input class="in" id="kLeads" value="${esc(c.whats_leads||"")}" inputmode="tel" placeholder="(43) 99999-9999"></label>
@@ -1434,6 +1435,7 @@ function bindFicha(c){
   $("#kName").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.name=v;saveClientSoon(c);$("h1",m).textContent=v};
   $("#kStatus").onchange=()=>mudarStatus(c,$("#kStatus").value,()=>renderFicha());
   $("#kSeg").onchange=chg(()=>{c.segmento=$("#kSeg").value},true);
+  $("#kPerf").onchange=chg(()=>{c.perfil_conteudo=$("#kPerf").value||null},true);
   $("#kInsta").onchange=chg(()=>{c.instagram=instaLimpo($("#kInsta").value)||null},true);
   $("#kSemInsta").onchange=chg(()=>{c.instagram=$("#kSemInsta").checked?"nao":null},true);
   $("#kSlogan").oninput=e=>{c.slogan=e.target.value.trim()||null;saveClientSoon(c)};
@@ -2028,6 +2030,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="ui.js?v=20261230vermais"></script>
 <script src="agencia.js?v=20261230film"></script>
 <script src="agenda.js?v=20261230etapa2"></script>
+<script src="ideias.js?v=20261230a"></script>
 <script src="onboarding.js?v=20261230espera"></script>
 <script src="ecossistema.js?v=20261229todos"></script>
 <script src="relogio.js?v=20261228cel"></script>
