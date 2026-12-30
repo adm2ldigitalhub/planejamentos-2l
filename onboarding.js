@@ -1,15 +1,17 @@
 /* =================== ONBOARDING: reunião, linha do tempo do tráfego e apresentação ===================
-   Na ficha do cliente em iniciação, o quadro "Próximos passos" ganha:
-   - o passo "Reunião de onboarding": a social media coordenadora marca; ela e o gestor de tráfego entram
-     (o gestor entra mesmo sem tráfego, quando tem social media, para pegar os acessos);
-   - uma segunda linha do tempo, "Tráfego": os passos de onboarding do gestor (acessos, campanhas, rastreamento…),
-     com o prazo de cada um contado da data de início e a situação da demanda que o robô cria;
+   Na ficha do cliente em iniciação, o quadro "Próximos passos" é um passo a passo só:
+   - "Reunião de onboarding": abre a apresentação; "Já foi feita" pede a data, quem participou e as observações
+     (o que foi combinado e atrasos do cliente ou de terceiros), que o CS mostra no histórico;
+   - "Acessos": Meta, Google Meu Negócio, Google Ads, Analytics, landing page… cada um com check, observação e data
+     (a mesma lista aparece na apresentação). O dia em que o último fica pronto vai em acessos_em: os prazos do tráfego
+     contam daí para clientes novos;
+   - "Tráfego pago": abre as tarefas do gestor, com prazo e situação (a demanda que o robô cria);
    - o passo "Briefing de atualização": preenchido na apresentação (com login, ela abre com &id=); ao gerar, vira PDF no Drive
      e tarefa na IMPLEMENTAÇÃO do ClickUp com o designer da roleta (atualizacao.html mostra para os designers).
    - o passo "Apresentação da atualização": o designer salva o HTML e o PDF no Drive do cliente e cola os links na tarefa;
      a função apresentacao copia o HTML (na hora, pelo aviso do ClickUp). A equipe vê em "pronto para aprovação",
      o cliente a partir de "aprovação cliente". "Puxar do ClickUp" na ficha confere na hora.
-   Dados: tabela cliente_onboarding (reunião), cliente_atualizacao (briefing) e função onboarding_trafego(cliente). */
+   Dados: tabela cliente_onboarding (reunião e acessos), cliente_atualizacao (briefing) e função onboarding_trafego(cliente). */
 
 const OB={d:{},equipe:null};
 const obPode=()=>typeof coord==="function"&&(coord()||can("trafego")||can("trafego_lider"));
@@ -38,7 +40,7 @@ OB.a=null;   // briefing de atualização de cada cliente (só a situação)
 OB.p=null;   // apresentação da atualização (sem o HTML, que só vem ao abrir)
 async function obReunioes(){if(OB.r||!obPode())return;
   const[{data,error},a,p]=await Promise.all([store.sb.from("cliente_onboarding").select("*"),
-    store.sb.from("cliente_atualizacao").select("client_id,status,designer,gerado_em,clickup_url,drive_url"),
+    store.sb.from("cliente_atualizacao").select("client_id,status,designer,gerado_em,clickup_url,drive_url,gDias:briefing->gDias,gTurno:briefing->gTurno,gFreq:briefing->gFreq"),
     obApresLer()]);
   if(!error)OB.r=Object.fromEntries((data||[]).map(x=>[x.client_id,x]));
   if(!a.error)OB.a=Object.fromEntries((a.data||[]).map(x=>[x.client_id,x]))}
@@ -48,15 +50,40 @@ const obIniPcOrig=iniPc;
 iniPc=async function(){const[r]=await Promise.all([obIniPcOrig.apply(this,arguments),obReunioes().catch(()=>{})]);return r};
 const obReuniao=c=>OB.d[c.id]?.reuniao||OB.r?.[c.id]||null;
 
+/* ---------- acessos: a mesma lista de onboarding.html (mudou aqui, mude lá) ---------- */
+const OB_PART=["Camila","Eduardo","Leandro","Guilherme","Gabriel"];
+const obAcLista=c=>{const cont=temConteudo(c),t=!!c.traffic;return[["meta","Meta","Página do Facebook, Instagram e portfólio empresarial"],["gmn","Google Meu Negócio",""],
+  ...(t?[["gads","Google Ads",""],["ga4","Google Analytics",""],["lp","Landing page ou site",""],["pagamento","Forma de pagamento dos anúncios",""]]:[]),...(cont?[["tiktok","TikTok",""]]:[])]};
+// reunião e acessos são marcados na ficha: essas tarefas do gestor não aparecem de novo embaixo
+const OB_REPETE=/^(Reunião de onboarding|Acessos do Meta|Acessos para as postagens)$/;
+const obTarefas=c=>(OB.d[c.id]?.passos||[]).filter(p=>!OB_REPETE.test(p.titulo));
+const obFeita=p=>p.status==="feito"||p.status==="nao_se_aplica";
+// cliente antigo que já tinha a demanda de acessos concluída conta o Meta como pronto
+const obAc=(c,k)=>{const a=(obReuniao(c)?.acessos||{})[k];if(a)return a;
+  return k==="meta"&&(OB.d[c.id]?.passos||[]).some(p=>/^Acessos (do Meta|para as postagens)$/.test(p.titulo)&&obFeita(p))?{ok:true}:{}};
+const obAcOk=a=>!!(a.ok||a.nao);
+// lê o que está salvo agora e troca só este acesso, para não desfazer o que outra pessoa marcou
+// (um de cada vez: dois cliques seguidos não se atropelam)
+let obFila=Promise.resolve();
+const obAcSalvar=(c,k,patch)=>{const p=obFila.then(()=>obAcGrava(c,k,patch));obFila=p.catch(()=>{});return p};
+async function obAcGrava(c,k,patch){
+  const quem=typeof glEmail==="function"?glEmail():null,hoje=isoDe(new Date());
+  const{data,error}=await store.sb.from("cliente_onboarding").select("acessos").eq("client_id",c.id).maybeSingle();if(error)throw error;
+  const ac={...(data?.acessos||{})},a={...(ac[k]||obAc(c,k)),...patch,por:quem};
+  if(obAcOk(a)){if(!a.em)a.em=hoje}else a.em=null;ac[k]=a;
+  const l=obAcLista(c).map(([x])=>ac[x]||obAc(c,x)),fim=l.every(obAcOk)?l.map(x=>x.em||hoje).sort().pop():null;
+  const row={client_id:c.id,acessos:ac,acessos_em:fim,atualizado_por:quem,atualizado_em:new Date().toISOString()};
+  const r=await store.sb.from("cliente_onboarding").upsert(row,{onConflict:"client_id"});if(r.error)throw r.error;
+  if(OB.r)OB.r[c.id]={...(OB.r[c.id]||{}),...row};await obCarregar(c,true)}
+
 /* ---------- passo "Reunião de onboarding" ---------- */
 const obPassosOrig=onbPassos;
 onbPassos=function(c){const out=obPassosOrig(c);if(!obPode()||c.interno)return out;
-  const r=obReuniao(c),quem=r?[obNome(r.social),obNome(r.gestor)].filter(Boolean).join(" e "):"";
+  const r=obReuniao(c),quem=r?.participantes?.length?r.participantes.join(", "):r?[obNome(r.social),obNome(r.gestor)].filter(Boolean).join(" e "):"";
   out.splice(Math.min(out.length,1),0,{k:"reuniao",t:"Reunião de onboarding",ok:!!r?.reuniao_feita,
-    info:r?.reuniao_feita?`Feita${r.reuniao_em?" em "+new Date(r.reuniao_em).toLocaleDateString("pt-BR"):""}${quem?" · "+quem:""}`
-      :r?.reuniao_em?`Marcada: ${obQuando(r.reuniao_em)}${quem?" · "+quem:""}`
-      :"",dica:"A social media coordenadora apresenta o plano; o gestor de tráfego entra junto para pegar os acessos.",
-    acao:r?.reuniao_em?"Ver reunião":"Marcar reunião",acao2:"Já foi feita",depois:[["desfazer","Desfazer"]]});
+    info:r?.reuniao_feita?`Feita${r.reuniao_em?" em "+new Date(r.reuniao_em).toLocaleDateString("pt-BR"):""}${quem?" · "+quem:""}`:"",
+    obs:r?.reuniao_feita&&r.participantes?r.obs||"":"",dica:"Antes da reunião, peça ao cliente: computador, AnyDesk instalado e os logins do Facebook e do Google à mão. No fim, os acessos são colhidos só com o gestor de tráfego.",
+    acao:"Abrir apresentação",acao2:"Já foi feita",extra:[["lembrete","Copiar lembrete"]],depois:[["reuniao","Editar"],["desfazer","Desfazer"]]});
   // valores não aparecem no onboarding: só se estão preenchidos
   const vl=out.find(x=>x.k==="valores");if(vl?.ok)vl.info="ok";
   // quem cria o grupo do cliente pega aqui a mensagem de boas-vindas, que leva o link do formulário
@@ -65,12 +92,17 @@ onbPassos=function(c){const out=obPassosOrig(c);if(!obPode()||c.interno)return o
     const fim=ok&&a.gerado_em?new Date(new Date(a.gerado_em).getTime()+10*864e5).toLocaleDateString("pt-BR"):"";
     out.splice(Math.min(out.length,2),0,{k:"atualiz",t:"Briefing de atualização",ok,
       info:ok?`Gerado${a.designer?" · designer "+a.designer:""}${fim?" · entrega até "+fim:""}`:a?"Começado, falta gerar":"",
-      dica:"Preenchido com o cliente na reunião. Ao gerar, vira PDF no Drive e tarefa para o designer no ClickUp.",acao:"Gerar briefing",depois:[["briefing","Ver briefing"]]});
+      dica:"Preenchido com o cliente na reunião. Ao gerar, vira PDF no Drive e tarefa para o designer no ClickUp.",acao:"Gerar briefing",depois:a?.drive_url?[["briefing","Ver PDF"],["respostas","Respostas"]]:[["respostas","Ver briefing"]]});
     const p=OB.p?.[c.id],tem=!!p?.html_hash,dt=p?.atualizado_em?new Date(p.atualizado_em).toLocaleDateString("pt-BR"):"";
     out.splice(Math.min(out.length,3),0,{k:"apres",t:"Apresentação da atualização",ok:tem&&p.cliente_ve,
       info:tem?(p.cliente_ve?`No ar para o cliente · versão de ${dt}`:`Só a equipe vê (${p.task_status||"em revisão"}) · versão de ${dt}`)
         :p?.aviso||"",dica:"Entra sozinha quando a tarefa chega em \"pronto para aprovação\" com o link do HTML no ClickUp. A mensagem para o cliente fica em Ver área do cliente.",
       acao:tem?"Ver apresentação":"Puxar do ClickUp",depois:[["apres","Ver apresentação"]]})}
+  // acessos e tarefas do tráfego: só em quem está em iniciação (cliente ativo não volta a ter pendência por isso)
+  if(stOf(c)==="onboarding"){const l=obAcLista(c),n=l.filter(([k])=>obAcOk(obAc(c,k))).length,i=out.findIndex(x=>x.k==="apres"),novos=[];
+    if(c.traffic||temConteudo(c))novos.push({k:"acessos",t:"Acessos",ok:n===l.length,info:`${n} de ${l.length}`,abre:1,acao:""});
+    const ts=obTarefas(c);if(ts.length)novos.push({k:"trafego",t:c.traffic?"Tráfego pago":"Tarefas do gestor",ok:ts.every(obFeita),info:`${ts.filter(obFeita).length} de ${ts.length}`,abre:1,acao:""});
+    out.splice(i<0?Math.min(out.length,2):i,0,...novos)}
   return out};
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="apres"]');if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
@@ -78,9 +110,13 @@ document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="apr
 // botões de um passo já feito: desfazer a reunião, ver o briefing, ver a apresentação
 document.addEventListener("click",e=>{const b=e.target.closest?.("[data-obd]");if(!b)return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;const k=b.dataset.obd;
-  if(k==="desfazer")obDesfazer(c,b);else if(k==="briefing")window.open("atualizacao.html?c="+encodeURIComponent(c.id),"_blank","noopener");else if(k==="apres")obApresVer(c)});
+  if(k==="desfazer")obDesfazer(c,b);else if(k==="reuniao")obModal(c);else if(k==="lembrete")obLembrete(c);
+  else if(k==="briefing")window.open(OB.a[c.id].drive_url,"_blank","noopener");else if(k==="respostas")window.open("atualizacao.html?c="+encodeURIComponent(c.id),"_blank","noopener");else if(k==="apres")obApresVer(c)});
 document.addEventListener("click",e=>{if(!e.target.closest?.('[data-onb2="empresa"]'))return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(c&&typeof boasVindasModal==="function")boasVindasModal(c)});
+// mensagem para o cliente antes da reunião (quem manda é a pessoa, no grupo)
+async function obLembrete(c){const t=`Olá! Para a nossa reunião de onboarding correr bem, deixem à mão, por favor:\n\n• um computador\n• o AnyDesk instalado (é grátis: https://anydesk.com/pt)\n• o login e a senha do Facebook e do Google da empresa\n\nNo final, o nosso gestor de tráfego usa isso com vocês para liberar os acessos. Não precisa mandar senha por aqui.`;
+  if(await copyText(t))toast("Lembrete copiado. É só colar no grupo do cliente.");else msgModal(t)}
 // marcou como feita sem querer: volta a pendente e guarda o resto (data, gestor, observações)
 async function obDesfazer(c,b){if(b)b.disabled=true;
   const quem=typeof glEmail==="function"?glEmail():null;
@@ -134,64 +170,50 @@ document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="atu
   const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;
   window.open(obLinkApresentacao(c,"briefing"),"_blank","noopener")});
 document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="reuniao"]');if(!b)return;
+  const c=S.clients.find(x=>x.id===S.fichaId);if(c)window.open(obLinkApresentacao(c),"_blank","noopener")});
+document.addEventListener("click",e=>{if(!e.target.closest?.('[data-onb2="reuniao"]'))return;
   const c=S.clients.find(x=>x.id===S.fichaId);if(c)obModal(c)});
-/* "Já foi feita": marca a reunião como feita sem precisar abrir nem pôr data (usa a data marcada, se tiver) */
-document.addEventListener("click",async e=>{const b=e.target.closest?.('[data-onb2="reuniao"]');if(!b)return;
-  const c=S.clients.find(x=>x.id===S.fichaId);if(!c)return;b.disabled=true;
-  const r=obReuniao(c)||{},quem=typeof glEmail==="function"?glEmail():null;
-  const row={client_id:c.id,reuniao_feita:true,reuniao_em:r.reuniao_em||null,gestor:r.gestor||null,obs:r.obs||null,social:r.social||quem,
-    atualizado_por:quem,atualizado_em:new Date().toISOString()};
-  const{error}=await store.sb.from("cliente_onboarding").upsert(row,{onConflict:"client_id"});
-  if(error){b.disabled=false;toast("Não foi possível salvar: "+error.message,7000);return}
-  toast("Reunião marcada como feita.");if(OB.r)OB.r[c.id]=row;await obCarregar(c,true);if(S.fichaId===c.id)fichaOnb(c)});
 
+/* "Já foi feita": data, quem participou e observações (aparecem no histórico do CS) */
 function obModal(c){
-  const d=OB.d[c.id]||{},r=obReuniao(c)||{},eq=(OB.equipe||[]);
-  const loc=t=>{if(!t)return"";const x=new Date(t);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,16)};
-  const gestor=r.gestor||d.gestor||"";
-  const w=modal(`<h2>Reunião de onboarding · ${esc(c.name)}</h2>
-    <p class="sub" style="margin:-8px 0 14px">A social media coordenadora marca e apresenta o plano. O gestor de tráfego entra junto para pedir os acessos${c.traffic?"":" (mesmo sem tráfego, para a equipe conseguir postar)"}.</p>
-    <div class="grid2" style="grid-template-columns:1.25fr 1fr">
-      <label class="field"><span>Dia e horário</span><input class="in" type="datetime-local" data-r="reuniao_em" value="${esc(loc(r.reuniao_em))}"></label>
-      <label class="field"><span>Gestor de tráfego</span><select class="in" data-r="gestor"><option value="">—</option>${eq.map(p=>`<option value="${esc(p.email)}" ${p.email===gestor?"selected":""}>${esc(p.nome)}</option>`).join("")}</select></label>
-      <label class="field wide"><span>Combinados e dúvidas do cliente</span><textarea class="in" rows="3" data-r="obs" placeholder="Ex.: dono prefere falar pelo WhatsApp; enviar fotos às segundas">${esc(r.obs||"")}</textarea></label>
-    </div>
-    <label class="chk" style="margin-top:6px"><input type="checkbox" data-r="reuniao_feita" ${r.reuniao_feita?"checked":""}><span>A reunião já aconteceu</span></label>
-    <div class="foot"><a class="btn ghost" href="${esc(obLinkApresentacao(c))}" target="_blank" rel="noopener">Abrir a apresentação</a><span style="flex:1"></span>
-      <button class="btn ghost" id="obX">Cancelar</button><button class="btn primary" id="obOk">Salvar</button></div>`);
+  const r=obReuniao(c)||{},hoje=isoDe(new Date()),dia=r.reuniao_em?isoDe(new Date(r.reuniao_em)):hoje,part=r.participantes||[];
+  const w=modal(`<h2>Reunião de onboarding</h2><p class="sub" style="margin:-8px 0 14px">${esc(c.name)}</p>
+    <label class="field" style="max-width:220px"><span>Data</span><input class="in" type="date" id="obD" max="${hoje}" value="${esc(dia>hoje?hoje:dia)}"></label>
+    <div class="field" style="margin-top:12px"><span>Quem participou</span><div class="chks">${OB_PART.map(n=>`<label class="chk"><input type="checkbox" data-part="${n}" ${part.includes(n)?"checked":""}><span>${n}</span></label>`).join("")}</div></div>
+    <label class="field" style="margin-top:12px"><span>Observações</span><textarea class="in" rows="4" id="obO" placeholder="O que foi combinado; atraso do cliente ou de terceiros, com o motivo">${esc(r.participantes?r.obs||"":"")}</textarea></label>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="obX">Cancelar</button><button class="btn primary" id="obOk">Salvar</button></div>`);
   $("#obX",w).onclick=()=>w.remove();
   $("#obOk",w).onclick=async()=>{
-    const v=k=>$(`[data-r="${k}"]`,w);const em=v("reuniao_em").value;
-    const row={client_id:c.id,reuniao_em:em?new Date(em).toISOString():null,gestor:v("gestor").value||null,obs:v("obs").value.trim()||null,
-      reuniao_feita:v("reuniao_feita").checked,social:r.social||(typeof glEmail==="function"?glEmail():null),
-      atualizado_por:typeof glEmail==="function"?glEmail():null,atualizado_em:new Date().toISOString()};
-    const b=$("#obOk",w);b.disabled=true;
+    const d=$("#obD",w).value,ps=[...w.querySelectorAll("[data-part]:checked")].map(x=>x.dataset.part);
+    if(!d){toast("Coloque a data da reunião.");return}if(!ps.length){toast("Marque quem participou.");return}
+    const quem=typeof glEmail==="function"?glEmail():null,b=$("#obOk",w);b.disabled=true;
+    const row={client_id:c.id,reuniao_feita:true,reuniao_em:new Date(d+"T12:00").toISOString(),participantes:ps,obs:$("#obO",w).value.trim()||null,
+      atualizado_por:quem,atualizado_em:new Date().toISOString()};
     const{error}=await store.sb.from("cliente_onboarding").upsert(row,{onConflict:"client_id"});
     if(error){b.disabled=false;toast("Não foi possível salvar: "+error.message,7000);return}
-    w.remove();toast(row.reuniao_feita?"Reunião marcada como feita.":"Reunião salva.");
-    if(OB.r)OB.r[c.id]=row;await obCarregar(c,true);if(typeof fichaOnb==="function"&&S.fichaId===c.id)fichaOnb(c)};
+    w.remove();toast("Reunião salva.");if(OB.r)OB.r[c.id]={...(OB.r[c.id]||{}),...row};await obCarregar(c,true);if(S.fichaId===c.id)fichaOnb(c)};
 }
 
-/* ---------- linha do tempo do tráfego ---------- */
+/* ---------- dentro do passo: tarefas do tráfego e acessos ---------- */
 const OBST={feito:["ok","Feito"],nao_se_aplica:["ok","Não se aplica"],fazendo:["and","Fazendo"],com_cliente:["cli","Com o cliente"],a_fazer:["fila","A fazer"]};
 function obLinha(c,d){
-  const ps=d?.passos||[];if(!ps.length)return"";
-  const hoje=isoDe(new Date()),fe=ps.filter(p=>p.status==="feito"||p.status==="nao_se_aplica").length;
-  const quem=d.gestor?obNome(d.gestor):"";
-  const sem=!d.inicio?"Defina a data de início do cliente para os prazos aparecerem."
-    :!d.gerado?"Cliente começou antes do tráfego entrar na AURIA: os passos abaixo são a referência (o robô não cria as demandas)."
-    :"";
-  const aberto=OB.aberto?.[c.id]??false;
-  return`<details class="ob-tl"${aberto?" open":""}>
-    <summary class="ob-tl-h"><b>${c.traffic?"Tráfego pago":"Acessos (sem tráfego pago)"}</b><span class="hint">${fe} de ${ps.length} feitos${quem?` · gestor ${esc(quem)}`:" · sem gestor definido"}</span>
-      <span class="spacer"></span><span class="ob-seta" aria-hidden="true">›</span></summary>
-    ${sem?`<p class="hint" style="margin:4px 0 8px">${esc(sem)}</p>`:""}
+  const ps=obTarefas(c),hoje=isoDe(new Date()),quem=d.gestor?obNome(d.gestor):"";
+  const sem=d.espera_acessos?"Os prazos começam no dia em que os acessos ficarem prontos.":!d.inicio?"Defina a data de início do cliente para os prazos aparecerem.":"";
+  return`${sem||quem?`<p class="hint" style="margin:0 0 4px">${esc([quem?"Gestor: "+quem:"",sem].filter(Boolean).join(" · "))}</p>`:""}
     <ol class="ob-passos">${ps.map(p=>{
       const st=OBST[p.status]||null,feito=st&&st[0]==="ok",atras=!feito&&p.prazo&&p.prazo<hoje;
-      const info=[p.prazo?`até ${brDate(p.prazo)}`:"",st?st[1]+(p.total&&!feito?` · ${p.feitos||0} de ${p.total}`:""):p.aparece&&p.aparece>hoje?`aparece em ${brDate(p.aparece)}`:d.gerado?"aguardando o robô":""].filter(Boolean).join(" · ");
-      return`<li class="${feito?"ok":atras?"atras":st?"and":""}"><i>${feito?"✓":""}</i><div><b>${esc(p.titulo)}</b><small>${esc(info)}${atras?" · atrasado":""}</small></div></li>`}).join("")}</ol>
-  </details>`;
+      const info=[p.prazo?`até ${brDate(p.prazo)}`:"",st?st[1]+(p.total&&!feito?` · ${p.feitos||0} de ${p.total}`:""):p.aparece&&p.aparece>hoje?`aparece em ${brDate(p.aparece)}`:""].filter(Boolean).join(" · ");
+      return`<li class="${feito?"ok":atras?"atras":st?"and":""}"><i>${feito?"✓":""}</i><div><b>${esc(p.titulo)}</b><small>${esc(info)}${atras?" · atrasado":""}</small></div></li>`}).join("")}</ol>`;
 }
+function obAcHtml(c){return`<div class="ob-ac">${obAcLista(c).map(([k,t,s])=>{const a=obAc(c,k);
+  return`<div class="ob-ac-l${obAcOk(a)?" ok":""}" data-ac="${k}"><label class="chk"><input type="checkbox" data-acf="ok" ${a.ok?"checked":""}><span>${esc(t)}${s?ajuda(s):""}</span></label>
+    <input class="in" data-acf="obs" value="${esc(a.obs||"")}" placeholder="Observação" aria-label="Observação de ${esc(t)}">
+    <span class="ob-dt">${obAcOk(a)?`<input class="in" type="date" data-acf="em" value="${esc(a.em||"")}" aria-label="Data de ${esc(t)}">`:""}</span>
+    <label class="chk ob-nao"><input type="checkbox" data-acf="nao" ${a.nao?"checked":""}><span>Não tem</span></label></div>`}).join("")}</div>`}
+function obAcLiga(c,cx){cx.querySelectorAll("[data-acf]").forEach(i=>i.onchange=async()=>{const f=i.dataset.acf,k=i.closest("[data-ac]").dataset.ac;
+  if(f==="em"&&!i.value)return;
+  const patch=f==="obs"?{obs:i.value.trim()}:f==="em"?{em:i.value}:f==="ok"?{ok:i.checked,...(i.checked?{nao:false}:{})}:{nao:i.checked,...(i.checked?{ok:false}:{})};
+  try{await obAcSalvar(c,k,patch);if(f!=="obs"&&S.fichaId===c.id)fichaOnb(c);else toast("Observação salva.")}catch(e){toast("Não foi possível salvar: "+(e.message||e),7000);if(i.type==="checkbox")i.checked=!i.checked}})}
 const obFichaOnbOrig=fichaOnb;
 fichaOnb=async function(c){
   if(obPode()&&!c.interno)try{await obCarregar(c)}catch(e){console.warn("onboarding:",e)}
@@ -202,19 +224,30 @@ fichaOnb=async function(c){
     onbPassos(c).forEach((x,i)=>{const li=lis[i];if(!li||li.dataset.ob)return;li.dataset.ob="1";
       const sm=li.querySelector(".tx small");if(sm&&!sm.textContent.trim())sm.remove();else sm?.classList.remove("valor");
       if(x.dica)li.querySelector(".tx b")?.insertAdjacentHTML("beforeend",ajuda(x.dica));
-      if(x.ok&&x.depois)li.insertAdjacentHTML("beforeend",`<span class="onbbts">${x.depois.map(([k,t])=>`<button class="btn ghost small" data-obd="${k}">${t}</button>`).join("")}</span>`)})}
-  const box=$("#onbBox");if(!box||box.hidden||S.fichaId!==c.id||!obPode())return;
-  obEstilo();$(".ob-tl",box)?.remove();
-  const h=obLinha(c,OB.d[c.id]);if(h){box.insertAdjacentHTML("beforeend",h);
-    const dt=$(".ob-tl",box);dt.addEventListener("toggle",()=>{(OB.aberto=OB.aberto||{})[c.id]=dt.open})}
+      if(x.obs)li.querySelector(".tx").insertAdjacentHTML("beforeend",`<p class="ob-obs">${esc(x.obs)}</p>`);
+      const bt=(l,cl="")=>l.map(([k,t])=>`<button class="btn ghost small" data-obd="${k}">${t}</button>`).join("");
+      if(x.ok&&x.depois)li.insertAdjacentHTML("beforeend",`<span class="onbbts">${bt(x.depois)}</span>`);
+      if(!x.ok&&x.extra)li.querySelector(".onbbts")?.insertAdjacentHTML("afterbegin",bt(x.extra));
+      if(x.abre)obAbre(c,x,li)})}
 };
+// passo que abre com a seta: os acessos ou as tarefas do tráfego aparecem embaixo dele
+function obAbre(c,x,li){obEstilo();
+  const ab=(OB.aberto=OB.aberto||{})[c.id]=OB.aberto[c.id]||new Set(),cx=document.createElement("li");
+  cx.className="ob-dentro";cx.innerHTML=x.k==="acessos"?obAcHtml(c):obLinha(c,OB.d[c.id]||{});li.after(cx);if(x.k==="acessos")obAcLiga(c,cx);
+  li.classList.add("ob-abre");li.insertAdjacentHTML("beforeend",`<button type="button" class="ob-seta" aria-label="Abrir ${esc(x.t)}">›</button>`);
+  const seta=li.querySelector(".ob-seta"),pinta=()=>{const on=ab.has(x.k);cx.hidden=!on;li.classList.toggle("on",on);seta.setAttribute("aria-expanded",on)};
+  li.onclick=()=>{ab.has(x.k)?ab.delete(x.k):ab.add(x.k);pinta()};pinta()}
 function obEstilo(){if($("#ob-style"))return;const st=document.createElement("style");st.id="ob-style";st.textContent=`
-  .ob-tl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  .ob-tl-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;cursor:pointer;list-style:none}.ob-tl-h::-webkit-details-marker{display:none}.ob-tl-h>b{font-size:15px}.ob-tl-h .spacer{flex:1}
-  .ob-seta{font-size:20px;line-height:1;color:var(--muted);transition:transform .2s}.ob-tl[open] .ob-seta{transform:rotate(90deg)}
+  .ob-abre{cursor:pointer}.ob-seta{border:0;background:none;color:var(--muted);font-size:22px;line-height:1;width:34px;height:34px;cursor:pointer;transition:transform .2s}.ob-abre.on .ob-seta{transform:rotate(90deg)}
+  .onbsteps li.ob-dentro{display:block;padding:4px 6px 14px 40px}.onbsteps li.ob-dentro[hidden]{display:none}
+  .ob-obs{margin:4px 0 0;font-size:13px;color:var(--muted);white-space:pre-line}
+  .ob-ac{display:grid;gap:8px}.ob-ac-l{display:grid;grid-template-columns:minmax(150px,1.1fr) 1.6fr 150px auto;gap:10px;align-items:center}
+  .ob-ac-l .in{min-height:38px;padding:7px 11px;font-size:14px}
+  .onbsteps{grid-template-columns:minmax(0,1fr)}
+  @media(max-width:760px){.onbsteps li.ob-dentro{padding-left:6px}.onbsteps>li:not(.ob-dentro){flex-wrap:wrap}.onbsteps>li>.tx{flex:1 1 0;min-width:0}.onbsteps>li>.onbbts{flex:1 0 100%;justify-content:flex-start;padding-left:34px;box-sizing:border-box}.ob-ac-l{grid-template-columns:1fr auto;padding-bottom:10px;border-bottom:1px solid var(--line)}.ob-ac-l [data-acf="obs"]{grid-column:1/-1;order:3}.ob-dt{grid-column:1/-1;order:4}.ob-dt:empty{display:none}.ob-ac-l .chk{min-width:0}.ob-ac-l .chk input{flex:none}}
   .onbbts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-  .ob-passos{list-style:none;margin:10px 0 0;padding:0 0 0 4px;position:relative}
-  .ob-passos li{display:flex;gap:12px;align-items:flex-start;padding:6px 0;position:relative;font-size:13.5px}
+  .ob-passos{list-style:none;margin:0;padding:0 0 0 4px;position:relative}
+  .onbsteps .ob-passos li{display:flex;gap:12px;align-items:flex-start;padding:6px 0;position:relative;font-size:13.5px;background:none}
   .ob-passos li:not(:last-child)::before{content:"";position:absolute;left:9px;top:26px;bottom:-6px;width:2px;background:var(--line)}
   .ob-passos li i{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;font-style:normal;font-size:11px;z-index:1}
   .ob-passos li small{display:block;color:var(--muted);font-size:12px}
@@ -226,6 +259,17 @@ function obEstilo(){if($("#ob-style"))return;const st=document.createElement("st
 /* volta para a AURIA depois de gerar o briefing na apresentação: relê a situação */
 addEventListener("focus",()=>{if(!OB.r||!obPode())return;OB.r=null;
   obReunioes().then(()=>{const c=S.clients.find(x=>x.id===S.fichaId);if(c&&S.view==="ficha"&&typeof fichaOnb==="function")fichaOnb(c)}).catch(()=>{})});
+
+/* ---------- modelos de arte prontos para a virada do mês ----------
+   Do dia 25 em diante desenha as artes do mês seguinte (a galeria troca sozinha à meia-noite); antes disso, só confere se as do mês existem.
+   Roda uma vez por mês em cada navegador, escondido, 40 s depois de abrir a AURIA e só no computador de quem tem a Esteira. */
+setTimeout(()=>{try{
+  if(!store.sb||!obPode()||!can("esteira")||innerWidth<900)return;
+  const h=new Date(),d=new Date(h.getFullYear(),h.getMonth()+(h.getDate()>=25?1:0),1),mes=d.getFullYear()+"-"+pad(d.getMonth()+1),k="modelos:"+mes;
+  if(localStorage.getItem(k))return;
+  const f=document.createElement("iframe");f.style.cssText="position:fixed;left:-3000px;top:0;width:900px;height:700px;border:0";f.setAttribute("aria-hidden","true");f.tabIndex=-1;
+  const fim=()=>{removeEventListener("message",ouve);clearTimeout(t);f.remove()},ouve=e=>{if(e.origin===location.origin&&e.source===f.contentWindow&&e.data?.modelosPreparados){localStorage.setItem(k,"1");fim()}},t=setTimeout(fim,240000);
+  addEventListener("message",ouve);f.src="esteira/modelos.html?preparar="+mes;document.body.appendChild(f)}catch(e){console.warn("modelos:",e)}},40000);
 
 /* ---------- cliente novo: mensagem para o grupo interno de onboarding ----------
    Quem cadastra copia e manda no grupo da equipe; a social media cria o grupo do cliente e,

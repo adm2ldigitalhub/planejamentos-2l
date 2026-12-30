@@ -102,8 +102,8 @@ function clResumo(c){
 }
 // onboarding de um cliente num número só: passos gerais + passos do tráfego (o "?" mostra o que falta)
 function clProgresso(c){
-  const g=coord()&&typeof onbPassos==="function"&&INI.pc?onbPassos(c).map(x=>({t:x.t,ok:x.ok})):[];
-  const tr=(typeof OB!=="undefined"&&OB.d[c.id]?.passos||[]).map(p=>({t:p.titulo,ok:p.status==="feito"||p.status==="nao_se_aplica"}));
+  const g=coord()&&typeof onbPassos==="function"&&INI.pc?onbPassos(c).filter(x=>x.k!=="trafego").map(x=>({t:x.t,ok:x.ok})):[];
+  const tr=(typeof OB!=="undefined"?obTarefas(c):[]).map(p=>({t:p.titulo,ok:obFeita(p)}));
   const l=[...g,...tr];return{n:l.length,ok:l.filter(x=>x.ok).length,falta:l.filter(x=>!x.ok).map(x=>x.t)};
 }
 function clLinha(c){

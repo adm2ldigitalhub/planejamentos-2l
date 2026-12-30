@@ -57,7 +57,11 @@ html.embed body::before,html.embed header>img,html.embed header>div:first-of-typ
 html.embed,html.embed body{background:transparent}
 html.embed .wrap{padding:0 6px}
 html.embed header{justify-content:center;margin-bottom:14px}
-html.embed .grid{grid-template-columns:repeat(5,minmax(0,186px));justify-content:center;gap:12px}
+/* as duas linhas sempre cabem inteiras: a altura da arte sai da altura do quadro, e a página não rola */
+html.embed,html.embed body{height:100%;overflow:hidden}
+html.embed .wrap{height:100%;max-width:none;display:flex;flex-direction:column}
+html.embed #main{flex:1;min-height:0;display:grid;place-items:center}
+html.embed .grid{--h:calc((100vh - 74px)/2);grid-template-columns:repeat(5,min(calc(var(--h)*.8),calc((100vw - 60px)/5)));justify-content:center;gap:10px}
 html.embed figcaption,html.embed #nomes{display:none}
 /* escolha (?escolher=1, briefing de atualização): clicar marca a arte em vez de ampliar */
 html.escolher figure{cursor:pointer;position:relative}
@@ -77,7 +81,6 @@ html.escolher figure.sel::after{content:"✓";background:var(--ac);border-color:
     </div>
     <span class="sp"></span>
     <div class="pills" id="tipos"></div>
-    <button class="btn" id="outros" title="Mostrar outras lojas">↻ Outros exemplos</button>
     <button class="btn" id="nomes" title="Mostrar ou esconder o nome das lojas">Nomes</button>
   </header>
   <div id="main"><div class="msg"><div class="spin" style="margin:0 auto"></div></div></div>
@@ -94,7 +97,7 @@ const QTD = 10;
 const TIPOS = { anuncio: "Anúncio", vendido: "Vendido", cta: "Chamada final", comunicado: "Comunicado" };
 const COMUNICADO = "Informamos aos nossos clientes que, no feriado, a loja estará fechada.\n\nRetornamos normalmente no dia seguinte, a partir das 8h. Bom descanso!";
 const PQ = new URLSearchParams(location.search), ESCOLHER = PQ.get("escolher") === "1";
-const M = { tipo: TIPOS[PQ.get("t")] ? PQ.get("t") : "anuncio", sel: new Map(), tpls: [], lojas: [], posts: [], clientes: {}, cfg: {}, vistos: {}, cards: [], fontes: false };
+const M = { tipo: TIPOS[PQ.get("t")] ? PQ.get("t") : "anuncio", sel: new Map(), tpls: [], lojas: [], posts: [], clientes: {}, cfg: {}, cards: [], fontes: false };
 
 const blobs = new Map();
 function fileUrl(path) {
@@ -105,8 +108,7 @@ function fileUrl(path) {
   return blobs.get(path);
 }
 const imgDe = path => fileUrl(path).then(R.loadImage);
-// a primeira leva de cada tipo muda todo mês (sorteio fixo pelo mês), para as atualizações não ficarem parecidas;
-// "Outros exemplos" sorteia de verdade
+// os exemplos mudam todo mês (sorteio fixo pelo mês), para as atualizações não ficarem parecidas
 let sorte = Math.random;
 const semente = txt => { let h = 2166136261; for (const ch of txt) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 const embaralha = a => { a = a.slice().sort((x, y) => String(x.loja).localeCompare(String(y.loja))); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(sorte() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -134,39 +136,49 @@ async function iniciar() {
     for (const c of cs) M.clientes[c.id] = c.name;
   })();
   M.pronto.catch(e => { $("#main").innerHTML = `<div class="msg">Não deu para abrir os modelos (${esc(e.message || e)}). Só quem tem acesso à Esteira vê esta página.</div>`; });
+  if (/^\d{4}-\d{2}$/.test(PQ.get("preparar") || "")) { preparar(PQ.get("preparar")).catch(e => console.warn(e)).finally(() => parent.postMessage({ modelosPreparados: 1 }, location.origin)); return; }
   $("#tipos").innerHTML = Object.entries(TIPOS).map(([k, v]) => `<button data-t="${k}" class="${k === M.tipo ? "on" : ""}">${v}</button>`).join("");
   $("#tipos").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; M.tipo = b.dataset.t; $$("#tipos button").forEach(x => x.classList.toggle("on", x === b)); montar(); };
-  $("#outros").onclick = () => montar(true);
   $("#nomes").onclick = () => document.body.classList.toggle("nomes-off");
   montar();
 }
 const $$ = s => [...document.querySelectorAll(s)];
 
+// nos exemplos de veículo só aparecem marca, modelo, ano e valor
+const SO_ESTES = ["marca", "modelo", "ano", "valor", "valor_cent"];
+const camposDe = m => [...String(m || "").matchAll(/\{(\w+)\}/g)].map(x => x[1]);
+const partes = cx => cx.trechos ? cx.trechos.map(r => r.modelo) : [cx.modelo];
+function reduz(m) {
+  if (camposDe(m).every(k => SO_ESTES.includes(k))) return m;
+  return [...String(m).matchAll(/(?:R\$\s*|Ano:?\s*)?\{(\w+)\}/gi)].filter(x => SO_ESTES.includes(x[1])).map(x => x[0]).join(" ");
+}
+const enxuto = tpl => ({ ...tpl, caixas: (tpl.caixas || []).map(cx => cx.trechos ? { ...cx, trechos: cx.trechos.map(r => ({ ...r, modelo: reduz(r.modelo) })) } : { ...cx, modelo: reduz(cx.modelo) }) });
+// quantas caixas do template ficariam vazias (câmbio, km, opcionais…): os com menos vêm primeiro
+const sobras = tpl => (tpl.caixas || []).filter(cx => { const f = partes(cx).flatMap(camposDe); return f.length && !f.some(k => SO_ESTES.includes(k)); }).length;
+const completo = tpl => { const f = (tpl.caixas || []).flatMap(partes).flatMap(camposDe); return f.includes("marca") && f.includes("modelo") && f.includes("ano") && (f.includes("valor") || f.includes("valor_cent")); };
+
 // Uma arte por loja: anúncio/vendido usam o post mais recente da loja com foto; CTA e comunicado usam os dados da loja.
-function escolher(trocar) {
+function escolher(mes) {
   const t = M.tipo, ativa = l => { const o = M.lojas.find(x => x.nome === l); return o && o.ativo !== false && (!o.client_id || M.ativos.has(o.client_id)); };
   let itens = [];
   const porLoja = new Map();
   for (const tpl of M.tpls) if (tpl.tipo === t && ativa(tpl.loja) && (!porLoja.has(tpl.loja) || tpl.variacao === "padrao")) porLoja.set(tpl.loja, tpl);
   for (const [loja, tpl] of porLoja) {
     if (t === "anuncio" || t === "vendido") {
-      const ps = M.posts.filter(p => p.loja === loja && p.tipo === t);
-      if (ps.length) itens.push({ loja, tpl, post: ps[0] });
+      if (t === "anuncio" && !completo(tpl)) continue;
+      const d = p => p.dados || {}, p = M.posts.find(p => p.loja === loja && p.tipo === t && (t !== "anuncio" || (d(p).marca && d(p).modelo && d(p).ano && d(p).valor)));
+      if (p) itens.push({ loja, tpl, post: p });
     } else itens.push({ loja, tpl });
   }
-  const vistos = M.vistos[t] || (M.vistos[t] = new Set());
-  sorte = trocar ? Math.random : semente(new Date().toISOString().slice(0, 7) + "|" + t);
-  if (trocar) { const novos = itens.filter(i => !vistos.has(i.loja)); if (novos.length < QTD) vistos.clear(); }
-  else vistos.clear();
-  const prefer = embaralha(itens.filter(i => !vistos.has(i.loja))), resto = embaralha(itens.filter(i => vistos.has(i.loja)));
-  const sel = prefer.concat(resto).slice(0, QTD);
-  sel.forEach(i => vistos.add(i.loja));
-  return sel;
+  sorte = semente(mes + "|" + t);
+  itens = embaralha(itens);
+  if (t === "anuncio" || t === "vendido") itens.sort((a, b) => sobras(a.tpl) - sobras(b.tpl));
+  return itens.slice(0, QTD);
 }
 
 async function arte(it) {
   if (!M.fontes) { await R.loadFonts(M.cfg.fontes, a => fileUrl(a)); M.fontes = true; }
-  const { tpl, post } = it;
+  const { post } = it, tpl = post ? enxuto(it.tpl) : it.tpl;
   await R.ensureFonts(tpl);
   const camada = await imgDe(tpl.camada_path);
   const ft = fundoDe(tpl), fundo = ft ? await imgDe(ft.camada_path) : null;
@@ -175,27 +187,26 @@ async function arte(it) {
     const f = post.fotos[post.capa || 0] || post.fotos[0];
     const img = await imgDe(f.path);
     foto = { img, pos: post.foto_pos || R.fotoPadrao(tpl, img) };
-    const auto = R.textosPadrao(tpl, { ...(post.dados || {}), tipo: post.tipo });
-    textos = { ...auto };
-    for (const [k, v] of Object.entries(post.textos || {})) if (v != null && k in auto) textos[k] = v;
+    textos = R.textosPadrao(tpl, { ...(post.dados || {}), tipo: post.tipo });
   } else {
     const dl = M.lojas.find(l => l.nome === it.loja)?.dados || {};
     textos = R.textosPadrao(tpl, { ...dl, comunicado: COMUNICADO, tipo: tpl.tipo });
   }
-  return R.renderArte({ tpl, camada, fundo, foto, textos, escalas: post ? (post.textos || {})._esc : undefined });
+  return R.renderArte({ tpl, camada, fundo, foto, textos, escalas: undefined });
 }
 
-// cache do mês: a primeira pessoa que abre no mês desenha as artes e guarda as imagens prontas; o resto do mês abre na hora.
-// Vira o mês, troca sozinho (o sorteio também é pelo mês). "Outros exemplos" sempre desenha ao vivo.
-const MES = new Date().toISOString().slice(0, 7), cacheDe = t => `modelos-cache/${MES}/${t}.json`;
-async function lerCache(t) {
-  try { const { data, error } = await sb.storage.from("esteira").download(cacheDe(t)); if (error || !data) return null; const a = JSON.parse(await data.text()); return Array.isArray(a) && a.length ? a : null; }
+// artes prontas do mês: ficam guardadas e abrem na hora. A troca é na virada do mês, à meia-noite: a partir do dia 25 a AURIA
+// (onboarding.js, em segundo plano, ?preparar=1) já desenha e guarda as do mês seguinte. Se faltar, vale a do mês anterior.
+const mesMais = (m, n) => { const [a, b] = m.split("-").map(Number), d = new Date(a, b - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const MES = new Date().toLocaleDateString("en-CA").slice(0, 7), cacheDe = (t, m) => `modelos-cache/v2-${m}/${t}.json`;
+async function lerCache(t, m) {
+  try { const { data, error } = await sb.storage.from("esteira").download(cacheDe(t, m)); if (error || !data) return null; const a = JSON.parse(await data.text()); return Array.isArray(a) && a.length ? a : null; }
   catch (e) { return null; }
 }
-async function gravarCache(t, cards) {
+async function gravarCache(t, cards, m) {
   try {
     const arr = cards.filter(c => c.cv).map(c => { const w = Math.min(560, c.cv.width), h = Math.round(c.cv.height * w / c.cv.width), cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(c.cv, 0, 0, w, h); return { loja: c.loja, nome: c.nome, img: cv.toDataURL("image/jpeg", .82) }; });
-    if (arr.length >= 3) await sb.storage.from("esteira").upload(cacheDe(t), new Blob([JSON.stringify(arr)], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+    if (arr.length >= 3) await sb.storage.from("esteira").upload(cacheDe(t, m), new Blob([JSON.stringify(arr)], { type: "application/json" }), { upsert: true, contentType: "application/json" });
   } catch (e) { console.warn("cache", e); }
 }
 const grade = () => {
@@ -205,10 +216,20 @@ const grade = () => {
 };
 
 let geracao = 0;
-async function montar(trocar) {
+// prepara as artes de um mês sem mostrar nada (chamado pela AURIA em segundo plano)
+async function preparar(mes) {
+  await M.pronto;
+  for (const t of Object.keys(TIPOS)) {
+    if (await lerCache(t, mes)) continue;
+    M.tipo = t; const cards = [];
+    for (const i of escolher(mes)) try { cards.push({ ...i, nome: nomeLoja(i.loja), cv: await arte(i) }); } catch (e) { console.warn(i.loja, e); }
+    await gravarCache(t, cards, mes);
+  }
+}
+async function montar() {
   const g = ++geracao, t = M.tipo;
-  if (!trocar) {
-    const ca = await lerCache(t);
+  {
+    const ca = (await lerCache(t, MES)) || (await lerCache(t, mesMais(MES, -1)));
     if (g !== geracao) return;
     if (ca) {
       M.cards = ca.map(c => ({ loja: c.loja, nome: c.nome, cv: null })); grade();
@@ -220,7 +241,7 @@ async function montar(trocar) {
   }
   try { await M.pronto; } catch (e) { return; }
   if (g !== geracao) return;
-  const sel = escolher(trocar);
+  const sel = escolher(MES);
   if (!sel.length) { $("#main").innerHTML = `<div class="msg">Ainda não há exemplos deste tipo na Esteira.</div>`; return; }
   M.cards = sel.map(i => ({ ...i, nome: nomeLoja(i.loja), cv: null }));
   grade();
@@ -231,7 +252,7 @@ async function montar(trocar) {
     try { c.cv = await arte(c); if (g !== geracao) return; box.innerHTML = ""; box.appendChild(c.cv); }
     catch (e) { console.warn(c.loja, e); box.closest("figure").remove(); }
   }
-  if (!trocar && g === geracao) gravarCache(t, M.cards);
+  if (g === geracao) gravarCache(t, M.cards, MES);
 }
 
 // ---------- escolha (briefing de atualização): manda as marcadas para a página de cima, com uma miniatura ----------

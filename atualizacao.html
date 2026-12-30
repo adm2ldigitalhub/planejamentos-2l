@@ -132,6 +132,10 @@ function montar(c, r, lojaPasta) {
   const cores = a => (a || []).length ? `<div class="cores">${a.map(h => `<button class="cor" data-hex="${esc(h)}" title="Copiar"><i style="background:${esc(h)}"></i><code>${esc(String(h).toUpperCase())}</code></button>`).join("")}</div>` : `<p class="lb">Não informadas</p>`;
   const tags = a => (a || []).length ? `<div class="tags">${a.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : `<p class="lb">—</p>`;
   const kv = [["Empresa", b.empresa], ["Responsável", b.resp], ["WhatsApp", b.zap], ["Instagram", b.insta], ["Segmento", b.segmento], ["Slogan", b.slogan]].filter(x => x[1]);
+  const DIA = ["", "segunda", "terça", "quarta", "quinta", "sexta"];
+  const vendas = [["Maior dificuldade do ano", b.dificuldade], ["Faixa de preço", b.faixa], ["Região dos anúncios", b.regiao], ["Verba dos anúncios", b.verba], ["Quem atende", b.atende],
+    ["WhatsApp dos contatos", b.leads], ["WhatsApp único", { sim: "Sim", nao: "Não, cada um tem o seu" }[b.wunico]], ["CRM", b.crm], ["Quem entra no grupo", b.grupo],
+    ["Gravação", (b.gDias || []).length || b.gTurno ? [(b.gDias || []).map(d => DIA[+d]).join(", "), { manha: "manhã", tarde: "tarde", tanto: "manhã ou tarde" }[b.gTurno], { semanal: "toda semana", quinzenal: "a cada 15 dias" }[b.gFreq]].filter(Boolean).join(" · ") : ""]].filter(x => x[1]);
   document.title = `Briefing de atualização · ${c.name}`;
   $("#out").innerHTML = `
     <div class="kicker">Briefing de atualização de identidade visual</div>
@@ -146,7 +150,8 @@ function montar(c, r, lojaPasta) {
     <div class="grid">
       <section class="card larga${pu.empresa ? " pulada" : ""}"><h2><span class="n">1</span>Sobre a empresa</h2>${pulada("empresa")}
         <div class="kv">${kv.map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join("")}</div>
-        ${b.publico ? `<p style="margin-top:10px"><span class="lb">Público</span>${esc(b.publico)}</p>` : ""}</section>
+        ${b.objetivo ? `<p style="margin-top:10px"><span class="lb">Objetivo da empresa</span>${esc(b.objetivo)}</p>` : ""}${b.publico ? `<p style="margin-top:10px"><span class="lb">Público</span>${esc(b.publico)}</p>` : ""}</section>
+      ${PDF || !vendas.length ? "" : `<section class="card larga"><h2><span class="n">•</span>Vendas, atendimento e gravação</h2><div class="kv">${vendas.map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join("")}</div><p class="lb" style="margin-top:10px">Só aparece aqui: não vai no PDF do designer.</p></section>`}
       <section class="card${pu.nivel ? " pulada" : ""}"><h2><span class="n">2</span>Nível de mudança</h2>${pulada("nivel")}${dec(NIVEL, b.nivel)}</section>
       <section class="card${pu.logo || pu.nivel ? " pulada" : ""}"><h2><span class="n">3</span>Logo</h2>${pulada(pu.logo ? "logo" : "nivel")}${dec(LOGO, b.logo)}
         ${b.arq ? `<p><span class="lb">Arquivo</span>${esc(ARQ[b.arq])}</p>` : ""}${b.logoobs && b.logo !== "manter" ? `<p><span class="lb">O que mudar</span>${esc(b.logoobs)}</p>` : ""}</section>

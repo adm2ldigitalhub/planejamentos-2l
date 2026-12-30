@@ -434,6 +434,9 @@ const DEFAULT_SETTINGS={instagram:"@2ldigitalhub",site:"2ldigitalhub.com",whatsa
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+// Instagram do cliente: guarda só o nome do perfil; "nao" = não possui
+const instaLimpo=v=>{const t=String(v||"").trim().replace(/^https?:\/\//i,"").replace(/^(www\.)?instagram\.com\//i,"").replace(/^@/,"").split(/[/?#\s]/)[0];return /^n[aã]o$/i.test(t)?"nao":t.replace(/[^\w.]/g,"").toLowerCase()};
+const instaCampo=c=>c.instagram==="nao"?"":c.instagram?"@"+c.instagram:"";
 // "?" com a explicação: aparece ao passar o mouse, ao focar pelo teclado ou ao tocar (celular)
 const ajuda=t=>`<button type="button" class="qm" aria-label="Explicação: ${esc(t)}" data-dica="${esc(t)}">?</button>`;
 {let bal=null;const some=()=>{bal?.remove();bal=null};
@@ -1290,10 +1293,10 @@ function renderFicha(){
     <button class="back" id="back">‹ Todos os clientes</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
       <p class="sub">${STATUS[st]}${c.segmento&&SEGMENTOS[c.segmento]&&c.segmento!=="outros"?` · ${SEGMENTOS[c.segmento]}`:""}${c.due_day?` · vence todo dia ${+c.due_day}`:""}${c.start_date?` · cliente desde ${brDate(c.start_date)}`:""}${st==="aviso"&&c.end_date?` · <b style="color:#d98a1e">atende até ${brDate(c.end_date)}</b>`:""}</p>
-      <div class="pkgline">${pkgChips(c)}</div></div>
+      <div class="pkgline">${pkgChips(c)}${c.instagram&&c.instagram!=="nao"?`<a class="chip" style="color:inherit;text-decoration:none" href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener">@${esc(c.instagram)}</a>`:c.instagram==="nao"?`<span class="chip">Sem Instagram</span>`:""}</div></div>
       ${live(c)&&can("planejamentos")?`<button class="btn ghost" id="toPlan">Ver área do cliente</button>`:""}</div>
 
-    ${co?`<section class="sec onb" id="onbBox" hidden></section>`:""}
+    ${co||(typeof obPode==="function"&&obPode())?`<section class="sec onb" id="onbBox" hidden></section>`:""}
     ${typeof trVe==="function"&&trVe()&&(c.traffic||c.interno)?`<section class="sec" id="trBox"><div class="sechead"><h2>Tráfego</h2></div><p class="hint">Lendo o tráfego…</p></section>`:""}
     ${can("cs")&&!c.interno?`<section class="sec" id="csBox"><div class="sechead"><h2>CS</h2></div><p class="hint">Lendo o CS…</p></section>`:""}
 
@@ -1303,7 +1306,10 @@ function renderFicha(){
         <label class="field"><span>Nome</span><input class="in" id="kName" value="${esc(c.name)}" style="text-transform:uppercase"></label>
         <label class="field"><span>Situação</span><select class="in" id="kStatus">${Object.entries(STATUS).map(([k,t])=>`<option value="${k}" ${st===k?"selected":""}>${t}</option>`).join("")}</select></label>
         <label class="field"><span>Segmento</span><select class="in" id="kSeg">${segOpts(c.segmento)}</select></label>
-      </div></div>
+        <label class="field"><span>Instagram</span><input class="in" id="kInsta" value="${esc(instaCampo(c))}" placeholder="${c.instagram==="nao"?"Não possui":"@perfil"}"></label>
+        <label class="field"><span>Slogan</span><input class="in" id="kSlogan" value="${esc(c.slogan||"")}" placeholder="Se tiver"></label>
+        <label class="field"><span>WhatsApp dos leads</span><input class="in" id="kLeads" value="${esc(c.whats_leads||"")}" inputmode="tel" placeholder="(43) 99999-9999"></label>
+      </div><div class="chks"><label class="chk"><input type="checkbox" id="kSemInsta" ${c.instagram==="nao"?"checked":""}><span>Não possui Instagram</span></label></div></div>
       <div class="fgrp"><h4>Plano e entregas ${ajuda("O planejamento do mês usa esse pacote. Ilimitado: o número fica como média para planejar e as postagens contam sem meta.")}</h4><div class="grid3">
         <label class="field"><span>Plano</span><select class="in" id="kPlan">${opts}</select></label>
         <label class="field"><span>Vídeos por mês${c.videos_unl?" (média, para planejar)":""}</span><input class="in" id="kVid" type="number" min="0" value="${+c.videos||0}"></label>
@@ -1367,7 +1373,7 @@ function renderFicha(){
   lockSecs(m,"cli:"+c.id);
   const lb=$("#dealSec .lockbtn");if(lb)lb.addEventListener("click",()=>{if(lb.textContent==="Concluir"&&!S.verValores){S.verValores=true;pintaValores()}});   // editar mostra os valores
   pintaFold(c);
-  if(co&&typeof fichaOnb==="function")fichaOnb(c);
+  if($("#onbBox")&&typeof fichaOnb==="function")fichaOnb(c);
   if(typeof fichaCS==="function")fichaCS(c);
   if(typeof fichaTrafego==="function")fichaTrafego(c);
   if(admin&&typeof fichaContratos==="function")fichaContratos(c);
@@ -1391,7 +1397,7 @@ function pintaFold(c){
 }
 function bindFicha(c){
   const m=$("#main"),cid=c.id;
-  const depois=()=>{pintaFold(c);if(typeof fichaOnb==="function"&&coord())fichaOnb(c);if(S.admin&&typeof fichaContratos==="function")fichaContratos(c)};
+  const depois=()=>{pintaFold(c);if(typeof fichaOnb==="function"&&$("#onbBox"))fichaOnb(c);if(S.admin&&typeof fichaContratos==="function")fichaContratos(c)};
   const chg=(fn,re)=>()=>{fn();saveClientSoon(c);re?renderFicha():depois()};
   // datas: salva sem redesenhar (o navegador avisa a cada número digitado); só atualiza as datas calculadas
   const data=(el,fn)=>()=>{if(el.value&&el.value<"1990")return;fn(el.value||null);saveClientSoon(c);
@@ -1401,6 +1407,10 @@ function bindFicha(c){
   $("#kName").oninput=e=>{const v=upName(e.target.value);if(!v)return;c.name=v;saveClientSoon(c);$("h1",m).textContent=v};
   $("#kStatus").onchange=()=>mudarStatus(c,$("#kStatus").value,()=>renderFicha());
   $("#kSeg").onchange=chg(()=>{c.segmento=$("#kSeg").value},true);
+  $("#kInsta").onchange=chg(()=>{c.instagram=instaLimpo($("#kInsta").value)||null},true);
+  $("#kSemInsta").onchange=chg(()=>{c.instagram=$("#kSemInsta").checked?"nao":null},true);
+  $("#kSlogan").oninput=e=>{c.slogan=e.target.value.trim()||null;saveClientSoon(c)};
+  $("#kLeads").oninput=e=>{c.whats_leads=e.target.value.trim()||null;saveClientSoon(c)};
   $("#kPlan").onchange=chg(()=>{c.plan=$("#kPlan").value;const p=PLANS[c.plan];if(p)Object.assign(c,p)},true);
   $("#kDue").onchange=chg(()=>{c.due_day=+$("#kDue").value||null},true);
   $("#kVid").oninput=chg(()=>{c.videos=Math.max(0,+$("#kVid").value||0)});
@@ -1502,7 +1512,11 @@ function clientModal(c){
       ${gEnabled()?`<label class="field"><span>Outros nomes na agenda (opcional)</span><input class="in" id="fCal" value="${esc(c.calendar_name||"")}" placeholder="Ex.: BCar, Black"><p class="hint" id="fCalHint"></p></label>`:""}
       <label class="field"><span>Segmento</span><select class="in" id="fSeg">${segOpts(c.segmento||(isNew?"veiculos":"outros"))}</select></label>
       ${isNew?`<div class="two"><label class="field"><span>Responsável</span><input class="in" id="fRespN" placeholder="Nome de quem fala com a gente"></label>
-      <label class="field"><span>WhatsApp do responsável</span><input class="in" id="fRespT" data-mask="phone" inputmode="numeric" placeholder="(43) 99999-9999"></label></div>`:""}
+      <label class="field"><span>WhatsApp do responsável</span><input class="in" id="fRespT" data-mask="phone" inputmode="numeric" placeholder="(43) 99999-9999"></label></div>
+      <div class="two"><label class="field"><span>Instagram</span><input class="in" id="fInsta" placeholder="@perfil"></label>
+      <label class="field"><span>WhatsApp dos leads</span><input class="in" id="fLeads" data-mask="phone" inputmode="numeric" placeholder="Quem recebe os contatos"></label></div>
+      <label class="toggle"><span>Não possui Instagram</span><input type="checkbox" id="fSemInsta"></label>
+      <label class="field"><span>Slogan</span><input class="in" id="fSlogan" placeholder="Se tiver"></label>`:""}
       <label class="field"><span>Plano</span><select class="in" id="fPlan">${opts}</select></label>
       <div class="two"><label class="field"><span>Vídeos por mês</span><input class="in" id="fVid" type="number" min="0" value="${+c.videos||0}"></label>
       <label class="field"><span>Artes por mês</span><input class="in" id="fArt" type="number" min="0" value="${+c.arts||0}"></label></div>
@@ -1535,6 +1549,7 @@ function clientModal(c){
     const today=new Date(),fresh=S.view==="clients"||S.view==="inicio"?{status:"onboarding",due_day:comCt?(+$("#fDue",w).value||null):suggestDue(today),start_date:mkey(today)+"-"+pad(today.getDate())}:{};
     const data={...(isNew?fresh:{id:c.id}),name,calendar_name:($("#fCal",w)?.value||c.calendar_name||"").trim(),plan:$("#fPlan",w).value,segmento:$("#fSeg",w).value,
       videos:Math.max(0,+$("#fVid",w).value||0),arts:Math.max(0,+$("#fArt",w).value||0),traffic:$("#fTraf",w).checked,social:$("#fSoc",w).checked};
+    if(isNew)Object.assign(data,{instagram:$("#fSemInsta",w).checked?"nao":instaLimpo($("#fInsta",w).value)||null,slogan:$("#fSlogan",w).value.trim()||null,whats_leads:$("#fLeads",w).value.trim()||null});
     const b=$("#fSave",w);b.disabled=true;
     try{
       const saved=await store.saveClient(data);
@@ -1979,14 +1994,14 @@ document.addEventListener("DOMContentLoaded",async()=>{
 <script src="status-clickup.js?v=20261216b"></script>
 <script src="postagens.js?v=20261230pac"></script>
 <script src="inicio.js?v=20261230equipe"></script>
-<script src="clientes.js?v=20261230limpa"></script>
+<script src="clientes.js?v=20261230etapa2"></script>
 <script src="logos.js?v=20261229zel"></script>
 <script src="planejar.js?v=20261230lote1"></script>
 <script src="acessos.js?v=20261228zel"></script>
 <script src="ui.js?v=20261230vermais"></script>
 <script src="agencia.js?v=20261230edu"></script>
-<script src="agenda.js?v=20261228ficha"></script>
-<script src="onboarding.js?v=20261230limpa"></script>
+<script src="agenda.js?v=20261230etapa2"></script>
+<script src="onboarding.js?v=20261230etapa2"></script>
 <script src="ecossistema.js?v=20261229todos"></script>
 <script src="relogio.js?v=20261228cel"></script>
 <script src="avisos.js?v=20261228janela"></script>

@@ -1,7 +1,7 @@
 /* =================== AGENDA DE GRAVAÇÕES ===================
    - Aba Postagens > Agenda: semana ou mês, filtro por filmmaker, "Para agendar" (clientes em iniciação ainda sem data).
-   - Ficha do cliente: seção "Gravações" com o combinado (data fixa ou frequência, dia preferido, observação, quem agenda)
-     e o que a agenda mostra (próximas gravações e a frequência descoberta desde 1º de dezembro).
+   - Ficha do cliente: seção "Gravações" com o que falta gravar (foto e vídeo), a preferência que o cliente deu no briefing
+     e o que a agenda mostra. Dia e hora se mudam no Google Agenda; aqui só aparece.
    - Iniciação: passo "Agenda de gravação" (feito quando o cliente já está na agenda).
    Os eventos vêm da função "agenda" do Supabase, que lê o Google Agenda de cada filmmaker (Ajustes > Agendas de gravação).
    O cliente é achado no título do evento pelo nome dele ou pelo "nome na agenda" da seção Gravações. */
@@ -85,29 +85,20 @@ function gvCombinadoTxt(g){if(!g.tipo&&!g.freq&&!g.prefere)return"";
   if(g.tipo==="fixa")return`${GV_FREQ[g.freq]||"Data fixa"}${g.dia!=null&&g.dia!==""?", "+GV_DIAS[+g.dia].toLowerCase():""}${g.hora?" às "+g.hora:""}`;
   return`${GV_FREQ[g.freq]||"Esporádico"}${g.prefere?" · prefere "+g.prefere:""}`}
 
-/* ---------- modal: o combinado da gravação ---------- */
+/* ---------- preferência do cliente: vem do briefing (até 3 dias, período e frequência); sem briefing, o combinado antigo ---------- */
+const GV_TURNO={manha:"de manhã",tarde:"à tarde",tanto:"manhã ou tarde"};
+function gvPrefere(c){const b=typeof OB!=="undefined"?OB.a?.[c.id]:null;
+  if(!b?.gDias?.length&&!b?.gFreq)return gvCombinadoTxt(gvDe(c));
+  const d=(b.gDias||[]).map(x=>GV_DIAS[+x]?.toLowerCase()).filter(Boolean);
+  return[GV_FREQ[b.gFreq]||"",d.length?d.join(" ou ")+(GV_TURNO[b.gTurno]?" "+GV_TURNO[b.gTurno]:""):GV_TURNO[b.gTurno]||""].filter(Boolean).join(", ")}
+/* ---------- modal: como achar o cliente no Google Agenda ---------- */
 function gvModal(c,depois){
-  const g={...gvDe(c)},fontes=(GV.dados?.pessoas||[]).map(p=>p.nome);const fm=[...new Set([...fontes,"Jhow","Alemão","Lucas"])];
-  const opt=(arr,v)=>arr.map(([k,t])=>`<option value="${esc(k)}" ${String(v??"")===String(k)?"selected":""}>${esc(t)}</option>`).join("");
-  const w=modal(`<h2>Gravação · ${esc(c.name)}</h2>
-    <p class="sub" style="margin:-8px 0 14px">O combinado com o cliente. O que já está no Google Agenda aparece sozinho na ficha.</p>
-    <div class="grid2">
-      <label class="field"><span>Quem coloca na agenda</span><select class="in" data-g="resp">${opt([["jhow","Jhow"],["guilherme","Guilherme (na reunião de onboarding)"]],g.resp)}</select></label>
-      <label class="field"><span>Filmmaker</span><select class="in" data-g="filmmaker">${opt([["","—"],...fm.map(x=>[x,x])],g.filmmaker)}</select></label>
-      <label class="field"><span>Tipo</span><select class="in" data-g="tipo">${opt([["","—"],["fixa","Data fixa"],["esporadica","Sem data fixa (esporádico)"]],g.tipo)}</select></label>
-      <label class="field"><span>Frequência</span><select class="in" data-g="freq">${opt([["","—"],...Object.entries(GV_FREQ)],g.freq)}</select></label>
-      <label class="field gv-fixa"><span>Dia da semana</span><select class="in" data-g="dia">${opt([["","—"],...GV_DIAS.map((d,i)=>[i,d])],g.dia)}</select></label>
-      <label class="field gv-fixa"><span>Horário</span><input class="in" data-g="hora" type="time" value="${esc(g.hora||"")}"></label>
-      <label class="field wide"><span>Dia e horário que o cliente prefere</span><input class="in" data-g="prefere" value="${esc(g.prefere||"")}" placeholder="Ex.: terças de manhã, nunca às sextas"></label>
-      <label class="field wide"><span>Observação</span><textarea class="in" data-g="obs" rows="2" placeholder="Ex.: gravar com o dono, loja abre às 9h">${esc(g.obs||"")}</textarea></label>
-      <label class="field wide"><span>Nome na agenda (se o título do evento não usar o nome do cliente)</span><input class="in" data-g="apelido" value="${esc(g.apelido||"")}" placeholder="Ex.: Forza, Miguel (separe por vírgula)"></label>
-    </div>
-    <label class="chk" style="margin-top:6px"><input type="checkbox" data-g="agendado" ${g.agendado?"checked":""}><span>Já está na agenda do filmmaker</span></label>
-    <div class="foot"><button class="btn ghost" id="gvX">Cancelar</button><button class="btn primary" id="gvOk">Salvar</button></div>`);
-  const tipo=$('[data-g="tipo"]',w),fixa=()=>w.querySelectorAll(".gv-fixa").forEach(x=>x.hidden=tipo.value!=="fixa");tipo.onchange=fixa;fixa();
+  const g=gvDe(c),w=modal(`<h2>Gravação · ${esc(c.name)}</h2>
+    <div class="form"><label class="field"><span>Nome na agenda ${ajuda("Só se o título do evento no Google Agenda não usar o nome do cliente. Mais de um: separe por vírgula.")}</span><input class="in" data-g="apelido" value="${esc(g.apelido||"")}" placeholder="Ex.: Forza, Miguel"></label>
+    <label class="field"><span>Observação</span><textarea class="in" data-g="obs" rows="2" placeholder="Ex.: gravar com o dono, abre às 9h">${esc(g.obs||"")}</textarea></label></div>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="gvX">Cancelar</button><button class="btn primary" id="gvOk">Salvar</button></div>`);
   $("#gvX",w).onclick=()=>w.remove();
-  $("#gvOk",w).onclick=()=>{const n={};w.querySelectorAll("[data-g]").forEach(i=>n[i.dataset.g]=i.type==="checkbox"?i.checked:i.value.trim());
-    if(n.tipo!=="fixa"){n.dia="";n.hora=""}if(n.agendado&&!g.agendado)n.agendadoEm=isoDe(new Date());else if(n.agendado)n.agendadoEm=g.agendadoEm;
+  $("#gvOk",w).onclick=()=>{const n={...(c.gravacao||{})};w.querySelectorAll("[data-g]").forEach(i=>n[i.dataset.g]=i.value.trim());
     c.gravacao=n;saveClientSoon(c);w.remove();toast("Gravação salva.");depois&&depois()}}
 
 /* ---------- ficha: seção Gravações ---------- */
@@ -115,19 +106,21 @@ async function gvFicha(c){
   if(!gvTemVideo(c)&&(c.interno||!c.gravacao)){$("#gvSec")?.remove();return}
   const onb=$("#onbBox"),pk=$("#pkgSec");if(!pk)return;
   let sec=$("#gvSec");if(!sec){sec=document.createElement("section");sec.className="sec";sec.id="gvSec";if(onb)onb.after(sec);else pk.before(sec)}
-  const g=gvDe(c),comb=gvCombinadoTxt(g),pode=coord();
+  const g=gvDe(c),comb=gvPrefere(c),tem=g.tem||{},pode=coord();
   const pinta=(a,erro)=>{if(S.fichaId!==c.id||!sec.isConnected)return;
     const evs=a?gvDoCliente(c,a):[],hoje=isoDe(new Date()),prox=evs.filter(e=>e.dataIso>=hoje).slice(0,4),p=gvPadrao(evs);
     const ligadas=(a?.pessoas||[]).filter(x=>x.ligada).length;
-    sec.innerHTML=`<div class="sechead"><h2>Gravações</h2><span class="count">${gvAgendado(c)?"na agenda":gvTemVideo(c)?"ainda não agendado":""}</span>${pode?`<div class="right"><button class="btn ghost small" id="gvEd">Editar combinado</button></div>`:""}</div>
+    sec.innerHTML=`<div class="sechead"><h2>Gravações</h2><span class="count">${gvAgendado(c)?"na agenda":gvTemVideo(c)?"ainda não agendado":""}</span>${pode?`<div class="right"><button class="btn ghost small" id="gvEd">Nome na agenda</button><a class="btn ghost small" href="https://calendar.google.com/" target="_blank" rel="noopener">Google Agenda</a></div>`:""}</div>
       <div class="gv-ficha">
-        <div class="gv-bloco"><h4>Combinado</h4>${comb?`<p class="gv-big">${esc(comb)}</p>`:`<p class="hint">Ainda não definido.</p>`}
-          ${g.filmmaker?`<p class="hint">Filmmaker: <b>${esc(g.filmmaker)}</b></p>`:""}${g.resp?`<p class="hint">Quem agenda: ${g.resp==="jhow"?"Jhow":"Guilherme, na reunião de onboarding"}</p>`:""}
-          ${g.obs?`<p class="hint">Obs.: ${esc(g.obs)}</p>`:""}</div>
+        <div class="gv-bloco"><h4>Já temos ${ajuda("Marque o que já foi gravado. O que ficar sem marcar é o que falta.")}</h4>
+          <div class="chks">${[["foto","Foto"],["video","Vídeo"]].map(([k,t])=>`<label class="chk"><input type="checkbox" data-gt="${k}" ${tem[k]?"checked":""} ${pode?"":"disabled"}><span>${t}</span></label>`).join("")}</div>
+          ${comb?`<p class="hint" style="margin-top:8px">Preferência do cliente: <b>${esc(comb)}</b></p>`:""}
+          ${g.filmmaker?`<p class="hint">Filmmaker: <b>${esc(g.filmmaker)}</b></p>`:""}${g.obs?`<p class="hint">Obs.: ${esc(g.obs)}</p>`:""}</div>
         <div class="gv-bloco"><h4>Pela agenda</h4>${erro?`<p class="hint">Não foi possível ler a agenda: ${esc(erro)}</p>`:!a?`<p class="hint">Lendo a agenda…</p>`:!ligadas?`<p class="hint">As agendas dos filmmakers ainda não foram ligadas (Ajustes > Agendas de gravação).</p>`
           :`${p?`<p class="gv-big">${esc(gvPadraoTxt(p))}</p><p class="hint">${p.n} ${p.n===1?"gravação":"gravações"} desde 1º de dezembro${p.ultimo?` · última em ${brDate(p.ultimo.dataIso)}`:""}</p>`:`<p class="hint">${evs.length?"Só uma gravação na agenda, ainda não dá para saber a frequência.":"Nenhum evento com o nome do cliente desde 1º de dezembro."}</p>`}
             ${prox.length?`<ul class="gv-prox">${prox.map(e=>`<li><i style="background:${e.p.cor}"></i><b>${esc(cap(new Date(e.dataIso+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".","")))}</b> ${esc(gvHora(e))} · ${esc(e.p.nome)}</li>`).join("")}</ul>`:evs.length?`<p class="hint">Nenhuma gravação marcada daqui para frente.</p>`:""}`}
         </div></div>`;
+    sec.querySelectorAll("[data-gt]").forEach(i=>i.onchange=()=>{c.gravacao={...(c.gravacao||{}),tem:{...(c.gravacao?.tem||{}),[i.dataset.gt]:i.checked}};saveClientSoon(c);if(typeof fichaOnb==="function")fichaOnb(c)});
     const b=$("#gvEd",sec);if(b)b.onclick=()=>gvModal(c,()=>{gvFicha(c);if(typeof fichaOnb==="function")fichaOnb(c)})};
   pinta(GV.dados||null);
   const tinha=!!GV.dados;try{pinta(await gvCarregar());if(!tinha&&typeof fichaOnb==="function"&&S.fichaId===c.id)fichaOnb(c)}catch(e){pinta(null,e.message||String(e))}}
@@ -137,12 +130,11 @@ renderFicha=function(){const r=gvFichaOrig.apply(this,arguments);const c=S.clien
 /* ---------- iniciação: passo "Agenda de gravação" ---------- */
 const gvPassosOrig=onbPassos;
 onbPassos=function(c){const out=gvPassosOrig(c);if(!coord()||!gvTemVideo(c)||c.interno)return out;
-  const g=gvDe(c),comb=gvCombinadoTxt(g);
-  out.push({k:"gravacao",t:"Agenda de gravação",ok:gvAgendado(c),
-    info:gvAgendado(c)?(comb||"Na agenda")+(g.filmmaker?" · "+g.filmmaker:""):[g.resp==="jhow"?"Jhow agenda":g.resp==="guilherme"?"Guilherme agenda na reunião":"",comb||"definir dia e frequência"].filter(Boolean).join(" · "),
-    acao:"Definir gravação"});return out};
-document.addEventListener("click",e=>{const b=e.target.closest?.('[data-onb="gravacao"]');if(!b)return;const c=S.clients.find(x=>x.id===S.fichaId);
-  if(c)gvModal(c,()=>renderFicha())});
+  const g=gvDe(c),tem=g.tem||{},pr=gvPrefere(c),falta=[["foto","foto"],["video","vídeo"]].filter(([k])=>!tem[k]).map(x=>x[1]);
+  out.push({k:"gravacao",t:"Primeira gravação",ok:gvAgendado(c),
+    info:[gvAgendado(c)?"Na agenda"+(g.filmmaker?" · "+g.filmmaker:""):"Falta marcar no Google Agenda",falta.length?"falta "+falta.join(" e "):"",pr].filter(Boolean).join(" · "),
+    acao:"Google Agenda"});return out};
+document.addEventListener("click",e=>{if(e.target.closest?.('[data-onb="gravacao"]'))window.open("https://calendar.google.com/","_blank","noopener")});
 
 /* ---------- aba Agenda ---------- */
 GL_GRUPOS.postagens.views.push("agenda");
@@ -241,9 +233,9 @@ function gvPintar(a){
   const fila=pode?S.clients.filter(c=>!c.interno&&gvTemVideo(c)&&live(c)&&!gvAgendado(c)&&(stOf(c)==="onboarding"||c.gravacao?.resp)):[];
   C.innerHTML=`<div class="gv-nav"><button class="btn ghost small" data-nav="-1" aria-label="Anterior">‹</button><button class="btn ghost small" data-nav="0">Hoje</button><button class="btn ghost small" data-nav="1" aria-label="Próximo">›</button><h3>${esc(titulo)}</h3>${chips}</div>
     ${corpo}
-    ${fila.length?`<section class="hx-card" style="margin-top:16px"><header><h3>Para agendar</h3><span class="count">${fila.length}</span></header><div class="gv-fila">${fila.map(c=>{const g=gvDe(c);
-      return`<div class="gv-fi"><b>${esc(c.name)}</b><small>${esc([g.resp==="guilherme"?"Guilherme agenda na reunião":"Jhow agenda",gvCombinadoTxt(g)||g.prefere||""].filter(Boolean).join(" · "))}</small>
-        <div class="gv-fi-b"><button class="btn primary small" data-marcar="${c.id}">Marcar</button><button class="btn ghost small" data-comb="${c.id}">Combinado</button></div></div>`}).join("")}</div></section>`:""}`;
+    ${fila.length?`<section class="hx-card" style="margin-top:16px"><header><h3>Para agendar</h3><span class="count">${fila.length}</span></header><div class="gv-fila">${fila.map(c=>{
+      return`<div class="gv-fi"><b>${esc(c.name)}</b><small>${esc(gvPrefere(c)||"Sem preferência anotada")}</small>
+        <div class="gv-fi-b"><button class="btn primary small" data-marcar="${c.id}">Marcar</button><button class="btn ghost small" data-comb="${c.id}">Nome na agenda</button></div></div>`}).join("")}</div></section>`:""}`;
   C.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{const n=+b.dataset.nav;
     if(!n)GV.ref=GV.modo==="mes"?new Date(new Date().getFullYear(),new Date().getMonth(),1):gvSegunda(new Date());
     else if(GV.modo==="mes")GV.ref=new Date(GV.ref.getFullYear(),GV.ref.getMonth()+n,1);else GV.ref=new Date(GV.ref.getTime()+n*7*864e5);gvPintar(a);window.scrollTo({top:0})});
