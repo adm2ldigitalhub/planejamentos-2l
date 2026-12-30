@@ -12,7 +12,7 @@ const CS_SAUDE={otimo:{t:"Ótimo",e:"😀",c:"#2e9e5b"},bom:{t:"Bom",e:"🙂",c:
 const CS_ORDEM_SAUDE=["critico","ruim","regular","bom","otimo"];
 const CS_TIPO={conversa:"Conversa",onboarding:"Reunião de onboarding",atendeu:"Ligação",nao_atendeu:"Não atendeu",remarcar:"Pediu para retornar"};
 const CS_EQ={trafego:"Tráfego pago",social:"Criativo · social e design",audiovisual:"Criativo · audiovisual"};   // equipes que têm lugar em Demandas
-const CSX={ok:false,contatos:[],clientes:{},sug:[],pessoas:[],reunioes:[],direcao:false,dono:false,q:"",filtro:"",aba:"cliente",cid:null,rid:null,forms:{},nova:null,abertos:new Set(),fora:new Set(),lendo:new Set(),eu:""};
+const CSX={ok:false,contatos:[],clientes:{},sug:[],pessoas:[],reunioes:[],direcao:false,dono:false,q:"",filtro:"",conv:"",reuF:"",aba:"cliente",cid:null,rid:null,forms:{},nova:null,abertos:new Set(),fora:new Set(),lendo:new Set(),eu:""};
 
 /* ---------- dados ---------- */
 const CS_COLS_REU="id,titulo,data,tipo,com_quem,ler_ate,resumo,decisoes,avisos,leitura,criado_por,criado_em";
@@ -116,6 +116,13 @@ function csEstilo(){if($("#cs-style"))return;const st=document.createElement("st
   .cs-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
   .cs-card{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:var(--r-sm,10px);padding:12px 14px;cursor:pointer}
   .cs-card:hover{border-color:var(--muted)}.cs-card .n{font-weight:700;font-size:14px}.cs-card .m{font-size:12px;color:var(--muted);margin-top:4px}.cs-card .m b{color:var(--text)}
+  .cs-tools select,.cs-barra select{width:auto;max-width:100%}#csLimpa[hidden]{display:none}.cs-esp{flex:1}.cs-barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+  .cs-tab{width:100%;border-collapse:collapse;font-size:14px}.cs-tab th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .cs-tab th button{all:unset;cursor:pointer}.cs-tab th button:hover,.cs-tab th[aria-sort]{color:var(--text)}.cs-tab th button:focus-visible,.cs-nome:focus-visible{outline:2px solid var(--accent,#ff6b1a);outline-offset:3px;border-radius:4px}
+  .cs-tab td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}.cs-tab td.vz{color:var(--muted)}.cs-tab tbody tr{cursor:pointer}.cs-tab tbody tr:hover{background:var(--surface)}
+  .cs-nome{all:unset;cursor:pointer;font-weight:700}.cs-corta{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:13px;max-width:420px}
+  @media(max-width:720px){.tools.cs-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cs-tools .search{grid-column:1/-1}.cs-tools select{width:100%;min-width:0;font-size:14px}.cs-tools .search+select:last-child{grid-column:1/-1}.cs-barra .cs-esp{display:none}.cs-barra select{order:3;flex:1 1 0;min-width:0;width:0;font-size:14px}.cs-barra .cs-chips{order:4;flex:none}.cs-barra .hint{flex:1 0 auto}#csLimpa:not([hidden])~.cs-esp{display:none}.cs-barra::after{content:"";order:2;flex-basis:100%;height:0}.cs-tab thead{display:none}.cs-tab tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:12px 2px;border-bottom:1px solid var(--line)}
+    .cs-tab td{border:0;padding:0;font-size:13px;color:var(--muted)}.cs-tab td:first-child{flex:1 1 100%;color:var(--text);font-size:14px}.cs-tab td.vz{display:none}.cs-tab td[data-l="Resumo"]{flex:1 1 100%}.cs-tab td[data-l="Para conferir"]::before{content:"Para conferir: "}}
   .cs-badge{display:inline-block;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap}
   .cs-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
   .cs-res div{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm,10px);padding:10px}.cs-res b{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-bottom:3px}
@@ -144,19 +151,63 @@ async function renderCS(){
   m.innerHTML=`<div class="listhead"><div class="grow"><h1>CS</h1></div>${reu?`<button class="btn primary" id="csNovaR">Nova reunião</button>`:""}</div>
     ${CSX.direcao?`<div class="cs-chips" role="group" aria-label="Parte do CS"><button class="cs-chip" data-aba="cliente" aria-pressed="${!reu}">Por cliente</button><button class="cs-chip" data-aba="reunioes" aria-pressed="${reu}">Reuniões internas</button></div>`:""}
     <div id="csCorpo"></div>`;
-  m.querySelectorAll("[data-aba]").forEach(b=>b.onclick=()=>{CSX.aba=b.dataset.aba;renderCS()});
+  m.querySelectorAll("[data-aba]").forEach(b=>b.onclick=()=>{CSX.aba=b.dataset.aba;CSX.q="";renderCS()});
   if(reu){$("#csNovaR").onclick=()=>csReuniaoNova();csListaReunioes()}else csListaClientes();
 }
+/* ---------- lista do CS (clientes e reuniões): cartões ou lista, filtros e ordem ---------- */
+const csLembra=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){}return""};
+const CS_ORD={nome:"Nome, A a Z","nome-":"Nome, Z a A",conversa:"Conversa mais recente","conversa-":"Conversa mais antiga",saude:"Pior situação primeiro","saude-":"Melhor situação primeiro",conferir:"Mais demandas para conferir"};
+const CS_ORDR={data:"Mais recente","data-":"Mais antiga",nome:"Título, A a Z","nome-":"Título, Z a A",conferir:"Mais demandas para conferir"};
+const CS_CONV={"":"Qualquer conversa",conferir:"Com demanda para conferir",sem:"Sem conversa",mes:"Última há mais de 30 dias"};
+const CS_REUF={"":"Todas",conferir:"Com demanda para conferir",ler:"Falta ler",equipe:"Equipe",individual:"Individual"};
+const csOpts=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k===(v||"")?"selected":""}>${t}</option>`).join("");
+// t: {chave, ordens, busca, filtros:[{id,rotulo,opcoes,valor,muda}], linhas(), colunas:[{t,ord,v}], cartao(x), abre(x), limpa(), nome:[um,varios]}
+function csTabela(t){
+  let ord=csLembra(t.chave+"-ordem");if(!t.ordens[ord])ord=Object.keys(t.ordens)[0];
+  let vis=csLembra("cs-visual")==="lista"?"lista":"cartoes";
+  $("#csCorpo").innerHTML=`<div class="tools cs-tools"><input class="search" id="csq" type="search" placeholder="${t.busca}" aria-label="${t.busca}" value="${esc(CSX.q)}">
+      ${t.filtros.map(f=>`<select class="in" id="${f.id}" aria-label="${f.rotulo}">${f.opcoes}</select>`).join("")}</div>
+    <div class="cs-barra"><span class="hint" id="csTot" aria-live="polite"></span><button class="btn ghost small" id="csLimpa" hidden>Limpar filtros</button><span class="cs-esp"></span>
+      <select class="in" id="csOrd" aria-label="Ordenar">${csOpts(t.ordens,ord).replace(/>(?=[^<])/g,">Ordenar: ")}</select>
+      <div class="cs-chips" role="group" aria-label="Visualização" style="margin:0"><button class="cs-chip" data-vis="cartoes">Cartões</button><button class="cs-chip" data-vis="lista">Lista</button></div></div><div id="csLista"></div>`;
+  const pinta=()=>{
+    const ls=t.linhas(ord),box=$("#csLista");
+    $("#csOrd").value=ord;$("#csTot").textContent=`${ls.length} ${t.nome[ls.length===1?0:1]}`;$("#csLimpa").hidden=!CSX.q&&!t.filtros.some(f=>f.valor());
+    document.querySelectorAll("[data-vis]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.vis===vis));
+    if(!ls.length){box.innerHTML=`<p class="hint">Nada aqui.</p>`;return}
+    box.innerHTML=vis==="cartoes"?`<div class="cs-lista">${ls.map((x,i)=>`<button class="cs-card" data-i="${i}">${t.cartao(x)}</button>`).join("")}</div>`
+      :`<table class="cs-tab"><thead><tr>${t.colunas.map(c=>{const a=c.ord&&ord.replace("-","")===c.ord;return`<th ${a?`aria-sort="${ord.endsWith("-")?"descending":"ascending"}"`:""}>${c.ord?`<button data-th="${c.ord}">${c.t}${a?ord.endsWith("-")?" ↑":" ↓":""}</button>`:c.t}</th>`}).join("")}</tr></thead>
+        <tbody>${ls.map((x,i)=>`<tr data-i="${i}">${t.colunas.map((c,n)=>{const v=c.v(x);return`<td data-l="${c.t}"${v?"":' class="vz"'}>${n?v||"–":`<button class="cs-nome">${v}</button>`}</td>`}).join("")}</tr>`).join("")}</tbody></table>`;
+    box.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);t.abre(ls[b.dataset.i])});
+    box.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{const k=b.dataset.th;poe(ord===k&&t.ordens[k+"-"]?k+"-":k);$(`#csLista [data-th="${k}"]`)?.focus()});
+  };
+  const poe=o=>{ord=o;csLembra(t.chave+"-ordem",o);pinta()};
+  $("#csq").oninput=e=>{CSX.q=e.target.value;pinta()};
+  t.filtros.forEach(f=>$("#"+f.id).onchange=e=>{f.muda(e.target.value);pinta()});
+  $("#csOrd").onchange=e=>poe(e.target.value);
+  $("#csLimpa").onclick=()=>{CSX.q="";t.filtros.forEach(f=>f.muda(""));csTabela(t)};
+  document.querySelectorAll("[data-vis]").forEach(b=>b.onclick=()=>{vis=b.dataset.vis;csLembra("cs-visual",vis);pinta()});
+  pinta();
+}
+// ordena sem perder quem não tem valor: quem não tem vai para o fim ("semAntes" põe no começo)
+const csPor=(v,inv,semAntes)=>(a,b)=>{const x=v(a),y=v(b);if(x==null||y==null)return x==null&&y==null?0:(x==null)===!!semAntes?-1:1;return(x<y?-1:x>y?1:0)*(inv?-1:1)};
 function csListaClientes(){
-  const n={};csClientes().forEach(c=>{const s=csSaudeAtual(c.id)?.saude;if(s)n[s]=(n[s]||0)+1});const ina=csInativos().length;
-  $("#csCorpo").innerHTML=`<div class="tools"><input class="search" id="csq" type="search" placeholder="Buscar cliente" value="${esc(CSX.q)}">
-      <select class="in" id="csFiltro" aria-label="Mostrar" style="width:auto"><option value="">Todos os clientes</option>${CS_ORDEM_SAUDE.filter(s=>n[s]||CSX.filtro===s).map(s=>`<option value="${s}" ${CSX.filtro===s?"selected":""}>${CS_SAUDE[s].e} ${CS_SAUDE[s].t} (${n[s]||0})</option>`).join("")}
-        ${ina?`<option value="inativos" ${CSX.filtro==="inativos"?"selected":""}>Pausados e encerrados (${ina})</option>`:""}</select></div><div class="cs-lista" id="csLista"></div>`;
-  const pinta=()=>{const q=norm(CSX.q),ls=(CSX.filtro==="inativos"?csInativos():csClientes()).filter(c=>(!q||norm(c.name).includes(q))&&(!CSX.filtro||CSX.filtro==="inativos"||csSaudeAtual(c.id)?.saude===CSX.filtro));
-    $("#csLista").innerHTML=ls.map(c=>{const u=csDoCliente(c.id)[0],sa=csSaudeAtual(c.id),pd=CSX.sug.filter(s=>s.contato_id&&s.client_id===c.id&&s.status==="sugerida").length;
-      return`<button class="cs-card" data-cid="${c.id}"><div class="n">${esc(c.name)}</div><div class="m">${u?`${sa?csBadge(sa.saude)+" ":""}Última conversa ${csDia(u.criado_em)}`:"Ainda sem conversa"}</div>${pd?`<div class="m"><b>${pd} ${pd>1?"demandas":"demanda"} para conferir</b></div>`:""}</button>`}).join("")||`<p class="hint">Nenhum cliente aqui.</p>`;
-    $("#csLista").querySelectorAll("[data-cid]").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);renderCSCliente(b.dataset.cid)})};
-  $("#csq").oninput=e=>{CSX.q=e.target.value;pinta()};$("#csFiltro").onchange=e=>{CSX.filtro=e.target.value;pinta()};pinta();
+  const n={};let sem=0;csClientes().forEach(c=>{const s=csSaudeAtual(c.id)?.saude;if(s)n[s]=(n[s]||0)+1;else sem++});const ina=csInativos().length;
+  const linha=c=>({c,u:csDoCliente(c.id)[0],sa:csSaudeAtual(c.id)?.saude||"",pd:CSX.sug.filter(s=>s.contato_id&&s.client_id===c.id&&s.status==="sugerida").length});
+  const ordem={conversa:csPor(x=>x.u?.criado_em,true),"conversa-":csPor(x=>x.u?.criado_em,false,true),saude:csPor(x=>x.sa?CS_ORDEM_SAUDE.indexOf(x.sa):null),"saude-":csPor(x=>x.sa?CS_ORDEM_SAUDE.indexOf(x.sa):null,true),conferir:csPor(x=>x.pd,true)};
+  const mes=()=>new Date(Date.now()-30*864e5).toISOString();
+  csTabela({chave:"cs",ordens:CS_ORD,busca:"Buscar cliente",nome:["cliente","clientes"],
+    filtros:[{id:"csFiltro",rotulo:"Como o cliente está",valor:()=>CSX.filtro,muda:v=>CSX.filtro=v,
+        opcoes:csOpts({"":"Todos os clientes",...Object.fromEntries(CS_ORDEM_SAUDE.filter(s=>n[s]||CSX.filtro===s).map(s=>[s,`${CS_SAUDE[s].e} ${CS_SAUDE[s].t} (${n[s]||0})`])),avaliar:`Sem avaliação (${sem})`,...(ina?{inativos:`Pausados e encerrados (${ina})`}:{})},CSX.filtro)},
+      {id:"csConv",rotulo:"Conversa",valor:()=>CSX.conv,muda:v=>CSX.conv=v,opcoes:csOpts(CS_CONV,CSX.conv)}],
+    linhas(o){const q=norm(CSX.q),f=CSX.filtro,v=CSX.conv,m=mes();
+      const ls=(f==="inativos"?csInativos():csClientes()).filter(c=>!q||norm(c.name).includes(q)).map(linha)
+        .filter(x=>(!f||f==="inativos"||(f==="avaliar"?!x.sa:x.sa===f))&&(!v||(v==="conferir"?x.pd:v==="sem"?!x.u:x.u&&x.u.criado_em<m)));   // já vem de A a Z
+      return o==="nome-"?ls.reverse():ordem[o]?ls.sort(ordem[o]):ls},
+    colunas:[{t:"Cliente",ord:"nome",v:x=>esc(x.c.name)},{t:"Como está",ord:"saude",v:x=>csBadge(x.sa)},{t:"Última conversa",ord:"conversa",v:x=>x.u?csDia(x.u.criado_em):""},
+      {t:"Resumo",v:x=>x.u&&(x.u.resumo||x.u.obs)?`<span class="cs-corta">${esc(x.u.resumo||x.u.obs)}</span>`:""},{t:"Para conferir",ord:"conferir",v:x=>x.pd?`<b>${x.pd}</b>`:""}],
+    cartao:x=>`<div class="n">${esc(x.c.name)}</div><div class="m">${x.u?`${x.sa?csBadge(x.sa)+" ":""}Última conversa ${csDia(x.u.criado_em)}`:"Ainda sem conversa"}</div>${x.pd?`<div class="m"><b>${x.pd} ${x.pd>1?"demandas":"demanda"} para conferir</b></div>`:""}`,
+    abre:x=>renderCSCliente(x.c.id)});
 }
 
 /* ---------- arquivo de texto (.txt, .vtt, .srt, .docx) ---------- */
@@ -339,9 +390,16 @@ async function csCopiar(t){try{await navigator.clipboard.writeText(t);toast("Cop
 
 /* ---------- reuniões internas (só a direção) ---------- */
 function csListaReunioes(){
-  $("#csCorpo").innerHTML=`<div class="cs-lista">${CSX.reunioes.map(r=>{const s=csSugDe("reuniao_id",r.id),p=s.filter(x=>x.status==="sugerida").length,f=s.length-p;
-    return`<button class="cs-card" data-rid="${r.id}"><div class="n">${esc(r.titulo)}</div><div class="m">${brDate(r.data)}${r.tipo==="individual"?" · 🔒 Individual":""}</div><div class="m">${CSX.lendo.has(r.id)?"Lendo…":r.leitura?.status!=="pronta"?"<b>Falta ler</b>":[p?`<b>${p} para conferir</b>`:"",f?`${f} ${f>1?"criadas":"criada"}`:""].filter(Boolean).join(" · ")||"Sem demandas"}</div></button>`}).join("")||`<p class="hint">Nenhuma reunião ainda.</p>`}</div>`;
-  $("#csCorpo").querySelectorAll("[data-rid]").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);renderCSReuniao(b.dataset.rid)});
+  const linha=r=>{const s=csSugDe("reuniao_id",r.id),pd=s.filter(x=>x.status==="sugerida").length;return{r,pd,f:s.length-pd,falta:!CSX.lendo.has(r.id)&&r.leitura?.status!=="pronta"}};
+  const sit=x=>CSX.lendo.has(x.r.id)?"Lendo…":x.falta?"<b>Falta ler</b>":[x.pd?`<b>${x.pd} para conferir</b>`:"",x.f?`${x.f} ${x.f>1?"criadas":"criada"}`:""].filter(Boolean).join(" · ")||"Sem demandas";
+  const ordem={data:csPor(x=>x.r.data+x.r.criado_em,true),"data-":csPor(x=>x.r.data+x.r.criado_em),nome:(a,b)=>a.r.titulo.localeCompare(b.r.titulo,"pt-BR"),"nome-":(a,b)=>b.r.titulo.localeCompare(a.r.titulo,"pt-BR"),conferir:csPor(x=>x.pd,true)};
+  const tipos=CS_REUF;if(!CSX.dono&&["equipe","individual"].includes(CSX.reuF))CSX.reuF="";
+  csTabela({chave:"cs-reu",ordens:CS_ORDR,busca:"Buscar reunião",nome:["reunião","reuniões"],
+    filtros:[{id:"csReuF",rotulo:"Mostrar",valor:()=>CSX.reuF,muda:v=>CSX.reuF=v,opcoes:csOpts(CSX.dono?tipos:{"":tipos[""],conferir:tipos.conferir,ler:tipos.ler},CSX.reuF)}],
+    linhas(o){const q=norm(CSX.q),f=CSX.reuF;return CSX.reunioes.filter(r=>!q||norm(`${r.titulo} ${r.com_quem||""}`).includes(q)).map(linha).filter(x=>!f||(f==="conferir"?x.pd:f==="ler"?x.falta:(x.r.tipo||"equipe")===f)).sort(ordem[o])},
+    colunas:[{t:"Reunião",ord:"nome",v:x=>esc(x.r.titulo)},{t:"Data",ord:"data",v:x=>brDate(x.r.data)},...(CSX.dono?[{t:"Tipo",v:x=>x.r.tipo==="individual"?`🔒 Individual${x.r.com_quem?` · ${esc(x.r.com_quem)}`:""}`:"Equipe"}]:[]),{t:"Demandas",ord:"conferir",v:sit}],
+    cartao:x=>`<div class="n">${esc(x.r.titulo)}</div><div class="m">${brDate(x.r.data)}${x.r.tipo==="individual"?" · 🔒 Individual":""}</div><div class="m">${sit(x)}</div>`,
+    abre:x=>renderCSReuniao(x.r.id)});
 }
 const csAteOk=v=>/^$|^\d{1,2}:[0-5]\d(:[0-5]\d)?$/.test(v);
 function csCampoAte(v){return`<label class="field"><span>Ler só até (opcional) ${csAjuda("Horário da gravação em que começa a conversa reservada, como 02:37:15. A IA não lê nada depois dele, nem o resumo automático do Google.")}</span><input class="in" id="crA" value="${esc(v||"")}" placeholder="02:37:15" inputmode="numeric"></label>`}
