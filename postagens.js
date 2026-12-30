@@ -734,7 +734,8 @@ function ptConfigModal(c,resps){
   const salvar=async extra=>{
     const row={client_id:c.id,resp:$("#ptResp",w).value.trim(),obs:$("#ptObs",w).value.trim(),
       arte:$("#aOn",w).checked?cfgDe("a"):null,video:$("#vOn",w).checked?($("#vLivre",w).checked?{livre:true}:cfgDe("v")):null,
-      inicio:PT.cfg[c.id]?.inicio||ptIso(ptCurMon()),oculto:c.oculto,configurado:true,...extra};
+      // o início do controle fica o que já valia: recomeçar nesta semana apagava da conta os atrasos antigos
+      inicio:c.padrao?c.inicio:PT.cfg[c.id]?.inicio||c.inicio,oculto:c.oculto,configurado:true,...extra};
     try{PT.cfg[c.id]=await PDB.salvarConfig(row);w.remove();ptRepinta();toast("Cliente atualizado.")}catch(e){console.error(e);toast("Não foi possível salvar: "+(e.message||e),7000)}
   };
   $("#ptNo",w).onclick=()=>w.remove();
@@ -827,13 +828,14 @@ async function ptLigarModal(todos){
   const listas=(r.listas||[]).sort((a,b)=>(a.espaco+a.pasta+a.nome).localeCompare(b.espaco+b.pasta+b.nome,"pt-BR"));
   PT.cu.listas=listas;
   const rot=l=>[l.espaco,l.pasta,l.nome].filter(Boolean).join(" › ");
-  const opts=sel=>`<option value="">Sem lista</option>`+listas.map(l=>`<option value="${esc(l.id)}" ${l.id===sel?"selected":""}>${esc(rot(l))}</option>`).join("");
+  // lista que o ClickUp não devolveu (arquivada, sem acesso) continua escolhida: sem isso, salvar desligava o cliente
+  const opts=(sel,nome)=>`<option value="">Sem lista</option>`+(sel&&!listas.some(l=>l.id===sel)?`<option value="${esc(sel)}" selected>${esc(nome||sel)} (não encontrada no ClickUp)</option>`:"")+listas.map(l=>`<option value="${esc(l.id)}" ${l.id===sel?"selected":""}>${esc(rot(l))}</option>`).join("");
   const cs=todos.filter(c=>!c.oculto).sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
   const sug={};for(const c of cs)if(!c.clickup){const s=ptCuSugerir(c,listas);if(s)sug[c.id]=s.id}
   const nSug=Object.keys(sug).length;
   $("#ptLBody",w).innerHTML=`<p class="sub" style="margin:-10px 0 12px">Escolha a lista de cada cliente. ${nSug?`${ptPlural(nSug,"lista foi sugerida","listas foram sugeridas")} pelo nome (marcadas com <span class="pt-cfg">sugerida</span>); confira antes de salvar.`:""} Isso só lê o ClickUp, nada muda lá.</p>
     <div class="pt-tw" style="max-height:55vh"><table><tbody>${cs.map(c=>`<tr><td class="l"><b>${esc(c.nome)}</b>${sug[c.id]?` <span class="pt-cfg">sugerida</span>`:""}</td>
-      <td style="text-align:left"><select class="in" data-lc="${c.id}" style="max-width:420px">${opts(c.clickup||sug[c.id]||"")}</select></td></tr>`).join("")}</tbody></table></div>
+      <td style="text-align:left"><select class="in" data-lc="${c.id}" style="max-width:420px">${opts(c.clickup||sug[c.id]||"",c.clickupNome)}</select></td></tr>`).join("")}</tbody></table></div>
     <div class="foot"><span class="spacer"></span><button class="btn ghost" id="ptLNo">Cancelar</button><button class="btn primary" id="ptLOk">Salvar</button></div>`;
   $("#ptLNo",w).onclick=()=>w.remove();
   $("#ptLOk",w).onclick=async e=>{
