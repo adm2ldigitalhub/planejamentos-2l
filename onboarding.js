@@ -260,6 +260,52 @@ function obEstilo(){if($("#ob-style"))return;const st=document.createElement("st
 addEventListener("focus",()=>{if(!OB.r||!obPode())return;OB.r=null;
   obReunioes().then(()=>{const c=S.clients.find(x=>x.id===S.fichaId);if(c&&S.view==="ficha"&&typeof fichaOnb==="function")fichaOnb(c)}).catch(()=>{})});
 
+/* ---------- cliente mudou de endereço ----------
+   Trocou o endereço na ficha: ao concluir (ou ao sair dela), pergunta se foi mudança ou só correção. Se mudou, cria as tarefas
+   (foto da fachada, Google, artes e área do cliente) em trafego_demandas e, até a foto nova ficar pronta, a ficha avisa para não usar a antiga. */
+const OB_END=["endereço","cidade","estado","CEP"],obEndDe=p=>Object.fromEntries(OB_END.map(k=>[k,String(p?.[k]||"").trim()]));
+const obEndChave=e=>[e["endereço"],e.cidade,e.estado].map(x=>semAc(x).toLowerCase().replace(/[^a-z0-9]+/g," ").trim()).join("|");
+const obEndTxt=e=>[e["endereço"],[e.cidade,e.estado].filter(Boolean).join("/"),e.CEP].filter(Boolean).join(" · ");
+OB.end={};
+const obSavePrivOrig=savePriv;
+savePriv=function(cid,k,v){if(OB_END.includes(k)&&!OB.end[cid])OB.end[cid]=obEndDe(S.priv[cid]);return obSavePrivOrig(cid,k,v)};
+document.addEventListener("click",e=>{
+  const sai=e.target.closest?.("#back"),fim=e.target.closest?.("#privSec .lockbtn");if(!sai&&!(fim&&fim.textContent==="Concluir"))return;
+  const id=S.fichaId,de=OB.end[id],c=S.clients.find(x=>x.id===id);if(!de||!c)return;
+  delete OB.end[id];const para=obEndDe(S.priv[id]);
+  if(!de["endereço"]||!para["endereço"]||obEndChave(de)===obEndChave(para)||!live(c)||!coord())return;
+  setTimeout(()=>obEndModal(c,de,para),0)},true);
+function obEndModal(c,de,para){
+  const w=modal(`<h2>${esc(c.name)} mudou de endereço?</h2>
+    <p class="sub" style="margin:-8px 0 14px">De: ${esc(obEndTxt(de))}<br>Para: <b>${esc(obEndTxt(para))}</b></p>
+    <p>Se mudou, a AURIA cria as tarefas para a equipe: foto da fachada nova, Google e anúncios, artes e área do cliente.</p>
+    <p class="hint" style="margin-top:8px">A foto da fachada antiga não pode mais ser usada.</p>
+    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="oeX">Só corrigi</button><button class="btn primary" id="oeOk">Mudou, criar tarefas</button></div>`);
+  $("#oeX",w).onclick=()=>w.remove();
+  $("#oeOk",w).onclick=async()=>{const b=$("#oeOk",w);b.disabled=true;
+    try{const falhou=await obEndCriar(c,de,para);w.remove();toast(falhou.length?`Não consegui criar: ${falhou.join(", ")}. Crie em Demandas ou peça ao administrador.`:"Tarefas criadas em Demandas.",falhou.length?9000:4000);obEndAviso(c)}
+    catch(e){b.disabled=false;toast("Não foi possível criar as tarefas: "+(e.message||e),7000)}};
+}
+async function obEndCriar(c,de,para){
+  const hoje=new Date(),dia=n=>isoDe(new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()+n)),quem=typeof glEmail==="function"?glEmail():null;
+  const{data:t}=await store.sb.from("trafego_cliente").select("gestor").eq("client_id",c.id).maybeSingle();
+  const desc=`Endereço novo: ${obEndTxt(para)}\nEndereço antigo: ${obEndTxt(de)}\n\nNão use a foto da fachada antiga.`;
+  const l=[["audiovisual","Foto da fachada nova","Outros",7,["Combinar o dia com o cliente","Fotografar a fachada nova","Guardar no Drive do cliente e separar a foto antiga"],null],
+    ["trafego","Endereço novo no Google e nos anúncios","Google Meu Negócio",3,["Endereço e mapa no Google Meu Negócio","Trocar a foto da fachada no Google","Endereço e região nos anúncios e na landing page"],t?.gestor||null],
+    ["social","Endereço novo nas artes e nos perfis","Outros",3,["Artes e templates com o endereço novo","Bio do Instagram e página do Facebook","Área do cliente","Avisar os seguidores da mudança"],null]];
+  const r=await Promise.all(l.map(async([equipe,titulo,categoria,prazo,passos,responsavel])=>{
+    const{error}=await store.sb.from("trafego_demandas").insert({titulo:`${titulo} · ${c.name}`,descricao:desc,client_id:c.id,equipe,categoria,prioridade:"alta",status:"a_fazer",prazo:dia(prazo),aparece_em:dia(0),
+      chave:`endereco:${c.id}:${dia(0)}:${equipe}`,passos:passos.map(texto=>({texto,feito:false})),responsavel,criado_por:quem});
+    if(error)console.warn("endereço:",equipe,error);return error&&error.code!=="23505"?titulo.toLowerCase():""}));
+  return r.filter(Boolean)}
+// enquanto a foto nova não fica pronta, a ficha avisa
+async function obEndAviso(c){try{
+  const{data}=await store.sb.from("trafego_demandas").select("id,status,chave").eq("client_id",c.id).eq("equipe","audiovisual").like("chave","endereco:%").in("status",["a_fazer","fazendo","com_cliente"]).limit(1);
+  const h=$("#main .ehead");if(!h||S.view!=="ficha"||S.fichaId!==c.id)return;$("#obEnd")?.remove();
+  if(data?.length)h.insertAdjacentHTML("afterend",`<div class="banner" id="obEnd">Mudou de endereço: não use a foto da fachada antiga.</div>`)}catch(e){console.warn("endereço:",e)}}
+const obRenderFichaOrig=renderFicha;
+renderFicha=function(){const r=obRenderFichaOrig.apply(this,arguments);const c=S.clients.find(x=>x.id===S.fichaId);if(c&&store.sb&&!c.interno&&S.view==="ficha")obEndAviso(c);return r};
+
 /* ---------- modelos de arte prontos para a virada do mês ----------
    Do dia 25 em diante desenha as artes do mês seguinte (a galeria troca sozinha à meia-noite); antes disso, só confere se as do mês existem.
    Roda uma vez por mês em cada navegador, escondido, 40 s depois de abrir a AURIA e só no computador de quem tem a Esteira. */
