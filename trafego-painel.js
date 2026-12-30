@@ -12,7 +12,7 @@ function trpEstilo(){if($("#trp-style"))return;const st=document.createElement("
   .trp-top{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;padding:14px 22px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
   .trp-top h2{margin:0;font-size:19px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .trp-x{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:50%;width:34px;height:34px;font-size:18px;cursor:pointer}
-  .trp-in{padding:18px 22px;display:grid;gap:14px}
+  .trp-in{padding:18px 22px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   .trp-hero{border-radius:var(--r);padding:18px 20px;background:radial-gradient(120% 140% at 100% 0%,color-mix(in srgb,var(--accent) 28%,transparent),transparent 60%),var(--surface);border:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
   .trp-hero .big b{display:block;font-size:52px;font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
   .trp-hero .big span{font-size:13px;color:var(--muted)}
@@ -37,7 +37,9 @@ function trpEstilo(){if($("#trp-style"))return;const st=document.createElement("
   .trp-rot input{width:18px;height:18px;flex:none}.trp-rot .tt{flex:1;min-width:0}.trp-rot small{color:var(--muted)}
   .trp-rot.ok .tt b{text-decoration:line-through;color:var(--muted)}
   .trp-prog{height:6px;border-radius:var(--r-sm,10px);background:var(--surface2);overflow:hidden;margin:4px 0 10px}.trp-prog i{display:block;height:100%;background:var(--accent);border-radius:var(--r-sm,10px)}
-  .trp-vazio{color:var(--muted);font-size:13px;margin:0}`;document.head.appendChild(st)}
+  .trp-vazio{color:var(--muted);font-size:13px;margin:0}
+  .trp-wa{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}.trp-wa+.trp-wa{margin-top:8px}.trp-wa .m{flex:1;min-width:140px;color:var(--muted)}
+  @media(max-width:560px){.trp-in{padding:14px 14px}.trp-card header{flex-wrap:wrap}.trp-top{flex-wrap:wrap;padding:12px 16px}.trp-top h2{flex:1 1 calc(100% - 50px)}.trp-x{order:1}.trp-top .btn{order:2}}`;document.head.appendChild(st)}
 
 const TRP={id:null};
 async function trPainel(id){
@@ -46,7 +48,7 @@ async function trPainel(id){
   const fundo=document.createElement("div");fundo.className="trp-fundo";fundo.id="trpFundo";
   const p=document.createElement("aside");p.className="trp";p.id="trp";p.setAttribute("role","dialog");p.setAttribute("aria-modal","true");
   const cl=(S.clients||[]).find(x=>x.id===id),c0=trTodosCli().find(x=>x.id===id);
-  p.innerHTML=`<div class="trp-top"><h2>${esc((c0&&c0.nome)||(cl&&cl.name)||"Cliente")}</h2><button class="btn small ghost" id="trpFicha">Ficha completa</button><button class="trp-x" id="trpX" aria-label="Fechar">×</button></div><div class="trp-in"><div class="hx-skel"><i></i><i></i></div></div>`;
+  p.innerHTML=`<div class="trp-top"><h2>${esc((c0&&c0.nome)||(cl&&cl.name)||"Cliente")}</h2>${cl&&cl.link_token&&typeof plLink==="function"?`<button class="btn small ghost" id="trpArea">Ver área do cliente</button>`:""}<button class="btn small ghost" id="trpFicha">Ficha completa</button><button class="trp-x" id="trpX" aria-label="Fechar">×</button></div><div class="trp-in"><div class="hx-skel"><i></i><i></i></div></div>`;
   document.body.append(fundo,p);requestAnimationFrame(()=>{fundo.classList.add("on");p.classList.add("on")});
   TRP.id=id;
   const fechar=()=>{TRP.id=null;fundo.classList.remove("on");p.classList.remove("on");document.removeEventListener("keydown",esc_);setTimeout(()=>{fundo.remove();p.remove()},320);
@@ -54,18 +56,28 @@ async function trPainel(id){
   const esc_=e=>{if(e.key==="Escape"&&!$(".modal"))fechar()};
   document.addEventListener("keydown",esc_);fundo.onclick=fechar;p.querySelector("#trpX").onclick=fechar;
   p.querySelector("#trpFicha").onclick=()=>{fechar();openFicha(id)};
+  const ar=p.querySelector("#trpArea");if(ar)ar.onclick=()=>window.open(plLink(cl),"_blank","noopener");
   TRP.fechar=fechar;
   try{
     const[f,cfg]=await Promise.all([
       store.sb.rpc("trafego_ficha",{p_client:id}).then(r=>{if(r.error)throw r.error;return r.data||{}}),
       store.sb.from("trafego_cliente").select("*").eq("client_id",id).maybeSingle().then(r=>r.data||null),
       (!TD.lista||Date.now()-TD.em>60e3)?tdCarregar().catch(e=>console.warn(e)):null,
+      typeof twCarregar==="function"&&(!TW.d||Date.now()-TW.em>2*60e3)?twCarregar().catch(e=>console.warn(e)):null,
       (!TR.equipe.length?store.sb.rpc("trafego_equipe").then(r=>{TR.equipe=r.data||[]}):null)]);
     TRP.f=f;TRP.cfg=cfg;
   }catch(e){console.error(e);p.querySelector(".trp-in").innerHTML=`<div class="empty"><strong>Não foi possível abrir o painel</strong>${esc(e.message||"")}</div>`;return}
   if(TRP.id!==id)return;
   trpPinta();
 }
+// situação da conexão do WhatsApp da loja (a mesma da aba WhatsApp)
+function trpWhats(id){
+  if(typeof TW==="undefined"||!TW.d)return"";
+  const l=TW.d.lojas.filter(k=>k.client_id===id);twEstilo();
+  return`<section class="trp-card"><header><h3>WhatsApp da loja</h3><span></span><button class="btn small ghost" id="trpWa">${l.length?"Ver conexão":"Abrir WhatsApp"}</button></header>
+    ${l.map(k=>{const s=twStatus(k);return`<div class="trp-wa"><span class="tw-pill" style="--c:${s.c}"><i></i>${esc(s.t)}</span><span class="m">${[k.rotulo?esc(k.rotulo):"",k.numero_final?"final "+esc(k.numero_final):"",
+      k.ultima_msg_em?"última conversa "+toHa(k.ultima_msg_em):["conectada","sinc"].includes(s.k)?"nenhuma conversa recebida ainda":`${twFeitos(k)} de ${TWPASSOS.length} passos`].filter(Boolean).join(" · ")}</span></div>`}).join("")
+      ||`<p class="trp-vazio">Ainda não conectado: a loja não entrou na lista de conexão.</p>`}</section>`}
 function trpPinta(){
   const p=$("#trp");if(!p)return;const id=TRP.id,f=TRP.f||{},cfg=TRP.cfg||{};
   const c=trTodosCli().find(x=>x.id===id),cl=(S.clients||[]).find(x=>x.id===id)||{};
@@ -90,6 +102,7 @@ function trpPinta(){
     <div class="tra-tags" style="font-size:12px">${x?`<span class="tra-pill" style="--c:${TRSIT[x.s].cor}">${TRSIT[x.s].r}</span>`:""}${fase?`<span class="${fase!=="ativo"?"on":""}">${esc(TRFASE[fase]||fase)}</span>`:""}
       <span>${esc((typeof SEGMENTOS!=="undefined"&&SEGMENTOS[(c&&c.segmento)||cl.segmento||"outros"])||"")}</span><span>Gestor: ${esc(nome(cfg.gestor)||"sem gestor")}</span></div>
     ${x&&x.m?`<div class="trp-card" style="border-color:${TRSIT[x.s].cor}"><b style="color:${TRSIT[x.s].cor}">${esc(x.m)}</b></div>`:""}
+    ${trpWhats(id)}
     <section class="trp-hero"><div class="big"><span>Resultados hoje</span><b data-n="${x?Math.round(x.hoje):0}">${x?trN(x.hoje):"—"}</b>
       <span class="${dv==null?"":dv>=0?"tra-up":"tra-down"}">${dv==null?"":`${dv>0?"▲":dv<0?"▼":""} ${Math.abs(dv)}% `}</span><span>${x?`contra ontem até agora (${trN(x.ont)})`:"sem leitura de hoje"}</span></div>
       <div class="lado">Investido hoje <b>${c?trR(c.gasto_hoje):"—"}</b><br>${pre.length?`Saldo <b>${trR(saldo)}</b>${diasSaldo!=null?` · dura ~${Math.floor(diasSaldo)} dia${Math.floor(diasSaldo)===1?"":"s"}`:""}`:"Conta no cartão"}</div></section>
@@ -105,10 +118,10 @@ function trpPinta(){
     <section class="trp-card"><header><h3>Rotinas</h3><span>verba, estoque, Google, relatórios, criativos… em que este cliente aparece</span></header>
       ${rot.length?rot.map(({d,i})=>{const s=d.passos[i],ok=!!s.feito;return`<label class="trp-rot ${ok?"ok":""}"><input type="checkbox" data-rot="${esc(d.id)}" data-i="${i}" ${ok?"checked":""} ${tdPodeMexer(d)?"":"disabled"}>
         <span class="tt"><b>${esc(d.titulo)}</b><br><small>${esc(tdNomePessoa(d.responsavel))} · prazo ${d.prazo===hoje?"hoje":trDiaMes(d.prazo)}${d.prazo<hoje&&!ok?" · <span class='tra-down'>atrasada</span>":""}</small></span></label>`}).join("")
-        :`<p class="trp-vazio">As rotinas automáticas começam na segunda-feira, 14/12. A partir daí, cada verificação da semana e do mês aparece aqui com o check deste cliente.</p>`}</section>
+        :`<p class="trp-vazio">Nenhuma rotina desta semana ou do mês com este cliente.</p>`}</section>
     ${fase==="onboarding"||onb.length?`<section class="trp-card"><header><h3>Onboarding</h3><span>${onb.filter(d=>!tdAberta(d)).length} de ${onb.length} etapas</span></header>
       ${onb.length?`<div class="trp-prog"><i style="width:${Math.round(onb.filter(d=>!tdAberta(d)).length/onb.length*100)}%"></i></div><div class="td-lista">${onb.sort((u,v)=>String(u.prazo).localeCompare(String(v.prazo))).map(tdLinha).join("")}</div>`
-        :`<p class="trp-vazio">As etapas do onboarding aparecem aqui conforme as datas (a partir de 14/12 para clientes novos).</p>`}</section>`:""}
+        :`<p class="trp-vazio">As etapas do onboarding aparecem aqui conforme as datas.</p>`}</section>`:""}
     <section class="trp-card"><header><h3>Configuração do tráfego</h3><span>${falta?`${falta} item${falta>1?"s":""} faltando`:"tudo configurado ✓"}</span></header>
       <ul class="trp-cfg">${itens.map(([t,ok])=>`<li class="${ok?"ok":"nao"}"><i>${ok?"✓":"!"}</i>${t}</li>`).join("")}</ul>
       ${pode?`<div class="trp-form">
@@ -135,6 +148,7 @@ function trpPinta(){
     const d=TD.lista.find(y=>y.id===cb.dataset.rot);if(!d)return;
     const passos=(d.passos||[]).map((s,i)=>i===+cb.dataset.i?{...s,feito:cb.checked}:s);
     try{await tdSalvar(d.id,{passos});toast(cb.checked?"Feito para este cliente.":"Desmarcado.");trpPinta()}catch(e){cb.checked=!cb.checked;toast("Não foi possível: "+(e.message||e),6000)}});
+  const wa=r.querySelector("#trpWa");if(wa)wa.onclick=()=>{const tem=TW.d.lojas.some(k=>k.client_id===id);TW.so="";TW.busca=tem?((c&&c.nome)||cl.name||""):"";TRP.fechar();renderTrafego("whatsapp")};
   const nv=r.querySelector("#trpNova");if(nv)nv.onclick=()=>tdForm(id);const lb=r.querySelector("#trpLemb");if(lb)lb.onclick=()=>tdForm(id,true);
   const sv=r.querySelector("#trpSalvar");if(sv)sv.onclick=async()=>{
     const row={client_id:id,atualizado_por:tdEu(),atualizado_em:new Date().toISOString()};
