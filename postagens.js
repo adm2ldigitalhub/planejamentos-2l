@@ -236,14 +236,26 @@ function ptLinha(c,tipo,W=PT.wk){
   const expected=Math.floor(min*passed/total);
   const[PS,PE]=per==="mes"?(k=>[k.S,k.E])(ptCicloPorId(c.venc,pmId)):ptPeriodoAnterior(per,S);
   const antigo=ptPacoteAntigo(c,tipo,wkE<ptHoje()?wkE:ptHoje()),frq=antigo?ptFrequencia(c,per,min,ts,S,ini):null;
-  const def0=PS>=ini?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0,prevDef=frq?Math.min(def0,frq.deve):def0;   // só alivia, nunca cobra a mais
-  const feitos=inP.length,need=min+prevDef;
+  // semana passada começou num pacote que fechou completo: não sobra nada dela para esta semana
+  const antN=tsAll.filter(t=>pac[t.id]===pmId).length,antCheio=!!cfg.mensal&&antN>=cfg.mensal;
+  const def0=PS>=ini&&!(antCheio&&ptCicloDoDia(c.venc,PS).id===pmId)?Math.max(0,min-ts.filter(t=>t.d>=PS&&t.d<=PE).length):0,prevDef=frq?Math.min(def0,frq.deve):def0;   // só alivia, nunca cobra a mais
+  const feitos=inP.length,need0=min+prevDef;
   // o que falta e já está programado para depois desta semana, dentro do mesmo pacote, não conta como falta nem atraso
   // (a equipe produziu adiantado e distribuiu as postagens pelas semanas)
   const prog=r.fut?0:tsAll.filter(t=>t.d>wkE&&pac[t.id]===mId).length;
-  const atras0=Math.max(0,prevDef+expected-feitos),faltam0=Math.max(0,need-feitos),cob=Math.min(prog,faltam0);
-  const atras=Math.max(0,atras0-prog),faltam=Math.max(0,faltam0-prog);
-  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef,atras,faltam,cob,boxes:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,antigo,frq,...prod};
+  const atras0=Math.max(0,prevDef+expected-feitos),faltam0=Math.max(0,need0-feitos);
+  let atras=Math.max(0,atras0-prog),faltam=Math.max(0,faltam0-prog);
+  // quem manda é a entrega do pacote do mês (mesN já conta o programado): pacote completo não deve nada nesta semana, e nunca se cobra mais do que falta nele
+  const resto=cfg.mensal&&!(c.pac1&&mId<c.pac1)?Math.max(0,cfg.mensal-mesN):null,completo=resto===0;
+  if(resto!=null){
+    atras=Math.min(atras,resto);faltam=Math.min(faltam,resto);
+    // pacote no ritmo (entregue até hoje >= parte do mês que já passou): semana mais fraca não é atraso. Só vale se o pacote anterior fechou completo
+    if(!antigo&&!r.fut){const S0=ini>PT_INICIO&&ini>ciclo.S?ini:ciclo.S,dias=ptDias(S0,ciclo.E)+1,foi=Math.max(0,Math.min(dias,ptDias(S0,r.passEnd)));
+      const antOk=antCheio||(c.pac1&&pmId<c.pac1);
+      if(antOk)atras=Math.min(atras,Math.max(0,Math.floor(cfg.mensal*foi/dias)-mesN))}
+  }
+  const need=completo?Math.min(need0,feitos):need0,sobra=Math.max(0,Math.min(prevDef,need-min)),cob=completo?0:Math.min(prog,faltam0);
+  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef:sobra,atras,faltam,cob,completo,boxes:completo?feitos:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,antigo,frq,...prod};
 }
 function ptCliente(c,W=PT.wk){const a=ptLinha(c,"arte",W),v=ptLinha(c,"video",W),ls=[a,v].filter(Boolean);
   return{c,a,v,st:!ls.length?"zero":ls.every(l=>l.pre)?"pre":ls.some(l=>l.st==="late")?"late":ls.some(l=>l.st==="pend")?"pend":"ok"}}
@@ -400,8 +412,9 @@ function ptLinhaCard(c,l,cu){
   if(l.pre){q=String(l.feitos)}
   else if(l.livre){q=String(l.feitos);sub.push("sem meta, só conta")}
   else{
-    q=`${l.feitos}<small>/${l.need}</small>`;bar=ptBarra(l);
-    if(l.per!=="sem")sub.push(l.per==="mes"?"meta do pacote":"meta da quinzena");
+    q=l.completo?String(l.feitos):`${l.feitos}<small>/${l.need}</small>`;bar=ptBarra(l);
+    if(l.completo)sub.push(`<span class="g" title="Tudo o que o pacote pede já foi postado ou programado. Não falta nada nesta semana.">✓ pacote completo: ${l.mesN} de ${l.cfg.mensal}</span>`);
+    if(l.per!=="sem"&&!l.completo)sub.push(l.per==="mes"?"meta do pacote":"meta da quinzena");
     if(l.atras)sub.push(`<span class="r">${l.atras} atrasad${o}${l.atras>1?"s":""}</span>`);
     if(l.antigo){const f=l.frq,un=l.per==="mes"?"no pacote passado":l.per==="quinz"?(f.n>1?`nas últimas ${f.n} quinzenas`:"na última quinzena"):f.n>1?`nas últimas ${f.n} semanas`:"na última semana";
       sub.push(`<span class="ob" title="A última postagem ainda é do pacote de ${ptMesNome(l.antigo)}. Enquanto isso, o que vale é manter a frequência combinada.">Entregando o pacote de ${ptMesNome(l.antigo)}</span>`);
@@ -501,6 +514,7 @@ async function renderPostagens(){
     fa:g.reduce((t,x)=>t+(isM?(x.ma?x.ma.falta:0):(x.a?x.a.faltam:0)),0),fv:g.reduce((t,x)=>t+(isM?(x.mv?x.mv.falta:0):(x.v?x.v.faltam:0)),0),
     at:g.reduce((t,x)=>t+(x.a?x.a.atras:0)+(x.v?x.v.atras:0),0),cl:g.filter(x=>x.st==="late").length}});
   const cnt=k=>byR.filter(x=>x.st===k).length;
+  const vG=ptVencidas(byR.map(x=>x.c)),venc=vG.apr.length+vG.prog.length;
   const GR=[["late","Atrasados"],["pend","Falta postar"],["ok","Em dia"],["pre","Antes do início do controle (só a contagem)"],["zero","Sem postagem no pacote"]];
   const cards=!vis.length?`<div class="empty">Nenhum cliente neste filtro.</div>`
     :PT.fSt!=="todos"||q?`<div class="pt-grid">${vis.map(ptCard).join("")}</div>`
@@ -523,6 +537,7 @@ async function renderPostagens(){
     <div class="pt-fl">
       ${[["todos","Todos",byR.length],["late","Atrasados",cnt("late")],["pend","Falta postar",cnt("pend")],["ok","Em dia",cnt("ok")]].map(([k,t,n])=>`<button class="pt-chip" data-f="${k}" aria-pressed="${PT.fSt===k}">${t}<span class="k">${n}</span></button>`).join("")}
       <select class="in" id="ptResp" aria-label="Responsável"><option value="todos">Todos os responsáveis</option>${resps.map(r=>`<option value="${esc(r)}" ${PT.fResp===r?"selected":""}>${esc(r)} (${xs.filter(x=>(x.c.resp||"Sem responsável")===r).length})</option>`).join("")}</select>
+      ${venc?`<button class="pt-chip" id="ptVenc" title="Tarefas em aprovação do cliente ou programado com a data já vencida">Datas vencidas<span class="k">${venc}</span></button>`:""}
       ${ocultos?`<button class="pt-chip" id="ptOcultos" aria-pressed="${PT.ocultos}">Fora do controle<span class="k">${ocultos}</span></button>`:""}
       <input class="search" id="ptBusca" type="search" placeholder="Buscar cliente" value="${esc(PT.busca)}"></div>
     ${!clientes.length?`<div class="empty">Nenhum cliente ativo.</div>`:isM?ptMesHTML(vis,byR):cards}
@@ -545,6 +560,7 @@ async function renderPostagens(){
   m.querySelectorAll("[data-wk]").forEach(b=>b.onclick=()=>{PT.wk=ptParse(b.dataset.wk);PT.modo="sem";renderPostagens().then(()=>window.scrollTo(0,0))});
   $("#ptCopiar")&&($("#ptCopiar").onclick=async()=>{const t=ptResumoTexto(byR);try{await navigator.clipboard.writeText(t);toast("Resumo copiado. É só colar no WhatsApp.")}catch(e){toast("Não consegui copiar. Tente de novo.")}});
   $("#ptCopiarSem")&&($("#ptCopiarSem").onclick=async()=>{const t=ptResumoSemana(vis,wk);try{await navigator.clipboard.writeText(t);toast("Resumo da semana copiado. É só colar no WhatsApp.")}catch(e){msgModal(t)}});
+  $("#ptVenc")&&($("#ptVenc").onclick=()=>ptVencidasModal(byR.map(x=>x.c)));
   $("#ptOcultos")&&($("#ptOcultos").onclick=()=>{PT.ocultos=!PT.ocultos;renderPostagens()});
   const bi=$("#ptBusca");bi.oninput=e=>{PT.busca=e.target.value;const pos=e.target.selectionStart;renderPostagens().then(()=>{const n=$("#ptBusca");if(n){n.focus();n.setSelectionRange(pos,pos)}})};
   $("#ptResp").onchange=e=>{PT.fResp=e.target.value;renderPostagens()};
@@ -566,7 +582,7 @@ function ptMesHTML(vis,byR){
     const l=ptLinha(c,tipo,w);
     if(l.pre)return`<span class="pt-mc ${l.inWeek.length?"ok":"fut"}" title="Antes do início do controle: só a contagem">${L} ${l.inWeek.length||"–"}</span>`;
     if(l.livre)return`<span class="pt-mc ok">${L} ${l.inWeek.length}</span>`;
-    const n=l.inWeek.length,txt=l.per==="sem"?`${L} ${n}/${l.need}`:`${L} ${n} · ${l.per==="quinz"?"quinz.":"mês"} ${l.feitos}/${l.need}`;
+    const n=l.inWeek.length,txt=l.completo?`${L} ${n} ✓`:l.per==="sem"?`${L} ${n}/${l.need}`:`${L} ${n} · ${l.per==="quinz"?"quinz.":"mês"} ${l.feitos}/${l.need}`;
     return`<span class="pt-mc ${l.st}" title="${esc(L+": "+n+" nesta semana"+(l.atras?", "+l.atras+" atrasada(s)":""))}">${txt}</span>`};
   const tot=(s,L)=>{if(!s)return"";if(s.livre)return`<div>${L}: <b>${s.post}</b> no mês</div>`;if(!s.mensal)return"";
     const st=s.aMais<0?`<span class="pt-falta">falta produzir ${-s.aMais}</span>`:s.aMais>0?`<span class="pt-mais">+${s.aMais} a mais</span>`:`<span class="pt-ok2">produzido</span>`;
@@ -648,7 +664,7 @@ function ptMarcarModal(c,tipo){
   const linha=v=>{const r=document.createElement("div");r.className="pt-dr";r.innerHTML=`<input class="in" type="date" value="${v}" aria-label="Data em que vai ao ar" style="flex:1"><button class="pt-x" title="Tirar esta data">×</button>`;
     r.querySelector("button").onclick=()=>r.remove();$("#ptMDatas",w).appendChild(r)};
   const lista=()=>{const l=ptLinha(c,tipo),de=ptIso(ptAdd(wk,-7)),TD=ptHoje();
-    $("#ptMSub",w).textContent=l.livre?"Sem meta: só conta quantos saíram.":l.pre?`O controle deste cliente começa em ${ptDM(l.ini)}.`:`${ptFreq(l)} · ${l.feitos} de ${l.need} marcados neste período`;
+    $("#ptMSub",w).textContent=l.livre?"Sem meta: só conta quantos saíram.":l.pre?`O controle deste cliente começa em ${ptDM(l.ini)}.`:l.completo?`Pacote completo: ${l.mesN} de ${l.cfg.mensal}`:`${ptFreq(l)} · ${l.feitos} de ${l.need} marcados neste período`;
     PT._pac=null;const ts=ptMarcasDe(c.id,tipo).filter(t=>t.d>=de),pac=ptPacotesDe(c,tipo);
     $("#ptMLista",w).innerHTML=ts.length?ts.map(t=>`<li><span>${PT_DN[ptDow(ptParse(t.d))]} ${ptDM(t.d)} · ${t.d>TD?`<span class="pg">programado</span>`:`<span class="po">postado</span>`} · <span class="hint">pacote até ${ptDM(ptCicloPorId(c.venc,pac[t.id]).E)}${t.pacote?" (escolhido)":""}</span></span><button class="pt-x" data-rm="${t.id}" title="Apagar">×</button></li>`).join("")
       :`<li><span class="hint">Nada marcado ainda.</span></li>`;
@@ -727,6 +743,27 @@ async function ptClickupTarefas(forcar){
     else{PT.cu.estado="ok";PT.cu.tarefas=r.tarefas||[];PT.cu.em=r.em?new Date(r.em):new Date();PT.cu.tem=true;PT.cu.listasLidas=listas;ptCuGravarCache(listas);if(forcar)toast("ClickUp atualizado.")}}
   catch(e){console.error(e);PT.cu.erro=e.message||String(e);if(!PT.cu.tem)PT.cu.estado="erro";if(forcar)toast("Não foi possível atualizar o ClickUp: "+PT.cu.erro,7000)}
   PT.cu.busy=false;ptCuMontar();ptRepintaSuave();
+}
+// tarefas paradas com a data já vencida: é a data que alimenta a área do cliente. Só mostra; quem muda é a pessoa, no ClickUp
+function ptVencidas(cs){
+  const TD=ptHoje(),G={apr:[],prog:[]};
+  for(const c of cs)for(const t of ptCuDe(c.id)){
+    if(!t.prazo||ptIso(new Date(t.prazo))>=TD)continue;const s=norm(t.status);
+    if(/aprova/.test(s))G.apr.push({c,t});else if(/programad|agendad/.test(s))G.prog.push({c,t})}
+  for(const k in G)G[k].sort((a,b)=>a.c.nome.localeCompare(b.c.nome,"pt-BR")||a.t.prazo-b.t.prazo);
+  return G;
+}
+function ptVencidasModal(cs){
+  const G=ptVencidas(cs),d=t=>ptDM(ptIso(new Date(t.prazo)));
+  const sec=(tit,aj,arr)=>arr.length?`<h3 title="${aj}" style="cursor:help">${tit} (${arr.length}) ?</h3><ul>${arr.map(({c,t})=>`<li><span class="dot" style="background:${esc(t.cor||"#999")}"></span><a href="${esc(t.url)}" target="_blank" rel="noopener" title="${esc(c.nome+" · "+t.nome)}"><b>${esc(c.nome)}</b> · ${esc(t.nome)}</a><span class="d r">${d(t)}</span></li>`).join("")}</ul>`:"";
+  const w=modal(`<h2>Datas vencidas no ClickUp</h2>
+    <p class="sub" style="margin:-10px 0 10px">Clique para abrir a tarefa e acertar a data ou o status.</p>
+    <div class="pt-tm" style="max-height:60vh;overflow:auto">${sec("Aprovação do cliente","A data de entrega passou e o cliente ainda não aprovou.",G.apr)}${sec("Programado","A data passou e ninguém mudou para concluído. A AURIA e a área do cliente contam como postado: confira se saiu mesmo.",G.prog)}${G.apr.length+G.prog.length?"":`<div class="empty">Nenhuma data vencida.</div>`}</div>
+    <div class="foot"><button class="btn ghost small" id="ptVC">Copiar lista</button><span class="spacer"></span><button class="btn ghost" id="ptVOk">Fechar</button></div>`);
+  $("#ptVOk",w).onclick=()=>w.remove();
+  $("#ptVC",w).onclick=async()=>{const L=(tit,arr)=>arr.length?`${tit}:\n${arr.map(({c,t})=>`- ${c.nome}: ${t.nome} (${d(t)})`).join("\n")}`:"";
+    const tx=[L("Aprovação do cliente com data vencida",G.apr),L("Programado com data vencida",G.prog)].filter(Boolean).join("\n\n");
+    try{await navigator.clipboard.writeText(tx);toast("Lista copiada.")}catch(e){msgModal(tx)}};
 }
 function ptTarefasModal(c,tipo){
   if(!c)return;
