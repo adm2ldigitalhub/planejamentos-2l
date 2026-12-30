@@ -112,6 +112,8 @@ h2{font-size:19px;font-weight:600;margin:0}
 .sechead .count.ok{color:var(--accent);font-weight:600}
 .sechead .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 details.fold>summary{list-style:none;cursor:pointer;margin-bottom:0}
+.emp-l{display:grid;grid-template-columns:240px 1fr auto;gap:12px;align-items:center;min-height:44px}.emp-l small{color:var(--muted);font-size:13px}.emp-l b{font-weight:600;overflow-wrap:anywhere}.emp-bl,.emp-ocultos #privSec .emp-s .in{filter:blur(6px);pointer-events:none;user-select:none}
+@media(max-width:760px){.emp-l{grid-template-columns:1fr auto;gap:2px 12px;padding:6px 0}.emp-l small{grid-column:1/-1}}
 .valores-ocultos .valor{filter:blur(7px);pointer-events:none;user-select:none}
 .qm{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;padding:0;margin-left:6px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--muted);font:600 11px/1 inherit;font-family:inherit;cursor:help;vertical-align:middle}
 .qm:hover,.qm:focus-visible{color:var(--accent);border-color:var(--accent)}
@@ -481,6 +483,8 @@ function makeDemoStore(){
     async listPrivate(){return load().priv},
     async mergePrivate(cid,patch){const db=load();db.priv[cid]={...db.priv[cid],...patch};save(db);return db.priv[cid]},
     async listEmpresa(){return load().priv},
+    async empresaBasico(cid){const d=load().priv[cid]||{};return{razao:d["razão social"]||"",cnpj:d["CNPJ contratante"]||""}},
+    async empresaVer(cid){return load().priv[cid]||{}},
     async mergeEmpresa(cid,patch){return this.mergePrivate(cid,patch)},
     async listForms(){return Object.values(load().forms)},
     async createForm(cid){const db=load(),f={token:rid("t"),client_id:cid,created_at:new Date().toISOString(),submitted_at:null};db.forms[f.token]=f;save(db);return f},
@@ -528,6 +532,8 @@ function makeSupaStore(){
     async listPrivate(){const out={};for(const r of ok(await sb.from("client_private").select("client_id,data")))out[r.client_id]=r.data||{};return out},
     async mergePrivate(cid,patch){return ok(await sb.rpc("merge_private",{cid,patch}))||{}},
     // coordenação: só os dados da empresa (sem valores)
+    async empresaBasico(cid){return(ok(await sb.rpc("empresa_basico",{p_client:cid}))||[])[0]||{}},   // só razão social e CNPJ: o resto só sai do banco com o olho
+    async empresaVer(cid){return ok(await sb.rpc("empresa_ver",{p_client:cid}))||{}},
     async listEmpresa(){const out={};for(const r of ok(await sb.rpc("empresa_listar"))||[])out[r.client_id]=r.data||{};return out},
     async mergeEmpresa(cid,patch){return ok(await sb.rpc("empresa_salvar",{cid,patch}))||{}},
     async listForms(){return ok(await sb.from("client_forms").select("*").order("created_at"))},
@@ -1269,7 +1275,7 @@ function renderClients(){
 }
 
 async function openFicha(id){
-  flushTimers();S.unlocked.clear();S.verValores=false;
+  flushTimers();S.unlocked.clear();S.verValores=false;S.verEmp=false;
   S._secAb=new Set();if(typeof OB!=="undefined"&&OB.aberto)delete OB.aberto[id];   // abriu a ficha: todas as partes começam fechadas
   S.view="ficha";S.fichaId=id;S._fichaRen=null;window.scrollTo(0,0);
   if(coord()){renderTop();$("#layer").innerHTML="";$("#main").innerHTML=`<div class="loading">Carregando…</div>`;try{await refreshPrivate()}catch(e){console.error(e)}}
@@ -1355,13 +1361,17 @@ function renderFicha(){
 
     ${co?`
     <details class="sec fold" id="privSec" data-lock="priv">
-      <summary class="sechead"><h2>Dados da empresa</h2><span class="fstat" data-fs="priv"></span></summary>
+      <summary class="sechead"><h2>Dados da empresa</h2><span class="fstat" data-fs="priv"></span><button class="btn ghost small olho" id="verEmp" type="button"></button></summary>
       <h3 style="margin:0 0 10px;font-size:15px">Empresa ${ajuda("Os dados vêm do formulário que o cliente preenche ou do contrato anexado. Se precisar, corrija aqui.")}</h3>
       ${grid(F_EMPRESA)}
       <h3 style="margin:18px 0 10px;font-size:15px">Representante legal</h3>
       ${grid(F_REPR)}
       <h3 style="margin:18px 0 10px;font-size:15px">Financeiro</h3>
       ${grid(F_FIN)}
+    </details>`:veEmpresa()&&!c.interno?`
+    <details class="sec fold" id="empSec">
+      <summary class="sechead"><h2>Dados da empresa</h2><button class="btn ghost small olho" id="verEmp" type="button"></button></summary>
+      <div id="empBox"><p class="hint">Lendo…</p></div>
     </details>`:""}
 
     <div class="foot" style="display:flex;gap:10px;flex-wrap:wrap">${can("clientes")||co?`<button class="btn ghost small" id="fRetro">Retrospectiva</button>`:""}${can("clientes")?`<button class="btn danger small" id="delClient">Excluir cliente</button>`:""}</div>`;
@@ -1370,7 +1380,9 @@ function renderFicha(){
   bindFicha(c);
   m.querySelectorAll('#dealSec [data-money]').forEach(el=>el.classList.add("valor"));
   const vb=$("#verValores");if(vb)vb.onclick=()=>{S.verValores=!S.verValores;pintaValores()};pintaValores();
+  const ve=$("#verEmp");if(ve)ve.onclick=()=>{S.verEmp=!S.verEmp;pintaEmpresa();if($("#empSec"))fichaEmpresa(c)};pintaEmpresa();
   lockSecs(m,"cli:"+c.id);
+  const le=$("#privSec .lockbtn");if(le)le.addEventListener("click",()=>{if(le.textContent==="Concluir"&&!S.verEmp){S.verEmp=true;pintaEmpresa()}});   // editar mostra os dados
   const lb=$("#dealSec .lockbtn");if(lb)lb.addEventListener("click",()=>{if(lb.textContent==="Concluir"&&!S.verValores){S.verValores=true;pintaValores()}});   // editar mostra os valores
   pintaFold(c);
   if($("#onbBox")&&typeof fichaOnb==="function")fichaOnb(c);
@@ -1378,12 +1390,28 @@ function renderFicha(){
   if(typeof fichaTrafego==="function")fichaTrafego(c);
   if(admin&&typeof fichaContratos==="function")fichaContratos(c);
   if(co&&typeof ptFichaClickup==="function")ptFichaClickup(c);
+  if($("#empSec"))fichaEmpresa(c);
   S._fichaRen=S.fichaId;
   // depois que a tela inteira estiver montada, e antes de aparecer: fecha as partes e volta ao mesmo ponto
   queueMicrotask(()=>{if(S.view!=="ficha")return;if(typeof glCartoes==="function")glCartoes();
     if(mesma){if(foco)$("#main "+foco)?.focus({preventScroll:true});window.scrollTo(0,y0)}})
 }
 /* valores do cliente ficam escondidos; o olhinho no topo da ficha mostra (vale até trocar de cliente) */
+// dados da empresa: razão social e CNPJ à vista; CPF, endereço e o resto borrados até clicar no olho
+const veEmpresa=()=>coord()||can("trafego")||can("trafego_lider");
+function pintaEmpresa(){document.body.classList.toggle("emp-ocultos",S.view==="ficha"&&!S.verEmp);
+  document.querySelectorAll("#privSec .field").forEach(f=>f.classList.toggle("emp-s",!["razão social","CNPJ contratante"].includes(f.querySelector("[data-k]")?.dataset.k)));
+  const b=$("#verEmp");if(b){b.innerHTML=S.verEmp?OLHO_ABERTO:OLHO_FECHADO;b.setAttribute("aria-label",S.verEmp?"Esconder dados":"Mostrar dados");b.title=b.getAttribute("aria-label")}}
+// gestor de tráfego (sem coordenação): só leitura; o que está borrado é enfeite, o dado só vem do banco quando ele clica no olho
+async function fichaEmpresa(c){
+  const ver=S.verEmp;let d;try{d=ver?await store.empresaVer(c.id):await store.empresaBasico(c.id)}catch(e){console.error(e)}
+  const b=$("#empBox");if(!b||S.fichaId!==c.id||S.verEmp!==ver)return;
+  if(!d){b.innerHTML=`<p class="hint">Não foi possível ler os dados da empresa.</p>`;return}
+  if(!ver)d={"razão social":d.razao,"CNPJ contratante":d.cnpj};
+  b.innerHTML=F_CLIENT.map(([k,t,o])=>{const fixo=k==="razão social"||k==="CNPJ contratante",v=String(d[k]||"").trim(),x=v&&o.mask&&o.mask!=="uf"?mask(o.mask,v):v;
+    return`<div class="emp-l"><small>${esc(t)}</small>${ver||fixo?`<b>${x?esc(x):"Não preenchido"}</b>${x?`<button class="btn ghost small" type="button" data-cp="${esc(x)}">Copiar</button>`:""}`:`<b class="emp-bl" aria-label="Escondido">000.000.000-00</b>`}</div>`}).join("");
+  b.querySelectorAll("[data-cp]").forEach(x=>x.onclick=async()=>toast(await copyText(x.dataset.cp)?"Copiado.":"Não consegui copiar."));
+}
 function pintaValores(){document.body.classList.toggle("valores-ocultos",S.view==="ficha"&&!S.verValores);
   const b=$("#verValores");if(b){b.innerHTML=S.verValores?OLHO_ABERTO:OLHO_FECHADO;b.setAttribute("aria-label",S.verValores?"Esconder valores":"Mostrar valores");b.title=b.getAttribute("aria-label")}}
 const OLHO_ABERTO='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
