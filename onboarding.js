@@ -294,13 +294,17 @@ async function obEndCriar(c,de,para){
     ["trafego","Endereço novo no Google e nos anúncios","Google Meu Negócio",3,["Endereço e mapa no Google Meu Negócio","Trocar a foto da fachada no Google","Endereço e região nos anúncios e na landing page"],t?.gestor||null],
     ["social","Endereço novo nas artes e nos perfis","Outros",3,["Artes e templates com o endereço novo","Bio do Instagram e página do Facebook","Área do cliente","Avisar os seguidores da mudança"],null]];
   const r=await Promise.all(l.map(async([equipe,titulo,categoria,prazo,passos,responsavel])=>{
-    const{error}=await store.sb.from("trafego_demandas").insert({titulo:`${titulo} · ${c.name}`,descricao:desc,client_id:c.id,equipe,categoria,prioridade:"alta",status:"a_fazer",prazo:dia(prazo),aparece_em:dia(0),
-      chave:`endereco:${c.id}:${dia(0)}:${equipe}`,passos:passos.map(texto=>({texto,feito:false})),responsavel,criado_por:quem});
+    // cada coordenador só cria tarefa na própria equipe (e no tráfego): sem permissão, vira um pedido na equipe que ele pode
+    const NOME={audiovisual:"ao audiovisual",trafego:"ao tráfego",social:"à social media"};let error;
+    for(const eq of[equipe,"social","trafego"].filter((x,i,a)=>a.indexOf(x)===i)){
+      ({error}=await store.sb.from("trafego_demandas").insert({titulo:`${eq===equipe?"":`Pedir ${NOME[equipe]}: `}${titulo} · ${c.name}`,descricao:desc,client_id:c.id,equipe:eq,categoria,prioridade:"alta",status:"a_fazer",prazo:dia(prazo),aparece_em:dia(0),
+      chave:`endereco:${c.id}:${dia(0)}:${equipe}`,passos:passos.map(texto=>({texto,feito:false})),responsavel,criado_por:quem}));
+      if(error?.code!=="42501")break}
     if(error)console.warn("endereço:",equipe,error);return error&&error.code!=="23505"?titulo.toLowerCase():""}));
   return r.filter(Boolean)}
 // enquanto a foto nova não fica pronta, a ficha avisa
 async function obEndAviso(c){try{
-  const{data}=await store.sb.from("trafego_demandas").select("id,status,chave").eq("client_id",c.id).eq("equipe","audiovisual").like("chave","endereco:%").in("status",["a_fazer","fazendo","com_cliente"]).limit(1);
+  const{data}=await store.sb.from("trafego_demandas").select("id,status,chave").eq("client_id",c.id).like("chave","endereco:%:audiovisual").in("status",["a_fazer","fazendo","com_cliente"]).limit(1);
   const h=$("#main .ehead");if(!h||S.view!=="ficha"||S.fichaId!==c.id)return;$("#obEnd")?.remove();
   if(data?.length)h.insertAdjacentHTML("afterend",`<div class="banner" id="obEnd">Mudou de endereço: não use a foto da fachada antiga.</div>`)}catch(e){console.warn("endereço:",e)}}
 const obRenderFichaOrig=renderFicha;
