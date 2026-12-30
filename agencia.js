@@ -301,15 +301,15 @@ home=function(){
    1) Lê quem está em cada tarefa em RAIZ da lista de cada cliente.
    2) Descobre a equipe pelo ClickUp: social media (em qualquer tarefa), designer (artes), filmmaker e editor (vídeos).
    3) Mostra o que está diferente no sistema e atualiza com um clique.
-   4) Só administrador: prévia do que arrumar no ClickUp e aplica depois do clique. Primeiro só o filmmaker (o da equipe salva, que segue a agenda)
-      e a saída de quem não fica como responsável (clickupOnb.fora); a arrumação da equipe toda (fica só a fixa + a equipe do cliente) é à parte. */
+   4) Só administrador: prévia do que arrumar no ClickUp e aplica depois do clique. Primeiro só o filmmaker (o da equipe salva, que segue a agenda),
+      a social media (a "Responsável" da aba Postagens) e a saída de quem não fica como responsável (clickupOnb.fora); a arrumação da equipe toda (fica só a fixa + a equipe do cliente) é à parte. */
 async function eqClickup(dados){
   if(store.demo)throw new Error("No modo demonstração não dá para ler o ClickUp.");
   const{data,error}=await store.sb.functions.invoke("clickup-equipe",{body:dados});
   if(error){let m=error.message||"";try{const j=await error.context.json();if(j?.erro)m=j.erro}catch(_){}throw new Error(m)}
   if(data?.semToken)throw new Error("O token do ClickUp não está cadastrado.");if(data?.erro)throw new Error(data.erro);return data}
 async function eqConferir(){
-  const k=cuoCfg(),PAP=["social","designer","filmmaker","editor"],fora=(k.fora||[]).map(Number),films=(k.papeis.filmmaker||[]).map(Number);
+  const k=cuoCfg(),PAP=["social","designer","filmmaker","editor"],fora=(k.fora||[]).map(Number),films=(k.papeis.filmmaker||[]).map(Number),socs=(k.papeis.social||[]).map(Number);
   const w=modal(`<h2>Conferir equipe com o ClickUp</h2><p class="sub" style="margin:-10px 0 12px">Lê quem está nas tarefas em <b>${esc(String(k.status||"raiz").toUpperCase())}</b> da lista de cada cliente e compara com a equipe salva aqui.</p>
     <div id="eqCorpo"><div class="gl-prog on" style="height:4px;border-radius:var(--r-sm,10px);overflow:hidden;background:var(--surface2)"><i style="display:block;height:100%;width:35%;background:var(--accent);animation:hxShim 1.2s linear infinite"></i></div><p class="hint">Lendo as tarefas do ClickUp (pode levar uns segundos)…</p></div>
     <div class="foot"><button class="btn ghost" id="eqFechar">Fechar</button></div>`);
@@ -328,8 +328,9 @@ async function eqConferir(){
         const o=Object.entries(n).sort((a,b)=>b[1]-a[1]);return o.length?+o[0][0]:null};
       const temArte=ts.some(t=>t.tipo==="arte"),temVideo=ts.some(t=>t.tipo==="video");
       const cu={social:top("social",()=>true),designer:top("designer",t=>!temArte||t.tipo==="arte"),filmmaker:top("filmmaker",t=>!temVideo||t.tipo==="video"),editor:top("editor",t=>!temVideo||t.tipo==="video")};
-      const sis=cuoEquipe(c.id,rows,k),fm=+r.equipe?.filmmaker||0;
+      const sis=cuoEquipe(c.id,rows,k),fm=+r.equipe?.filmmaker||0,so=+sis.social||0;
       if(fm){sis.filmmaker=fm;cu.filmmaker=null}   // o filmmaker certo é o da equipe salva (segue a agenda), não o que está no ClickUp
+      if(so)cu.social=null;   // a social media certa é a da aba Postagens
       const dif=PAP.filter(p=>cu[p]&&+cu[p]!==+(sis[p]||0));
       const novo={...sis};for(const p of PAP)if(cu[p])novo[p]=cu[p];
       // o que arrumar no ClickUp: fica a fixa + a equipe do cliente; sai quem não é da equipe
@@ -337,8 +338,8 @@ async function eqConferir(){
       for(const t of ts){const esp=new Set(cuoUniq([...fixos,novo.social,...(t.tipo==="arte"?[novo.designer]:t.tipo==="video"?[novo.filmmaker,novo.editor]:[novo.designer,novo.filmmaker,novo.editor])]));
         const tem=new Set(t.resp),add=[...esp].filter(x=>!tem.has(x)),rem=[...tem].filter(x=>!esp.has(x));
         if(add.length||rem.length)mudar.push({id:t.id,nome:t.nome,add,rem})}
-      // só o filmmaker nos vídeos + quem não fica como responsável; o resto da tarefa não muda
-      const film=ts.map(t=>{const v=t.tipo==="video"&&fm;return{id:t.id,nome:t.nome,add:v&&!t.resp.includes(fm)?[fm]:[],rem:t.resp.filter(x=>fora.includes(x)||v&&x!==fm&&films.includes(x))}}).filter(m=>m.add.length||m.rem.length);
+      // só a social media, o filmmaker nos vídeos e quem não fica como responsável; o resto da tarefa não muda
+      const film=ts.map(t=>{const v=t.tipo==="video"&&fm;return{id:t.id,nome:t.nome,add:cuoUniq([v?fm:0,so]).filter(x=>!t.resp.includes(x)),rem:t.resp.filter(x=>x!==so&&(fora.includes(x)||so&&socs.includes(x)||v&&x!==fm&&films.includes(x)))}}).filter(m=>m.add.length||m.rem.length);
       return{c,r,ts,cu,sis,dif,novo,mudar,film}});
     const difs=resultado.filter(x=>x.dif.length),semTarefa=resultado.filter(x=>!x.ts.length);
     const ROT={social:"Social media",designer:"Designer",filmmaker:"Filmmaker",editor:"Editor"};
@@ -358,8 +359,8 @@ async function eqConferir(){
         ${difs.flatMap(x=>x.dif.map(p=>`<tr><td class="l">${esc(x.c.name)}</td><td>${ROT[p]}</td><td>${x.sis[p]?esc(nm(x.sis[p])):"—"}</td><td><b>${esc(nm(x.cu[p]))}</b></td></tr>`)).join("")}</tbody></table></div>
         <button class="btn primary" id="eqSis" style="margin-top:10px">Atualizar o sistema pelo ClickUp (${difs.reduce((t,x)=>t+x.dif.length,0)})</button>`
       :`<p class="hint">A equipe do sistema já bate com o ClickUp.</p>`}
-      ${S.admin?`<h3 style="margin:22px 0 6px">2. Filmmaker nas tarefas do ClickUp</h3>
-        <p class="hint" style="margin:0 0 8px">Nos vídeos em ${esc(String(k.status||"raiz").toUpperCase())} entra o filmmaker do cliente, conforme a agenda.${fora.length?` ${fora.map(id=>`<b>${esc(nm(id))}</b>`).join(", ")} sai de todas as tarefas.`:""} O resto não muda.</p>
+      ${S.admin?`<h3 style="margin:22px 0 6px">2. Social media e filmmaker nas tarefas do ClickUp</h3>
+        <p class="hint" style="margin:0 0 8px">Nos vídeos em ${esc(String(k.status||"raiz").toUpperCase())} entra o filmmaker do cliente, conforme a agenda. Em todas, a social media responsável na aba Postagens.${fora.length?` ${fora.map(id=>`<b>${esc(nm(id))}</b>`).join(", ")} sai de todas as tarefas.`:""} O resto não muda.</p>
         ${bloco("film","primary")}
         <details style="margin-top:22px"><summary style="cursor:pointer"><b>3. Arrumar a equipe toda no ClickUp</b></summary>
         <p class="hint" style="margin:8px 0">Em cada tarefa em ${esc(String(k.status||"raiz").toUpperCase())} fica: ${fixos.map(id=>`<b>${esc(nm(id))}</b>`).join(", ")||"(ninguém fixo)"} + o social media do cliente + designer nas artes + filmmaker e editor nos vídeos. Quem não é da equipe do cliente sai.</p>
