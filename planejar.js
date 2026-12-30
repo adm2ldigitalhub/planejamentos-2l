@@ -13,27 +13,20 @@ const plLink=c=>{if(!c.link_token){c.link_token=crypto.randomUUID?crypto.randomU
   // fora dele (teste local, sem PHP) fica o formato antigo /p/#código, que continua valendo
   const nm=/2ldigitalhub\.com$/.test(location.hostname)?plSlug(c.name):"";
   return`${location.origin}${location.pathname.replace(/[^/]*$/,"")}p/${nm}#${c.link_token}`};
+// a mesma área aberta pela equipe dentro da AURIA (?equipe=1): sem a linha da marca e sem o botão do WhatsApp do cliente
+const plLinkEquipe=c=>plLink(c).replace("#","?equipe=1#");
 // mesma regra da função link_slug do Supabase: "MIGUEL VEÍCULOS" → "miguel-veiculos"
 const plSlug=n=>String(n||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
-// copiar o link: só o link ou já com a mensagem pronta para o WhatsApp
-function plCopiarLink(c,mes){
-  const u=plLink(c),m=mes||S.month,nm=`${monthName(m)} de ${m.split("-")[0]}`;
-  const msg=`Olá! O planejamento de ${nm} já está pronto. Segue o link (é sempre o mesmo, todo mês):
-${u}
-
-Se quiser alguma correção, é só tocar em "Pedir correções" lá dentro.`;
-  const w=modal(`<h2>Link do cliente</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · abre sem login: mês atual e o próximo, com as gravações da agenda, o pacote e as artes que já subiram.</p>
-    <div class="form"><label class="field"><span>Link</span><input class="in" id="lkU" readonly value="${esc(u)}"></label>
-    <label class="field"><span>Mensagem para o WhatsApp</span><textarea class="in" id="lkM" rows="6">${esc(msg)}</textarea></label></div>
-    <div class="foot"><span class="spacer"></span><button class="btn ghost" id="lkX">Fechar</button><button class="btn ghost" id="lkSo">Copiar só o link</button>
-      <button class="btn ghost" id="lkWa">Abrir no WhatsApp</button><button class="btn primary" id="lkMsg">Copiar com a mensagem</button></div>`);
-  const cp=async(t,ok)=>{if(await copyText(t)){toast(ok);w.remove()}else toast("Não deu para copiar sozinho: selecione e use Ctrl+C.")};
-  $("#lkX",w).onclick=()=>w.remove();
-  $("#lkSo",w).onclick=()=>cp(u,"Link copiado.");
-  $("#lkMsg",w).onclick=()=>cp($("#lkM",w).value,"Mensagem com o link copiada. É só colar no grupo do cliente.");
-  $("#lkWa",w).onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent($("#lkM",w).value),"_blank","noopener");
-  $("#lkU",w).onclick=e=>e.target.select();
-}
+// copiar o link: só o link, sem mensagem (B2); a janela só aparece se o navegador não deixar copiar
+function plCopiarLink(c){
+  const u=plLink(c);
+  copyText(u).then(ok=>{if(ok)toast("Link do cliente copiado.");else plCopiarLinkJanela(c,u)})}
+// sem permissão para copiar sozinho: mostra o link para copiar à mão
+function plCopiarLinkJanela(c,u){
+  const w=modal(`<h2>Link do cliente</h2><p class="hint" style="margin-top:-6px">${esc(c.name)} · não deu para copiar sozinho: selecione e use Ctrl+C.</p>
+    <div class="form"><label class="field"><span>Link</span><input class="in" id="lkU" readonly value="${esc(u)}"></label></div>
+    <div class="foot"><span class="spacer"></span><button class="btn primary" id="lkX">Fechar</button></div>`);
+  $("#lkX",w).onclick=()=>w.remove();const i=$("#lkU",w);i.onclick=()=>i.select();setTimeout(()=>i.select(),50)}
 const plPublicado=d=>!!(d&&d.pub_em);
 
 // chamado ao salvar o planejamento: se já está publicado, a cópia do link acompanha
@@ -149,23 +142,27 @@ renderList=function(){S.view="clients";S.clientId=null;S.draft=null;renderClient
    Os meses já publicados antes (pub_html) continuam no link como histórico. */
 function openClient(id){
   const c=S.clients.find(x=>x.id===id);if(!c){closeClient();return}
+  // L3: a área do cliente tem o próprio seletor de meses; o da AURIA some nesta tela (mostrava Janeiro com Dezembro aberto)
+  if(!renderTop.plCli){const base=renderTop;renderTop=function(...a){const r=base.apply(this,a);if(S.view==="client")$("#monthBox")?.classList.add("hidden");return r};renderTop.plCli=1}
   flushTimers();S.gera=null;S.view="client";S.clientId=id;S.draft=null;renderTop();window.scrollTo(0,0);
   const u=plLink(c);
   $("#main").innerHTML=`<button class="back" id="back">‹ Todos os clientes</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1>
-      <p class="sub">É a mesma tela que o cliente vê no link. As artes entram sozinhas conforme a tarefa anda no ClickUp (pronto, programado, postado), com a imagem do Drive dos comentários; as gravações vêm da Agenda.</p>
+      <p class="sub">A mesma tela que o cliente vê no link.</p>
       <div class="pkgline">${typeof pkgChips==="function"?pkgChips(c):""}</div></div>
-      <div><button class="btn ghost" id="plAba">Abrir em nova aba</button> <button class="btn primary" id="plLink">Copiar link</button>
-        <div class="rowbtns" style="margin-top:8px;justify-content:flex-end"><button class="btn ghost small" id="plSem" style="display:none">📊 Enviar relatório semanal</button><button class="btn ghost small" id="plIdent" style="display:none">🎨 Enviar identidade</button></div></div></div>
-    <iframe id="plVer" src="${esc(u)}" title="Planejamento de ${esc(c.name)}" style="display:block;width:100%;height:78vh;margin-top:14px;border:1px solid var(--line,#333);border-radius:14px;background:#0b0b0b"></iframe>`;
+      <div><button class="btn primary" id="plLink">Copiar link</button>
+        <div class="rowbtns" style="margin-top:8px;justify-content:flex-end"><button class="btn ghost small" id="plSem" style="display:none">📊 Enviar relatório semanal</button><button class="btn ghost small" id="plIdent" style="display:none">🎨 Enviar atualização de identidade</button></div></div></div>
+    <iframe id="plVer" src="${esc(plLinkEquipe(c))}" title="Área do cliente ${esc(c.name)}" style="display:block;width:100%;height:70vh;margin-top:14px;border:1px solid var(--line,#333);border-radius:14px;background:#0b0b0b"></iframe>`;
+  // a área do cliente ocupa a tela abaixo do topo; a barra de rolagem dela fica escondida (antes eram duas barras)
+  const fv=$("#plVer"),alto=()=>{if(!document.body.contains(fv)){removeEventListener("resize",alto);return}const t=document.querySelector("body>header");fv.style.height=Math.max(320,innerHeight-(t?t.offsetHeight:0)-24)+"px"};
+  requestAnimationFrame(alto);addEventListener("resize",alto);
   $("#back").onclick=closeClient;
   $("#plLink").onclick=()=>plCopiarLink(c);
-  $("#plAba").onclick=()=>window.open(u,"_blank","noopener");
   // relatório semanal: só para quem tem conta de anúncio ligada (cliente_semana vem vazio para quem não tem)
   plSemanaDados(c).then(s=>{const b=$("#plSem");if(!s||!b||S.clientId!==c.id)return;b.style.display="";b.onclick=()=>plEnviarSemana(c,s)}).catch(()=>{});
   // identidade: só quando a apresentação já está no ar para o cliente
-  (store.demo?Promise.resolve({data:null}):store.sb.from("cliente_apresentacao").select("cliente_ve,html_hash").eq("client_id",c.id).maybeSingle())
-    .then(({data})=>{const b=$("#plIdent");if(!b||!data?.html_hash||!data.cliente_ve||S.clientId!==c.id||typeof obApresMsg!=="function")return;b.style.display="";b.onclick=()=>obApresMsg(c)}).catch(()=>{});
+  (store.demo?Promise.resolve({data:null}):store.sb.from("cliente_apresentacao").select("cliente_ve,html_hash,aprovado_em,aprovado_hash").eq("client_id",c.id).maybeSingle())
+    .then(({data})=>{const b=$("#plIdent");if(!b||!data?.html_hash||!data.cliente_ve||(data.aprovado_em&&data.aprovado_hash===data.html_hash)||S.clientId!==c.id||typeof obApresMsg!=="function")return;b.style.display="";b.onclick=()=>obApresMsg(c)}).catch(()=>{});
 }
 /* ---------- mensagens prontas para o grupo do cliente ----------
    A pessoa escreve a observação ("fizemos X e Y"), confere e copia; quem envia é ela, no grupo. Nada sai sozinho.
@@ -207,7 +204,7 @@ function plMsgModal({titulo,sub,ph,monta,tel,ver,usou}){
 function plEnviarSemana(c,s){
   plMsgModal({titulo:"Relatório semanal",sub:`${c.name} · ${plDm(s.ini)} a ${plDm(s.fim)} (últimos 7 dias até ontem). O link abre direto no relatório.`,
     ph:"Ex.: Nesta semana ajustamos o público e subimos 2 anúncios novos.",monta:obs=>plMsgSemana(c,s,obs),
-    ver:()=>{const f=$("#plVer");if(!f)return;f.src=plLink(c)+"/semana";setTimeout(()=>{try{f.contentWindow.location.reload()}catch(_){}},60);f.scrollIntoView({behavior:"smooth"})}})}
+    ver:()=>{const f=$("#plVer");if(!f)return;f.src=plLinkEquipe(c)+"/semana";setTimeout(()=>{try{f.contentWindow.location.reload()}catch(_){}},60);f.scrollIntoView({behavior:"smooth"})}})}
 // a sequência "Gerar planejamentos" saiu do fluxo
 function plGerarModal(){toast("Os planejamentos agora se montam sozinhos no link do cliente.")}
 /* ---------- retrospectiva (cliente que encerrou ou cancelou um serviço) ----------
@@ -234,12 +231,16 @@ async function plRetro(c){
         <div class="hint" style="margin:8px 0">${resumo(r)}</div>
         <div class="form">${r.tipo==="encerramento"?`<label class="field"><span>Mensagem da equipe (aparece no topo)</span><textarea class="in" data-k="texto" rows="3" placeholder="Ex.: Foi muito bom construir essa presença com vocês…">${esc(r.texto||"")}</textarea></label>
           <label class="field"><span>O que fica com o cliente (uma linha por item)</span><textarea class="in" data-k="fica" rows="3" placeholder="Ex.: As contas de anúncio continuam no nome da loja.">${esc((r.fica||[]).join("\n"))}</textarea></label>`:""}</div>
-        <div class="rowbtns" style="margin-top:8px">${r.tipo==="encerramento"?`<button class="btn ghost small" data-a="salva">Salvar texto</button>`:""}${!r.aprovado_em?`<button class="btn primary small" data-a="aprova">Conferi, aprovar</button>`:`<button class="btn ghost small" data-a="liga">${r.ligada?"Desligar a página":"Religar a página"}</button>`}<a class="btn ghost small" href="${esc(plLink(c))}" target="_blank" rel="noopener">Abrir o link do cliente</a></div></div>`}).join("");
+        <div class="rowbtns" style="margin-top:8px">${r.tipo==="encerramento"?`<button class="btn ghost small" data-a="salva">Salvar texto</button>`:""}${!r.aprovado_em?`<button class="btn primary small" data-a="aprova">Conferi, aprovar</button>`:`<button class="btn ghost small" data-a="liga">${r.ligada?"Desligar a página":"Religar a página"}</button>`}<button class="btn ghost small" data-a="previa">Ver prévia</button>${r.aprovado_em&&r.ligada&&pode(r)?`<a class="btn ghost small" href="${esc(plLink(c))}" target="_blank" rel="noopener">Abrir o link do cliente</a>`:""}</div></div>`}).join("");
     cx.querySelectorAll("[data-r]").forEach(el=>{const id=el.dataset.r,r=data.find(x=>x.id===id);
       const campos=()=>{const o={};const t=el.querySelector('[data-k="texto"]'),f=el.querySelector('[data-k="fica"]');if(t)o.texto=t.value.trim()||null;if(f)o.fica=f.value.split("\n").map(s=>s.trim()).filter(Boolean);return o};
       const grava=async(o,ok)=>{const{error}=await store.sb.from("cliente_retrospectiva").update(o).eq("id",id);if(error)return toast("Não deu para salvar: "+error.message);toast(ok);ler()};
       el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const a=b.dataset.a;
         if(a==="salva")grava(campos(),"Texto salvo.");
+        else if(a==="previa"){const f=campos(),d=r.dados||{};
+          localStorage.setItem("auriaRetroPrevia",JSON.stringify({tipo:r.tipo,nome:c.name,ini:r.ini,fim:r.fim,trafego:d.trafego||null,criativo:d.criativo||null,
+            texto:f.texto!==undefined?f.texto:r.texto,fica:f.fica||r.fica||[],aprovada:!!r.aprovado_em}));
+          window.open(plLink(c).replace(/#.*$/,"")+"?previa=retro","_blank")}
         else if(a==="aprova"){if(!confirm(`Aprovar a retrospectiva de ${c.name}? ${pode(r)?"Ela passa a aparecer no link do cliente.":"Ela só aparece quando a ficha estiver como "+(r.tipo==="encerramento"?"encerrada":"sem o serviço")+"."}`))return;
           grava({...campos(),aprovado_em:new Date().toISOString(),aprovado_por:glEmail()||null},"Retrospectiva aprovada.")}
         else if(a==="liga")grava({ligada:!r.ligada},r.ligada?"Página desligada: o cliente não vê mais a retrospectiva.":"Página religada.")})})};

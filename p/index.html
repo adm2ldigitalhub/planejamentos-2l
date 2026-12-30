@@ -81,6 +81,9 @@ iframe{display:block;width:100%;border:0;background:#0a0a0a}
 .plat b{display:block}
 .ant{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ant div span{display:block;color:#8f8f89;font-size:12px}.ant div b{font-size:18px}
 .nota{color:#8f8f89;font-size:13px;margin-top:18px}
+/* aberto dentro da AURIA (?equipe=1): o nome já está na AURIA e o WhatsApp é do cliente */
+html.equipe{scrollbar-width:none}html.equipe::-webkit-scrollbar{display:none}html.equipe .top>.row{display:none}html.equipe .wa{display:none!important}html.equipe .fixo{margin-top:0}
+.previa{background:#3a2208;border:1px solid rgba(255,107,26,.5);color:#ffcfa8;border-radius:14px;padding:10px 14px;margin:0 auto 12px;max-width:min(1080px,calc(100% - 28px));font-size:14px}
 /* relatório semanal: últimos 7 dias até ontem (#código/semana abre direto aqui) */
 .sem{border-color:rgba(255,107,26,.35)}
 /* retrospectiva: cliente que encerrou (só esta tela) ou que cancelou um serviço (aba própria) */
@@ -280,7 +283,8 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
         var m="cubic-bezier(.32,.72,0,1)";pil.style.transition="transform .34s "+m+",width .34s "+m;poe(nv.x,nv.w)}
       POS[box.id]=nv;if(box.scrollWidth>box.clientWidth+2&&!sem)box.scrollTo({left:a.offsetLeft-(box.clientWidth-a.offsetWidth)/2,behavior:"smooth"})};
     new MutationObserver(function(){if(pil.parentNode!==box)box.prepend(pil);requestAnimationFrame(function(){move()})}).observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:["class","hidden"]});
-    if(window.ResizeObserver)new ResizeObserver(function(){move(true)}).observe(box);requestAnimationFrame(function(){move()})};
+    if(window.ResizeObserver)new ResizeObserver(function(){move(true)}).observe(box);requestAnimationFrame(function(){move()});
+    if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){POS[box.id]=null;move(true)});addEventListener("load",function(){POS[box.id]=null;move(true)})};
   var erro=function(t,s){$("#main").innerHTML='<div class="vazio"><h1>'+esc(t)+'</h1><p>'+esc(s||"")+'</p></div>'};
   // ---------- leads do tráfego (atualiza uma vez por dia, até ontem) ----------
   var R=function(n){return"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})};
@@ -521,6 +525,12 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
     i.onload=function(){b.hidden=false;if(window.onresize)window.onresize()};i.alt="Logo "+(r.nome||"");i.src=r.logo};
   // #código ou #código/identidade (link direto: já abre o aviso da nova identidade)
   var hashP=(location.hash||"").replace(/^#\/?/,"").trim().split("/"),token=hashP[0],pedeIdent=/^identidade$/i.test(hashP[1]||""),pedeSemana=/^semana$/i.test(hashP[1]||"");
+  var EQUIPE=/[?&]equipe=1/.test(location.search);if(EQUIPE)document.documentElement.classList.add("equipe");
+  // prévia da retrospectiva para a equipe (AURIA › Retrospectiva › Ver prévia): os dados vêm da própria AURIA, nada é lido do banco
+  if(/[?&]previa=retro/.test(location.search)){var pv=null;try{pv=JSON.parse(localStorage.getItem("auriaRetroPrevia")||"null")}catch(_){}
+    if(!pv){erro("Prévia expirada","Volte à AURIA e toque em Ver prévia de novo.");return}
+    $("#nomeRot").textContent=pv.tipo==="encerramento"?"Retrospectiva de":"Área do cliente de";$("#nome").textContent=pv.nome||"";document.title="Prévia · "+(pv.nome||"");$("#top").hidden=false;$("#meses").hidden=true;
+    $("#main").innerHTML='<p class="previa" style="margin-top:16px">Prévia para a equipe. '+(pv.aprovada?"Já aprovada.":"O cliente ainda não vê: falta aprovar na AURIA.")+"</p>"+telaRetro(pv);ligaDicas();anima();return}
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
   var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
   // demonstração: dados inventados, para testar e mostrar sem usar dado de cliente (p/#00000000-0000-4000-8000-000000000000)
@@ -577,7 +587,7 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
     var nb=$("#nid");
     if(AP.pendente){nb.innerHTML='<div><span class="ic">🎨</span><div class="tx"><b>Sua nova identidade ficou pronta!</b><small>Veja a apresentação e nos diga se aprova ou o que quer ajustar.</small></div><button class="cta" style="margin:0;border:0;cursor:pointer;font:700 14px Poppins,system-ui,sans-serif">Ver a apresentação ›</button></div>';
       nb.querySelector("button").onclick=abreApres;nb.hidden=false}
-    if(!pedeIdent&&!AP.pendente)return;
+    if(!pedeIdent&&(!AP.pendente||EQUIPE))return;
     var f=$("#folha");
     $("#folhaCx").innerHTML='<button class="fx" aria-label="Fechar">×</button><div class="boas"><div class="ic">🎨</div><h2>Sua nova identidade <span>ficou pronta!</span></h2>'+
       '<p>Preparamos a apresentação com a nova identidade visual da '+esc(AP.nome||"sua empresa")+'. Veja com calma e, no fim, toque em <b>Aprovar</b> ou <b>Pedir ajuste</b>.'+(AP.pendente?' Esta janela aparece toda vez que você entrar até a identidade ser aprovada.':'')+'</p>'+
