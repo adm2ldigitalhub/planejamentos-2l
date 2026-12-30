@@ -171,25 +171,38 @@ const plR=n=>"R$ "+Number(n||0).toLocaleString("pt-BR",{minimumFractionDigits:2,
 const plN=n=>Number(n||0).toLocaleString("pt-BR",{maximumFractionDigits:0});
 const plDm=iso=>String(iso).slice(8,10)+"/"+String(iso).slice(5,7);
 async function plSemanaDados(c){
-  if(store.demo){const d=new Date();d.setDate(d.getDate()-1);const f=d.toLocaleDateString("en-CA"),i=new Date(d);i.setDate(i.getDate()-6);
-    return{ini:i.toLocaleDateString("en-CA"),fim:f,tem_dados:true,gasto:346,resultados:42,anterior:{tem_dados:true,gasto:309,resultados:42}}}
+  if(store.demo){
+    const dom=new Date();dom.setDate(dom.getDate()-(dom.getDay()||7));const ini=new Date(dom);ini.setDate(ini.getDate()-6);
+    return{ini:ini.toLocaleDateString("en-CA"),fim:dom.toLocaleDateString("en-CA"),tem_dados:true,gasto:346,resultados:36,leitura_ok:true,anterior:{tem_dados:true,gasto:309,resultados:42}}}
   if(!c.link_token)return null;
   const{data,error}=await store.sb.rpc("cliente_semana",{t:c.link_token});if(error)throw error;return data}
-function plMsgSemana(c,s,obs){
+// F4: o que a equipe do tráfego registrou na semana (G2, tabela trafego_alteracoes). "feito" vai para a mensagem;
+// mudança de verba e motivo ficam só como contexto para quem revisa. Sem registro, a mensagem não afirma nada.
+async function plSemanaFeito(c,s){
+  if(store.demo)return{feito:["Criativos novos no ar"],verba:["Verba do Meta de R$ 1.500 para R$ 2.000 por mês: feirão de fim de ano"]};
+  const ate=new Date(s.fim+"T12:00:00Z");ate.setUTCDate(ate.getUTCDate()+1);
+  const{data,error}=await store.sb.from("trafego_alteracoes").select("*").eq("client_id",c.id).gte("quando",s.ini+"T03:00:00Z").lt("quando",ate.toISOString().slice(0,10)+"T03:00:00Z").order("quando");
+  // quem não vê o Tráfego recebe a lista vazia (regra do banco), sem erro
+  const ve=typeof can==="function"&&(can("trafego")||can("acessos")||(typeof coord==="function"&&coord()));
+  if(error||!data)return{feito:[],verba:[],sem_acesso:true};if(!data.length&&!ve)return{feito:[],verba:[],sem_acesso:true};
+  const ok=data.filter(r=>!r.cancelado_em&&String(r.o_que||"").trim());
+  return{feito:ok.filter(r=>r.tipo!=="verba").map(r=>String(r.o_que).trim()),
+    verba:ok.filter(r=>r.tipo==="verba").map(r=>String(r.o_que).trim()+(r.valor_de!=null&&r.valor_para!=null?` (de ${plR(r.valor_de)} para ${plR(r.valor_para)} por mês)`:"")+(r.por_que?`: ${String(r.por_que).trim()}`:""))}}
+function plMsgSemana(c,s,obs,f){
   const nd="dado não disponível",a=s.anterior||{},tem=!!s.tem_dados;
-  const cpl=tem&&+s.resultados>0?plR(s.gasto/s.resultados):nd;
-  const vs=tem&&a.tem_dados&&+a.resultados>0?(p=>Math.round(p)===0?" (igual aos 7 dias antes)":` (${p>0?"+":""}${p.toFixed(0)}% vs os 7 dias antes)`)((s.resultados-a.resultados)/a.resultados*100):"";
-  return`Olá! Segue o resumo da semana da ${c.name}, de ${plDm(s.ini)} a ${plDm(s.fim)}: 📊
-
-• Leads: ${tem?plN(s.resultados)+vs:nd}
-• Investido em anúncios: ${tem?plR(s.gasto):nd}
-• Custo por lead: ${cpl}${obs.trim()?"\n\n"+obs.trim():""}
-
-Os números dia a dia ficam sempre atualizados aqui:
-${plLink(c)}/semana`}
+  const dif=tem&&a.tem_dados?Math.round(s.resultados)-Math.round(a.resultados):null;
+  const vs=dif==null?"":dif===0?" (igual à semana anterior)":` (${plN(Math.abs(dif))} a ${dif>0?"mais":"menos"} que na semana anterior)`;
+  const l=[`Bom dia, ${c.name}! Resumo da semana de ${plDm(s.ini)} a ${plDm(s.fim)}:`];
+  if(tem){l.push(`• ${plN(s.resultados)} lead${+s.resultados===1?"":"s"}${vs}`);
+    l.push(`• ${plR(s.gasto)} investidos${+s.resultados>0?`, custo de ${plR(s.gasto/s.resultados)} por lead`:""}`)}
+  else l.push(`• Números da semana: ${nd}`);
+  const fe=(f&&f.feito)||[];if(fe.length)l.push(`O que fizemos: ${fe.map((x,i)=>i?x.charAt(0).toLowerCase()+x.slice(1):x).join("; ")}.`);
+  if(obs.trim())l.push(obs.trim());
+  l.push(`Os números completos estão no seu link: ${plLink(c)}/semana`);
+  return l.join("\n")}
 // janela comum: observação em cima, mensagem pronta embaixo (pode editar), copiar ou abrir no WhatsApp
-function plMsgModal({titulo,sub,ph,monta,tel,ver,usou}){
-  const w=modal(`<h2>${esc(titulo)}</h2><p class="hint" style="margin-top:-6px">${esc(sub)}</p>
+function plMsgModal({titulo,sub,ph,monta,tel,ver,usou,aviso}){
+  const w=modal(`<h2>${esc(titulo)}</h2><p class="hint" style="margin-top:-6px">${esc(sub)}</p>${aviso||""}
     <div class="form"><label class="field"><span>Observação (opcional)</span><textarea class="in" id="pmO" rows="3" placeholder="${esc(ph)}"></textarea></label>
     <label class="field"><span>Mensagem para o grupo do cliente</span><textarea class="in" id="pmM" rows="11"></textarea></label></div>
     <div class="foot">${ver?`<button class="btn ghost" id="pmV">Ver como o cliente vê</button>`:""}<span class="spacer"></span><button class="btn ghost" id="pmX">Fechar</button><button class="btn ghost" id="pmWa">Abrir no WhatsApp</button><button class="btn primary" id="pmC">Copiar mensagem</button></div>`);
@@ -201,10 +214,17 @@ function plMsgModal({titulo,sub,ph,monta,tel,ver,usou}){
   $("#pmWa",w).onclick=()=>{let d=String(tel||"").replace(/\D/g,"");if(d&&d.length<=11)d="55"+d;window.open("https://wa.me/"+d+"?text="+encodeURIComponent(m.value),"_blank","noopener");usou&&usou()};
   const v=$("#pmV",w);if(v)v.onclick=()=>{w.remove();ver()};
   return w}
-function plEnviarSemana(c,s){
-  plMsgModal({titulo:"Relatório semanal",sub:`${c.name} · ${plDm(s.ini)} a ${plDm(s.fim)} (últimos 7 dias até ontem). O link abre direto no relatório.`,
-    ph:"Ex.: Nesta semana ajustamos o público e subimos 2 anúncios novos.",monta:obs=>plMsgSemana(c,s,obs),
-    ver:()=>{const f=$("#plVer");if(!f)return;f.src=plLinkEquipe(c)+"/semana";setTimeout(()=>{try{f.contentWindow.location.reload()}catch(_){}},60);f.scrollIntoView({behavior:"smooth"})}})}
+async function plEnviarSemana(c,s){
+  const f=await plSemanaFeito(c,s).catch(()=>({feito:[],verba:[]}));
+  const caixa=(cor,t)=>`<div style="border:1px solid ${cor};border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px">${t}</div>`;
+  let aviso="";
+  if(s.leitura_ok===false)aviso+=caixa("rgba(255,90,90,.6)",`⚠️ A leitura de domingo falhou${(s.leitura_falhou||[]).length?" ("+s.leitura_falhou.map(x=>x==="google"?"Google":"Meta").join(" e ")+")":""}. Os números podem estar incompletos: confira com o tráfego antes de enviar.`);
+  if(f.verba.length)aviso+=caixa("var(--line,#333)",`<b>Só para a equipe, mudanças de verba na semana:</b><br>${f.verba.map(esc).join("<br>")}`);
+  if(!f.feito.length)aviso+=caixa("var(--line,#333)",f.sem_acesso?"Você não vê os registros do tráfego: a mensagem sai sem a parte do que foi feito.":"Sem registro do que foi feito nesta semana: a mensagem não fala disso. Se houve, escreva na observação.");
+  const q=(s.anterior||{}).tem_dados&&+s.resultados<+(s.anterior||{}).resultados;
+  plMsgModal({titulo:"Relatório semanal",sub:`${c.name} · semana de segunda ${plDm(s.ini)} a domingo ${plDm(s.fim)}. Revise antes de enviar; o link abre direto no relatório.`,aviso,
+    ph:q?"Os leads caíram: explique o contexto (ex.: semana de Natal, verba menor) e o próximo passo.":"Ex.: contexto da semana ou próximo passo.",monta:obs=>plMsgSemana(c,s,obs,f),
+    ver:()=>{const fr=$("#plVer");if(!fr)return;fr.src=plLinkEquipe(c)+"/semana";setTimeout(()=>{try{fr.contentWindow.location.reload()}catch(_){}},60);fr.scrollIntoView({behavior:"smooth"})}})}
 // a sequência "Gerar planejamentos" saiu do fluxo
 function plGerarModal(){toast("Os planejamentos agora se montam sozinhos no link do cliente.")}
 /* ---------- retrospectiva (cliente que encerrou ou cancelou um serviço) ----------

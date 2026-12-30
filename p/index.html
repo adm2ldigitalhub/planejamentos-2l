@@ -86,6 +86,8 @@ html.equipe{scrollbar-width:none}html.equipe::-webkit-scrollbar{display:none}htm
 .previa{background:#3a2208;border:1px solid rgba(255,107,26,.5);color:#ffcfa8;border-radius:14px;padding:10px 14px;margin:0 auto 12px;max-width:min(1080px,calc(100% - 28px));font-size:14px}
 /* relatório semanal: últimos 7 dias até ontem (#código/semana abre direto aqui) */
 .sem{border-color:rgba(255,107,26,.35)}
+.top5{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}.top5 li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid rgba(255,255,255,.07);padding-top:6px;font-size:14px}.top5 li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top5 li b{white-space:nowrap;color:var(--o)}.top5h{margin-top:16px;color:#bdbdb7;font-size:13px;font-weight:600}
+.per{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.per label{display:grid;gap:4px;color:#8f8f89;font-size:12px}.per input{background:#141414;border:1px solid #333;border-radius:10px;color:#eee;padding:8px 10px;font:inherit;color-scheme:dark}.per button{background:var(--o);color:#0a0a0a;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer}#perRes{margin-top:14px}#perRes .ant b{white-space:nowrap;font-size:clamp(14px,4.2vw,18px)}
 /* retrospectiva: cliente que encerrou (só esta tela) ou que cancelou um serviço (aba própria) */
 .retro .fica{margin:0;padding-left:20px;color:#d6d6d0;line-height:1.7}.retro .obg{text-align:center;padding:26px 20px}.retro .obg b{display:block;font-size:20px;margin-bottom:6px}.retro .obg p{color:#a9a9a3;margin:0}.retro .msg{white-space:pre-line;color:#d6d6d0;line-height:1.6;margin:0}
 @media(max-width:720px){.retro .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.retro .kpi{padding:12px 14px}.retro .kpi b{font-size:19px;white-space:nowrap}.retro .cart h2{flex-direction:column;gap:2px}}.sem .kpis{margin:0 0 14px}.sem .kpi{background:#101010}.sem .cols{height:110px;gap:8px}.sem .cols i{width:min(34px,70%)}.sem .eixo{gap:8px}
@@ -309,7 +311,9 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
     var faixa=function(ini,fimI){var l=[],d=new Date(ini+"T12:00:00Z"),f=new Date(fimI+"T12:00:00Z");while(d<=f){l.push(dia(ymd(d)));d.setUTCDate(d.getUTCDate()+1)}return l};
     var menos=function(n){var d=new Date(fim+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-n);return ymd(d)};
     var soma=function(l,k){return l.reduce(function(a,x){return a+x[k]},0)};
-    var mesL=faixa(fim.slice(0,8)+"01",fim),s=faixa(menos(6),fim),a=faixa(menos(13),menos(7));
+    var dg=new Date(HOJE+"T12:00:00Z");dg.setUTCDate(dg.getUTCDate()-(dg.getUTCDay()||7));var dom=ymd(dg);
+    var antes=function(n){var d=new Date(dom+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-n);return ymd(d)};
+    var mesL=faixa(fim.slice(0,8)+"01",fim),s=faixa(antes(6),dom),a=faixa(antes(13),antes(7));
     var ma=new Date(fim.slice(0,8)+"01T12:00:00Z");ma.setUTCMonth(ma.getUTCMonth()-1);
     var r={cliente_link:{nome:"Loja Demonstração",wa:"5500000000000",meses:[]},
       cliente_resumo:{nome:"Loja Demonstração",plano:"Completo",videos:4,artes:8,social:true,trafego:true,contrato:"assinado",situacao:"ativo"},
@@ -317,33 +321,52 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
       cliente_trafego:{ate:fim,mes:fim.slice(0,8)+"01",gasto:soma(mesL,"gasto"),resultados:soma(mesL,"resultados"),dias:mesL,tem_contas:true,
         plataformas:[{plataforma:"meta",gasto:soma(mesL,"gasto")*.7,resultados:Math.round(soma(mesL,"resultados")*.75)},{plataforma:"google",gasto:soma(mesL,"gasto")*.3,resultados:Math.round(soma(mesL,"resultados")*.25)}],
         anterior:{mes:ymd(ma),gasto:1480,resultados:160,gasto_periodo:soma(mesL,"gasto")*.92,resultados_periodo:Math.round(soma(mesL,"resultados")*.88)}},
-      cliente_semana:{ini:menos(6),fim:fim,tem_dados:true,gasto:soma(s,"gasto"),resultados:soma(s,"resultados"),dias:s,plataformas:[],
-        anterior:{ini:menos(13),fim:menos(7),tem_dados:true,gasto:soma(a,"gasto"),resultados:soma(a,"resultados")}}};
+      cliente_semana:{ini:antes(6),fim:dom,tem_dados:true,gasto:soma(s,"gasto"),resultados:soma(s,"resultados"),dias:s,plataformas:[],
+        anterior:{ini:antes(13),fim:antes(7),tem_dados:true,gasto:soma(a,"gasto"),resultados:soma(a,"resultados")},leitura_ok:true},
+      cliente_top_anuncios:{ini:menos(6),fim:fim,anuncios:[{nome:"Onix LT 1.0 2022",resultados:14},{nome:"Hilux SRV 2.8 2020",resultados:9},{nome:"HB20 Comfort 2021",resultados:7},{nome:"Feirão de fim de ano",resultados:5},{nome:"Strada Freedom 2023",resultados:3}]}};
+    r.cliente_trafego_periodo=function(b){var l=faixa(b.de,b.ate);return{ini:b.de,fim:b.ate,tem_dados:true,gasto:soma(l,"gasto"),resultados:soma(l,"resultados"),dias:l,plataformas:[{plataforma:"meta",gasto:soma(l,"gasto")*.7,resultados:Math.round(soma(l,"resultados")*.75)},{plataforma:"google",gasto:soma(l,"gasto")*.3,resultados:Math.round(soma(l,"resultados")*.25)}]}};
     var tr={ini:"2026-09-01",fim:"2026-12-20",gasto:5240.5,resultados:612,plataformas:[{plataforma:"meta",gasto:4105.2,resultados:498},{plataforma:"google",gasto:1135.3,resultados:114}],
       meses:[{mes:"2026-09",gasto:1180,resultados:121},{mes:"2026-10",gasto:1395.4,resultados:158},{mes:"2026-11",gasto:1520.1,resultados:189},{mes:"2026-12",gasto:1145,resultados:144}]};
     if(tipo==="encerrado"){var o={};o.cliente_retro={tipo:"encerramento",nome:"Loja Demonstração",ini:"2026-03-10",fim:"2026-12-20",trafego:tr,
         criativo:{ini:"2026-11-24",fim:"2026-12-20",artes:38,videos:6,posts:52},
         texto:"Foi muito bom construir essa presença com vocês: a loja ganhou cara nova no Instagram e os anúncios trouxeram conversas todos os dias.",
         fica:["As contas de anúncio, a página e o Instagram continuam no nome da loja.","As artes e os vídeos entregues são de vocês e podem continuar sendo usados."]};return o}
-    if(tipo==="sem_trafego"){r.cliente_trafego=null;r.cliente_semana=null;r.cliente_resumo.trafego=false;
+    if(tipo==="sem_trafego"){r.cliente_trafego=null;r.cliente_semana=null;r.cliente_top_anuncios=null;r.cliente_resumo.trafego=false;
       r.cliente_retro={tipo:"trafego",nome:"Loja Demonstração",ini:"2026-09-01",fim:"2026-12-20",trafego:tr}}
     return r};
-  // relatório semanal: últimos 7 dias até ontem, comparando com os 7 dias antes; sem número, "dado não disponível" (nunca inventa)
-  var DS=["dom","seg","ter","qua","qui","sex","sáb"];
-  var blocoSemana=function(s){if(!s)return"";var a=s.anterior||{},nd="Dado não disponível";
-    var cmp=function(v,ant,menor){if(!s.tem_dados||!a.tem_dados||v==null||!(Number(ant)>0))return"<small>Sem comparação com os 7 dias antes</small>";
-      var p=(Number(v)-Number(ant))/Number(ant)*100,bom=menor?p<0:p>0;if(Math.round(p)===0)return"<small>Igual aos 7 dias antes</small>";
-      return'<small class="'+(menor==null||Math.abs(p)<3?"":bom?"bom":"ruim")+'">'+(p>0?"+":"")+p.toFixed(0)+"% vs os 7 dias antes</small>"};
+  // relatório semanal: semana fechada (segunda a domingo), comparando com a semana anterior; sem número, "dado não disponível" (nunca inventa)
+  var DS=["dom","seg","ter","qua","qui","sex","sáb"],TOP=null;
+  var blocoTop=function(tp){if(!tp||!(tp.anuncios||[]).length)return"";
+    return'<p class="top5h">Anúncios com mais leads no Meta · '+dm(tp.ini)+" a "+dm(tp.fim)+'</p><ol class="top5">'+tp.anuncios.map(function(x){return"<li><span>"+esc(x.nome)+"</span><b>"+N(x.resultados)+" lead"+(+x.resultados===1?"":"s")+"</b></li>"}).join("")+"</ol>"};
+  var blocoSemana=function(s,tp){if(!s)return"";var a=s.anterior||{},nd="Dado não disponível";
+    var cmp=function(v,ant,menor){if(!s.tem_dados||!a.tem_dados||v==null||!(Number(ant)>0))return"<small>Sem comparação com a semana anterior</small>";
+      var p=(Number(v)-Number(ant))/Number(ant)*100,bom=menor?p<0:p>0;if(Math.round(p)===0)return"<small>Igual à semana anterior</small>";
+      return'<small class="'+(menor==null||Math.abs(p)<3?"":bom?"bom":"ruim")+'">'+(p>0?"+":"")+p.toFixed(0)+"% vs a semana anterior</small>"};
     var c=s.tem_dados?cpr(s.gasto,s.resultados):null,ca=a.tem_dados?cpr(a.gasto,a.resultados):null;
-    var h='<div class="cart sem" id="semana"><h2>Relatório da semana <small>'+dm(s.ini)+" a "+dm(s.fim)+" · até ontem</small></h2>";
-    if(!s.tem_dados)return h+'<p class="vaz">'+nd+" para estes 7 dias.</p></div>";
+    var h='<div class="cart sem" id="semana"><h2>Relatório da semana <small>segunda '+dm(s.ini)+" a domingo "+dm(s.fim)+"</small></h2>";
+    if(!s.tem_dados)return h+'<p class="vaz">'+nd+" para esta semana.</p>"+blocoTop(tp)+"</div>";
     var max=Math.max.apply(null,[1].concat((s.dias||[]).map(function(x){return+x.resultados||0})));
     return h+'<div class="kpis"><div class="kpi"><span>Leads</span><b>'+N(s.resultados)+"</b>"+cmp(s.resultados,a.resultados,false)+'</div>'+
       '<div class="kpi"><span>Investido em anúncios</span><b>'+R(s.gasto)+"</b>"+cmp(s.gasto,a.gasto,null)+'</div>'+
       '<div class="kpi"><span>Custo por lead</span><b>'+(c==null?'<span style="font-size:15px">'+nd+"</span>":R(c))+"</b>"+(c==null?"":cmp(c,ca,true))+"</div></div>"+
       '<div class="cols" role="img" aria-label="Leads por dia na semana">'+(s.dias||[]).map(function(x){
         return'<div data-d="'+esc(dm(x.dia)+": "+N(x.resultados)+" lead"+(+x.resultados===1?"":"s")+" · "+R(x.gasto)+" investidos")+'"><i style="--h:'+((+x.resultados||0)*100/max).toFixed(1)+'%"></i></div>'}).join("")+
-      '</div><div class="eixo">'+(s.dias||[]).map(function(x){return"<span>"+DS[new Date(x.dia+"T12:00:00Z").getUTCDay()]+" "+String(x.dia).slice(8,10)+"</span>"}).join("")+"</div></div>"};
+      '</div><div class="eixo">'+(s.dias||[]).map(function(x){return"<span>"+DS[new Date(x.dia+"T12:00:00Z").getUTCDay()]+" "+String(x.dia).slice(8,10)+"</span>"}).join("")+"</div>"+blocoTop(tp)+"</div>"};
+  // F5: período escolhido pelo cliente, só no mês atual e no mês anterior inteiro (o banco confere de novo)
+  var blocoPeriodo=function(){var o=new Date(HOJE+"T12:00:00Z");o.setUTCDate(o.getUTCDate()-1);var ate=ymd(o),de=HOJE.slice(0,8)+"01";
+    var mi=new Date(HOJE.slice(0,8)+"01T12:00:00Z");mi.setUTCMonth(mi.getUTCMonth()-1);mi=ymd(mi);if(de>ate)de=mi;
+    return'<div class="cart" id="periodo"><h2>Escolher período <small>mês atual e mês anterior</small></h2><div class="per">'+
+      '<label>De<input type="date" id="perDe" min="'+mi+'" max="'+ate+'" value="'+de+'"></label><label>Até<input type="date" id="perAte" min="'+mi+'" max="'+ate+'" value="'+ate+'"></label><button type="button" id="perVer">Ver</button></div><div id="perRes"></div></div>'};
+  var ligaPeriodo=function(){var b=$("#perVer");if(!b)return;b.onclick=function(){var de=$("#perDe").value,ate=$("#perAte").value,cx=$("#perRes");
+    if(!de||!ate||de>ate){cx.innerHTML='<p class="vaz">Escolha uma data inicial antes da final.</p>';return}
+    cx.innerHTML='<p class="vaz">Carregando…</p>';
+    rpc("cliente_trafego_periodo",{de:de,ate:ate}).then(function(r){return r.ok?r.json():null}).then(function(p){
+      if(!p){cx.innerHTML='<p class="vaz">Dá para ver só o mês atual e o mês anterior.</p>';return}
+      if(!p.tem_dados){cx.innerHTML='<p class="vaz">Dado não disponível de '+dm(p.ini)+" a "+dm(p.fim)+".</p>";return}
+      var c=cpr(p.gasto,p.resultados),PL={meta:"Meta",google:"Google"},pl=(p.plataformas||[]).filter(function(x){return Number(x.gasto)>0});
+      cx.innerHTML='<p class="vaz" style="margin:0 0 8px">'+dm(p.ini)+" a "+dm(p.fim)+'</p><div class="ant"><div><span>Leads</span><b>'+N(p.resultados)+'</b></div><div><span>Investido</span><b>'+R(p.gasto)+'</b></div><div><span>Custo por lead</span><b>'+(c==null?"—":R(c))+"</b></div></div>"+
+        (pl.length>1?'<div class="plats" style="margin-top:12px">'+pl.map(function(x){return'<div class="plat"><b>'+esc(PL[x.plataforma]||x.plataforma)+"</b>"+R(x.gasto)+" · "+N(x.resultados)+" leads</div>"}).join("")+"</div>":"")})
+    .catch(function(){cx.innerHTML='<p class="vaz">Não deu para carregar agora. Tente de novo.</p>'})}};
   // retrospectiva (dados congelados no dia da saída e conferidos pela equipe antes de o cliente ver).
   // Bloco sem dado não aparece; nunca zero nem número inventado; sem comparação, próximos passos, valores ou motivo da saída.
   var MESC=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
@@ -378,11 +401,11 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
     var nd=+String(t.ate).slice(8,10)||1,mn=nomeMes(String(t.mes).slice(0,7)).split(" ");
     return'<section class="tr"><div class="hero"><div><span class="selo"><i></i>LEADS DO TRÁFEGO</span><h1>'+esc(mn[0])+" <span>"+esc(mn[1])+'</span></h1><p class="sub">'+(fechado?"Mês fechado":"Atualizado até "+dm(t.ate)+" (ontem). Os números mudam uma vez por dia.")+'</p></div>'+
       '<div class="big"><span>Leads no mês</span><b data-n="'+Math.round(+t.resultados||0)+'">'+N(t.resultados)+"</b>"+(vr==null?"":'<small class="'+(vr>=0?"up":"down")+'">'+(vr>0?"▲ ":vr<0?"▼ ":"")+Math.abs(vr)+'% </small><small style="color:#a9a9a3;font-weight:500">vs mesmo período de '+esc(mesA)+"</small>")+"</div></div>"+
-      blocoSemana(s)+'<div class="kpis"><div class="kpi"><span>Investido em anúncios</span><b>'+R(t.gasto)+"</b>"+delta(t.gasto,a.gasto_periodo,null,mesA)+'</div>'+
+      blocoSemana(s,TOP)+'<div class="kpis"><div class="kpi"><span>Investido em anúncios</span><b>'+R(t.gasto)+"</b>"+delta(t.gasto,a.gasto_periodo,null,mesA)+'</div>'+
       '<div class="kpi"><span>Custo por lead</span><b>'+(c==null?"—":R(c))+"</b>"+(c==null?"":delta(c,ca,true,mesA))+'</div>'+
       '<div class="kpi"><span>Média por dia</span><b>'+N((+t.resultados||0)/nd)+' <small style="font-size:14px">leads</small></b><small>'+R((+t.gasto||0)/nd)+" investidos por dia</small></div></div>"+
       (plats.length>1?'<div class="plats">'+plats.map(function(p){return'<div class="plat"><b>'+esc(PL[p.plataforma]||p.plataforma)+"</b>"+R(p.gasto)+" · "+N(p.resultados)+" leads</div>"}).join("")+"</div>":"")+
-      '<div class="cart"><h2>Leads por dia <small>toque ou passe o mouse nas colunas</small></h2>'+barras(t.dias,t.ate,fechado)+"</div>"+
+      '<div class="cart"><h2>Leads por dia <small>toque ou passe o mouse nas colunas</small></h2>'+barras(t.dias,t.ate,fechado)+"</div>"+blocoPeriodo()+
       (Number(a.gasto)>0?'<div class="cart"><h2>'+esc(nomeMes(String(a.mes).slice(0,7)))+' <small>mês inteiro</small></h2><div class="ant"><div><span>Investido</span><b>'+R(a.gasto)+'</b></div><div><span>Leads</span><b>'+N(a.resultados)+'</b></div><div><span>Custo por lead</span><b>'+(cpr(a.gasto,a.resultados)!=null?R(cpr(a.gasto,a.resultados)):"—")+"</b></div></div></div>":"")+
       '<p class="nota">Lead = pessoa que iniciou conversa com a sua empresa pelo anúncio (WhatsApp, Direct ou Messenger) ou que deixou o contato num formulário de cadastro. Os números vêm direto das plataformas de anúncio.</p></section>'};
   var anima=function(){
@@ -532,11 +555,11 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
     $("#nomeRot").textContent=pv.tipo==="encerramento"?"Retrospectiva de":"Área do cliente de";$("#nome").textContent=pv.nome||"";document.title="Prévia · "+(pv.nome||"");$("#top").hidden=false;$("#meses").hidden=true;
     $("#main").innerHTML='<p class="previa" style="margin-top:16px">Prévia para a equipe. '+(pv.aprovada?"Já aprovada.":"O cliente ainda não vê: falta aprovar na AURIA.")+"</p>"+telaRetro(pv);ligaDicas();anima();return}
   if(!/^[0-9a-f-]{36}$/i.test(token)){erro("Link incompleto","Confira se copiou o link inteiro que a 2L enviou.");return}
-  var rpc=function(fn){return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify({t:token})})};
+  var rpc=function(fn,mais){var b={t:token};for(var k in mais||{})b[k]=mais[k];return fetch(CFG.SUPABASE_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+CFG.SUPABASE_ANON_KEY},body:JSON.stringify(b)})};
   // demonstração: dados inventados, para testar e mostrar sem usar dado de cliente (p/#00000000-0000-4000-8000-000000000000)
   // ...0001: cliente que encerrou (só a retrospectiva); ...0002: cliente que segue, mas cancelou o tráfego (aba com o resumo do tráfego)
   var DEMO={"00000000-0000-4000-8000-000000000000":"normal","00000000-0000-4000-8000-000000000001":"encerrado","00000000-0000-4000-8000-000000000002":"sem_trafego"}[token];
-  if(DEMO){var DD=demoDados(DEMO);rpc=function(fn){return Promise.resolve({ok:true,json:function(){return Promise.resolve(DD[fn]||null)}})}}
+  if(DEMO){var DD=demoDados(DEMO);rpc=function(fn,mais){var v=DD[fn];return Promise.resolve({ok:true,json:function(){return Promise.resolve(typeof v==="function"?v(mais||{}):v||null)}})}}
   // apresentação da atualização de identidade: abre numa janela isolada (sandbox, sem acesso a este link)
   // AP.pendente: a identidade ainda espera aprovação (ClickUp em "pronto para aprovação", "aprovação cliente" ou "alteração" e o cliente não aprovou aqui).
   // Enquanto pendente, a janela abre toda vez que o cliente entra e a faixa fica no topo.
@@ -607,6 +630,7 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
   var trafego=rpc("cliente_trafego").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   var retroP=rpc("cliente_retro").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   var semanaP=rpc("cliente_semana").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
+  var topP=rpc("cliente_top_anuncios").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   // ---------- planejamento do mês: montado sozinho (agenda, pacote e artes); a social media só sobe as artes ----------
   // status pela regra única (status-clickup.js); só chega aqui arte pronta, programada ou postada
   var STA=function(a){var f=cuFase(a);
@@ -667,7 +691,7 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
     h.push("</section>");return h.join("")};
   rpc("cliente_link")
     .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .then(function(d){return Promise.all([trafego,mesP,semanaP,retroP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1];d.sem=x[2];d.retro=x[3]&&x[3].tipo!=="encerramento"?x[3]:null}return d})})
+    .then(function(d){return Promise.all([trafego,mesP,semanaP,retroP,topP]).then(function(x){if(d){d.tr=x[0];d.mm=x[1];d.sem=x[2];d.retro=x[3]&&x[3].tipo!=="encerramento"?x[3]:null;TOP=x[4]}return d})})
     .then(function(d){
       // cliente que encerrou: o link abre só a retrospectiva (o resto continua fechado)
       if(!d){retroP.then(function(x){if(!x||x.tipo!=="encerramento"){erro("Link não encontrado","Fale com a 2L para receber o link certo.");return}
@@ -716,7 +740,7 @@ main:has(.tr,.pm)+.assina{display:block}@media(max-width:720px){.assina img{marg
       montaAbas(false);
       var mostraVenda=function(){aba="venda";pintaAbas();$("#meses").hidden=true;window.onresize=null;wa.hidden=!UP.wa;$("#waTxt").textContent=UP.quem?"Falar com "+UP.quem:"Falar com a 2L";
         wa.href=waUp("tráfego pago");window.scrollTo(0,0);$("#main").innerHTML=telaVenda()};
-      var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr,d.sem);ligaDicas();anima();
+      var mostraTrafego=function(){aba="tr";pintaAbas();$("#meses").hidden=true;var gw=String(d.wa_trafego||d.wa||"").replace(/\D/g,"");wa.hidden=!gw;$("#waTxt").textContent=d.wa_trafego&&d.gestor?"Falar com "+d.gestor:"Falar sobre o tráfego";wa.href="https://wa.me/"+gw+"?text="+encodeURIComponent("Olá"+(d.wa_trafego&&d.gestor?", "+d.gestor:"")+"! Sobre os leads do tráfego da "+d.nome+": ");window.onresize=null;$("#main").innerHTML=telaTrafego(tr,d.sem);ligaDicas();anima();ligaPeriodo();
         if(pedeSemana){pedeSemana=false;var bs=$("#semana");if(bs){var vai=function(){if(aba==="tr")window.scrollTo(0,bs.getBoundingClientRect().top+window.scrollY-$("#top").offsetHeight-14)};setTimeout(vai,300);setTimeout(vai,1300)}}};
       // #código/semana: abre direto no relatório da semana (só quem tem tráfego ligado)
       if(pedeSemana&&tr)mostraTrafego();else mostra(sel);
