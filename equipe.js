@@ -141,13 +141,14 @@ async function renderEquipe(){
     ${DOCS.demo?`<div class="banner">Modo demonstração: a equipe fica só neste navegador.</div>`:""}
     <div class="listhead"><div class="grow"><h1>Equipe</h1>
       <p class="sub">${counts.ativo} ${counts.ativo===1?"ativo":"ativos"}${counts.experiencia?` · ${counts.experiencia} em experiência`:""}${counts.aviso?` · ${counts.aviso} em aviso prévio`:""}${semContrato?` · ${semContrato} com contrato pendente ou fora do sistema`:""}</p></div>
-      <button class="btn ghost" id="eqInv">Inventário</button><button class="btn primary" id="eqNovo">Novo prestador</button></div>
+      ${S.admin&&typeof cuoFuncoesModal==="function"?`<button class="btn ghost" id="eqFunc">Funções</button>`:""}<button class="btn ghost" id="eqInv">Inventário</button><button class="btn primary" id="eqNovo">Novo prestador</button></div>
     ${all.length?`<div class="tools"><input class="search" id="eqq" type="search" placeholder="Buscar por nome, cargo ou cliente" value="${esc(CT.eq)}"><div class="seg">${seg}</div></div>`:""}
     <div class="clients">${!all.length?`<div class="empty"><strong>Nenhum prestador cadastrado</strong>Clique em Novo prestador.</div>`:!list.length?`<div class="empty">Ninguém nesse filtro.</div>`
       :list.map(c=>`<button class="row" data-id="${c.id}"><div class="cl-id">${typeof eqFoto==="function"?eqFoto(c,40):""}<div><div class="name">${esc(c.nome)}${c.dados?.apelido?` <span class="hint">(${esc(c.dados.apelido)})</span>`:""}</div>
         <div class="pkg">${esc(c.cargo||"sem cargo")} · ${esc(c.tipo_contrato)}${c.admissao?` · desde ${brDate(c.admissao)}`:""} · ${esc(contratoDoColab(c))}</div>${(r=>r?`<div class="pkg" style="margin-top:2px">${esc(r[0].toUpperCase()+r.slice(1))}</div>`:"")(eqResumo(c))}</div></div>
         <div class="rowr"><span class="pill ${COL_PILL[c.status]||"ativo"}">${COL_ST[c.status]||c.status}</span></div></button>`).join("")}</div>`;
   $("#eqInv").onclick=renderInventario;
+  const fu=$("#eqFunc");if(fu)fu.onclick=()=>cuoFuncoesModal(()=>{if(S.view==="equipe")renderEquipe()});
   $("#eqNovo").onclick=async()=>{const nome=upName(prompt("Nome completo do prestador:")||"");if(!nome)return;
     try{const c=await DOCS.salvarColab({nome,status:"ativo",tipo_contrato:"PJ",admissao:hojeISO(),dados:{}});CT.colabs.push(c);abrirColab(c.id)}catch(e){toast("Não foi possível cadastrar: "+(e.message||e),7000)}};
   const qi=$("#eqq");if(qi)qi.oninput=e=>{CT.eq=e.target.value;const pos=e.target.selectionStart;renderEquipe();const n=$("#eqq");n.focus();n.setSelectionRange(pos,pos)};

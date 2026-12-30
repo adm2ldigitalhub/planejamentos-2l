@@ -811,8 +811,33 @@ const CUO_TIPO={social:"todos",designer:"arte",filmmaker:"video",editor:"video"}
 function cuoCfg(){
   const k={status:"raiz",nomeArte:"ARTE",nomeVideo:"VIDEO",tagArte:"• arte",tagVideo:"• vídeo",nomes:{},...(S.settings.clickupOnb||{})};
   if(!k.v){if(k.tagArte==="arte")k.tagArte="• arte";if(k.tagVideo==="vídeo")k.tagVideo="• vídeo"}
+  // quem saiu da empresa (clickupOnb.saiu) não aparece em função nenhuma; o que está gravado nos clientes continua lá
+  k.saiu=(k.saiu||[]).map(Number);
   k.papeis={fixos:[],social:[],designer:[],filmmaker:[],editor:[],...(k.papeis||{})};
+  if(k.saiu.length)for(const p in k.papeis)k.papeis[p]=(k.papeis[p]||[]).filter(id=>!k.saiu.includes(+id));
   return k;
+}
+/* Gestor de tráfego de cada cliente: vem do Tráfego (trafego_cliente.gestor, pelo e-mail), não do ClickUp.
+   Quem é gestor: função trafego_equipe. Muda quem é do tráfego ou administrador (mesma regra do banco). */
+const CUG={em:0,lista:[],por:{},ok:false};
+const cugPode=()=>S.admin||can("trafego")||can("trafego_lider");
+const cugNome=p=>String(p.nome||p.email).replace(/\s+gestora?\s+de\s+tr[aá]fego\s*$/i,"").trim()||p.email;
+async function cuoGestores(forcar){
+  if(!forcar&&CUG.ok&&Date.now()-CUG.em<3e5)return CUG;
+  if(store.demo){let por={};try{por=JSON.parse(localStorage.getItem("gestor-demo"))||{}}catch(e){}
+    Object.assign(CUG,{lista:[{email:"leandro@demo",nome:"Leandro Gestor de Tráfego"},{email:"eduardo@demo",nome:"Eduardo Gestor de Tráfego"},{email:"laura@demo",nome:"Laura Gestora de Tráfego"}],por,ok:true,em:Date.now()});return CUG}
+  try{const[a,b]=await Promise.all([store.sb.rpc("trafego_equipe"),store.sb.from("trafego_cliente").select("client_id,gestor")]);
+    if(a.error)throw a.error;if(b.error)throw b.error;
+    CUG.por=Object.fromEntries((b.data||[]).filter(x=>x.gestor).map(x=>[x.client_id,String(x.gestor).toLowerCase()]));
+    const usa=new Set(Object.values(CUG.por));CUG.lista=(a.data||[]).filter(p=>usa.has(p.email)||!/\bceo\b|diretor/i.test(p.nome||""));CUG.ok=true;CUG.em=Date.now()}
+  catch(e){console.warn("gestores:",e);CUG.ok=false}
+  return CUG;
+}
+const cugCarga=(email,exceto)=>S.clients.filter(c=>live(c)&&!c.interno&&c.id!==exceto&&CUG.por[c.id]===email).length;
+async function cugSalvar(cid,email){
+  if(store.demo){CUG.por={...CUG.por};if(email)CUG.por[cid]=email;else delete CUG.por[cid];try{localStorage.setItem("gestor-demo",JSON.stringify(CUG.por))}catch(e){}return}
+  const{error}=await store.sb.from("trafego_cliente").upsert({client_id:cid,gestor:email||null,atualizado_em:new Date().toISOString(),atualizado_por:await PDB.eu()},{onConflict:"client_id"});
+  if(error)throw error;if(email)CUG.por[cid]=email;else delete CUG.por[cid];
 }
 const cuoNm=(k,id)=>String(k.nomes?.[id]||"?").replace(/\s+2L(\s+Digital\s+Hub)?\s*$/i,"").trim()||"?";   // "Matheus Editor 2L" vira "Matheus Editor"
 const cuoPrim=s=>norm(String(s||"").trim().split(/\s+/)[0]||"");
@@ -830,6 +855,7 @@ function cuoEquipe(cid,rows,k){
   const r=rows.find(x=>x.client_id===cid),eq={...(r?.equipe||{})};
   if(r?.resp){const m=k.papeis.social.find(id=>cuoMesmo(cuoNm(k,id),r.resp));if(m)eq.social=m}
   const f=typeof gvFilmDoCliente==="function"?gvFilmDoCliente(cid,k):null;if(f)eq.filmmaker=f;
+  for(const p in eq)if(k.saiu.includes(+eq[p]))delete eq[p];
   return eq;
 }
 // quantos clientes (ativos ou em iniciação) cada pessoa tem naquele papel
@@ -853,52 +879,64 @@ async function ptFichaClickup(c){
   const adm=S.admin||can("acessos");
   const cab=`<div class="sechead"><h2>ClickUp e equipe</h2></div>`;   // enquanto carrega
   if(!box.children.length)box.innerHTML=cab+`<p class="hint">Carregando…</p>`;   // já na tela: atualiza no lugar
-  const rows=await cuoRows(),k=cuoCfg();
+  const[rows]=await Promise.all([cuoRows(),cuoGestores()]),k=cuoCfg();
   if(!$("#cuFicha")||S.fichaId!==c.id)return;
   const row=rows.find(r=>r.client_id===c.id),lig=row?.clickup_list;
   const temPapeis=CUO_PAPEIS.some(([p])=>k.papeis[p].length);
   if(!k.modelo||!temPapeis){
-    box.innerHTML=cab+`<p class="hint" style="margin:-4px 0 12px">${adm?"Antes da primeira vez, defina a lista modelo e quem faz cada papel em Configurar padrões do ClickUp. Isso é feito uma vez só.":"O administrador ainda precisa configurar os padrões do ClickUp."}</p>
-      ${adm?`<button class="btn primary small" id="cuAj">Configurar padrões do ClickUp</button>`:""}`;
+    box.innerHTML=cab+`<p class="hint" style="margin:-4px 0 12px">${adm?"Falta dizer quem faz cada função e qual é a lista modelo (uma vez só).":"O administrador ainda precisa dizer quem faz cada função."}</p>
+      ${adm?`<button class="btn primary small" id="cuAj">Configurar</button>`:""}`;
     const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));return;
   }
   const eq=cuoEquipe(c.id,rows,k);
+  // quem estava no papel e saiu da empresa: a ficha avisa e a troca tira essa pessoa também das tarefas
+  const saiuDe=Object.fromEntries(CUO_PAPEIS.map(([p])=>[p,!eq[p]&&k.saiu.includes(+row?.equipe?.[p])?+row.equipe[p]:0]));
   // cada papel vira um cartão com as pessoas lado a lado (nome + quantos clientes já tem); a sugestão é quem tem menos
   const curto=id=>{const n=String(cuoNm(k,id)).trim().split(/\s+/)[0]||"?";return n.charAt(0).toUpperCase()+n.slice(1)};
   const cards=CUO_PAPEIS.map(([p,rot,faz])=>{
     const pool=k.papeis[p];if(!pool.length)return"";
-    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig?"":sug),cargas=pool.map(id=>cuoCarga(p,id,rows,k,c.id)),menos=Math.min(...cargas)<Math.max(...cargas);
-    return`<div class="cuRole"><div class="cuRh"><b>${rot}</b><small>${faz}</small></div><div class="cuPs">
+    const sug=cuoSugestao(p,rows,k,c.id),val=eq[p]||(lig||saiuDe[p]?"":sug),cargas=pool.map(id=>cuoCarga(p,id,rows,k,c.id)),menos=Math.min(...cargas)<Math.max(...cargas);
+    return`<div class="cuRole"><div class="cuRh"><b>${rot}</b><small>${faz}</small></div>${saiuDe[p]?`<p class="hint" style="margin:0 0 8px"><b>${esc(curto(saiuDe[p]))} saiu.</b> Escolha quem entra.</p>`:""}<div class="cuPs">
       ${pool.map(id=>{const n=cuoCarga(p,id,rows,k,c.id);
         return`<label class="cuP" title="${esc(cuoNm(k,id))}"><input type="radio" name="pp-${p}" data-pp="${p}" value="${id}" ${+val===+id?"checked":""}><span><b>${esc(curto(id))}</b><small>${ptPlural(n,"cliente","clientes")}</small></span></label>`}).join("")}
       <label class="cuP nada"><input type="radio" name="pp-${p}" data-pp="${p}" value="" ${val?"":"checked"}><span><b>Ninguém</b></span></label></div></div>`}).join("");
+  const gAt=CUG.por[c.id]||"",gPode=cugPode(),gLista=gAt&&!CUG.lista.some(p=>p.email===gAt)?[...CUG.lista,{email:gAt,nome:gAt.split("@")[0]}]:CUG.lista;
+  const gCard=CUG.ok?`<div class="cuRole"><div class="cuRh"><b>Gestor de tráfego</b><small>cuida dos anúncios</small></div><div class="cuPs">
+      ${gLista.map(p=>`<label class="cuP" title="${esc(p.nome)}"><input type="radio" name="pp-gestor" data-gt value="${esc(p.email)}" ${p.email===gAt?"checked":""} ${gPode?"":"disabled"}><span><b>${esc(cugNome(p))}</b><small>${ptPlural(cugCarga(p.email,c.id),"cliente","clientes")}</small></span></label>`).join("")}
+      <label class="cuP nada"><input type="radio" name="pp-gestor" data-gt value="" ${gAt?"":"checked"} ${gPode?"":"disabled"}><span><b>Ninguém</b></span></label></div>
+      ${gPode?"":`<p class="hint" style="margin:8px 0 0">Quem troca é o tráfego.</p>`}</div>`:"";
   const fixos=k.papeis.fixos.map(id=>curto(id)).join(", ");
   const head=`<div class="sechead"><h2>ClickUp e equipe</h2>${lig?`<span class="pill ativo">Lista conectada</span>`:`<span class="pill semct">Sem lista no ClickUp</span>`}</div>`;
   box.innerHTML=head+`
-    <div class="cuGrid">${cards}</div>
-    <p class="hint" style="margin:10px 0 16px">${fixos?`<b>${esc(fixos)}</b> entra em todas as tarefas. `:""}Artes vão para o designer e quem posta; vídeos para quem grava, quem edita e quem posta.${lig?" Ao salvar, a troca vale só para as tarefas em "+esc(String(k.status).toUpperCase())+".":" Para cliente novo já vem marcado quem tem menos clientes."}</p>
+    <div class="cuGrid">${cards}${gCard}</div>
+    <p class="hint" style="margin:10px 0 16px">${fixos?`<b>${esc(fixos)}</b> entra em todas as tarefas. `:""}${lig?"A troca vale só para as tarefas em "+esc(String(k.status).toUpperCase())+".":"Já vem marcado quem tem menos clientes."}</p>
     ${lig?`<div class="cuLista"><span class="ic">✓</span><div><small>Lista conectada</small><b>${esc(row.clickup_nome||lig)}</b></div>
         <button class="btn ghost small" id="cuDesl" title="Tira a ligação com a lista. Não apaga nada no ClickUp.">Desvincular</button>
         ${adm?`<button class="btn ghost small cuDanger" id="cuApagar">Apagar no ClickUp</button>`:""}</div><div id="cuSumiu"></div>`
-      :`<p class="hint" style="margin:0 0 12px">"Criar no ClickUp" cria a lista <b>${esc(c.name)}</b> na pasta ${esc(k.pastaNome||"do modelo")} com as tarefas do pacote em ${esc(String(k.status).toUpperCase())}. Confira o pacote acima antes.</p>`}
+      :`<p class="hint" style="margin:0 0 12px">Cria a lista <b>${esc(c.name)}</b> com as tarefas do pacote. Confira o pacote antes.</p>`}
     <div class="rowbtns" style="margin-top:14px">
       ${lig?`<button class="btn primary small" id="cuSalvar">Salvar equipe</button>`
-      :`<button class="btn primary small" id="cuCriar">Salvar equipe e criar no ClickUp</button><button class="btn ghost small" id="cuSalvar">Só salvar equipe</button>`}
-      ${adm?`<button class="linkbtn" id="cuAj" style="margin-left:auto;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px">Configurar padrões do ClickUp</button>`:""}
+      :`<button class="btn primary small" id="cuCriar">Criar no ClickUp</button><button class="btn ghost small" id="cuSalvar">Só salvar equipe</button>`}
     </div>`;
-  const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]:checked").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});return o};
+  const lerEq=()=>{const o={};box.querySelectorAll("[data-pp]:checked").forEach(s=>{if(s.value)o[s.dataset.pp]=+s.value});
+    for(const p in saiuDe)if(saiuDe[p]&&!o[p])o[p]=saiuDe[p];   // ninguém escolhido no lugar de quem saiu: não mexe no que está gravado
+    return o};
   const salvarEq=async novo=>{
     const r={client_id:c.id,equipe:novo,...(novo.social?{resp:cuoRespTexto(novo.social,rows,k)}:{}),...(row?{}:{configurado:false})};
     const salvos=await PDB.ligar([r]);cuoGuardar(salvos);return salvos[0];
   };
-  const aj=$("#cuAj");if(aj)aj.onclick=()=>cuoAjustesModal(()=>ptFichaClickup(c));
+  // devolve true se trocou o gestor
+  const salvarGestor=async()=>{const s=box.querySelector("[data-gt]:checked");if(!gPode||!s||s.value===gAt)return false;await cugSalvar(c.id,s.value);return true};
   $("#cuSalvar").onclick=async e=>{
     const novo=lerEq(),antes=cuoEquipe(c.id,rows,k);
+    for(const p in saiuDe)if(saiuDe[p])antes[p]=saiuDe[p];
     const mud=CUO_PAPEIS.filter(([p])=>(+antes[p]||0)!==(+novo[p]||0));
-    if(!mud.length&&row?.equipe){toast("Nada mudou na equipe.");return}
+    const gs=box.querySelector("[data-gt]:checked"),gMud=gPode&&gs&&gs.value!==gAt;
+    if(!mud.length&&row?.equipe&&!gMud){toast("Nada mudou na equipe.");return}
     e.target.disabled=true;e.target.textContent="Salvando…";
     try{
-      await salvarEq(novo);
+      await salvarGestor();
+      if(mud.length||!row?.equipe)await salvarEq(novo);
       if(lig&&mud.length){   // já ligado: troca também nas tarefas em RAIZ
         const trocas=mud.map(([p])=>({tipo:CUO_TIPO[p],rem:antes[p]?[+antes[p]]:[],add:novo[p]?[+novo[p]]:[]}));
         const r=await PDB.clickup({acao:"trocar",lista:lig,status:k.status,trocas});
@@ -909,7 +947,8 @@ async function ptFichaClickup(c){
   };
   const cr=$("#cuCriar");if(cr)cr.onclick=async()=>{
     const novo=lerEq();
-    try{await salvarEq(novo)}catch(err){toast("Não foi possível salvar a equipe: "+(err.message||err),7000);return}
+    try{await salvarGestor();await salvarEq(novo)}catch(err){toast("Não foi possível salvar a equipe: "+(err.message||err),7000);return}
+    for(const p in novo)if(k.saiu.includes(+novo[p]))delete novo[p];
     cuoCriarModal(c,k,novo);
   };
   const desligar=async()=>{const salvos=await PDB.ligar([{client_id:c.id,clickup_list:null,clickup_nome:null}]);cuoGuardar(salvos)};
@@ -943,6 +982,33 @@ async function cuoApagarModal(c,row,desligar){
     e.target.disabled=true;e.target.textContent="Apagando…";
     try{await PDB.clickup({acao:"apagar",lista:row.clickup_list,confirmar:true});await desligar();w.remove();toast("Lista apagada no ClickUp e desvinculada.");ptFichaClickup(c)}
     catch(err){console.error(err);toast("Não foi possível apagar: "+(err.message||err),7000);e.target.disabled=false;e.target.textContent="Apagar lista"}
+  };
+}
+
+/* Quem faz cada função (Equipe > Funções, só administrador): várias pessoas por função e quem saiu da empresa.
+   Grava só papeis, saiu e nomes em settings.clickupOnb; não muda a equipe de nenhum cliente nem nada no ClickUp. */
+async function cuoFuncoesModal(depois){
+  const w=modal(`<h2>Quem faz cada função</h2><div id="cfB"><div class="loading">Buscando as pessoas do ClickUp…</div></div>`);
+  const k=cuoCfg();let nomes={...(k.nomes||{})},falhou=false;
+  if(k.modelo)try{const r=await PDB.clickup({acao:"modelo",lista:k.modelo,status:k.status});if(r.membros?.length)nomes={...nomes,...Object.fromEntries(r.membros.map(m=>[m.id,m.nome]))};else falhou=true}catch(e){console.warn(e);falhou=true}
+  if(!w.isConnected)return;
+  const kk={...k,nomes},ids=Object.keys(nomes).map(Number).sort((a,b)=>cuoNm(kk,a).localeCompare(cuoNm(kk,b),"pt-BR"));
+  const grupo=(p,rot,sel)=>{const m=ids.filter(id=>sel.includes(id)),r=ids.filter(id=>!sel.includes(id));
+    const li=id=>`<label class="chk"><input type="checkbox" data-fp="${p}" value="${id}" ${sel.includes(id)?"checked":""}><span>${esc(cuoNm(kk,id))}</span></label>`;
+    return`<div class="cuRole"><div class="cuRh"><b>${rot}</b></div><div class="cuPs">${m.map(li).join("")}</div>
+      <details${m.length?"":" open"} style="margin-top:8px"><summary class="hint" style="cursor:pointer">Adicionar pessoa</summary><div class="cuPs" style="margin-top:8px">${r.map(li).join("")}</div></details></div>`};
+  $("#cfB",w).innerHTML=`<p class="sub" style="margin:-10px 0 14px">Todos os marcados aparecem na ficha do cliente e na carga da equipe.</p>
+    ${falhou?`<div class="banner" style="margin-bottom:12px">O ClickUp não respondeu: a lista abaixo é a última guardada.</div>`:""}
+    <div class="cuGrid">${CUO_PAPEIS.map(([p,rot])=>grupo(p,rot,k.papeis[p].map(Number))).join("")}${grupo("fixos","Em todas as tarefas",k.papeis.fixos.map(Number))}${grupo("saiu","Saiu da empresa",k.saiu)}</div>
+    <div class="foot" style="flex-wrap:wrap"><button class="btn ghost small" id="cfPad">Lista modelo e status</button><span class="spacer"></span><button class="btn ghost" id="cfNo">Cancelar</button><button class="btn primary" id="cfOk">Salvar</button></div>`;
+  $("#cfNo",w).onclick=()=>w.remove();
+  $("#cfPad",w).onclick=()=>{w.remove();cuoAjustesModal(depois)};
+  $("#cfOk",w).onclick=async e=>{
+    const pega=p=>[...w.querySelectorAll(`[data-fp="${p}"]:checked`)].map(x=>+x.value),saiu=pega("saiu");
+    const papeis=Object.fromEntries(["fixos",...CUO_PAPEIS.map(x=>x[0])].map(p=>[p,pega(p).filter(id=>!saiu.includes(id))]));
+    e.target.disabled=true;
+    try{const at=await store.getSettings();S.settings=await store.saveSettings({clickupOnb:{...(at?.clickupOnb||S.settings.clickupOnb||{}),papeis,saiu,nomes}});w.remove();toast("Funções salvas.");depois&&depois()}
+    catch(err){console.error(err);toast("Não foi possível salvar: "+(err.message||err),7000);e.target.disabled=false}
   };
 }
 
@@ -999,7 +1065,7 @@ async function cuoAjustesModal(depois){
     const pega=p=>[...w.querySelectorAll(`[data-pp="${p}"]:checked`)].map(x=>+x.value);
     const papeis=Object.fromEntries(["fixos",...CUO_PAPEIS.map(x=>x[0])].map(p=>[p,pega(p)]));
     const tpl=$("#cuoTpl",w).value,tplNome=(info.modelos||[]).find(m=>m.id===tpl)?.nome||"";
-    const novo={v:2,template:tpl,templateNome:tplNome,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
+    const novo={...(S.settings.clickupOnb||{}),v:2,template:tpl,templateNome:tplNome,modelo:info.lista.id,modeloNome:info.lista.nome,pastaNome:info.pasta?.nome||"",status:$("#cuoSt",w).value||"raiz",
       nomeArte:$("#cuoNA",w).value.trim()||"ARTE",nomeVideo:$("#cuoNV",w).value.trim()||"VIDEO",tagArte:$("#cuoTA",w).value.trim(),tagVideo:$("#cuoTV",w).value.trim(),
       views:[...w.querySelectorAll("[data-vw]:checked")].map(x=>x.value),papeis,nomes:Object.fromEntries(info.membros.map(m=>[m.id,m.nome]))};
     e.target.disabled=true;
