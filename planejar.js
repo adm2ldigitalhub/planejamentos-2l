@@ -179,7 +179,7 @@ async function plSemanaDados(c){
 // F4: o que a equipe do tráfego registrou na semana (G2, tabela trafego_alteracoes). "feito" vai para a mensagem;
 // mudança de verba e motivo ficam só como contexto para quem revisa. Sem registro, a mensagem não afirma nada.
 async function plSemanaFeito(c,s){
-  if(store.demo)return{feito:["Criativos novos no ar"],verba:["Verba do Meta de R$ 1.500 para R$ 2.000 por mês: feirão de fim de ano"]};
+  if(store.demo)return{feito:["Criativos novos no ar"],verba:["Verba do Meta: de R$ 1.500 para R$ 2.000 · motivo: feirão de fim de ano"]};
   const ate=new Date(s.fim+"T12:00:00Z");ate.setUTCDate(ate.getUTCDate()+1);
   const{data,error}=await store.sb.from("trafego_alteracoes").select("*").eq("client_id",c.id).gte("quando",s.ini+"T03:00:00Z").lt("quando",ate.toISOString().slice(0,10)+"T03:00:00Z").order("quando");
   // quem não vê o Tráfego recebe a lista vazia (regra do banco), sem erro
@@ -187,7 +187,7 @@ async function plSemanaFeito(c,s){
   if(error||!data)return{feito:[],verba:[],sem_acesso:true};if(!data.length&&!ve)return{feito:[],verba:[],sem_acesso:true};
   const ok=data.filter(r=>!r.cancelado_em&&String(r.o_que||"").trim());
   return{feito:ok.filter(r=>r.tipo!=="verba").map(r=>String(r.o_que).trim()),
-    verba:ok.filter(r=>r.tipo==="verba").map(r=>String(r.o_que).trim()+(r.valor_de!=null&&r.valor_para!=null?` (de ${plR(r.valor_de)} para ${plR(r.valor_para)} por mês)`:"")+(r.por_que?`: ${String(r.por_que).trim()}`:""))}}
+    verba:ok.filter(r=>r.tipo==="verba").map(r=>String(r.o_que).trim()+(r.por_que?` · motivo: ${String(r.por_que).trim()}`:""))}}
 function plMsgSemana(c,s,obs,f){
   const nd="dado não disponível",a=s.anterior||{},tem=!!s.tem_dados;
   const dif=tem&&a.tem_dados?Math.round(s.resultados)-Math.round(a.resultados):null;
