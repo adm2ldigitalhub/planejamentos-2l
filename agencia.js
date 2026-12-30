@@ -275,12 +275,15 @@ home=function(){
   try{localStorage.setItem(chave,JSON.stringify({visto:Date.now(),periodo:agPeriodo(),dia:new Date().toDateString()}))}catch(e){}
   const red=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ov=document.createElement("div");ov.className="ag-intro"+(red?" red":"");
+  // no tema escuro o símbolo montado vira a versão 3D (só existe para fundo escuro) e volta a ser liso para voar até o topo
+  const escuro=getComputedStyle(document.documentElement).colorScheme==="dark",img3d="/img/auria-simbolo-3d.webp?v=1";
   ov.innerHTML=`<div class="ag-in-fundo"><div class="ag-in-glow"></div></div><canvas aria-hidden="true"></canvas>
-    <svg class="ag-in-simb" viewBox="-345.73 -325 691.46 655" role="img" aria-label="AURIA"><g class="ag-in-a"><path d="M0 -325 300.52 -24.48C360.8 35.8 360.8 134.445 300.52 194.725L0 -105.795L-300.52 194.725C-360.8 134.445 -360.8 35.8 -300.52 -24.48L0 -325Z"/></g><circle cx="0" cy="210" r="120"/></svg>
+    <svg class="ag-in-simb" viewBox="-345.73 -325 691.46 655" role="img" aria-label="AURIA"><g class="ag-in-liso"><g class="ag-in-a"><path d="M0 -325 300.52 -24.48C360.8 35.8 360.8 134.445 300.52 194.725L0 -105.795L-300.52 194.725C-360.8 134.445 -360.8 35.8 -300.52 -24.48L0 -325Z"/></g><circle cx="0" cy="210" r="120"/></g>${escuro?`<image class="ag-in-3d" href="${img3d}" x="-400.73" y="-380" width="801.46" height="765"/>`:""}</svg>
     <div class="ag-in-c"><h1 class="ag-in-oi" aria-live="polite"></h1><p class="ag-in-sub"></p></div>`;
   document.body.appendChild(ov);agOrbitas(ov,red);
   let fim=false;
-  const sai=()=>{if(fim)return;fim=true;document.removeEventListener("keydown",esc_);agHomeOrig();
+  if(escuro){const im=new Image(),pronto=new Promise(r=>{im.onload=r});im.src=img3d;Promise.all([pronto,new Promise(r=>setTimeout(r,red?0:1000))]).then(()=>{if(!fim)ov.classList.add("v3")})}
+  const sai=()=>{if(fim)return;fim=true;ov.classList.remove("v3");document.removeEventListener("keydown",esc_);agHomeOrig();
     // o símbolo voa até o lugar dele na marca do topo
     const s=ov.querySelector(".ag-in-simb"),w=document.querySelector(".top .wordmark"),a=s.getBoundingClientRect(),b=w&&w.getBoundingClientRect();
     if(!red&&b&&b.width&&b.bottom>0){const k=b.width*691.46/2572/a.width;s.style.animation="none";s.style.transformOrigin="0 0";s.style.transform=`translate(${b.left+b.width*1.27/2572-a.left}px,${b.top+b.height*2/659-a.top}px) scale(${k})`;ov.classList.add("voa")}
