@@ -5,15 +5,21 @@
    - Clicar abre a janela (data, responsável, descrição). Rotina de estoque, verba ou Google abre a aba dela no Tráfego;
      nesses cartões a janela abre no "⋯". A janela de uma demanda de offboarding leva ao
      passo a passo de saída do cliente (plSaida, em planejar.js): os passos do cliente ficam só lá.
-   - Filtros: equipe (só o administrador), responsável (quem coordena) e ordem (data ou urgência). No celular ficam num botão.
+   - Filtros: equipe (só a direção: Tráfego pago, Criativo e Direção), responsável (quem coordena) e ordem (data ou urgência). No celular ficam num botão.
    - Selecionar: marca várias (só as abertas em que a pessoa pode mexer) para concluir ou passar para alguém de uma vez.
    - Concluiu ou passou: aparece "Desfazer" por 10 segundos. Depois disso, "Reabrir" no cartão concluído volta à situação de antes.
    - O banco guarda 5 situações: "com_cliente" fica em Em andamento e "nao_se_aplica" em Concluído, as duas com um selo.
-   Quem vê: o administrador escolhe a equipe; quem coordena vê a equipe dele; os demais, só as próprias (o banco confere).
+   - Criativo junta social (com design) e audiovisual só na tela: no banco continuam separados, cada um com quem coordena.
+     Ao criar em Criativo, a equipe sai da pessoa responsável. Direção só existe para quem é da direção (reuniao_direcao no banco).
+   Quem vê: a direção escolhe a equipe; quem coordena vê a equipe dele; os demais, só as próprias (o banco confere).
    Mesma tabela do tráfego (trafego_demandas), com o campo "equipe". Quem é de cada equipe: função demandas_equipe. */
 
 const DM={lista:null,pessoas:[],eu:null,equipe:null,em:0,depois:false,col:"a_fazer",resp:"",ordem:null,filtros:false,soltou:0,sel:null};
-const DM_EQ={social:"Social media",audiovisual:"Audiovisual",trafego:"Tráfego"};
+const DM_GR={trafego:["Tráfego pago",["trafego"]],criativo:["Criativo",["social","audiovisual"]],direcao:["Direção",["direcao","todas"]]};   // grupo da tela → equipes no banco
+const dmEqs=eq=>DM_GR[eq]?DM_GR[eq][1]:[eq];   // aceita o grupo ou uma equipe só
+const dmGrupo=eq=>DM_GR[eq]?eq:Object.keys(DM_GR).find(k=>DM_GR[k][1].includes(eq));
+const dmGente=eq=>DM.pessoas.filter(p=>dmEqs(eq).includes(p.equipe));
+const dmGrupos=()=>Object.keys(DM_GR).filter(k=>k!=="direcao"||DM.pessoas.some(p=>p.equipe==="direcao"));   // o banco só manda essa pessoa para a direção
 const DM_COL=[["a_fazer","Pendente",["a_fazer"]],["fazendo","Em andamento",["fazendo","com_cliente"]],["feito","Concluído",["feito","nao_se_aplica"]]];
 const DM_SELO={com_cliente:"Esperando o cliente",nao_se_aplica:"Não se aplica"};
 // cores e ícones iguais aos do ClickUp, que a equipe já conhece: tracejado = não começou, bolinha = em andamento, ✓ = terminou
@@ -73,15 +79,15 @@ async function renderDemandas(){
 function dmEquipeAtual(){
   if(!dmDono())return DM.eu?DM.eu.equipe:can("trafego")||can("trafego_lider")?"trafego":null;
   if(!DM.equipe){try{DM.equipe=localStorage.getItem("dm-equipe")}catch(e){}}
-  return DM.equipe&&DM_EQ[DM.equipe]?DM.equipe:"social";
+  const g=DM.equipe&&dmGrupo(DM.equipe);return g&&dmGrupos().includes(g)?g:"criativo";
 }
 function dmPinta(){
   const m=$("#main"),eq=dmEquipeAtual(),hoje=tdHoje();if(!m||S.view!=="demandas")return;
   if(!eq){m.innerHTML=`<div class="empty"><strong>Seu login ainda não está em uma equipe</strong>Peça para o administrador escolher a sua.</div>`;return}
-  const lid=dmLidera(eq),gente=DM.pessoas.filter(p=>p.equipe===eq);
+  const lid=dmLidera(eq),gente=dmGente(eq);
   if(DM.ordem==null){try{DM.ordem=localStorage.getItem("dm-ordem")||"data"}catch(e){DM.ordem="data"}}
   if(!lid||DM.resp!=="sem"&&!gente.some(p=>p.email===DM.resp))DM.resp="";
-  const urg=DM.ordem==="urgencia",todas=DM.lista.filter(d=>(d.equipe||"trafego")===eq&&(lid?!DM.resp||(DM.resp==="sem"?!d.responsavel:d.responsavel===DM.resp):dmMinha(d)));
+  const urg=DM.ordem==="urgencia",todas=DM.lista.filter(d=>dmEqs(eq).includes(d.equipe||"trafego")&&(lid?!DM.resp||(DM.resp==="sem"?!d.responsavel:d.responsavel===DM.resp):dmMinha(d)));
   const adiante=d=>d.aparece_em&&d.aparece_em>hoje&&tdAberta(d),nAd=todas.filter(adiante).length,ls=todas.filter(d=>DM.depois||!adiante(d));
   const pega=d=>tdAberta(d)&&dmPode(d);if(DM.sel)DM.sel=new Set(ls.filter(d=>DM.sel.has(d.id)&&pega(d)).map(d=>d.id));
   const n={},corpo=c=>{const it=ls.filter(d=>c[2].includes(d.status));
@@ -91,18 +97,20 @@ function dmPinta(){
       <div class="dm-ls">${it.map(d=>dmCartao(d,lid)).join("")||`<p class="dm-vz">${c[0]==="feito"?"Nada concluído nos últimos 7 dias":"Nada aqui"}</p>`}</div>
       ${c[0]==="a_fazer"&&nAd?`<button class="dm-ad" id="dmAd">${DM.depois?"Esconder as programadas":`Ver ${nAd} programada${nAd>1?"s":""} para depois`}</button>`:""}</section>`};
   const op=(v,t,at)=>`<option value="${esc(v)}" ${v===at?"selected":""}>${esc(t)}</option>`,quadro=DM_COL.map(corpo).join("");
+  // só dá para passar para quem é da mesma equipe da demanda (social e audiovisual têm coordenação separada)
+  const eqSel=DM.sel?[...new Set(ls.filter(d=>DM.sel.has(d.id)).map(d=>d.equipe||"trafego"))]:[],mist=eqSel.length>1,passa=eqSel.length===1?dmGente(eqSel[0]):gente;
   m.innerHTML=`<div class="dm-topo"><h1>${lid?"Demandas":"Minhas demandas"}</h1>
-      ${lid&&!dmDono()?`<span class="dm-eq">${DM_EQ[eq]}</span>`:""}
-      <button class="btn ghost dm-fb" id="dmFb" aria-expanded="${DM.filtros}">${esc([dmDono()?DM_EQ[eq]:"",DM.resp?DM.resp==="sem"?"Sem responsável":dmCurto(DM.resp):"",urg?"por urgência":""].filter(Boolean).join(" · ")||"Filtros")} <i>▾</i></button>
+      ${lid&&!dmDono()?`<span class="dm-eq">${DM_GR[dmGrupo(eq)][0]}</span>`:""}
+      <button class="btn ghost dm-fb" id="dmFb" aria-expanded="${DM.filtros}">${esc([dmDono()?DM_GR[eq][0]:"",DM.resp?DM.resp==="sem"?"Sem responsável":dmCurto(DM.resp):"",urg?"por urgência":""].filter(Boolean).join(" · ")||"Filtros")} <i>▾</i></button>
       <div class="dm-fl ${DM.filtros?"ab":""}">
-        ${dmDono()?`<select class="in" id="dmEq" aria-label="Equipe">${Object.keys(DM_EQ).map(k=>op(k,DM_EQ[k],eq)).join("")}</select>`:""}
+        ${dmDono()?`<select class="in" id="dmEq" aria-label="Equipe">${dmGrupos().map(k=>op(k,DM_GR[k][0],eq)).join("")}</select>`:""}
         ${lid?`<select class="in" id="dmRe" aria-label="Responsável">${op("","Todos os responsáveis",DM.resp)}${gente.map(p=>op(p.email,p.nome,DM.resp)).join("")}${op("sem","Sem responsável",DM.resp)}</select>`:""}
         <select class="in" id="dmOr" aria-label="Ordem">${op("data","Por data",DM.ordem)}${op("urgencia","Por urgência",DM.ordem)}</select></div>
       <button class="btn ghost" id="dmSel" aria-pressed="${!!DM.sel}">${DM.sel?"Cancelar":"Selecionar"}</button>
       <button class="btn primary" id="dmNova">Nova demanda</button></div>
     <div class="dm-sts dm-abas" role="group" aria-label="Coluna">${DM_COL.map(c=>`<button data-ab="${c[0]}" aria-pressed="${DM.col===c[0]}" style="--c:${DM_COR[c[0]]}">${c[1]} <span>${n[c[0]]}</span></button>`).join("")}</div>
     <div class="dm-quadro ${DM.sel?"sel":""}">${quadro}</div>${DM.sel?`<div class="dm-lote"><b>${DM.sel.size} selecionada${DM.sel.size===1?"":"s"}</b><button class="btn ghost" id="dmTd">Todas</button>
-      <select class="in" id="dmPa" aria-label="Passar para" ${DM.sel.size?"":"disabled"}><option value="">Passar para…</option>${gente.map(p=>op(p.email,p.nome)).join("")}</select>
+      <select class="in" id="dmPa" aria-label="Passar para" ${DM.sel.size&&!mist?"":"disabled"}><option value="">${mist?"Separe social de vídeo":"Passar para…"}</option>${passa.map(p=>op(p.email,p.nome)).join("")}</select>
       <button class="btn primary" id="dmCo" ${DM.sel.size?"":"disabled"}>Concluir</button></div>`:""}<div class="dm-voz" id="dmVoz" aria-live="polite"></div>`;
   const s=$("#dmEq");if(s)s.onchange=()=>{DM.equipe=s.value;DM.depois=false;DM.resp="";try{localStorage.setItem("dm-equipe",s.value)}catch(e){}dmPinta()};
   const re=$("#dmRe");if(re)re.onchange=()=>{DM.resp=re.value;dmPinta();$("#dmRe").focus()};
@@ -239,7 +247,7 @@ function dmPergunta(tit,txt,sim){return new Promise(ok=>{
 async function dmJanela(d,o={}){
   dmEstilo();try{await dmPessoas()}catch(e){console.error(e)}
   const novo=!d,eq=novo?o.equipe||"trafego":d.equipe||"trafego",pode=novo||dmPode(d),x=d||{},tr=eq==="trafego",dis=pode?"":"disabled",eu=tdEu();
-  const gente=DM.pessoas.filter(p=>p.equipe===eq),fora=x.responsavel&&!gente.some(p=>p.email===x.responsavel);
+  const gente=dmGente(eq),cria=novo&&eq==="criativo",fora=x.responsavel&&!gente.some(p=>p.email===x.responsavel);
   const resp=novo?gente.some(p=>p.email===o.resp)?o.resp:gente.some(p=>p.email===eu)?eu:"":x.responsavel||"";
   const clis=S.clients.filter(c=>["ativo","onboarding","pausado"].includes(c.status)).sort((a,b)=>a.name.localeCompare(b.name));
   const local=v=>{if(!v)return"";const t=new Date(v);t.setMinutes(t.getMinutes()-t.getTimezoneOffset());return t.toISOString().slice(0,16)};
@@ -248,14 +256,14 @@ async function dmJanela(d,o={}){
   const cx=S.clients.find(c=>c.id===x.client_id),saida=x.processo==="offboarding"&&cx&&["aviso","encerrado"].includes(cx.status)&&typeof plSaida==="function"&&(can("clientes")||coord());
   let passos=(x.passos||[]).map(p=>({...p})),st=x.status||"a_fazer";
   const w=modal(`<div class="dm-j">
-    ${novo?`<h2>${o.lembrete?"Novo lembrete":"Nova demanda"}</h2><label class="field"><span>O que precisa ser feito</span><input class="in" id="djT" maxlength="160"></label>
+    ${novo?`<h2>${o.lembrete?"Novo lembrete":"Nova demanda"}${dmDono()?` <span class="dm-eq">${DM_GR[dmGrupo(eq)][0]}</span>`:""}</h2><label class="field"><span>O que precisa ser feito</span><input class="in" id="djT" maxlength="160"></label>
       <label class="field"><span>Cliente</span><select class="in" id="djC"><option value="">Nenhum (interno)</option>${clis.map(c=>`<option value="${esc(c.id)}" ${o.cliente===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>`
       :`<h2>${esc(x.titulo)}</h2>${tdNomeCli(x.client_id)?`<p class="dm-sub">${canClients()?`<a href="#" id="djCli">${esc(tdNomeCli(x.client_id))}</a>`:esc(tdNomeCli(x.client_id))}${saida?` · <a href="#" id="djSa">Passo a passo de saída</a>`:""}</p>`:""}
       <div class="dm-sts" role="group" aria-label="Situação">${DM_COL.map(c=>`<button data-st="${c[0]}" style="--c:${DM_COR[c[0]]}" ${dis}>${dmIco(c[0])}${c[1]}</button>`).join("")}</div>
       <label class="dm-ck" id="djEB"><input type="checkbox" id="djE" ${dis}><span></span></label>
       <label class="field" id="djMB"><span></span><input class="in" id="djM" value="${esc(x.motivo||"")}" ${dis}></label>`}
     <div class="dm-2">
-      <label class="field"><span>Responsável</span><select class="in" id="djR" ${dis}><option value="">Sem responsável</option>${gente.map(p=>`<option value="${esc(p.email)}" ${p.email===resp?"selected":""}>${esc(p.nome)}</option>`).join("")}${fora?`<option value="${esc(x.responsavel)}" selected>${esc(dmNome(x.responsavel))}</option>`:""}</select></label>
+      <label class="field"><span>Responsável</span><select class="in" id="djR" ${dis}><option value="">${cria?"Escolha…":"Sem responsável"}</option>${gente.map(p=>`<option value="${esc(p.email)}" ${p.email===resp?"selected":""}>${esc(p.nome)}</option>`).join("")}${fora?`<option value="${esc(x.responsavel)}" selected>${esc(dmNome(x.responsavel))}</option>`:""}</select></label>
       <label class="field"><span>Prazo</span><input class="in" type="date" id="djP" value="${esc(novo?tdHoje():x.prazo||"")}" ${dis}></label></div>
     <label class="field"><span>Descrição</span><textarea class="in" id="djD" rows="3" ${dis}>${esc(x.descricao||"")}</textarea></label>
     <div id="djI"></div>
@@ -301,9 +309,10 @@ async function dmJanela(d,o={}){
     if(tr)p.categoria=v("djCa");
     if(novo){
       if(!v("djT")){toast("Escreva o que precisa ser feito.");q("djT").focus();return}
+      if(cria&&!p.responsavel){toast("Escolha o responsável.");q("djR").focus();return}
       if(o.lembrete&&!lemb){toast("Escolha o dia e a hora do lembrete.");return}
       const dia=lemb&&lemb.toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
-      Object.assign(p,{titulo:v("djT"),client_id:v("djC")||null,equipe:eq,passos:v("djIt").split("\n").map(s=>s.trim()).filter(Boolean).map(texto=>({texto,feito:false}))});
+      Object.assign(p,{titulo:v("djT"),client_id:v("djC")||null,equipe:cria?gente.find(g=>g.email===p.responsavel).equipe:eq,passos:v("djIt").split("\n").map(s=>s.trim()).filter(Boolean).map(texto=>({texto,feito:false}))});
       if(lemb)p.lembrar_em=lemb.toISOString();
       if(o.lembrete)Object.assign(p,{prazo:dia,aparece_em:dia,prioridade:"urgente"});
       ok.disabled=true;const{data,error}=await store.sb.from("trafego_demandas").insert(p).select().single();
@@ -330,7 +339,7 @@ async function dmJanela(d,o={}){
 
 function dmEstilo(){if($("#dm-style"))return;const st=document.createElement("style");st.id="dm-style";st.textContent=`
   .dm-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 20px}.dm-topo h1{margin:0;font-size:26px;letter-spacing:-.02em}
-  .dm-topo .in{width:auto;min-width:0;min-height:40px;font-size:13.5px}.dm-fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dm-fb{display:none}.dm-fb i{font-style:normal;font-size:11px;opacity:.6}.dm-topo #dmSel{margin-left:auto}.dm-eq{color:var(--muted);font-size:15px}
+  .dm-topo .in{width:auto;min-width:0;min-height:40px;font-size:13.5px}.dm-fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dm-fb{display:none}.dm-fb i{font-style:normal;font-size:11px;opacity:.6}.dm-topo #dmSel{margin-left:auto}.dm-eq{color:var(--muted);font-size:15px;font-weight:400;letter-spacing:0}
   .dm-quadro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
   .dm-i{width:16px;height:16px;flex:none;color:var(--c,currentColor)}
   .dm-col{background:color-mix(in srgb,var(--c) 11%,var(--surface2));border-radius:var(--r,18px);padding:14px 12px;min-height:58vh;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .12s}
