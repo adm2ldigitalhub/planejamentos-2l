@@ -254,8 +254,20 @@ function ptLinha(c,tipo,W=PT.wk){
       const antOk=antCheio||(c.pac1&&pmId<c.pac1);
       if(antOk)atras=Math.min(atras,Math.max(0,Math.floor(cfg.mensal*foi/dias)-mesN))}
   }
-  const need=completo?Math.min(need0,feitos):need0,sobra=Math.max(0,Math.min(prevDef,need-min)),cob=completo?0:Math.min(prog,faltam0);
-  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef:sobra,atras,faltam,cob,completo,boxes:completo?feitos:max+prevDef,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,antigo,frq,...prod};
+  // pacote anterior: na folga, só avisa; passou da folga sem completar, é atraso de verdade.
+  // Só vale para pacote que fechou depois do começo do controle e que a leitura do ClickUp (45 dias) ainda alcança inteiro
+  let atrasPac=0,deveAnt=0;
+  if(r.cur&&!antigo&&cfg.mensal){
+    const kA=ptCicloPorId(c.venc,pmId),devA=(c.pac1&&pmId<c.pac1)||kA.E<PT_INICIO||(c.inicio&&c.inicio>kA.E)||ptDias(kA.S,r.day)>45?0:Math.max(0,cfg.mensal-antN);
+    if(devA&&r.day>kA.limite){deveAnt=devA;atras=Math.max(atras,devA);faltam=Math.max(faltam,devA)}
+    else if(!atras){
+      // pacote atual: quanto já devia ter saído pela parte do mês que passou, menos o postado, o programado e o pronto
+      const S0=ini>PT_INICIO&&ini>ciclo.S?ini:ciclo.S,dias=ptDias(S0,ciclo.E)+1,foi=Math.max(0,Math.min(dias,ptDias(S0,r.passEnd)));
+      const ritmo=resto==null?0:Math.floor(cfg.mensal*foi/dias)-(ptCuOn(c.id)?mesN+prN:Math.max(mesN,prN));
+      atrasPac=Math.max(0,ritmo)+(devA?Math.max(0,ptCuOn(c.id)?devA-prP:cfg.mensal-Math.max(antN,prP)):0)}
+  }
+  const need=deveAnt?feitos+faltam:completo?Math.min(need0,feitos):need0,sobra=deveAnt?0:Math.max(0,Math.min(prevDef,need-min)),cob=completo?0:Math.min(prog,faltam0);
+  return{tipo,per,min,max,feitos,inWeek,inP,need,prevDef:sobra,atras,faltam,cob,completo,boxes:deveAnt?Math.max(need,max):completo?feitos:max+prevDef,atrasPac,deveAnt,pmId,st:atras>0?"late":faltam>0?"pend":"ok",mesN,cfg,S,E,fut:r.fut,antigo,frq,...prod};
 }
 function ptCliente(c,W=PT.wk){const a=ptLinha(c,"arte",W),v=ptLinha(c,"video",W),ls=[a,v].filter(Boolean);
   return{c,a,v,st:!ls.length?"zero":ls.every(l=>l.pre)?"pre":ls.some(l=>l.st==="late")?"late":ls.some(l=>l.st==="pend")?"pend":"ok"}}
@@ -381,7 +393,7 @@ function ptEstilo2(){if($("#pt-style2"))return;const st=document.createElement("
   .pt-bar2{display:flex;gap:3px;min-width:0}.pt-bar2 i{flex:1;max-width:28px;height:10px;border-radius:3px;background:color-mix(in srgb,var(--text) 12%,transparent)}
   .pt-bar2 i.on{background:#2e9e5b}.pt-bar2 i.pg{background:repeating-linear-gradient(45deg,#0a5cff 0 3px,color-mix(in srgb,#0a5cff 35%,transparent) 3px 6px)}
   .pt-bar2 i.lt{background:#d93025}.pt-bar2 i.opt{background:transparent;outline:1px dashed color-mix(in srgb,var(--text) 30%,transparent);outline-offset:-1px}
-  .pt-sub{font-size:12px;color:var(--muted);padding-left:62px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.pt-sub .r{color:#d93025;font-weight:700}.pt-sub .b{color:#0a5cff;font-weight:600}.pt-sub .g{color:#2e9e5b;font-weight:600}.pt-sub .ob{color:var(--text);font-weight:600}
+  .pt-sub{font-size:12px;color:var(--muted);padding-left:62px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.pt-sub .r{color:#d93025;font-weight:700}.pt-sub .ap{all:unset;cursor:pointer;color:#8a5cf6;font-weight:600}.pt-sub .ap:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}.pt-sub .b{color:#0a5cff;font-weight:600}.pt-sub .g{color:#2e9e5b;font-weight:600}.pt-sub .ob{color:var(--text);font-weight:600}
   .pt-cf{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}.pt-cf .r{color:#d93025;font-weight:700}
   .pt-cf .sp{flex:1}
   .pt-lk{background:none;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;color:var(--text);cursor:pointer}.pt-lk:hover{border-color:var(--text)}
@@ -416,6 +428,8 @@ function ptLinhaCard(c,l,cu){
     if(l.completo)sub.push(`<span class="g" title="Tudo o que o pacote pede já foi postado ou programado. Não falta nada nesta semana.">✓ pacote completo: ${l.mesN} de ${l.cfg.mensal}</span>`);
     if(l.per!=="sem"&&!l.completo)sub.push(l.per==="mes"?"meta do pacote":"meta da quinzena");
     if(l.atras)sub.push(`<span class="r">${l.atras} atrasad${o}${l.atras>1?"s":""}</span>`);
+    if(l.deveAnt)sub.push(`${l.deveAnt} do pacote de ${ptMesNome(l.pmId)}, que fechou incompleto`);
+    if(l.atrasPac)sub.push(`<button class="ap" type="button" data-ap="1" title="Pelo tempo que já passou do pacote, ${l.atrasPac>1?`${l.atrasPac} ${a?"artes":"vídeos"} já deviam`:`1 ${a?"arte":"vídeo"} já devia`} estar entregue${l.atrasPac>1?"s":""}. Ainda dá tempo de completar, então não conta como atraso. Se o pacote fechar sem completar, vira atraso.">${l.atrasPac} atrás no pacote ?</button>`);
     if(l.antigo){const f=l.frq,un=l.per==="mes"?"no pacote passado":l.per==="quinz"?(f.n>1?`nas últimas ${f.n} quinzenas`:"na última quinzena"):f.n>1?`nas últimas ${f.n} semanas`:"na última semana";
       sub.push(`<span class="ob" title="A última postagem ainda é do pacote de ${ptMesNome(l.antigo)}. Enquanto isso, o que vale é manter a frequência combinada.">Entregando o pacote de ${ptMesNome(l.antigo)}</span>`);
       if(f.n)sub.push(`${f.feitos} de ${f.comb} ${un}`);
@@ -568,6 +582,7 @@ async function renderPostagens(){
   m.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>ptConfigModal(todos.find(c=>c.id===b.dataset.e),resps));
   m.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>ptMarcarModal(todos.find(c=>c.id===b.dataset.c),b.dataset.t));
   m.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>ptPronto(b.dataset.c,b.dataset.t,b.dataset.m,b.dataset.p));
+  m.querySelectorAll("[data-ap]").forEach(b=>b.onclick=()=>{const w=modal(`<h2>Atrás no pacote</h2><p class="sub" style="margin:0 0 14px">${esc(b.title)}</p><div class="foot"><span class="spacer"></span><button class="btn ghost" data-x>Fechar</button></div>`);$("[data-x]",w).onclick=()=>w.remove()});
   m.querySelectorAll("[data-cu]").forEach(b=>b.onclick=()=>ptTarefasModal(todos.find(c=>c.id===b.dataset.cu),b.dataset.t||""));
   $("#ptDProd").ontoggle=e=>{PT.abProd=e.target.open};$("#ptDResp").ontoggle=e=>{PT.abResp=e.target.open};
   ptBindUpd();
