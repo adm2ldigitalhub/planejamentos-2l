@@ -11,11 +11,11 @@ const CS_NOTAS={otimo:"😀 Ótimo",bom:"🙂 Bom",regular:"😐 Regular",ruim:"
 const CS_SAUDE={otimo:{t:"Ótimo",e:"😀",c:"#2e9e5b"},bom:{t:"Bom",e:"🙂",c:"#6aa84f"},regular:{t:"Regular",e:"😐",c:"#c99a00"},ruim:{t:"Ruim",e:"🙁",c:"#e06c1f"},critico:{t:"Crítico (urgente)",e:"🚨",c:"#d93025"}};
 const CS_ORDEM_SAUDE=["critico","ruim","regular","bom","otimo"];
 const CS_TIPO={conversa:"Conversa",onboarding:"Reunião de onboarding",atendeu:"Ligação",nao_atendeu:"Não atendeu",remarcar:"Pediu para retornar"};
-const CS_EQ={social:"Social media",audiovisual:"Audiovisual",trafego:"Tráfego"};   // equipes que têm lugar em Demandas
-const CSX={ok:false,contatos:[],clientes:{},sug:[],pessoas:[],reunioes:[],direcao:false,q:"",filtro:"",aba:"cliente",cid:null,rid:null,forms:{},nova:null,abertos:new Set(),fora:new Set(),lendo:new Set(),eu:""};
+const CS_EQ={trafego:"Tráfego pago",social:"Criativo · social e design",audiovisual:"Criativo · audiovisual"};   // equipes que têm lugar em Demandas
+const CSX={ok:false,contatos:[],clientes:{},sug:[],pessoas:[],reunioes:[],direcao:false,dono:false,q:"",filtro:"",aba:"cliente",cid:null,rid:null,forms:{},nova:null,abertos:new Set(),fora:new Set(),lendo:new Set(),eu:""};
 
 /* ---------- dados ---------- */
-const CS_COLS_REU="id,titulo,data,ler_ate,resumo,decisoes,avisos,leitura,criado_por,criado_em";
+const CS_COLS_REU="id,titulo,data,tipo,com_quem,ler_ate,resumo,decisoes,avisos,leitura,criado_por,criado_em";
 const CSDB=(()=>{
   if(!store.demo){
     const sb=store.sb,ok=({data,error})=>{if(error)throw error;return data},B=()=>sb.storage.from("cs");
@@ -30,13 +30,14 @@ const CSDB=(()=>{
       async subirAudio(path,blob){ok(await B().upload(path,blob,{contentType:blob.type||"audio/webm"}));return path},
       async linkAudio(path){return ok(await B().createSignedUrl(path,3600)).signedUrl},
       async direcao(){return ok(await sb.rpc("reuniao_direcao"))===true},
+      async dono(){return ok(await sb.rpc("is_admin"))===true},   // só ele sobe e vê reunião individual (a trava está no banco)
       async pessoas(){return ok(await sb.rpc("cs_pessoas"))},
       async sugestoes(){return ok(await sb.from("cs_sugestoes").select("*").in("status",["sugerida","criada"]).order("criado_em",{ascending:false}).order("ordem").limit(5000))},
       async novaSugestao(s){return ok(await sb.from("cs_sugestoes").insert(s).select().single())},
       async mudarSugestao(id,p){return ok(await sb.from("cs_sugestoes").update(p).eq("id",id).select().single())},
       async criar(ids){return ok(await sb.rpc("cs_criar_demandas",{p_ids:ids}))},
       async reunioes(){return ok(await sb.from("cs_reunioes").select(CS_COLS_REU).order("data",{ascending:false}).order("criado_em",{ascending:false}).limit(1000))},
-      async salvarReuniao(r){return ok(await sb.rpc("cs_salvar_reuniao",{p_titulo:r.titulo,p_data:r.data,p_texto:r.texto,p_ate:r.ate}))},
+      async salvarReuniao(r){return ok(await sb.rpc("cs_salvar_reuniao",{p_titulo:r.titulo,p_data:r.data,p_texto:r.texto,p_ate:r.ate,p_tipo:r.tipo,p_com_quem:r.quem}))},
       async mudarReuniao(id,p){return ok(await sb.from("cs_reunioes").update({...p,atualizado_em:new Date().toISOString()}).eq("id",id).select(CS_COLS_REU).single())},
       async textoReuniao(id){return ok(await sb.from("cs_reunioes").select("transcricao").eq("id",id).single()).transcricao},
       async ia(body){const{data,error}=await sb.functions.invoke("cs-ia",{body});
@@ -63,14 +64,15 @@ const CSDB=(()=>{
     async subirAudio(path,blob){files[path]=blob;return path},
     async linkAudio(path){return files[path]?URL.createObjectURL(files[path]):""},
     async direcao(){return!/cs-equipe/.test(location.search)},   // ?cs-equipe mostra a tela de quem não é da direção
+    async dono(){return!/cs-(equipe|gabriel)/.test(location.search)},   // ?cs-gabriel: direção que não vê as individuais
     async pessoas(){return[["ana","Ana Social","social"],["bia","Bia Designer","social"],["caio","Caio Filmmaker","audiovisual"],["duda","Duda Tráfego","trafego"],["voce","Você (direção)","direcao"]].map(p=>({email:p[0]+"@demo",nome:p[1],equipe:p[2]}))},
     async sugestoes(){return db().s.filter(s=>["sugerida","criada"].includes(s.status))},
     async novaSugestao(s){return add("s",sug(s))},
     async mudarSugestao(id,p){return muda("s",id,p)},
     async criar(ids){const x=db(),fora=[];let n=0;x.s.filter(s=>ids.includes(s.id)&&s.status==="sugerida").forEach(s=>{s.status="criada";n++});put(x);return{criadas:n,fora}},
-    async reunioes(){return db().r.map(({transcricao,...r})=>r).sort((a,b)=>b.data.localeCompare(a.data))},
-    async salvarReuniao(r){const h=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,""),j=db().r.find(o=>h(o.transcricao)===h(r.texto));if(j)return{id:j.id,repetida:true};
-      return{id:add("r",{titulo:r.titulo,data:r.data,transcricao:r.texto,ler_ate:r.ate,resumo:"",decisoes:[],avisos:[],leitura:{}}).id,repetida:false}},
+    async reunioes(){const dono=await this.dono();return db().r.filter(r=>dono||r.tipo!=="individual").map(({transcricao,...r})=>r).sort((a,b)=>b.data.localeCompare(a.data))},
+    async salvarReuniao(r){const h=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,""),j=db().r.find(o=>h(o.transcricao)===h(r.texto));if(j)return{id:j.id,repetida:true,tipo:j.tipo};
+      return{id:add("r",{titulo:r.titulo,data:r.data,transcricao:r.texto,ler_ate:r.ate,tipo:r.tipo,com_quem:r.quem,resumo:"",decisoes:[],avisos:[],leitura:{}}).id,repetida:false}},
     async mudarReuniao(id,p){return muda("r",id,p)},
     async textoReuniao(id){return db().r.find(r=>r.id===id).transcricao},
     async ia(b){await new Promise(r=>setTimeout(r,1200));
@@ -86,8 +88,8 @@ const CSDB=(()=>{
 })();
 
 async function csCarregar(){
-  const[c,k,s,p,d,eu]=await Promise.all([CSDB.contatos(),CSDB.clientes(),CSDB.sugestoes(),CSDB.pessoas(),CSDB.direcao(),CSDB.eu()]);
-  Object.assign(CSX,{contatos:c,clientes:k,sug:s,pessoas:p||[],direcao:d,eu,reunioes:d?await CSDB.reunioes():[],ok:true});
+  const[c,k,s,p,d,eu,dono]=await Promise.all([CSDB.contatos(),CSDB.clientes(),CSDB.sugestoes(),CSDB.pessoas(),CSDB.direcao(),CSDB.eu(),CSDB.dono()]);
+  Object.assign(CSX,{contatos:c,clientes:k,sug:s,pessoas:p||[],direcao:d,dono,eu,reunioes:d?await CSDB.reunioes():[],ok:true});
 }
 const csAtendido=c=>!["pausado","encerrado"].includes(stOf(c)),csAZ=(a,b)=>a.name.localeCompare(b.name,"pt-BR");
 const csClientes=()=>S.clients.filter(c=>!c.interno&&csAtendido(c)).sort(csAZ);
@@ -338,31 +340,37 @@ async function csCopiar(t){try{await navigator.clipboard.writeText(t);toast("Cop
 /* ---------- reuniões internas (só a direção) ---------- */
 function csListaReunioes(){
   $("#csCorpo").innerHTML=`<div class="cs-lista">${CSX.reunioes.map(r=>{const s=csSugDe("reuniao_id",r.id),p=s.filter(x=>x.status==="sugerida").length,f=s.length-p;
-    return`<button class="cs-card" data-rid="${r.id}"><div class="n">${esc(r.titulo)}</div><div class="m">${brDate(r.data)}</div><div class="m">${CSX.lendo.has(r.id)?"Lendo…":r.leitura?.status!=="pronta"?"<b>Falta ler</b>":[p?`<b>${p} para conferir</b>`:"",f?`${f} ${f>1?"criadas":"criada"}`:""].filter(Boolean).join(" · ")||"Sem demandas"}</div></button>`}).join("")||`<p class="hint">Nenhuma reunião ainda.</p>`}</div>`;
+    return`<button class="cs-card" data-rid="${r.id}"><div class="n">${esc(r.titulo)}</div><div class="m">${brDate(r.data)}${r.tipo==="individual"?" · 🔒 Individual":""}</div><div class="m">${CSX.lendo.has(r.id)?"Lendo…":r.leitura?.status!=="pronta"?"<b>Falta ler</b>":[p?`<b>${p} para conferir</b>`:"",f?`${f} ${f>1?"criadas":"criada"}`:""].filter(Boolean).join(" · ")||"Sem demandas"}</div></button>`}).join("")||`<p class="hint">Nenhuma reunião ainda.</p>`}</div>`;
   $("#csCorpo").querySelectorAll("[data-rid]").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);renderCSReuniao(b.dataset.rid)});
 }
 const csAteOk=v=>/^$|^\d{1,2}:[0-5]\d(:[0-5]\d)?$/.test(v);
 function csCampoAte(v){return`<label class="field"><span>Ler só até (opcional) ${csAjuda("Horário da gravação em que começa a conversa reservada, como 02:37:15. A IA não lê nada depois dele, nem o resumo automático do Google.")}</span><input class="in" id="crA" value="${esc(v||"")}" placeholder="02:37:15" inputmode="numeric"></label>`}
 function csReuniaoNova(){
-  const n=new Date(),r=CSX.nova=CSX.nova||{titulo:"",data:`${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}`,texto:"",ate:""};
+  const n=new Date(),r=CSX.nova=CSX.nova||{titulo:"",data:`${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}`,texto:"",ate:"",tipo:"equipe",quem:""};
   S.view="cs";CSX.rid="nova";CSX.cid="-";window.scrollTo(0,0);const m=$("#main");
   m.innerHTML=`<button class="back" id="back">‹ Reuniões internas</button><div class="ehead"><div class="grow"><h1>Nova reunião</h1></div></div>
-    <section class="sec"><div class="grid2"><label class="field"><span>Título</span><input class="in" id="crT" value="${esc(r.titulo)}" placeholder="Reunião geral"></label><label class="field"><span>Data</span><input class="in" type="date" id="crD" value="${esc(r.data)}"></label></div>
+    <section class="sec">${CSX.dono?`<div class="cs-chips" role="group" aria-label="Tipo de reunião">${[["equipe","Equipe"],["individual","🔒 Individual"]].map(([k,t])=>`<button class="cs-chip" data-tipo="${k}" aria-pressed="${r.tipo===k}">${t}</button>`).join("")}${csAjuda("Equipe: você e o Gabriel veem. Individual: só você vê a transcrição, o resumo e as sugestões.")}</div>`:""}
+      ${r.tipo==="individual"?`<label class="field wide" style="margin:10px 0"><span>Com quem foi</span><input class="in" id="crQ" list="crQs" value="${esc(r.quem)}"><datalist id="crQs">${CSX.pessoas.map(p=>`<option value="${esc(p.nome)}">`).join("")}</datalist></label>`:""}
+      <div class="grid2"><label class="field"><span>Título</span><input class="in" id="crT" value="${esc(r.titulo)}" placeholder="${r.tipo==="individual"?"Conversa individual":"Reunião geral"}"></label><label class="field"><span>Data</span><input class="in" type="date" id="crD" value="${esc(r.data)}"></label></div>
       <label class="field wide" style="margin-top:10px"><span>Transcrição</span><textarea class="in" id="crX" rows="10" placeholder="Cole o texto aqui"></textarea></label>
       <div class="cs-bts"><button class="btn ghost small" id="crF">Subir arquivo</button><span class="hint" id="crN"></span></div>
       <div class="grid2" style="margin-top:10px">${csCampoAte(r.ate)}</div>
       <div class="cs-bts"><span class="spacer"></span><button class="btn primary" id="crOk">Salvar e ler</button></div></section>`;
   const x=$("#crX"),conta=()=>{$("#crN").textContent=x.value?`${csNum(x.value.length)} caracteres`:""};x.value=r.texto;conta();
-  const ler=()=>{r.titulo=$("#crT").value.trim();r.data=$("#crD").value;r.texto=x.value;r.ate=$("#crA").value.trim()};
+  const ler=()=>{r.titulo=$("#crT").value.trim();r.data=$("#crD").value;r.texto=x.value;r.ate=$("#crA").value.trim();if($("#crQ"))r.quem=$("#crQ").value.trim()};
+  m.querySelectorAll("[data-tipo]").forEach(b=>b.onclick=()=>{ler();r.tipo=b.dataset.tipo;csReuniaoNova()});
   x.oninput=conta;$("#back").onclick=()=>{ler();renderCS()};
   $("#crF").onclick=()=>csEscolheArquivo(t=>{if(!x.isConnected)return;x.value=t;conta()});
   $("#crOk").onclick=async e=>{const b=e.currentTarget;ler();
     if(!r.titulo||!r.data||!r.texto.trim()){toast("Preencha título, data e transcrição.");return}
+    if(r.tipo==="individual"&&!r.quem){toast("Escreva com quem foi a reunião.");return}
+    if(r.tipo!=="individual")r.quem="";
     if(!csAteOk(r.ate)){toast("Escreva o horário assim: 02:37:15.");return}
-    const j=CSX.reunioes.find(o=>o.data===r.data);if(j&&!confirm(`Já existe "${j.titulo}" neste dia. Esta é outra reunião?`))return;
+    const j=CSX.reunioes.find(o=>o.data===r.data&&o.tipo===r.tipo);if(j&&!confirm(`Já existe "${j.titulo}" neste dia. Esta é outra reunião?`))return;
     b.disabled=true;b.textContent="Salvando…";
     try{const s=await CSDB.salvarReuniao(r);CSX.reunioes=await CSDB.reunioes();CSX.nova=null;
-      if(s.repetida){toast("Esta reunião já estava aqui. Abri a que existe; nada foi repetido.",6000);renderCSReuniao(s.id)}else csLerReuniao(s.id)}
+      if(s.repetida&&!s.id){toast("Este texto não pôde ser guardado. Confira se é a transcrição certa.",7000);renderCS();return}
+      if(s.repetida){toast(`Esta reunião já estava aqui${s.tipo!==r.tipo?`, como ${s.tipo==="individual"?"Individual":"Equipe"}`:""}. Abri a que existe; nada foi repetido.`,7000);renderCSReuniao(s.id)}else csLerReuniao(s.id)}
     catch(x2){csErro("Não foi possível salvar",x2);b.disabled=false;b.textContent="Salvar e ler"}};
 }
 async function csLerReuniao(id,continuar){
@@ -375,19 +383,20 @@ function renderCSReuniao(id){
   flushTimers();S.view="cs";CSX.rid=id;CSX.cid="-";csEstilo();   // cid preenchido: as abas de cima somem, como dentro de um cliente
  
   const r=CSX.reunioes.find(x=>x.id===id),m=$("#main");if(!r){renderCS();return}
-  const l=r.leitura||{},lendo=CSX.lendo.has(id),pronta=l.status==="pronta",criou=csSugDe("reuniao_id",id).some(s=>s.status==="criada");
+  const l=r.leitura||{},lendo=CSX.lendo.has(id),pronta=l.status==="pronta",ind=r.tipo==="individual",criou=csSugDe("reuniao_id",id).some(s=>s.status==="criada");
   m.innerHTML=`<button class="back" id="back">‹ Reuniões internas</button>
-    <div class="ehead"><div class="grow"><h1>${esc(r.titulo)}</h1><p class="sub">${brDate(r.data)}${pronta?` · lida${l.ate?` até ${esc(l.ate)}`:" inteira"}, ${csNum(l.lidos)} caracteres`:""}</p></div></div>
+    <div class="ehead"><div class="grow"><h1>${esc(r.titulo)}</h1><p class="sub">${brDate(r.data)}${ind?` · 🔒 Individual${r.com_quem?` com ${esc(r.com_quem)}`:""} · só você vê`:""}${pronta?` · lida${l.ate?` até ${esc(l.ate)}`:" inteira"}, ${csNum(l.lidos)} caracteres`:""}</p></div></div>
     ${lendo?`<section class="sec"><p><span class="cs-dot"></span><b>Lendo a reunião…</b></p><p class="hint">Uma reunião longa leva alguns minutos. Deixe esta página aberta.</p></section>`
       :pronta?`${l.fora?`<div class="cs-aviso"><p>Ficaram de fora ${csNum(l.fora)} caracteres, por causa do limite em ${esc(r.ler_ate)}.</p></div>`:""}
       ${r.avisos?.length?`<div class="cs-aviso"><p><b>Confira:</b></p>${r.avisos.map(a=>`<p>${esc(a)}</p>`).join("")}</div>`:""}
-      <section class="sec"><div class="sechead"><h2>Demandas por pessoa</h2>${csAjuda("Clique numa demanda para corrigir e ver o trecho de onde saiu. Só as marcadas são criadas. Cada pessoa vê apenas as dela.")}</div><div id="crS"></div></section>
-      <section class="sec"><div class="sechead"><h2>Resumo</h2><div class="right"><button class="btn ghost small" id="crW">Copiar para o WhatsApp</button></div></div>
+      <section class="sec"><div class="sechead"><h2>Demandas por pessoa</h2>${csAjuda("Clique numa demanda para corrigir e ver o trecho de onde saiu. Só as marcadas são criadas."+(ind?" O trecho e esta reunião não vão junto.":""))}</div>${ind?`<div class="cs-aviso"><p>Confira o título e os detalhes antes de criar: quem recebe a tarefa e quem coordena a equipe vão ler.</p></div>`:""}<div id="crS"></div></section>
+      <section class="sec"><div class="sechead"><h2>Resumo</h2><div class="right"><button class="btn ghost small" id="crW">${ind?"Copiar":"Copiar para o WhatsApp"}</button></div></div>
         <textarea class="in" id="crR" rows="5" aria-label="Resumo">${esc(r.resumo)}</textarea>
         <label class="field wide" style="margin-top:10px"><span>Combinados (um por linha)</span><textarea class="in" id="crC" rows="${Math.min(14,Math.max(3,(r.decisoes||[]).length+1))}">${esc((r.decisoes||[]).join("\n"))}</textarea></label></section>`
       :`<section class="sec"><p>${l.status==="lida"?"A leitura parou no meio.":"Esta reunião ainda não foi lida."}</p><div class="cs-bts"><button class="btn primary" id="crL">${l.status==="lida"?"Terminar a leitura":"Ler agora"}</button></div></section>`}
     <details class="sec" id="crDt"><summary><b>Transcrição</b></summary><div id="crTx" class="cs-trans" style="margin-top:10px"></div>
-      ${criou||lendo?"":`<div class="grid2" style="margin-top:12px">${csCampoAte(r.ler_ate)}</div><div class="cs-bts"><button class="btn ghost small" id="crDe">Ler de novo</button></div>`}</details>`;
+      ${criou||lendo?"":`<div class="grid2" style="margin-top:12px">${csCampoAte(r.ler_ate)}</div><div class="cs-bts"><button class="btn ghost small" id="crDe">Ler de novo</button></div>`}
+      ${CSX.dono&&!ind&&!lendo&&(r.criado_por||CSX.eu)===CSX.eu?`<div class="cs-bts"><button class="btn ghost small" id="crInd">🔒 Tornar individual</button></div>`:""}</details>`;
   $("#back").onclick=()=>{window.scrollTo(0,0);renderCS()};
   csSugLiga($("#crS"),"reuniao_id",id);
   const lg=$("#crL");if(lg)lg.onclick=()=>csLerReuniao(id,l.status==="lida");
@@ -395,6 +404,7 @@ function renderCSReuniao(id){
   const tela=()=>({resumo:$("#crR").value.trim(),decisoes:$("#crC").value.split("\n").map(t=>t.replace(/^\s*[-•*]\s*/,"").trim()).filter(Boolean)});
   if(pronta&&!lendo){$("#crR").onchange=$("#crC").onchange=()=>muda(tela());$("#crW").onclick=()=>csCopiar(csTextoWhats({...r,...tela()}))}
   $("#crDt").ontoggle=async e=>{const t=$("#crTx");if(!e.target.open||t.dataset.ok)return;t.textContent="Abrindo…";try{const x=await CSDB.textoReuniao(id);t.textContent=x;t.dataset.ok=1}catch(x){t.textContent="Não foi possível abrir."}};
+  const vi=$("#crInd");if(vi)vi.onclick=async()=>{if(!confirm("Tornar individual? Só você vai ver esta reunião. Não dá para voltar atrás. As demandas já criadas continuam como estão."))return;await muda({tipo:"individual"});renderCSReuniao(id)};
   const de=$("#crDe");if(de)de.onclick=async()=>{const a=$("#crA").value.trim();if(!csAteOk(a)){toast("Escreva o horário assim: 02:37:15.");return}
     if(pronta&&!confirm("Ler de novo troca o resumo e as sugestões desta reunião. Continuar?"))return;await muda({ler_ate:a});csLerReuniao(id)};
 }
