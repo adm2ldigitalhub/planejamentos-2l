@@ -10,9 +10,9 @@ const CS_PERGUNTAS=[["criativo","Criativo"],["gravacoes","Gravações"],["social
 const CS_NOTAS={otimo:"😀 Ótimo",bom:"🙂 Bom",regular:"😐 Regular",ruim:"🙁 Ruim"};
 const CS_SAUDE={otimo:{t:"Ótimo",e:"😀",c:"#2e9e5b"},bom:{t:"Bom",e:"🙂",c:"#6aa84f"},regular:{t:"Regular",e:"😐",c:"#c99a00"},ruim:{t:"Ruim",e:"🙁",c:"#e06c1f"},critico:{t:"Crítico (urgente)",e:"🚨",c:"#d93025"}};
 const CS_ORDEM_SAUDE=["critico","ruim","regular","bom","otimo"];
-const CS_TIPO={conversa:"Conversa",onboarding:"Reunião de onboarding",atendeu:"Ligação",nao_atendeu:"Não atendeu",remarcar:"Pediu para retornar"};
+const CS_TIPO={conversa:"Conversa",feedback:"Feedback de tráfego",onboarding:"Reunião de onboarding",atendeu:"Ligação",nao_atendeu:"Não atendeu",remarcar:"Pediu para retornar"};
 const CS_EQ={trafego:"Tráfego pago",social:"Criativo · social e design",audiovisual:"Criativo · audiovisual"};   // equipes que têm lugar em Demandas
-const CSX={ok:false,contatos:[],clientes:{},sug:[],pessoas:[],reunioes:[],direcao:false,dono:false,q:"",filtro:"",conv:"",reuF:"",aba:"cliente",cid:null,rid:null,forms:{},nova:null,abertos:new Set(),fora:new Set(),lendo:new Set(),eu:""};
+const CSX={ok:false,ligar:false,contatos:[],clientes:{},sug:[],pessoas:[],reunioes:[],direcao:false,dono:false,q:"",filtro:"",conv:"",reuF:"",aba:"cliente",cid:null,rid:null,forms:{},nova:null,abertos:new Set(),fora:new Set(),lendo:new Set(),eu:""};
 
 /* ---------- dados ---------- */
 const CS_COLS_REU="id,titulo,data,tipo,com_quem,ler_ate,resumo,decisoes,avisos,leitura,criado_por,criado_em";
@@ -60,7 +60,7 @@ const CSDB=(()=>{
     async contato(id){return db().c.find(c=>c.id===id)},
     async onboarding(cid){return db().o?.[cid]||null},
     async clientes(){return db().k},
-    async salvarCliente(r){const x=db();x.k[r.client_id]=r;put(x);return r},
+    async salvarCliente(r){const x=db();x.k[r.client_id]={...x.k[r.client_id],...r};put(x);return x.k[r.client_id]},
     async subirAudio(path,blob){files[path]=blob;return path},
     async linkAudio(path){return files[path]?URL.createObjectURL(files[path]):""},
     async direcao(){return!/cs-equipe/.test(location.search)},   // ?cs-equipe mostra a tela de quem não é da direção
@@ -76,7 +76,7 @@ const CSDB=(()=>{
     async mudarReuniao(id,p){return muda("r",id,p)},
     async textoReuniao(id){return db().r.find(r=>r.id===id).transcricao},
     async ia(b){await new Promise(r=>setTimeout(r,1200));
-      if(b.contato){const c=db().c.find(o=>o.id===b.contato);muda("c",c.id,{resumo:"Resumo de exemplo: gostou das artes, mas pediu vídeos mais curtos.",leitura:{status:"pronta",lidos:(c.obs+c.transcricao).length,fora:0,avisos:[],saude:"bom"}});
+      if(b.contato){const c=db().c.find(o=>o.id===b.contato);muda("c",c.id,{resumo:"Resumo de exemplo: gostou das artes, mas pediu vídeos mais curtos.",leitura:{status:"pronta",lidos:(c.obs+c.transcricao).length,fora:0,avisos:[],saude:"bom",quem_liga:"social"}});
         add("s",sug({contato_id:c.id,client_id:c.client_id,titulo:"Encurtar os próximos vídeos",contexto:"O cliente prefere vídeos de até 30 segundos.",responsavel:"caio@demo",trecho:(c.obs||c.transcricao).slice(0,120)}));return{pronto:true}}
       const r=db().r.find(o=>o.id===b.reuniao),t=r.transcricao.slice(0,140);
       muda("r",r.id,{resumo:"Resumo de exemplo da reunião. O foco do próximo ano é qualidade.",decisoes:["Na dúvida, perguntar antes de fazer.","Todos revisam o próprio trabalho."],avisos:["Foi citado um \"Eduardo\" sem dizer qual."],
@@ -98,6 +98,30 @@ const csDoCliente=cid=>CSX.contatos.filter(x=>x.client_id===cid);
 const csSaudeAtual=cid=>csDoCliente(cid).find(x=>x.saude);
 // o Início ainda pergunta a situação: não existe mais "retornar" (nem alerta de ligação)
 const csSituacao=cid=>{const ult=csDoCliente(cid)[0]||null;return{col:ult?"feito":"ligar",ult,tent:0}};
+/* aviso de contato (regra do dono, 30/12/2026): 14 dias sem conversa = alerta, 30 = crítico; cliente ruim ou crítico = toda semana.
+   Uma conversa nova zera a conta sozinha; "não atendeu" e "remarcar" não zeram. O aviso aparece só no CS e não vira demanda sozinho.
+   A conta começa em CS_AVISO_DESDE para não nascer tudo vermelho; só quem já está ruim ou crítico conta desde a última conversa. */
+const CS_AVISO_DESDE="2026-12-30T12:00:00-03:00";
+const CS_QUEM={trafego:"Tráfego",social:"Social media",ambos:"Tráfego e social",dono:"Guilherme (diretor)"};
+const csUltConversa=cid=>csDoCliente(cid).find(x=>!["nao_atendeu","remarcar"].includes(x.resultado))||null;
+const csDias=iso=>{const z=d=>new Date(d).setHours(0,0,0,0);return Math.max(0,Math.round((z(Date.now())-z(iso))/864e5))};
+function csAviso(c){
+  if(!["ativo","aviso"].includes(stOf(c)))return null;   // em iniciação tem acompanhamento próprio; pausado e encerrado ficam fora
+  const u=csUltConversa(c.id),sa=csSaudeAtual(c.id)?.saude,grave=sa==="critico"||sa==="ruim",real=u?csDias(u.criado_em):null;
+  const conta=csDias(u&&new Date(u.criado_em)>new Date(CS_AVISO_DESDE)?u.criado_em:CS_AVISO_DESDE);
+  if(!(conta>=14||grave&&real>=7))return null;
+  return{dias:real??conta,peso:sa==="critico"?4:sa==="ruim"?3:conta>=30?2:1,vermelho:conta>=30||sa==="critico"};
+}
+// quem liga: vale o que uma pessoa confirmou, até uma conversa mais nova sugerir outro. Sem confirmação, é só sugestão
+function csQuem(c){
+  const k=CSX.clientes[c.id]||{},u=csUltConversa(c.id),ia=CS_QUEM[u?.leitura?.quem_liga]?u.leitura.quem_liga:"";
+  if(k.quem_liga&&!(ia&&ia!==k.quem_liga&&new Date(u.criado_em)>new Date(k.quem_liga_em)))return{q:k.quem_liga,ok:true};
+  const so=c.traffic&&c.social?"":c.traffic?"trafego":c.social?"social":"";
+  const q=ia||(csSaudeAtual(c.id)?.saude==="critico"?"dono":c.traffic&&c.social?"ambos":so);
+  return{q,ok:!!q&&q===so};   // um serviço só: não há o que confirmar
+}
+const csAvisoTx=a=>`<span class="cs-av${a.vermelho?" v":""}">${a.dias} ${a.dias===1?"dia":"dias"} sem contato</span>`;
+const csQuemTx=q=>q.q?`${CS_QUEM[q.q]}${q.ok?"":` <span class="hint">(sugestão)</span>`}`:"Definir quem liga";
 const csTel=t=>{const d=String(t||"").replace(/\D/g,"");return d?(d.length<=11?"55"+d:d):""};
 function csQuando(iso){return iso?`${new Date(iso).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})} ${new Date(iso).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:""}
 const csDia=iso=>iso?new Date(iso).toLocaleDateString("pt-BR"):"";
@@ -123,6 +147,9 @@ function csEstilo(){if($("#cs-style"))return;const st=document.createElement("st
   .cs-nome{all:unset;cursor:pointer;font-weight:700}.cs-corta{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:13px;max-width:420px}
   @media(max-width:720px){.tools.cs-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cs-tools .search{grid-column:1/-1}.cs-tools select{width:100%;min-width:0;font-size:14px}.cs-tools .search+select:last-child{grid-column:1/-1}.cs-barra .cs-esp{display:none}.cs-barra select{order:3;flex:1 1 0;min-width:0;width:0;font-size:14px}.cs-barra .cs-chips{order:4;flex:none}.cs-barra .hint{flex:1 0 auto}#csLimpa:not([hidden])~.cs-esp{display:none}.cs-barra::after{content:"";order:2;flex-basis:100%;height:0}.cs-tab thead{display:none}.cs-tab tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:12px 2px;border-bottom:1px solid var(--line)}
     .cs-tab td{border:0;padding:0;font-size:13px;color:var(--muted)}.cs-tab td:first-child{flex:1 1 100%;color:var(--text);font-size:14px}.cs-tab td.vz{display:none}.cs-tab td[data-l="Resumo"]{flex:1 1 100%}.cs-tab td[data-l="Para conferir"]::before{content:"Para conferir: "}}
+  .cs-av{display:inline-block;border:1px solid #c99a00;color:var(--text);border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;white-space:nowrap}.cs-av.v{border-color:#d93025;background:color-mix(in srgb,#d93025 16%,transparent)}
+  .cs-ligar{border-color:#d93025;font-weight:600}.cs-ligue{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--line);border-left:4px solid #c99a00;border-radius:var(--r-sm,10px);padding:10px 14px;margin:0 0 14px;font-size:14px}.cs-ligue.v{border-left-color:#d93025}
+  .cs-ligue label{display:flex;gap:8px;align-items:center}.cs-ligue select{width:auto}
   .cs-badge{display:inline-block;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap}
   .cs-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
   .cs-res div{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm,10px);padding:10px}.cs-res b{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-bottom:3px}
@@ -156,28 +183,28 @@ async function renderCS(){
 }
 /* ---------- lista do CS (clientes e reuniões): cartões ou lista, filtros e ordem ---------- */
 const csLembra=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){}return""};
-const CS_ORD={nome:"Nome, A a Z","nome-":"Nome, Z a A",conversa:"Conversa mais recente","conversa-":"Conversa mais antiga",saude:"Pior situação primeiro","saude-":"Melhor situação primeiro",conferir:"Mais demandas para conferir"};
+const CS_ORD={nome:"Nome, A a Z","nome-":"Nome, Z a A",conversa:"Conversa mais recente","conversa-":"Conversa mais antiga",saude:"Pior situação primeiro","saude-":"Melhor situação primeiro",conferir:"Mais demandas para conferir",aviso:"Contato mais urgente"};
 const CS_ORDR={data:"Mais recente","data-":"Mais antiga",nome:"Título, A a Z","nome-":"Título, Z a A",conferir:"Mais demandas para conferir"};
-const CS_CONV={"":"Qualquer conversa",conferir:"Com demanda para conferir",sem:"Sem conversa",mes:"Última há mais de 30 dias"};
+const CS_CONV={"":"Qualquer conversa",conferir:"Com demanda para conferir",sem:"Sem conversa",mes:"Última há mais de 30 dias","q:trafego":"Quem liga: tráfego","q:social":"Quem liga: social media","q:dono":"Quem liga: Guilherme"};
 const CS_REUF={"":"Todas",conferir:"Com demanda para conferir",ler:"Falta ler",equipe:"Equipe",individual:"Individual"};
 const csOpts=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k===(v||"")?"selected":""}>${t}</option>`).join("");
 // t: {chave, ordens, busca, filtros:[{id,rotulo,opcoes,valor,muda}], linhas(), colunas:[{t,ord,v}], cartao(x), abre(x), limpa(), nome:[um,varios]}
 function csTabela(t){
-  let ord=csLembra(t.chave+"-ordem");if(!t.ordens[ord])ord=Object.keys(t.ordens)[0];
+  let ord=t.chip?.valor()?t.chip.ordem:csLembra(t.chave+"-ordem");if(!t.ordens[ord])ord=Object.keys(t.ordens)[0];
   let vis=csLembra("cs-visual")==="lista"?"lista":"cartoes";
   $("#csCorpo").innerHTML=`<div class="tools cs-tools"><input class="search" id="csq" type="search" placeholder="${t.busca}" aria-label="${t.busca}" value="${esc(CSX.q)}">
       ${t.filtros.map(f=>`<select class="in" id="${f.id}" aria-label="${f.rotulo}">${f.opcoes}</select>`).join("")}</div>
-    <div class="cs-barra"><span class="hint" id="csTot" aria-live="polite"></span><button class="btn ghost small" id="csLimpa" hidden>Limpar filtros</button><span class="cs-esp"></span>
+    <div class="cs-barra"><span class="hint" id="csTot" aria-live="polite"></span>${t.chip?`<button class="cs-chip cs-ligar" id="csLigar">${t.chip.rotulo()}</button>`:""}<button class="btn ghost small" id="csLimpa" hidden>Limpar filtros</button><span class="cs-esp"></span>
       <select class="in" id="csOrd" aria-label="Ordenar">${csOpts(t.ordens,ord).replace(/>(?=[^<])/g,">Ordenar: ")}</select>
       <div class="cs-chips" role="group" aria-label="Visualização" style="margin:0"><button class="cs-chip" data-vis="cartoes">Cartões</button><button class="cs-chip" data-vis="lista">Lista</button></div></div><div id="csLista"></div>`;
   const pinta=()=>{
-    const ls=t.linhas(ord),box=$("#csLista");
-    $("#csOrd").value=ord;$("#csTot").textContent=`${ls.length} ${t.nome[ls.length===1?0:1]}`;$("#csLimpa").hidden=!CSX.q&&!t.filtros.some(f=>f.valor());
+    const ls=t.linhas(ord),box=$("#csLista"),cols=typeof t.colunas==="function"?t.colunas():t.colunas;if(t.chip)$("#csLigar").setAttribute("aria-pressed",t.chip.valor());
+    $("#csOrd").value=ord;$("#csTot").textContent=`${ls.length} ${t.nome[ls.length===1?0:1]}`;$("#csLimpa").hidden=!CSX.q&&!t.chip?.valor()&&!t.filtros.some(f=>f.valor());
     document.querySelectorAll("[data-vis]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.vis===vis));
     if(!ls.length){box.innerHTML=`<p class="hint">Nada aqui.</p>`;return}
     box.innerHTML=vis==="cartoes"?`<div class="cs-lista">${ls.map((x,i)=>`<button class="cs-card" data-i="${i}">${t.cartao(x)}</button>`).join("")}</div>`
-      :`<table class="cs-tab"><thead><tr>${t.colunas.map(c=>{const a=c.ord&&ord.replace("-","")===c.ord;return`<th ${a?`aria-sort="${ord.endsWith("-")?"descending":"ascending"}"`:""}>${c.ord?`<button data-th="${c.ord}">${c.t}${a?ord.endsWith("-")?" ↑":" ↓":""}</button>`:c.t}</th>`}).join("")}</tr></thead>
-        <tbody>${ls.map((x,i)=>`<tr data-i="${i}">${t.colunas.map((c,n)=>{const v=c.v(x);return`<td data-l="${c.t}"${v?"":' class="vz"'}>${n?v||"–":`<button class="cs-nome">${v}</button>`}</td>`}).join("")}</tr>`).join("")}</tbody></table>`;
+      :`<table class="cs-tab"><thead><tr>${cols.map(c=>{const a=c.ord&&ord.replace("-","")===c.ord;return`<th ${a?`aria-sort="${ord.endsWith("-")?"descending":"ascending"}"`:""}>${c.ord?`<button data-th="${c.ord}">${c.t}${a?ord.endsWith("-")?" ↑":" ↓":""}</button>`:c.t}</th>`}).join("")}</tr></thead>
+        <tbody>${ls.map((x,i)=>`<tr data-i="${i}">${cols.map((c,n)=>{const v=c.v(x);return`<td data-l="${c.t}"${v?"":' class="vz"'}>${n?v||"–":`<button class="cs-nome">${v}</button>`}</td>`}).join("")}</tr>`).join("")}</tbody></table>`;
     box.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{window.scrollTo(0,0);t.abre(ls[b.dataset.i])});
     box.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{const k=b.dataset.th;poe(ord===k&&t.ordens[k+"-"]?k+"-":k);$(`#csLista [data-th="${k}"]`)?.focus()});
   };
@@ -185,7 +212,8 @@ function csTabela(t){
   $("#csq").oninput=e=>{CSX.q=e.target.value;pinta()};
   t.filtros.forEach(f=>$("#"+f.id).onchange=e=>{f.muda(e.target.value);pinta()});
   $("#csOrd").onchange=e=>poe(e.target.value);
-  $("#csLimpa").onclick=()=>{CSX.q="";t.filtros.forEach(f=>f.muda(""));csTabela(t)};
+  if(t.chip)$("#csLigar").onclick=()=>{const on=!t.chip.valor();t.chip.muda(on);ord=on?t.chip.ordem:t.ordens[csLembra(t.chave+"-ordem")]?csLembra(t.chave+"-ordem"):Object.keys(t.ordens)[0];pinta()};
+  $("#csLimpa").onclick=()=>{CSX.q="";t.chip?.muda(false);t.filtros.forEach(f=>f.muda(""));csTabela(t)};
   document.querySelectorAll("[data-vis]").forEach(b=>b.onclick=()=>{vis=b.dataset.vis;csLembra("cs-visual",vis);pinta()});
   pinta();
 }
@@ -193,20 +221,22 @@ function csTabela(t){
 const csPor=(v,inv,semAntes)=>(a,b)=>{const x=v(a),y=v(b);if(x==null||y==null)return x==null&&y==null?0:(x==null)===!!semAntes?-1:1;return(x<y?-1:x>y?1:0)*(inv?-1:1)};
 function csListaClientes(){
   const n={};let sem=0;csClientes().forEach(c=>{const s=csSaudeAtual(c.id)?.saude;if(s)n[s]=(n[s]||0)+1;else sem++});const ina=csInativos().length;
-  const linha=c=>({c,u:csDoCliente(c.id)[0],sa:csSaudeAtual(c.id)?.saude||"",pd:CSX.sug.filter(s=>s.contato_id&&s.client_id===c.id&&s.status==="sugerida").length});
-  const ordem={conversa:csPor(x=>x.u?.criado_em,true),"conversa-":csPor(x=>x.u?.criado_em,false,true),saude:csPor(x=>x.sa?CS_ORDEM_SAUDE.indexOf(x.sa):null),"saude-":csPor(x=>x.sa?CS_ORDEM_SAUDE.indexOf(x.sa):null,true),conferir:csPor(x=>x.pd,true)};
+  const linha=c=>({c,av:csAviso(c),q:csQuem(c),u:csUltConversa(c.id),sa:csSaudeAtual(c.id)?.saude||"",pd:CSX.sug.filter(s=>s.contato_id&&s.client_id===c.id&&s.status==="sugerida").length});
+  const ordem={conversa:csPor(x=>x.u?.criado_em,true),"conversa-":csPor(x=>x.u?.criado_em,false,true),saude:csPor(x=>x.sa?CS_ORDEM_SAUDE.indexOf(x.sa):null),"saude-":csPor(x=>x.sa?CS_ORDEM_SAUDE.indexOf(x.sa):null,true),conferir:csPor(x=>x.pd,true),aviso:csPor(x=>x.av?x.av.peso*1e5+x.av.dias:null,true)};
+  const nAv=csClientes().filter(csAviso).length;if(!nAv)CSX.ligar=false;
   const mes=()=>new Date(Date.now()-30*864e5).toISOString();
   csTabela({chave:"cs",ordens:CS_ORD,busca:"Buscar cliente",nome:["cliente","clientes"],
+    chip:nAv?{rotulo:()=>`${nAv} ${nAv>1?"precisam":"precisa"} de contato`,ordem:"aviso",valor:()=>CSX.ligar,muda:v=>CSX.ligar=v}:null,
     filtros:[{id:"csFiltro",rotulo:"Como o cliente está",valor:()=>CSX.filtro,muda:v=>CSX.filtro=v,
         opcoes:csOpts({"":"Todos os clientes",...Object.fromEntries(CS_ORDEM_SAUDE.filter(s=>n[s]||CSX.filtro===s).map(s=>[s,`${CS_SAUDE[s].e} ${CS_SAUDE[s].t} (${n[s]||0})`])),avaliar:`Sem avaliação (${sem})`,...(ina?{inativos:`Pausados e encerrados (${ina})`}:{})},CSX.filtro)},
       {id:"csConv",rotulo:"Conversa",valor:()=>CSX.conv,muda:v=>CSX.conv=v,opcoes:csOpts(CS_CONV,CSX.conv)}],
     linhas(o){const q=norm(CSX.q),f=CSX.filtro,v=CSX.conv,m=mes();
       const ls=(f==="inativos"?csInativos():csClientes()).filter(c=>!q||norm(c.name).includes(q)).map(linha)
-        .filter(x=>(!f||f==="inativos"||(f==="avaliar"?!x.sa:x.sa===f))&&(!v||(v==="conferir"?x.pd:v==="sem"?!x.u:x.u&&x.u.criado_em<m)));   // já vem de A a Z
+        .filter(x=>(!CSX.ligar||x.av)&&(!f||f==="inativos"||(f==="avaliar"?!x.sa:x.sa===f))&&(!v||(v.startsWith("q:")?x.av&&(x.q.q===v.slice(2)||x.q.q==="ambos"&&v!=="q:dono"):v==="conferir"?x.pd:v==="sem"?!x.u:x.u&&x.u.criado_em<m)));   // já vem de A a Z
       return o==="nome-"?ls.reverse():ordem[o]?ls.sort(ordem[o]):ls},
-    colunas:[{t:"Cliente",ord:"nome",v:x=>esc(x.c.name)},{t:"Como está",ord:"saude",v:x=>csBadge(x.sa)},{t:"Última conversa",ord:"conversa",v:x=>x.u?csDia(x.u.criado_em):""},
-      {t:"Resumo",v:x=>x.u&&(x.u.resumo||x.u.obs)?`<span class="cs-corta">${esc(x.u.resumo||x.u.obs)}</span>`:""},{t:"Para conferir",ord:"conferir",v:x=>x.pd?`<b>${x.pd}</b>`:""}],
-    cartao:x=>`<div class="n">${esc(x.c.name)}</div><div class="m">${x.u?`${x.sa?csBadge(x.sa)+" ":""}Última conversa ${csDia(x.u.criado_em)}`:"Ainda sem conversa"}</div>${x.pd?`<div class="m"><b>${x.pd} ${x.pd>1?"demandas":"demanda"} para conferir</b></div>`:""}`,
+    colunas:()=>[{t:"Cliente",ord:"nome",v:x=>esc(x.c.name)},{t:"Como está",ord:"saude",v:x=>csBadge(x.sa)},{t:"Última conversa",ord:"conversa",v:x=>[x.u?csDia(x.u.criado_em):"",x.av?csAvisoTx(x.av):""].filter(Boolean).join(" ")},
+      CSX.ligar||CSX.conv.startsWith("q:")?{t:"Quem liga",v:x=>csQuemTx(x.q)}:{t:"Resumo",v:x=>x.u&&(x.u.resumo||x.u.obs)?`<span class="cs-corta">${esc(x.u.resumo||x.u.obs)}</span>`:""},{t:"Para conferir",ord:"conferir",v:x=>x.pd?`<b>${x.pd}</b>`:""}],
+    cartao:x=>`<div class="n">${esc(x.c.name)}</div><div class="m">${x.u?`${x.sa?csBadge(x.sa)+" ":""}Última conversa ${csDia(x.u.criado_em)}`:"Ainda sem conversa"}</div>${x.av?`<div class="m">${csAvisoTx(x.av)} · Liga: ${csQuemTx(x.q)}</div>`:""}${x.pd?`<div class="m"><b>${x.pd} ${x.pd>1?"demandas":"demanda"} para conferir</b></div>`:""}`,
     abre:x=>renderCSCliente(x.c.id)});
 }
 
@@ -296,15 +326,19 @@ async function renderCSCliente(cid){
   const m=$("#main");
   if(!CSX.ok){m.innerHTML=`<div class="loading">Carregando…</div>`;try{await csCarregar()}catch(e){console.error(e);m.innerHTML=`<div class="empty"><strong>Não foi possível carregar o CS</strong>${esc(e.message||"")}</div>`;return}if(CSX.cid!==cid||S.view!=="cs")return}
   const c=S.clients.find(x=>x.id===cid);if(!c){renderCS();return}
-  const f=csForm(cid),k=CSX.clientes[cid]||{},sa=csSaudeAtual(cid),hist=csDoCliente(cid),tel=csTel(k.contato_tel),gravando=REC.ativo&&REC.cid===cid;
+  const f=csForm(cid),k=CSX.clientes[cid]||{},sa=csSaudeAtual(cid),hist=csDoCliente(cid),tel=csTel(k.contato_tel),gravando=REC.ativo&&REC.cid===cid,av=csAviso(c),qm=csQuem(c),fb=f.tipo==="feedback";
   m.innerHTML=`<button class="back" id="back">‹ CS</button>
     <div class="ehead"><div class="grow"><h1>${esc(c.name)}</h1><p class="sub">${sa?`${csBadge(sa.saude)} em ${csDia(sa.criado_em)}`:"Ainda sem avaliação"}</p></div></div>
+    ${av?`<div class="cs-ligue${av.vermelho?" v":""}"><b>${av.dias} ${av.dias===1?"dia":"dias"} sem contato</b>
+      <label><span>Quem liga</span><select class="in" id="csQm">${qm.q?"":`<option value="">Escolha…</option>`}${csOpts(CS_QUEM,qm.q)}</select></label>
+      ${qm.q&&!qm.ok?`<button class="btn small" id="csQmOk">Confirmar</button>`:""}<button class="btn ghost small" id="csDem" hidden>Criar demanda</button></div>`:""}
     <section class="sec" id="csLig"><div class="sechead"><h2>Registrar conversa</h2>${csAjuda("Escreva o que aconteceu, grave a ligação no viva-voz ou suba o texto dela. Avise o cliente quando for gravar. A IA resume e sugere as demandas; nada é criado sem você conferir.")}</div>
-      <textarea class="in" id="csObs" rows="4" placeholder="O que o cliente falou?">${esc(f.obs)}</textarea>
+      ${c.traffic?`<div class="cs-chips" role="group" aria-label="Tipo de conversa" style="margin-top:0"><button class="cs-chip" data-tc="conversa" aria-pressed="${!fb}">Conversa</button><button class="cs-chip" data-tc="feedback" aria-pressed="${fb}">Feedback de tráfego</button></div>`:""}
+      <textarea class="in" id="csObs" rows="4" placeholder="${fb?"Como ele vê as campanhas? Os contatos que chegam são bons? Vendeu? O que ficou combinado?":"O que o cliente falou?"}">${esc(f.obs)}</textarea>
       ${f.transcricao||gravando?`<label class="field wide" style="margin-top:8px"><span>Ligação${gravando?" (escrevendo enquanto vocês falam…)":""}</span><textarea class="in" id="csTrans" rows="5">${esc(f.transcricao)}</textarea></label>`:""}
       ${f.audio?`<div style="margin-top:8px"><audio controls src="${URL.createObjectURL(f.audio)}" style="height:34px"></audio> <span class="hint">${csFmtSeg(f.audioSeg)} gravados</span></div>`:""}
       <div class="cs-bts">${gravando?`<button class="btn danger small" id="csParar">■ Parar</button><span><span class="cs-dot"></span><b id="csTempo">${csFmtSeg(REC.seg())}</b></span>`
-        :`<button class="btn ghost small" id="csGravar">● Gravar ligação</button><button class="btn ghost small" id="csArq">Subir texto</button>`}<span class="spacer"></span><button class="btn primary" id="csSalvar">Salvar e resumir</button></div>
+        :`<button class="btn ghost small" id="csGravar">● Gravar ligação</button><button class="btn ghost small" id="csArq">Subir texto</button>${f.transcricao||f.audio?"":`<button class="btn ghost small" id="csNao">Não atendeu</button>`}`}<span class="spacer"></span><button class="btn primary" id="csSalvar">Salvar e resumir</button></div>
       ${gravando?"":`<label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" id="csSistema" ${CSX.sistema?"checked":""}> Ao gravar, incluir o som do computador</label>`}</section>
     <section class="sec" id="csHist"><div class="sechead"><h2>Histórico</h2></div>${hist.map(csHistHTML).join("")||`<p class="hint" data-vazio>Nenhuma conversa registrada ainda.</p>`}</section>
     <details class="sec"><summary><b>Contato do cliente</b>${k.contato_nome?` · ${esc(k.contato_nome)}`:""}</summary><div class="grid2" style="margin-top:12px">
@@ -328,13 +362,27 @@ async function renderCSCliente(cid){
     if(!f.obs.trim()&&!f.transcricao.trim()&&!f.audio){toast("Escreva, grave ou suba a conversa primeiro.");return}
     b.disabled=true;b.textContent="Salvando…";let n;
     try{const audio_path=f.audio?await CSDB.subirAudio(`${cid}/${Date.now()}.webm`,f.audio):"";
-      n=await CSDB.salvarContato({client_id:cid,autor:CSX.eu,resultado:"conversa",obs:f.obs.trim(),transcricao:f.transcricao.trim(),audio_path})}
+      n=await CSDB.salvarContato({client_id:cid,autor:CSX.eu,resultado:f.tipo==="feedback"&&c.traffic?"feedback":"conversa",obs:f.obs.trim(),transcricao:f.transcricao.trim(),audio_path})}
     catch(x){csErro("Não foi possível salvar",x);b.disabled=false;b.textContent="Salvar e resumir";return}
     CSX.contatos.unshift(n);csLimpaRascunho(cid);
     if(!n.obs&&!n.transcricao){toast("Gravação salva. Sem texto, a IA não tem o que resumir: escreva um resumo em Editar.",7000);pinta();return}
     csResumir(n.id,cid)};
+  m.querySelectorAll("[data-tc]").forEach(b=>b.onclick=()=>{ler();f.tipo=b.dataset.tc;pinta()});
+  const na=$("#csNao",m);if(na)na.onclick=async()=>{ler();if(f.transcricao.trim())return;na.disabled=true;
+    try{CSX.contatos.unshift(await CSDB.salvarContato({client_id:cid,autor:CSX.eu,resultado:"nao_atendeu",obs:f.obs.trim()}));csLimpaRascunho(cid);toast("Anotado: não atendeu.");pinta()}catch(x){csErro("Não foi possível salvar",x);na.disabled=false}};
+  if(av){const qs=$("#csQm",m),poe=async v=>{if(!v)return;try{CSX.clientes[cid]=await CSDB.salvarCliente({client_id:cid,quem_liga:v,quem_liga_em:new Date().toISOString(),quem_liga_por:CSX.eu});ler();pinta()}catch(x){csErro("Não foi possível salvar",x)}};
+    qs.onchange=()=>poe(qs.value);const qo=$("#csQmOk",m);if(qo)qo.onclick=()=>poe(qs.value);csDemandaLiga(m.querySelector("#csDem"),c,qs)}
   hist.forEach(x=>csHistLiga(m,x,cid,pinta));
   csOnboarding(m.querySelector("#csHist"),cid,hist);
+}
+// "Criar demanda" abre a janela de Demandas já preenchida; quem grava é ela. Só aparece para quem tem equipe em Demandas
+async function csDemandaLiga(b,c,qs){
+  if(typeof dmJanela!=="function"||!store.sb)return;
+  try{await dmPessoas()}catch(e){console.error(e);return}
+  const eq=dmDono()?"tudo":DM.eu&&dmGrupo(DM.eu.equipe);if(!eq||!dmGente(eq).length||!b.isConnected)return;
+  b.hidden=false;b.onclick=async()=>{await dmJanela(null,{equipe:eq,cliente:c.id,depois(){}});const t=$("#djT"),s=$("#djC");if(!t)return;
+    if(s&&s.value!==c.id){s.add(new Option(c.name,c.id));s.value=c.id}   // aviso prévio não vem na lista de lá
+    t.value=`Ligar para ${c.name}`;t.focus()};
 }
 // a reunião de onboarding mora na ficha do cliente: aqui só aparece, na ordem da data, e não conta como contato
 async function csOnboarding(box,cid,hist){
@@ -351,7 +399,7 @@ async function csResumir(id,cid){
   try{await p}catch(e){csErro("A conversa está salva, mas a IA não resumiu",e)}pinta();
 }
 function csHistHTML(x){
-  const antiga=!["conversa","onboarding"].includes(x.resultado),resp=CS_PERGUNTAS.filter(q=>x.respostas?.[q[0]]?.nota||x.respostas?.[q[0]]?.texto),l=x.leitura||{},lendo=CSX.lendo.has(x.id),part=x.respostas?.participantes;
+  const antiga=!["conversa","feedback","onboarding"].includes(x.resultado),resp=CS_PERGUNTAS.filter(q=>x.respostas?.[q[0]]?.nota||x.respostas?.[q[0]]?.texto),l=x.leitura||{},lendo=CSX.lendo.has(x.id),part=x.respostas?.participantes;
   const br=s=>esc(s).replace(/\n/g,"<br>"),tem=x.obs||x.transcricao;
   return`<div class="cs-hist" data-h="${x.id}"><div class="cs-hh"><div><b>${csDia(x.criado_em)}</b> · ${esc(CS_TIPO[x.resultado]||x.resultado)} ${csBadge(x.saude)}
       <div class="hint">${esc([part?.length?`Com ${part.join(", ")}`:"",x.autor?csNome(x.autor.toLowerCase()):""].filter(Boolean).join(" · "))}</div></div>

@@ -29,6 +29,7 @@ const ia = new Anthropic({ timeout: 135_000, maxRetries: 1 });
 const MODELO = Deno.env.get("CS_MODELO") || "claude-opus-5-5";
 const PARTE = 45_000;        // letras por parte (uns 40 minutos de conversa)
 const MAX_PARTES = 14;       // uns 600 mil caracteres; acima disso a tela pede para dividir, nunca corta
+const QUEM = ["trafego", "social", "ambos", "dono"];   // quem deve ligar da próxima vez
 const SAUDES = ["critico", "ruim", "regular", "bom", "otimo"];
 
 type Fonte = { tabela: "cs_reunioes" | "cs_contatos"; coluna: "reuniao_id" | "contato_id"; id: string; reuniao: boolean; individual: boolean; reg: any };
@@ -94,7 +95,7 @@ const DEMANDA = {
   prazo_dito: S("as palavras do prazo, ou vazio"),
 };
 const esquema = (extra: Record<string, unknown>, saude: boolean) => obj({
-  demandas: { type: "array", items: obj({ ...DEMANDA, ...extra }) }, decisoes: LISTA, avisos: LISTA, resumo: S(), ...(saude ? { saude: S() } : {}),
+  demandas: { type: "array", items: obj({ ...DEMANDA, ...extra }) }, decisoes: LISTA, avisos: LISTA, resumo: S(), ...(saude ? { saude: S(), quem_liga: S() } : {}),
 });
 
 type Contexto = { quando: string; pessoas: { email: string; nome: string; equipe: string }[]; clientes: { id: string; name: string }[]; cliente: string };
@@ -155,7 +156,7 @@ const PEDIDO_RESUMO = (f: Fonte) => f.individual
   ? `"resumo": 3 a 6 frases curtas com o principal da conversa, para o diretor lembrar depois.`
   : f.reuniao
   ? `"resumo": 3 a 6 frases curtas com o principal da reunião, próprias para mandar à equipe toda.`
-  : `"resumo": 2 a 4 frases com o principal (como o cliente está, o que elogiou, reclamou ou pediu).\n"saude": como o cliente está, uma destas: ${SAUDES.join(", ")}; vazio se não der para saber. "critico" só com risco claro de cancelamento ou reclamação grave.`;
+  : `"resumo": 2 a 4 frases com o principal (como o cliente está, o que elogiou, reclamou ou pediu).\n"saude": como o cliente está, uma destas: ${SAUDES.join(", ")}; vazio se não der para saber. "critico" só com risco claro de cancelamento ou reclamação grave.\n"quem_liga": quem da agência deve fazer o próximo contato, pelo assunto da conversa: "trafego" (campanhas, contatos que chegam, verba), "social" (artes, vídeos, gravações, postagens), "ambos" (os dois assuntos) ou "dono" (risco de cancelar ou fechar a loja, reclamação grave, contrato); vazio se não der para saber.`;
 
 async function ler(f: Fonte) {
   const t0 = Date.now(), { texto, fora } = recortar(f);
@@ -226,7 +227,7 @@ async function gravar(f: Fonte, ctx: Contexto, out: any, texto: string, leitura:
   if (linhas.length) { const { error } = await sb.from("cs_sugestoes").insert(linhas); if (error) throw error; }
   if (f.reuniao) await salvar(f, { resumo: out.resumo, decisoes: out.decisoes, avisos: out.avisos, leitura, atualizado_em: new Date().toISOString() });
   // a saúde do cliente também é só sugestão: vale depois que a pessoa clica
-  else await salvar(f, { resumo: out.resumo, leitura: { ...leitura, avisos: out.avisos, saude: SAUDES.includes(out.saude) ? out.saude : "" } });
+  else await salvar(f, { resumo: out.resumo, leitura: { ...leitura, avisos: out.avisos, saude: SAUDES.includes(out.saude) ? out.saude : "", quem_liga: QUEM.includes(out.quem_liga) ? out.quem_liga : "" } });
   return { pronto: true, demandas: linhas.length };
 }
 
