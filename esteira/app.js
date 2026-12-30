@@ -127,7 +127,9 @@ async function boot() {
   let perms = [];
   try { perms = ok(await sb.rpc("my_perms")) || []; } catch (e) { console.error(e); }
   S.admin = perms.includes("acessos");
-  S.editaTpl = S.admin;   // quem sobe e troca templates (o banco também confere)
+  // templates: administrador e a equipe Social (social media e designers). O banco confere de novo ao gravar
+  S.editaTpl = S.admin;
+  if (!S.admin) try { S.editaTpl = ok(await sb.rpc("pode_template")) === true; } catch (e) { console.error(e); }
   $("#who").textContent = S.email + (S.admin ? " · admin" : "");
   if (!perms.includes("esteira")) {
     $("#main").innerHTML = `<div class="empty"><strong>Seu login não tem acesso à esteira</strong>Peça para o administrador liberar em Ajustes &gt; Gerenciar acessos.</div>`;
@@ -155,13 +157,14 @@ function viewLogin() {
 }
 function renderTabs(v) {
   $("#tabs").innerHTML = v === "lojas" ? `<a href="#fila" class="gerenciar">‹ Voltar aos posts</a>`
-    : `<a href="#lojas" class="gerenciar" title="Lojas, artes, fontes e instruções da IA">Gerenciar modelos</a>`;
+    : S.editaTpl ? `<a href="#lojas" class="gerenciar" title="${S.admin ? "Lojas, artes, fontes e instruções da IA" : "Artes e chamadas finais de cada loja"}">Gerenciar modelos</a>` : "";
   const t = document.querySelector(".top"); if (t) document.documentElement.style.setProperty("--topH", t.offsetHeight + "px");
 }
 let leaveHooks = [];
 function route() {
   leaveHooks.forEach(f => { try { f(); } catch (e) {} }); leaveHooks = [];
-  const [v, ...rest] = (location.hash.slice(1) || "fila").split("/");
+  let [v, ...rest] = (location.hash.slice(1) || "fila").split("/");
+  if (!S.editaTpl && (v === "lojas" || v === "ajustar")) { v = "fila"; rest = []; history.replaceState(null, "", "#fila"); }   // templates: só quem edita
   const arg = rest.length ? decodeURIComponent(rest.join("/")) : null;
   renderTabs(v === "post" || v === "novo" || v === "comunicado" ? "fila" : v === "ajustar" ? "lojas" : v);
   window.scrollTo(0, 0);
@@ -1324,7 +1327,7 @@ async function viewLojas() {
   const lista = [...S.lojas].sort((a, b) => lojaLabel(a.nome).localeCompare(lojaLabel(b.nome), "pt-BR"));
   const semCli = lista.filter(l => !l.client_id).length;
   m.innerHTML = `<div class="row" style="margin-bottom:4px"><h1 class="grow" style="margin:0">Templates</h1>${S.admin ? `<button class="btn ghost" id="fontesBt" title="Ver e adicionar as fontes usadas nas artes">Fontes</button><button class="btn ghost" id="instr" title="As regras de legenda que valem para todas as lojas">Instruções da IA</button><button class="btn ghost" id="redesBt" title="Ligar cada loja à página do Facebook e ao Instagram dela, para postar direto">Instagram e Facebook</button>` : ""}${S.editaTpl ? `<button class="btn primary" id="novoTpl">+ Template</button>` : ""}</div>
-    <p class="sub">Cada loja é um cliente da AURIA com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.${S.editaTpl ? "" : " Só administradores alteram esta parte."}</p>
+    <p class="sub">Cada loja é um cliente da AURIA com os templates dele. Clique na loja para ver o Drive, o modelo de legenda e as artes.</p>
     ${semCli && S.admin ? `<div class="lockbar">${semCli} loja(s) sem cliente ligado. Abra a loja e escolha o cliente, ou <button class="btn small ghost" id="vinc">Ligar pelo nome</button></div>` : ""}
     <div class="row" style="margin-bottom:12px"><input id="lq" class="search" placeholder="Buscar loja…"></div>
     <div id="ll"></div>
@@ -1636,15 +1639,15 @@ async function figmaMontar(r) {
 // fontes que o frame usa e ainda não estão cadastradas na Esteira
 const fontesFaltando = r => (r.fontes || []).filter(f => !((S.cfg.fontes?.arquivos) || []).some(a => a.familia === f.familia && +a.peso === +f.peso && !!a.italico === !!f.italico));
 async function subirFontes(fontes) {
-  const man = S.cfg.fontes || { arquivos: [] }; man.arquivos = man.arquivos || [];
+  const novas = [];
   for (const x of fontes) {
     const arquivo = `fontes/${safeKey(x.f.name)}`;
     ok(await sb.storage.from("esteira").upload(arquivo, x.f, { upsert: true, contentType: "font/" + (x.f.name.split(".").pop() || "ttf").toLowerCase() }));
     const a = { familia: x.familia, peso: x.peso, italico: !!x.italico, variavel: false, arquivo };
-    man.arquivos = man.arquivos.filter(o => o.arquivo !== arquivo).concat(a);
+    novas.push(a);
     try { await registrarFonte(a); } catch (e) { console.warn(e); }
   }
-  ok(await sb.from("esteira_config").update({ data: { ...S.cfg, fontes: man } }).eq("id", 1)); S.cfg.fontes = man;
+  S.cfg.fontes = ok(await sb.rpc("esteira_add_fontes", { novas }));
 }
 // foto de exemplo para a prévia (cinza com o texto FOTO)
 function fotoExemplo() {
@@ -1794,7 +1797,7 @@ function novoTemplate(lojaNome) {
     const b = $("#f_ok", el); b.disabled = true;
     try {
       let nomeLoja = loja?.nome || S.lojas.find(l => l.client_id === cid)?.nome;
-      if (!nomeLoja) { nomeLoja = S.clients.find(c => c.id === cid).name; ok(await sb.from("esteira_lojas").upsert({ nome: nomeLoja, client_id: cid }, { onConflict: "nome" })); }
+      if (!nomeLoja) { nomeLoja = ok(await sb.rpc("esteira_criar_loja", { cid })); }
       if (S.tpls.some(t => t.loja === nomeLoja && t.arte === ARTES[tipo].arte && (t.variacao || "padrao") === variacao)
         && !confirm(`${lojaLabel(nomeLoja)} já tem ${ARTES[tipo].nome} na versão "${variacao}". Substituir pela do Figma?`)) { b.disabled = false; return; }
       st("Gravando o template…");
@@ -1886,8 +1889,7 @@ function novoTemplateManual(lojaNome) {
       // loja da esteira ligada ao cliente (cria se ainda não existe)
       let nomeLoja = loja?.nome || S.lojas.find(l => l.client_id === cid)?.nome;
       if (!nomeLoja) {
-        nomeLoja = S.clients.find(c => c.id === cid).name;
-        ok(await sb.from("esteira_lojas").upsert({ nome: nomeLoja, client_id: cid }, { onConflict: "nome" }));
+        nomeLoja = ok(await sb.rpc("esteira_criar_loja", { cid }));
       }
       const pasta = `camadas/${safeKey(nomeLoja)}`, sufixo = `${safeKey(ARTES[tipo].arte + " " + variacao).replace(/\s+/g, "_")}-${Date.now().toString(36)}`;
       st("Enviando o PNG…");
@@ -1898,15 +1900,7 @@ function novoTemplateManual(lojaNome) {
       if (ref) { st("Enviando o print…"); ref_path = `refs/${safeKey(nomeLoja)}/${sufixo}.${(ref.name.split(".").pop() || "png").toLowerCase()}`; ok(await sb.storage.from("esteira").upload(ref_path, ref, { upsert: true, contentType: ref.type || "image/png" })); }
       if (fontes.length) {
         st("Enviando as fontes…");
-        const man = S.cfg.fontes || { arquivos: [] }; man.arquivos = man.arquivos || [];
-        for (const x of fontes) {
-          const arquivo = `fontes/${safeKey(x.f.name)}`;
-          ok(await sb.storage.from("esteira").upload(arquivo, x.f, { upsert: true, contentType: "font/" + (x.f.name.split(".").pop() || "ttf").toLowerCase() }));
-          const a = { familia: x.familia, peso: x.peso, italico: !!x.italico, variavel: false, arquivo };
-          man.arquivos = man.arquivos.filter(o => o.arquivo !== arquivo).concat(a);
-          try { await registrarFonte(a); } catch (e) { console.warn(e); }
-        }
-        ok(await sb.from("esteira_config").update({ data: { ...S.cfg, fontes: man } }).eq("id", 1)); S.cfg.fontes = man;
+        await subirFontes(fontes);
       }
       st("Gravando o template…");
       const temFoto = ["anuncio", "vendido", "imovel", "site"].includes(tipo);

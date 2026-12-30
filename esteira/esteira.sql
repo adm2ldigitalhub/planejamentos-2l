@@ -145,3 +145,7 @@ create policy "esteira apaga"    on storage.objects for delete to authenticated
 -- (só equipe da Esteira). O anúncio entra no estoque da loja (origem 'post') ou atualiza o carro que já está lá;
 -- o robô do agente Estoque leva o estoque para o catálogo da Meta. Fotos do carro vão para artes/veiculos/esteira/ (público).
 -- 15/12/2026 · migration "esteira_catalogo_falta_completo": o aviso "Não vai para o catálogo" confere marca, modelo, ano, preço e foto (o que o catálogo da Meta exige).
+
+-- 30/12/2026 · migration "esteira_templates_social_designer" (aplicada no Supabase): função pode_template() (administrador ou equipe Social com a Esteira);
+-- quem passa cria e altera esteira_templates e envia arquivos em camadas/, refs/ e fontes/ (apagar continua só do administrador).
+-- esteira_add_fontes(jsonb) inclui fontes na configuração; esteira_criar_loja(text) cria a loja do cliente que ainda não tem.

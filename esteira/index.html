@@ -150,6 +150,7 @@ th .ord:hover{color:var(--text)}
 .muted{color:var(--muted)} .small{font-size:12px}
 details summary{cursor:pointer;color:var(--muted);font-size:13px;margin:6px 0}
 .login{max-width:360px;margin:12vh auto;text-align:center}
+  @media (max-width:640px){#ll table.list :is(th,td):nth-child(n+3){display:none}}
 </style>
 <link rel="stylesheet" href="../glass.css?v=20261223calmo">
 <style id="vidro-esteira">
@@ -187,7 +188,7 @@ html.embed,html.embed body{background:var(--solid)}
   <span class="who" id="who"></span>
 </div></header>
 <main id="main"><p class="muted">Carregando…</p></main>
-<script src="app.js?v=20261230cha"></script>
+<script src="app.js?v=20261230tpl"></script>
 <script src="../calendario.js?v=20261217cal"></script>
 <script>brCampos(document.body);new MutationObserver(()=>brCampos(document.body)).observe(document.body,{childList:true,subtree:true});</script>
 <style id="pilula-esteira">
